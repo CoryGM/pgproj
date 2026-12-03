@@ -85,6 +85,24 @@ public sealed class CollationDeployTests
         Assert.IsFalse(Sql(batch).Any(static s => s.StartsWith("DROP COLLATION", StringComparison.Ordinal)));
     }
 
+    [TestMethod]
+    [DataRow("CREATE VIEW app.v AS SELECT n COLLATE app.ci AS m FROM app.t;", "app.v")]
+    [DataRow("CREATE TABLE app.c (n text, CONSTRAINT c_k CHECK (n COLLATE app.ci <> ''));", "c_k")]
+    [DataRow("CREATE INDEX t_idx ON app.t ((lower(n COLLATE app.ci)));", "t_idx")]
+    public void AChangedCollationThatOnlyAnExpressionUsesIsBlocked(string user, string named)
+    {
+        // G-353: an object that names the collation inside an expression uses it as much as a column does; PostgreSQL refuses to drop it.
+        const string table = "CREATE TABLE app.t (n text); ";
+        var oldModel = Build("CREATE SCHEMA app; " + Collation + table + user);
+        var newModel = Build("CREATE SCHEMA app; CREATE COLLATION app.ci (provider = icu, locale = 'de'); " + table + user);
+
+        var batch = Generate(oldModel, newModel);
+
+        var blocked = batch.GetUnsupportedOperations().Single();
+        StringAssert.Contains(blocked.GenerateSql(), named);
+        Assert.IsFalse(Sql(batch).Any(static s => s.StartsWith("DROP COLLATION", StringComparison.Ordinal)));
+    }
+
     private static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)
         => new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));
 

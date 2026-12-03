@@ -242,6 +242,8 @@ public sealed class DependencyAnalyzer
                 }
                 AddOperatorDependencies(model, table.Columns.SelectMany(static column => column.ReferencedOperators), dependencyIds);
                 AddCollationDependencies(model, table.SchemaName, table.Columns.Select(static column => column.CollationName), dependencyIds);
+                // A partition key's COLLATE is resolved when the table is created too (G-353).
+                AddCollationDependencies(model, table.SchemaName, table.PartitionKeyElements.Select(static element => element.CollationName), dependencyIds);
                 AddLikeDependencies(model, table, dependencyIds);
 
                 // A partition key expression is resolved when the table is created, so the functions it calls come first (G-248).
@@ -324,7 +326,8 @@ public sealed class DependencyAnalyzer
                 AddOperatorDependencies(model, index.ReferencedOperators, dependencyIds);
                 AddCollationDependencies(model, index.SchemaName, index.KeyElements.Select(static element => element.CollationName), dependencyIds);
 
-                // TODO: Add deeper index dependency extraction for expression-index key trees and operator classes.
+                // The collations an expression key or predicate names are added below for every kind (G-353).
+                // TODO: Add index dependency extraction for operator classes.
                 break;
 
             case ConstraintDefinition constraint:
@@ -393,6 +396,10 @@ public sealed class DependencyAnalyzer
         AddTextSearchConfigurationDependencies(model, semanticNode, dependencyIds);
         AddExpressionSequenceDependencies(model, semanticNode, dependencyIds);
         AddDefaultPrivilegeDependencies(model, semanticNode, dependencyIds);
+
+        // A collation named inside an expression (an index key's, a predicate's, a CHECK's, a default's, a view's query) is resolved when the object is
+        // created, so a project collation comes first and is dropped after it (G-353).
+        AddCollationDependencies(model, semanticNode.SchemaName, ExpressionCollations.Of(semanticNode), dependencyIds);
 
         // A view, or a SQL-language routine body, that reads another view needs that view first; PostgreSQL resolves both at CREATE (G-90, G-91).
         var referencedViews = semanticNode switch
@@ -864,7 +871,10 @@ public sealed class DependencyAnalyzer
 
     /// <summary>
     /// A column, index key, or range type that names one of the project's collations is created after it and dropped before it (G-148). A name that is not the project's
-    /// (a built-in or operating-system collation such as <c>"C"</c>) adds nothing. An unqualified name is looked for in the using object's own schema first.
+    /// (a built-in or operating-system collation such as <c>"C"</c>) adds nothing. An unqualified name is found as PostgreSQL finds it, along the search path the
+    /// object resolves names on (G-353): a live database is read with the path pinned to <c>public</c>, so a collation in <c>public</c> comes back unqualified
+    /// even when the project wrote <c>public.ci</c>. The one in the object's own schema is kept too (G-148): an extra edge to a collation only fixes an order,
+    /// since a collation depends on nothing.
     /// </summary>
     private static void AddCollationDependencies(DatabaseModel model, string? schemaName, IEnumerable<string?> collationNames, ISet<string> dependencyIds)
     {
@@ -875,11 +885,32 @@ public sealed class DependencyAnalyzer
                 continue;
             }
 
-            var key = name.Contains('.', StringComparison.Ordinal) ? name : DatabaseModel.CreateKey(schemaName, name);
+            if (name.Contains('.', StringComparison.Ordinal))
+            {
+                AddCollation(name);
+                continue;
+            }
+
+            foreach (var pathSchema in model.SearchPathFor(schemaName))
+            {
+                if (AddCollation(DatabaseModel.CreateKey(pathSchema, name)))
+                {
+                    break;
+                }
+            }
+
+            AddCollation(DatabaseModel.CreateKey(schemaName, name));
+        }
+
+        bool AddCollation(string key)
+        {
             if (model.TryGetCollation(key, out var collation) && collation is not null)
             {
                 dependencyIds.Add(collation.Key);
+                return true;
             }
+
+            return false;
         }
     }
 

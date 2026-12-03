@@ -13,7 +13,15 @@ PostgreSQL 16 and later, `RULES`. Write the collation as `schema.name` in a colu
 ## Order and comparing
 
 A collation is deployed before the columns, index keys, composite type fields, domains, and range types that name it, whatever order the files are in,
-and read back from `pg_collation`.
+and read back from `pg_collation`. The same holds for a collation named inside an expression, anywhere in it: an index key written as an expression
+(`((n COLLATE app.ci))`, `(lower(n COLLATE app.ci))`), a partial index's `WHERE`, a `CHECK`, a column's `DEFAULT` or generation expression, a domain's
+`CHECK`, a view's or rule's query, a SQL routine's body, a policy, a trigger's `WHEN`, an extended statistics expression, and a publication's row filter;
+and for a partition key's `COLLATE` (`PARTITION BY LIST (n COLLATE app.ci)`). Each of those is created after the collation and dropped before it. An
+unqualified name (`COLLATE ci`) is found along the project's `searchPath`, as PostgreSQL finds it.
+
+A few places are not read for collations yet, so a project collation named only there is not ordered: an exclusion constraint's `WHERE` and the `COLLATE`
+of its elements, a partition key written as an expression (`PARTITION BY RANGE ((lower(n COLLATE app.ci)))`), and a domain's `DEFAULT`. Create such a
+collation in an earlier deployment.
 
 - An ICU locale is compared as a language tag: `en_US` and `en-us` are one locale.
 - An ICU collation on the root locale may be written with an empty locale, `LOCALE = ''`, which is how `pg_dump` writes it before PostgreSQL 16 (16 and
@@ -26,8 +34,8 @@ and read back from `pg_collation`.
 A collation cannot be altered.
 
 - A change to one nothing uses is a drop and a create.
-- A change to one that a column, index, or range type uses is not carried out, because PostgreSQL refuses to drop it: `publish --execute` stops and names
-  the collation. Create it under a new name, move what uses it, and drop the old one.
+- A change to one that something uses (a column, an index, a range type, or an object whose expression names it, such as a view or a `CHECK`) is not
+  carried out, because PostgreSQL refuses to drop it: `publish --execute` stops and names the collation. Create it under a new name, move what uses it, and drop the old one.
 - A removed collation is dropped. That is not a destructive change, since a collation holds no data, and PostgreSQL itself refuses while anything uses
   it.
 - Its owner (`ALTER COLLATION ... OWNER TO`) and comment (`COMMENT ON COLLATION`) are modeled like any other object's, and written beside it by `init`.

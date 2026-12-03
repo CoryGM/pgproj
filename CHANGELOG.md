@@ -12,6 +12,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   was reported changed after every `publish` and dropped and created again, since PostgreSQL stores the `COLLATE` as the key's collation (and the first as
   a plain column key). Such a key is now compared the way PostgreSQL stores it; another collation is still a change, and the index is deployed as you
   wrote it.
+- **An object whose expression names a project collation is created after it:** a collation named inside an expression, such as
+  `CREATE INDEX ... ((n COLLATE app.ci))`, `(lower(n COLLATE app.ci))`, a partial index's `WHERE`, a `CHECK`, a column `DEFAULT` or a view's query, gave
+  the object no dependency on the collation. A fresh `publish` could create the object first and fail with `collation "app.ci" ... does not exist`, and
+  removing both dropped the collation first, which PostgreSQL refuses. Such an object, and a table whose partition key names a collation, is now
+  created after the collation and dropped before it; an unqualified name is found along the `searchPath`. A changed collation that only such an object
+  uses is now refused with a message, as one a column uses already was. The collations note lists the places not yet read.
 
 ### Documentation
 
