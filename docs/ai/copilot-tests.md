@@ -112,6 +112,34 @@ Rules:
 
 All other test removals still require explicit instruction from the user.
 
+A test that asserts behavior the user has since changed is **replaced** by a test of the new behavior, not deleted and not loosened (G-136 replaced G-118's;
+the G-106 example statements were swapped as each kind was modeled). The change that does it says so.
+
+---
+
+## 7. What a Change's Tests Must Show
+
+(Moved here from the maintainer's gap analysis on 2026-12-03.)
+
+- **Convergence is the test of a modeled thing.** After `publish --execute`, `diff` against the same database reports `0/0/0`. Most defects found have been a
+  thing that deployed but never converged (a phantom diff: a view PostgreSQL prints differently, a default with an implicit cast, an unqualified name), and the
+  worst were silent: an object read as empty, a character changed, a statement ignored.
+- **Silent is worse than loud.** A statement pgproj does not model is a `build` warning naming it; something it cannot deploy is refused before anything runs;
+  something that discards data needs `--allow-destructive`. A test checks the warning or refusal, not only the happy path.
+- **Both directions, for every comparison.** Diff a model against itself and assert an empty change set; diff two inputs that differ only cosmetically
+  (whitespace, identifier casing, order within an order-insensitive collection) and assert no change; diff two inputs that genuinely differ and assert the
+  change. The last is the one that catches a missed migration, the dangerous direction. Every lossy normalization needs both.
+- **Tests at every layer the change touches** (parser, semantics, diff, deploy, live loader in `PgProj.Core.Tests`, engine, CLI), with real SQL snippets.
+- **Include the plain shapes:** unnamed constraints, the `public` schema, a second `publish` after the first. A pass on an older server says nothing about what
+  18 adds.
+- **A new object kind, or new data a live database can hold, gets a Docker end-to-end test** on every supported version (`tools/test-all-versions.sh`; a
+  version-specific test is marked `[PostgreSqlVersion]`) using `EndToEndSupport` (`CreateDatabaseAsync`, `CreateProjectDirectory`, `WriteSchema`, `RunAsync`,
+  `AssertDiffIsEmptyAsync`, `ScalarTextAsync`, `ExecuteAsync`): publish, read back the catalog, re-diff `0/0/0`, a second publish changes nothing, the same object
+  written another way is no change, a round trip through `init` into a second database, a change, a destructive removal refused until `--allow-destructive`,
+  `schemas` scoping, and what PostgreSQL makes on its own (a shell operator, a range type's cast) not read as the project's.
+- **The unit suites cannot detect loader-SQL regressions:** a change to `LiveDatabaseModelLoader` is not verified until the Docker suite has run.
+  `ServerVersionTests` fails if the server is not the major version the image names.
+
 ---
 
 # End of Copilot Test Instructions
