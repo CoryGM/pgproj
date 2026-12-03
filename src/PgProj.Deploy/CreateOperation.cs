@@ -1398,7 +1398,8 @@ public sealed record class CreateOperation : SqlOperation
         var opclassClause = string.Empty;
         if (!string.IsNullOrWhiteSpace(element.OperatorClassName))
         {
-            opclassClause = $" {element.OperatorClassName}";
+            // A quoted mixed-case class ("My_Ops") is written quoted, or PostgreSQL folds it (G-354); a plain one stays bare, as it always was.
+            opclassClause = $" {string.Join('.', element.OperatorClassName.Split('.').Select(SqlIdentifiers.QuoteName))}";
             if (element.OperatorClassOptions.Count > 0)
             {
                 opclassClause += $" ({string.Join(", ", element.OperatorClassOptions)})";
@@ -1494,16 +1495,9 @@ public sealed record class CreateOperation : SqlOperation
         return $"EXCLUDE{accessMethodClause} ({elements}){BuildIncludeClause(constraint.IncludeColumns)}{BuildIndexStorageClause(constraint.IndexStorageOptions)}{whereClause}";
     }
 
+    // G-354: the element is written as the index key it is, with its collation, operator class and ordering, then its operator.
     private static string FormatExclusionElement(ConstraintExclusionElementDefinition element)
-    {
-        var expression = !string.IsNullOrWhiteSpace(element.Name)
-            ? QuoteIdentifier(element.Name)
-            : !string.IsNullOrWhiteSpace(element.RawExpression)
-                ? $"({NormalizeParenthesizedExpression(element.RawExpression!)})"
-                : "<expr>";
-
-        return $"{expression} WITH {element.OperatorName}";
-    }
+        => $"{FormatIndexKeyElement(element.AsKeyElement())} WITH {element.OperatorName}";
 
     /// <summary>
     /// The quoted key columns, comma separated. The last one is followed by <paramref name="lastSuffix"/> (a temporal key's

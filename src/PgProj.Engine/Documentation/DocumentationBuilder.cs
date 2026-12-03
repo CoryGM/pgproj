@@ -390,10 +390,18 @@ internal static class DocumentationBuilder
                 Name = constraint.Name,
                 QualifiedName = qualifiedName,
                 Type = type,
-                Definition = string.Join(", ", constraint.ExclusionElements.Select(static element => $"{element.Name ?? element.RawExpression} WITH {element.OperatorName}")),
+                Definition = string.Join(", ", constraint.ExclusionElements.Select(static element => $"{element.Name ?? element.RawExpression}{ExclusionElementKeyText(element)} WITH {element.OperatorName}")),
             },
         };
     }
+
+    // G-354: an element's collation, operator class and ordering are part of the constraint.
+    private static string ExclusionElementKeyText(ConstraintExclusionElementDefinition element)
+        => (element.CollationName is null ? string.Empty : $" COLLATE {element.CollationName}")
+            + (element.OperatorClassName is null ? string.Empty : $" {element.OperatorClassName}")
+            + (element.OperatorClassOptions.Count == 0 ? string.Empty : $" ({string.Join(", ", element.OperatorClassOptions)})")
+            + (element.IsDescending ? " DESC" : string.Empty)
+            + (element.NullsFirst switch { true => " NULLS FIRST", false => " NULLS LAST", null => string.Empty });
 
     /// <summary>A foreign key's referential action, left out when it is the default (<c>NO ACTION</c>).</summary>
     private static string? Action(string? action)

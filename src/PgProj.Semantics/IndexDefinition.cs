@@ -29,6 +29,13 @@ public sealed record IndexKeyElementDefinition(
     /// </summary>
     public string? CollatedCollationName { get; init; }
 
+    /// <summary>
+    /// For a key read from a live database, the operator class it uses, default or not (<c>pg_index.indclass</c>), named as the live read names a class (its schema
+    /// left out in <c>pg_catalog</c> or <c>public</c>); null otherwise (G-354). PostgreSQL leaves a default class out of the definition, so a project key that writes
+    /// a class is compared with this one. Comparison only.
+    /// </summary>
+    public string? ServerOperatorClassName { get; init; }
+
     private readonly PgProj.Parser.PlaceSlot<SemanticLocation> _location = PgProj.Parser.PlaceSlot<SemanticLocation>.Empty;
 
     /// <summary>

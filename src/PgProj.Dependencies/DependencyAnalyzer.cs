@@ -339,6 +339,8 @@ public sealed class DependencyAnalyzer
                 // already covered by ReferencedTables above.
                 AddFunctionDependencies(model, constraint.SchemaName, constraint.ReferencedFunctions, dependencyIds);
                 AddOperatorDependencies(model, constraint.ReferencedOperators, dependencyIds);
+                // An exclusion element's COLLATE names a collation as an index key's does (G-354).
+                AddCollationDependencies(model, constraint.SchemaName, constraint.ExclusionElements.Select(static element => element.CollationName), dependencyIds);
 
                 // A foreign key also needs the PRIMARY KEY/UNIQUE constraint (or unique index) it
                 // references to exist first: constraints deploy as separate ALTER TABLE statements,

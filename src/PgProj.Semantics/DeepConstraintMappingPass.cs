@@ -197,7 +197,7 @@ internal sealed class DeepConstraintMappingPass
             ExclusionAccessMethod = node.ExclusionAccessMethod ?? definition.ExclusionAccessMethod,
             ExclusionElements = node.ExclusionElements.Count > 0
                 ? node.ExclusionElements
-                    .Select(static element => new ConstraintExclusionElementDefinition(element.Name, element.RawExpression, element.OperatorName) { ExpressionAst = element.ExpressionAst })
+                    .Select(ConstraintExclusionElementDefinition.FromNode)
                     .ToArray()
                 : definition.ExclusionElements,
             RawExclusionPredicateExpression = node.RawExclusionPredicateExpression ?? definition.RawExclusionPredicateExpression,

@@ -877,13 +877,7 @@ internal sealed class SemanticDiffNormalizationPass
                 NormalizedCheckExpression = NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, constraint.DeclarationNode?.CheckExpressionAst),
                 ExclusionAccessMethod = CanonicalizeOptionalToken(constraint.ExclusionAccessMethod),
                 ExclusionElements = constraint.ExclusionElements
-                    .Select(element => element with
-                    {
-                        Name = element.Name is null ? null : PreserveIdentifier(element.Name),
-                        NormalizedExpression = element.ExpressionAst is null
-                            ? null
-                            : NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, element.ExpressionAst) ?? CanonicalizeExpression(element.RawExpression ?? string.Empty),
-                    })
+                    .Select(element => NormalizeExclusionElement(model, constraint, element))
                     .ToArray(),
             })
             .ToArray();
@@ -920,7 +914,8 @@ internal sealed class SemanticDiffNormalizationPass
                 KeyElements = index.KeyElements
                     .Select((element, position) => NormalizeKeyElement(
                         model,
-                        index,
+                        index.SchemaName,
+                        index.TableName,
                         element,
                         index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null))
                     .ToArray(),
@@ -930,13 +925,13 @@ internal sealed class SemanticDiffNormalizationPass
         ReplaceDefinitions(indexes, normalizedIndexes, keepSourceOrder: true);
     }
 
-    private static IndexKeyElementDefinition NormalizeKeyElement(DatabaseModel model, IndexDefinition index, IndexKeyElementDefinition element, string? expressionAst)
+    private static IndexKeyElementDefinition NormalizeKeyElement(DatabaseModel model, string? schemaName, string? tableName, IndexKeyElementDefinition element, string? expressionAst)
     {
         var normalized = element with
         {
-            NormalizedExpression = element.RawExpression is null ? null : NormalizeTreeExpression(model, index.SchemaName, index.TableName, expressionAst),
+            NormalizedExpression = element.RawExpression is null ? null : NormalizeTreeExpression(model, schemaName, tableName, expressionAst),
             Name = element.Name is null ? null : PreserveIdentifier(element.Name),
-            CollationName = KeyCollation(model, index, element),
+            CollationName = KeyCollation(model, schemaName, tableName, element),
             OperatorClassName = element.OperatorClassName is null ? null : PreserveIdentifier(element.OperatorClassName),
         };
 
@@ -958,8 +953,29 @@ internal sealed class SemanticDiffNormalizationPass
         {
             HasTopLevelCollate = true,
             CollatedColumnName = collated.Name,
-            CollatedCollationName = KeyCollation(model, index, collated),
-            NormalizedExpression = column is null ? NormalizeTreeExpression(model, index.SchemaName, index.TableName, remainderAst) : null,
+            CollatedCollationName = KeyCollation(model, schemaName, tableName, collated),
+            NormalizedExpression = column is null ? NormalizeTreeExpression(model, schemaName, tableName, remainderAst) : null,
+        };
+    }
+
+    /// <summary>
+    /// An exclusion constraint's element, normalized as the index key it is (G-354): its collation (left out when it is the column's own, G-155), its operator
+    /// class, and a top-level <c>COLLATE</c> in its expression (G-351). Its operator is compared as written.
+    /// </summary>
+    private static ConstraintExclusionElementDefinition NormalizeExclusionElement(DatabaseModel model, ConstraintDefinition constraint, ConstraintExclusionElementDefinition element)
+    {
+        var key = NormalizeKeyElement(model, constraint.SchemaName, constraint.TableName, element.AsKeyElement(), element.ExpressionAst);
+        return element with
+        {
+            Name = key.Name,
+            NormalizedExpression = key.HasTopLevelCollate || element.ExpressionAst is null
+                ? key.NormalizedExpression
+                : key.NormalizedExpression ?? CanonicalizeExpression(element.RawExpression ?? string.Empty),
+            CollationName = key.CollationName,
+            OperatorClassName = key.OperatorClassName,
+            HasTopLevelCollate = key.HasTopLevelCollate,
+            CollatedColumnName = key.CollatedColumnName,
+            CollatedCollationName = key.CollatedCollationName,
         };
     }
 
@@ -967,7 +983,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// The collation an index key states, left out when it is the collation of the column the key indexes (G-155): PostgreSQL does not print a <c>COLLATE</c> that equals the
     /// column's own, so the live index never has it and a project that repeats it would differ from the database after every publish. A key on an expression keeps its collation.
     /// </summary>
-    private static string? KeyCollation(DatabaseModel model, IndexDefinition index, IndexKeyElementDefinition element)
+    private static string? KeyCollation(DatabaseModel model, string? schemaName, string? tableName, IndexKeyElementDefinition element)
     {
         if (element.CollationName is null)
         {
@@ -977,8 +993,8 @@ internal sealed class SemanticDiffNormalizationPass
         var collation = PreserveIdentifier(element.CollationName);
         if (element.Name is not null
             && element.RawExpression is null
-            && !string.IsNullOrWhiteSpace(index.TableName)
-            && model.Tables.TryGetValue(DatabaseModel.CreateKey(index.SchemaName, index.TableName), out var table)
+            && !string.IsNullOrWhiteSpace(tableName)
+            && model.Tables.TryGetValue(DatabaseModel.CreateKey(schemaName, tableName), out var table)
             && table.Columns.FirstOrDefault(column => string.Equals(column.Name, element.Name, StringComparison.Ordinal)) is { } indexed
             && CollationNames.Same(collation, indexed.CollationName))
         {

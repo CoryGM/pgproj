@@ -369,7 +369,7 @@ public sealed partial class PgQueryParser
             || (TryGetDirectBooleanProperty(element, "is_enforced", out var enforcedValue) && enforcedValue);
 
         var exclusionAccessMethod = TryGetDirectStringProperty(element, "access_method");
-        var exclusionElements = ExtractExclusionElements(element);
+        var exclusionElements = ExtractExclusionElements(element, statementSql, statementOffset);
         var rawExclusionPredicateExpression = TryGetDirectProperty(element, "where_clause", out var whereClauseElement)
             ? ReadExpressionText(whereClauseElement)
             : null;
@@ -555,7 +555,7 @@ public sealed partial class PgQueryParser
         }
     }
 
-    private static IReadOnlyList<ConstraintExclusionElementNode> ExtractExclusionElements(JsonElement element)
+    private static IReadOnlyList<ConstraintExclusionElementNode> ExtractExclusionElements(JsonElement element, string statementSql, int statementOffset)
     {
         if (!TryGetDirectProperty(element, "exclusions", out var exclusionsElement) || exclusionsElement.ValueKind != JsonValueKind.Array)
         {
@@ -595,7 +595,23 @@ public sealed partial class PgQueryParser
 
             var operatorName = ExtractQualifiedOperatorName(items[1]);
 
-            results.Add(new ConstraintExclusionElementNode(name, rawExpression, operatorName) { ExpressionAst = expressionAst });
+            // G-354: the element is an index key, with a key's collation, operator class and ordering; they were not read, so not deployed or compared.
+            var ordering = TryGetDirectStringProperty(indexElem, "ordering");
+            var nullsOrdering = TryGetDirectStringProperty(indexElem, "nulls_ordering");
+            results.Add(new ConstraintExclusionElementNode(name, rawExpression, operatorName)
+            {
+                ExpressionAst = expressionAst,
+                CollationName = TryGetQualifiedNameFromDirectProperty(indexElem, "collation"),
+                OperatorClassName = TryGetQualifiedNameFromDirectProperty(indexElem, "opclass"),
+                OperatorClassOptions = ExtractOperatorClassOptions(indexElem, statementSql, statementOffset),
+                IsDescending = string.Equals(ordering, "SORTBY_DESC", StringComparison.Ordinal),
+                NullsFirst = nullsOrdering switch
+                {
+                    "SORTBY_NULLS_FIRST" => true,
+                    "SORTBY_NULLS_LAST" => false,
+                    _ => null,
+                },
+            });
         }
 
         return results;

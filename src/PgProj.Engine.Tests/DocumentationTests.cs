@@ -531,6 +531,15 @@ public sealed class DocumentationTests
     }
 
     [TestMethod]
+    public void AnExclusionElementsCollationOperatorClassAndOrderingAreInItsDefinition()
+    {
+        // G-354: they are part of the constraint.
+        var document = Document("CREATE TABLE app.t (n text, CONSTRAINT t_ex EXCLUDE USING btree (n COLLATE \"C\" text_pattern_ops DESC NULLS LAST WITH =));");
+
+        Assert.AreEqual("n COLLATE C text_pattern_ops DESC NULLS LAST WITH =", document.Schemas[0].Tables[0].Constraints.Single(static constraint => constraint.Name == "t_ex").Definition);
+    }
+
+    [TestMethod]
     public void AConstraintsCommentIsItsDescriptionAndTagsInEveryFormat()
     {
         var document = Document("""

@@ -115,6 +115,8 @@ public sealed partial class LiveDatabaseModelLoader
                 "select ts.spcname from pg_catalog.pg_database d inner join pg_catalog.pg_tablespace ts on ts.oid = d.dattablespace where d.datname = current_database()",
                 connection);
             model.DefaultTablespaceName = (string?)await tablespaceCommand.ExecuteScalarAsync(cancellationToken);
+
+            await AttachKeyOperatorClassesAsync(connection, model, cancellationToken);
             return model;
         }
         finally
@@ -1711,6 +1713,61 @@ public sealed partial class LiveDatabaseModelLoader
         model.Indexes = model.Indexes.ToDictionary(
             static pair => pair.Key,
             pair => invalid.Contains((pair.Value.SchemaName ?? "public", pair.Value.Name)) ? pair.Value with { IsValid = false } : pair.Value,
+            PgProj.Parser.SqlIdentifiers.NameComparer);
+    }
+
+    /// <summary>
+    /// The operator class each key of each index and exclusion constraint uses (G-354), default or not, from <c>pg_index.indclass</c>: PostgreSQL leaves a default class
+    /// out of the definition the model is read from, so a project key that writes one (<c>text_ops</c>, <c>range_ops</c>) is compared with the class actually in use.
+    /// A class in <c>pg_catalog</c> or <c>public</c> is named without its schema, as the live read prints it (G-278).
+    /// </summary>
+    private static async Task AttachKeyOperatorClassesAsync(NpgsqlConnection connection, DatabaseModel model, CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            select ns.nspname, tbl.relname, idx.relname, con.conname,
+                   array(select case when opn.nspname in ('pg_catalog', 'public') then opc.opcname::text else opn.nspname || '.' || opc.opcname end
+                         from pg_catalog.unnest(ind.indclass::oid[]) with ordinality c(class_oid, ord)
+                         inner join pg_catalog.pg_opclass opc on opc.oid = c.class_oid
+                         inner join pg_catalog.pg_namespace opn on opn.oid = opc.opcnamespace
+                         where c.ord <= ind.indnkeyatts
+                         order by c.ord)
+            from pg_catalog.pg_index ind
+            inner join pg_catalog.pg_class idx on idx.oid = ind.indexrelid
+            inner join pg_catalog.pg_class tbl on tbl.oid = ind.indrelid
+            inner join pg_catalog.pg_namespace ns on ns.oid = tbl.relnamespace
+            left join pg_catalog.pg_constraint con on con.conindid = ind.indexrelid and con.contype = 'x'
+            where ns.nspname not in ('pg_catalog', 'information_schema') and ns.nspname not like 'pg_toast%'
+            """;
+        var byIndex = new Dictionary<(string Schema, string Name), string[]>();
+        var byConstraint = new Dictionary<(string Schema, string Table, string Name), string[]>();
+        await using (var command = new NpgsqlCommand(sql, connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var classes = reader.GetFieldValue<string[]>(4);
+                byIndex[(reader.GetString(0), reader.GetString(2))] = classes;
+                if (!reader.IsDBNull(3))
+                {
+                    byConstraint[(reader.GetString(0), reader.GetString(1), reader.GetString(3))] = classes;
+                }
+            }
+        }
+
+        model.Indexes = model.Indexes.ToDictionary(
+            static pair => pair.Key,
+            pair => byIndex.TryGetValue((pair.Value.SchemaName ?? "public", pair.Value.Name), out var classes) && classes.Length == pair.Value.KeyElements.Count
+                ? pair.Value with { KeyElements = [.. pair.Value.KeyElements.Select((element, k) => element with { ServerOperatorClassName = classes[k] })] }
+                : pair.Value,
+            PgProj.Parser.SqlIdentifiers.NameComparer);
+        model.Constraints = model.Constraints.ToDictionary(
+            static pair => pair.Key,
+            pair => pair.Value.ExclusionElements.Count > 0
+                && byConstraint.TryGetValue((pair.Value.SchemaName ?? "public", pair.Value.TableName ?? string.Empty, pair.Value.Name), out var classes)
+                && classes.Length == pair.Value.ExclusionElements.Count
+                ? pair.Value with { ExclusionElements = [.. pair.Value.ExclusionElements.Select((element, k) => element with { ServerOperatorClassName = classes[k] })] }
+                : pair.Value,
             PgProj.Parser.SqlIdentifiers.NameComparer);
     }
 

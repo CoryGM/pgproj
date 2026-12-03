@@ -127,7 +127,7 @@ internal sealed class ConstraintPass
             ForeignKeyUsesPeriod = node.ForeignKeyUsesPeriod,
             ExclusionAccessMethod = node.ExclusionAccessMethod,
             ExclusionElements = node.ExclusionElements
-                .Select(static element => new ConstraintExclusionElementDefinition(element.Name, element.RawExpression, element.OperatorName) { ExpressionAst = element.ExpressionAst })
+                .Select(ConstraintExclusionElementDefinition.FromNode)
                 .ToArray(),
             RawExclusionPredicateExpression = node.RawExclusionPredicateExpression,
             IndexStorageOptions = node.IndexStorageOptions,

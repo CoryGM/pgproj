@@ -18,6 +18,16 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   removing both dropped the collation first, which PostgreSQL refuses. Such an object, and a table whose partition key names a collation, is now
   created after the collation and dropped before it; an unqualified name is found along the `searchPath`. A changed collation that only such an object
   uses is now refused with a message, as one a column uses already was. The collations note lists the places not yet read.
+- **An exclusion constraint keeps its elements' collation, operator class and ordering:** `EXCLUDE USING btree (n COLLATE "C" WITH =)`,
+  `(n text_pattern_ops WITH =)` and `(n DESC NULLS LAST WITH =)` were deployed as `(n WITH =)`, a different constraint, and `diff` reported no
+  difference either way. Each element is now deployed as written and compared as an index key is, so a constraint an earlier version deployed without
+  them is found and recreated.
+- **An index key or exclusion element that writes a default operator class or a schema-qualified built-in collation converges:** PostgreSQL stores
+  `(n text_ops)` as `(n)` and `COLLATE pg_catalog."C"` as `COLLATE "C"`, so `diff` reported such an index as changed after every `publish`, which
+  dropped and created it again. A class the project writes is now compared with the class the database's key actually uses, and the collations are
+  compared as a column's are; both are still deployed as written.
+- **A quoted mixed-case operator class is deployed quoted:** an index key or exclusion element naming `"My_Ops"` was written as `My_Ops`, which
+  PostgreSQL folds to `my_ops`, and the publish failed. A plain class name is still written bare.
 
 ### Documentation
 

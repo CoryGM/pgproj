@@ -1355,14 +1355,11 @@ public sealed class DiffEngine
             return false;
         }
 
+        // G-354: each element is an index key, compared as one (its collation, operator class and ordering too), with its own operator.
         for (var i = 0; i < oldElements.Count; i++)
         {
-            var oldElement = oldElements[i];
-            var newElement = newElements[i];
-
-            if (!string.Equals(oldElement.Name, newElement.Name, StringComparison.Ordinal)
-                || !string.Equals(oldElement.NormalizedExpression ?? oldElement.RawExpression, newElement.NormalizedExpression ?? newElement.RawExpression, StringComparison.Ordinal)
-                || !string.Equals(oldElement.OperatorName, newElement.OperatorName, StringComparison.Ordinal))
+            if (!string.Equals(oldElements[i].OperatorName, newElements[i].OperatorName, StringComparison.Ordinal)
+                || !KeyElementsEqual([oldElements[i].AsKeyElement()], [newElements[i].AsKeyElement()]))
             {
                 return false;
             }
@@ -1374,7 +1371,12 @@ public sealed class DiffEngine
     private static string FormatExclusionElement(ConstraintExclusionElementDefinition element)
     {
         var name = element.Name ?? element.RawExpression ?? "<expr>";
-        return $"{name} WITH {element.OperatorName}";
+        var collation = string.IsNullOrWhiteSpace(element.CollationName) ? string.Empty : $" COLLATE {element.CollationName}";
+        var opclass = string.IsNullOrWhiteSpace(element.OperatorClassName) ? string.Empty : $" {element.OperatorClassName}";
+        var options = element.OperatorClassOptions.Count == 0 ? string.Empty : $" ({string.Join(", ", element.OperatorClassOptions)})";
+        var direction = element.IsDescending ? " DESC" : string.Empty;
+        var nulls = element.NullsFirst is null ? string.Empty : element.NullsFirst.Value ? " NULLS FIRST" : " NULLS LAST";
+        return $"{name}{collation}{opclass}{options}{direction}{nulls} WITH {element.OperatorName}";
     }
 
     private List<ModificationDetail> BuildIndexModificationDetails(IndexDefinition oldIndex, IndexDefinition newIndex)
@@ -1511,9 +1513,10 @@ public sealed class DiffEngine
             // G-351: a key with a top-level COLLATE is compared as PostgreSQL stores it: its collation the key's, a plain column under it a column key.
             if (!string.Equals(ComparedName(oldElement), ComparedName(newElement), StringComparison.Ordinal)
                 || !string.Equals(ComparedExpression(oldElement), ComparedExpression(newElement), StringComparison.Ordinal)
-                || !string.Equals(ComparedCollation(oldElement), ComparedCollation(newElement), StringComparison.Ordinal)
-                // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278).
-                || !OperatorClassNames.Same(oldElement.OperatorClassName, newElement.OperatorClassName)
+                // pg_catalog."C" and "C" are one collation, as for a column (G-354).
+                || !CollationNames.Same(ComparedCollation(oldElement), ComparedCollation(newElement))
+                // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278); a default class is the same as none (G-354).
+                || !OperatorClassesSame(oldElement, newElement)
                 || oldElement.IsDescending != newElement.IsDescending
                 || EffectiveNullsFirst(oldElement) != EffectiveNullsFirst(newElement)
                 || !SequenceEqual(oldElement.OperatorClassOptions.Select(OperatorClassOptionComparisonText), newElement.OperatorClassOptions.Select(OperatorClassOptionComparisonText)))
@@ -1523,6 +1526,28 @@ public sealed class DiffEngine
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether two keys' operator classes are the same class (G-278). A key read from a live database also carries the class it actually uses (G-354): PostgreSQL leaves
+    /// a default class out of the definition, so a key that writes a class is the same as a live key using that class, whether the definition printed it or not. A
+    /// class written without a schema is that class in whichever schema the live key's is in (an extension installed in its own schema).
+    /// </summary>
+    private static bool OperatorClassesSame(IndexKeyElementDefinition first, IndexKeyElementDefinition second)
+        => OperatorClassNames.Same(first.OperatorClassName, second.OperatorClassName)
+            || IsClassInUse(first.OperatorClassName, second.ServerOperatorClassName)
+            || IsClassInUse(second.OperatorClassName, first.ServerOperatorClassName);
+
+    private static bool IsClassInUse(string? written, string? inUse)
+    {
+        if (OperatorClassNames.Comparison(written).Length == 0 || string.IsNullOrWhiteSpace(inUse))
+        {
+            return false;
+        }
+
+        var name = OperatorClassNames.Comparison(written);
+        return string.Equals(name, inUse, StringComparison.Ordinal)
+            || (!name.Contains('.', StringComparison.Ordinal) && inUse.EndsWith("." + name, StringComparison.Ordinal));
     }
 
     private static string? ComparedName(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedColumnName : key.Name;
