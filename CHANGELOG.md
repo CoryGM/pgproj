@@ -6,6 +6,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Commands
+
+- **An index key written with a `COLLATE` around it converges:** `CREATE INDEX ... ((name COLLATE "und-x-icu"), id)` or `((lower(name) COLLATE "C"))`
+  was reported changed after every `publish` and dropped and created again, since PostgreSQL stores the `COLLATE` as the key's collation (and the first as
+  a plain column key). Such a key is now compared the way PostgreSQL stores it; another collation is still a change, and the index is deployed as you
+  wrote it.
+
 ### Documentation
 
 - **The README and the destructive-changes note say plainly that pgproj comes with no warranty:** a publish can drop objects and their data,

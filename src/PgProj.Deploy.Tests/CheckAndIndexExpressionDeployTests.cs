@@ -67,6 +67,19 @@ public sealed class CheckAndIndexExpressionDeployTests
         StringAssert.Contains(index, "WHERE a IN (1, 2) AND (b BETWEEN 1 AND 9 OR n IS NULL)");
     }
 
+    [TestMethod]
+    [DataRow("((name COLLATE \"und-x-icu\"), id)", "((name COLLATE \"und-x-icu\"), \"id\")")]
+    [DataRow("((lower(name) COLLATE \"C\"))", "((lower(name) COLLATE \"C\"))")]
+    public void AKeyWithATopLevelCollateIsDeployedAsWritten(string keys, string deployed)
+    {
+        // G-351 compares such a key as PostgreSQL stores it, and changes nothing in what is deployed.
+        var statements = Statements(DatabaseModel.Empty, Build($"CREATE TABLE public.team (id uuid, name text); CREATE INDEX team_idx ON public.team {keys};"));
+
+        Assert.IsTrue(
+            statements.Any(statement => statement.Contains($"CREATE INDEX \"team_idx\" ON \"public\".\"team\" USING btree {deployed};", StringComparison.Ordinal)),
+            string.Join("\n", statements));
+    }
+
     private static List<string> Statements(DatabaseModel oldModel, DatabaseModel newModel)
     {
         var batch = new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));

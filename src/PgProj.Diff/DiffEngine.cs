@@ -1388,7 +1388,7 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(IndexDefinition.IsUnique), oldIndex.IsUnique, newIndex.IsUnique);
         AddValueDifference(details, nameof(IndexDefinition.NullsNotDistinct), oldIndex.NullsNotDistinct, newIndex.NullsNotDistinct);
         AddValueDifference(details, nameof(IndexDefinition.Comment), oldIndex.Comment, newIndex.Comment, StringComparison.Ordinal);
-        AddOrderedListDifference(details, nameof(IndexDefinition.KeyColumns), oldIndex.KeyColumns, newIndex.KeyColumns);
+        AddOrderedListDifference(details, nameof(IndexDefinition.KeyColumns), ComparedKeyColumns(oldIndex), ComparedKeyColumns(newIndex));
         AddOrderedListDifference(details, nameof(IndexDefinition.IncludeColumns), oldIndex.IncludeColumns, newIndex.IncludeColumns);
         // An index a failed CREATE INDEX CONCURRENTLY left INVALID is not finished, whatever its definition (G-271): it is rebuilt.
         AddValueDifference(details, nameof(IndexDefinition.IsValid), oldIndex.IsValid, newIndex.IsValid);
@@ -1484,6 +1484,18 @@ public sealed class DiffEngine
         return (oldKeys, newKeys);
     }
 
+    /// <summary>
+    /// The key columns as PostgreSQL stores them (G-351): a key written <c>(name COLLATE "C")</c> is the column <c>name</c>, so it is one of them. An index with no
+    /// such key compares its key columns as they are.
+    /// </summary>
+    private static IReadOnlyList<string> ComparedKeyColumns(IndexDefinition index)
+        => index.KeyElements.Any(static key => key.HasTopLevelCollate)
+            ? index.KeyElements
+                .Select(static key => key.HasTopLevelCollate ? key.CollatedColumnName : key.Name)
+                .OfType<string>()
+                .ToArray()
+            : index.KeyColumns;
+
     private static bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements)
     {
         if (oldElements.Count != newElements.Count)
@@ -1496,12 +1508,10 @@ public sealed class DiffEngine
             var oldElement = oldElements[i];
             var newElement = newElements[i];
 
-            if (!string.Equals(oldElement.Name, newElement.Name, StringComparison.Ordinal)
-                || !string.Equals(
-                    oldElement.NormalizedExpression ?? oldElement.RawExpression,
-                    newElement.NormalizedExpression ?? newElement.RawExpression,
-                    StringComparison.Ordinal)
-                || !string.Equals(oldElement.CollationName, newElement.CollationName, StringComparison.Ordinal)
+            // G-351: a key with a top-level COLLATE is compared as PostgreSQL stores it: its collation the key's, a plain column under it a column key.
+            if (!string.Equals(ComparedName(oldElement), ComparedName(newElement), StringComparison.Ordinal)
+                || !string.Equals(ComparedExpression(oldElement), ComparedExpression(newElement), StringComparison.Ordinal)
+                || !string.Equals(ComparedCollation(oldElement), ComparedCollation(newElement), StringComparison.Ordinal)
                 // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278).
                 || !OperatorClassNames.Same(oldElement.OperatorClassName, newElement.OperatorClassName)
                 || oldElement.IsDescending != newElement.IsDescending
@@ -1514,6 +1524,13 @@ public sealed class DiffEngine
 
         return true;
     }
+
+    private static string? ComparedName(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedColumnName : key.Name;
+
+    private static string? ComparedExpression(IndexKeyElementDefinition key)
+        => key.HasTopLevelCollate && key.CollatedColumnName is not null ? null : key.NormalizedExpression ?? key.RawExpression;
+
+    private static string? ComparedCollation(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedCollationName : key.CollationName;
 
     /// <summary>
     /// Where an index key puts nulls, with the default applied (G-185): first for a descending key, last for an ascending one. PostgreSQL reads a key back

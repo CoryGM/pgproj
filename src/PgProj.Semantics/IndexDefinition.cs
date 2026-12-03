@@ -14,6 +14,21 @@ public sealed record IndexKeyElementDefinition(
     /// <summary>The comparison form of a key expression, built from its parsed tree (G-73). Null for a column or when there is no tree.</summary>
     public string? NormalizedExpression { get; init; }
 
+    /// <summary>
+    /// Whether the key's expression has a top-level <c>COLLATE</c>, which PostgreSQL stores as the key's collation (G-351); <see cref="CollatedColumnName"/> and
+    /// <see cref="CollatedCollationName"/> are then the key as PostgreSQL stores it, for comparison only: the key is deployed as written.
+    /// </summary>
+    public bool HasTopLevelCollate { get; init; }
+
+    /// <summary>The column a key such as <c>(name COLLATE "C")</c> is stored as (G-351); null when an expression is left under the <c>COLLATE</c>.</summary>
+    public string? CollatedColumnName { get; init; }
+
+    /// <summary>
+    /// The collation of a key with a top-level <c>COLLATE</c>, as PostgreSQL stores it (G-351): the one after the parentheses, else the outermost one inside;
+    /// left out, as <c>CollationName</c> is, when it is the indexed column's own (G-155).
+    /// </summary>
+    public string? CollatedCollationName { get; init; }
+
     private readonly PgProj.Parser.PlaceSlot<SemanticLocation> _location = PgProj.Parser.PlaceSlot<SemanticLocation>.Empty;
 
     /// <summary>

@@ -918,24 +918,49 @@ internal sealed class SemanticDiffNormalizationPass
                 NormalizedPredicateExpression = NormalizeTreeExpression(model, index.SchemaName, index.TableName, index.DeclarationNode?.PredicateAst),
                 IncludeColumns = PreserveOrderedIdentifierList(index.IncludeColumns),
                 KeyElements = index.KeyElements
-                    .Select((element, position) => element with
-                    {
-                        NormalizedExpression = element.RawExpression is null
-                            ? null
-                            : NormalizeTreeExpression(
-                                model,
-                                index.SchemaName,
-                                index.TableName,
-                                index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null),
-                        Name = element.Name is null ? null : PreserveIdentifier(element.Name),
-                        CollationName = KeyCollation(model, index, element),
-                        OperatorClassName = element.OperatorClassName is null ? null : PreserveIdentifier(element.OperatorClassName),
-                    })
+                    .Select((element, position) => NormalizeKeyElement(
+                        model,
+                        index,
+                        element,
+                        index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null))
                     .ToArray(),
             })
             .ToArray();
 
         ReplaceDefinitions(indexes, normalizedIndexes, keepSourceOrder: true);
+    }
+
+    private static IndexKeyElementDefinition NormalizeKeyElement(DatabaseModel model, IndexDefinition index, IndexKeyElementDefinition element, string? expressionAst)
+    {
+        var normalized = element with
+        {
+            NormalizedExpression = element.RawExpression is null ? null : NormalizeTreeExpression(model, index.SchemaName, index.TableName, expressionAst),
+            Name = element.Name is null ? null : PreserveIdentifier(element.Name),
+            CollationName = KeyCollation(model, index, element),
+            OperatorClassName = element.OperatorClassName is null ? null : PreserveIdentifier(element.OperatorClassName),
+        };
+
+        // G-351: a top-level COLLATE in the key's expression is the key's collation, as PostgreSQL stores it, and a plain column under it is a column key. The
+        // comparison uses that form; the written expression stays what is deployed.
+        if (element.RawExpression is null
+            || !IndexKeyCollate.TryStrip(expressionAst, out var innerCollation, out var column, out var remainderAst))
+        {
+            return normalized;
+        }
+
+        var collated = element with
+        {
+            Name = column is null ? null : PreserveIdentifier(column),
+            RawExpression = column is null ? element.RawExpression : null,
+            CollationName = element.CollationName ?? innerCollation,
+        };
+        return normalized with
+        {
+            HasTopLevelCollate = true,
+            CollatedColumnName = collated.Name,
+            CollatedCollationName = KeyCollation(model, index, collated),
+            NormalizedExpression = column is null ? NormalizeTreeExpression(model, index.SchemaName, index.TableName, remainderAst) : null,
+        };
     }
 
     /// <summary>
