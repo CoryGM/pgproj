@@ -15,6 +15,23 @@ it, and recreates them from the project after it, with a comment in the script s
 - **A generated column in the way is refused**, since PostgreSQL 16 can't change one in place: remove it in one publish, make the change, and add it back
   in the next.
 
+## A column's default
+
+When a column's type changes, PostgreSQL converts the column's default to the new type too, and refuses the change when it has no automatic cast for
+it (`text DEFAULT 'happy'` to an enum: `default for column "c" cannot be cast automatically to type mood`). So whenever a column's type changes and the
+database's column has a default, `publish` drops the default before the change and sets the project's after it:
+
+```sql
+ALTER TABLE "app"."visits" ALTER COLUMN "mood" DROP DEFAULT;
+ALTER TABLE "app"."visits" ALTER COLUMN "mood" TYPE app.mood USING "mood"::app.mood;
+ALTER TABLE "app"."visits" ALTER COLUMN "mood" SET DEFAULT 'happy';
+```
+
+- The project's default is set even when it is the one the database had (`integer DEFAULT 0` to `bigint DEFAULT 0`), and none is set when the
+  project's column has none.
+- A serial column keeps its `nextval(...)` default this way. An identity column has no default, and a domain's own default is the domain's, so neither is
+  touched.
+
 ## A function or procedure that has to be dropped
 
 A function or procedure whose return type or arguments change can only be changed by dropping it. Everything the database records as using it is taken

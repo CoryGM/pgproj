@@ -832,8 +832,7 @@ public sealed record class AlterOperation : SqlOperation
             // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356).
             // A column a type's rebuild has already moved to its new type is left alone (G-389).
             var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
-            // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389). The database's default has no cast either,
-            // so it is dropped before the move and the project's is set after it.
+            // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389).
             var textCast = retyped && altersType ? textCastColumns.GetValueOrDefault(newColumn.Name) : null;
             var defaultSetAside = false;
             if (altersType && newTable.PartitionKeyElements.Any(key => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(key.Name, newColumn.Name)))
@@ -847,7 +846,9 @@ public sealed record class AlterOperation : SqlOperation
                 // The collation is stated whenever the project states one: without it, PostgreSQL gives the column its new type's default collation (G-356).
                 // A column the project states none for takes that default, which is what it asks for. A collation change alone keeps the type, so needs no USING.
                 var collate = string.IsNullOrWhiteSpace(newColumn.CollationName) ? string.Empty : " COLLATE " + CreateOperation.QuoteDottedName(newColumn.CollationName);
-                if (textCast is not null && !oldColumn.IsGenerated && !string.IsNullOrWhiteSpace(oldColumn.RawDefaultExpression))
+                // PostgreSQL converts the database's default to the new type with an assignment cast, and refuses the change when there is none (text to an enum,
+                // one enum to another, G-389, G-391). So whenever the type changes, the default is dropped before and the project's is set after it.
+                if (retyped && !oldColumn.IsGenerated && !string.IsNullOrWhiteSpace(oldColumn.RawDefaultExpression))
                 {
                     statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP DEFAULT;");
                     defaultSetAside = true;
@@ -879,7 +880,8 @@ public sealed record class AlterOperation : SqlOperation
             }
 
             // The default is emitted as written, but whether it changed is decided on the comparison form, so
-            // PostgreSQL's rendering ('x'::text) of an unchanged default does not become a SET DEFAULT (G-56, G-102).
+            // PostgreSQL's rendering ('x'::text) of an unchanged default does not become a SET DEFAULT (G-56, G-102). A default dropped around a type change is
+            // set again from the project, changed or not (G-391).
             var newDefault = newColumn.IsGenerated ? null : newColumn.RawDefaultExpression;
             var (oldComparableDefault, newComparableDefault) = ColumnDefinition.GetComparableDefaultExpressions(oldColumn, newColumn);
             if (defaultSetAside)

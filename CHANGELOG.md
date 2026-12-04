@@ -158,6 +158,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
   renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
   expression is still a change.
+- **A column whose default cannot follow its new type is retyped:** PostgreSQL converts a column's default to the column's new type when the type
+  changes, and refuses the change when it has no automatic cast for it, so a column moved from `text DEFAULT 'happy'` to an enum `mood DEFAULT 'happy'`
+  failed with `default for column "c" cannot be cast automatically to type mood` and the publish rolled back. Whenever a column's type changes and the
+  database's column has a default, `publish` now drops the default before the type change and sets the project's after it (none, when the project's
+  column has none). A default that was unchanged is set again, and a second publish changes nothing. A serial or identity column, a domain's own
+  default, and a column with no default are not touched ([dependent objects](docs/notes/dependent-objects.md#a-columns-default)).
 - **A column moved from one enum type to another is published:** `publish` wrote `ALTER COLUMN ... TYPE feeling USING "c"::feeling`, and PostgreSQL has
   no cast from one enum type to another, so the publish failed with `cannot cast type mood to feeling` and rolled back. The column now moves through its
   text (`USING "c"::text::feeling`, `"c"::text[]::feeling[]` for an array), also when either side is a domain over an enum, and its default is dropped
