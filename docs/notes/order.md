@@ -8,6 +8,8 @@ Beyond the order the project declares, an object is created after what PostgreSQ
 
 - a **view** after the types its body names (a cast, a `JSON_TABLE` column), the sequences it reads as a table (`SELECT last_value FROM seq`), and, when it has a `GROUP BY`, the primary keys of the tables it reads (PostgreSQL checks that the other columns depend functionally on them);
 - a **domain** after the sequence its default names and the project function it calls;
+- a **function or procedure** after what its parameters' `DEFAULT`s name: a function they call, a type they cast to, a sequence (`nextval('s')`), a
+  collation, an operator, a text search configuration (PostgreSQL resolves a default when the routine is created, whatever its language);
 - a **PL/pgSQL routine** after the types and tables its `DECLARE` section names (`v mytype`, `r tbl%ROWTYPE`, `c tbl.col%TYPE`);
   (What the rest of its body names is not a dependency: [PL/pgSQL bodies](plpgsql-bodies.md).)
 - a **partitioned table** after the project functions its `PARTITION BY` expressions call;

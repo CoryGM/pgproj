@@ -314,6 +314,7 @@ public sealed partial class PgQueryParser
                         : null)
                 {
                     WrittenDataType = TryGetDirectProperty(functionParameter, "argType", out var argumentType) ? ReadTypeText(argumentType) : null,
+                    DefaultExpressionAst = TryGetDirectProperty(functionParameter, "defexpr", out var defaultTree) ? defaultTree.GetRawText() : null,
                 });
             }
         }

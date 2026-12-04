@@ -274,6 +274,7 @@ public sealed class DependencyAnalyzer
                 AddTableDependencies(model, function.SchemaName, function.ReferencedTables, dependencyIds);
                 AddBodySequenceDependencies(model, function.SchemaName, function.Language, function.RawBody, dependencyIds);
                 AddDeclaredVariableDependencies(model, function.SchemaName, function.Language, function.RawBody, dependencyIds);
+                AddParameterDefaultDependencies(model, function.SchemaName, function.Signature, dependencyIds);
 
                 // A base type's support function is created before the type, which needs it, while a shell stands in for the type (G-267): the type and its
                 // functions refer to each other, and the edge from the function is the one that goes.
@@ -306,6 +307,7 @@ public sealed class DependencyAnalyzer
                 AddBodySequenceDependencies(model, procedure.SchemaName, procedure.Language, procedure.RawBody, dependencyIds);
                 AddDeclaredVariableDependencies(model, procedure.SchemaName, procedure.Language, procedure.RawBody, dependencyIds);
                 AddCalledProcedureDependencies(model, procedure, dependencyIds);
+                AddParameterDefaultDependencies(model, procedure.SchemaName, procedure.Signature, dependencyIds);
                 break;
 
             case IndexDefinition index:
@@ -940,8 +942,8 @@ public sealed class DependencyAnalyzer
             IndexDefinition index => index.KeyElements.Select(static element => element.RawExpression).Append(index.RawPredicateExpression),
             ConstraintDefinition constraint => [constraint.CheckExpressionNode?.Text, constraint.RawExclusionPredicateExpression],
             ViewDefinition view => [view.RawBodyExpression],
-            FunctionDefinition function => [function.RawBody],
-            ProcedureDefinition procedure => [procedure.RawBody],
+            FunctionDefinition function => ParameterDefaults(function.Signature).Append(function.RawBody),
+            ProcedureDefinition procedure => ParameterDefaults(procedure.Signature).Append(procedure.RawBody),
             TriggerDefinition trigger => [trigger.RawWhenCondition],
             PolicyDefinition policy => [policy.RawUsingExpression, policy.RawWithCheckExpression],
             _ => [],
@@ -960,6 +962,31 @@ public sealed class DependencyAnalyzer
             }
         }
     }
+
+    /// <summary>
+    /// A routine parameter's <c>DEFAULT</c> is resolved when the routine is created, whatever its language, so what it names comes first and is dropped
+    /// after it (G-370): a function it calls, a type it casts to, an operator, a sequence it names (<c>nextval('s')</c>). Its collations are read with the
+    /// other expressions' (<see cref="ExpressionCollations"/>), its text search configurations by <see cref="AddTextSearchConfigurationDependencies"/>.
+    /// </summary>
+    private static void AddParameterDefaultDependencies(DatabaseModel model, string? schemaName, PgProj.Parser.RoutineSignature? signature, ISet<string> dependencyIds)
+    {
+        if (signature is null || signature.Parameters.All(static parameter => parameter.DefaultExpressionAst is null && parameter.DefaultExpression is null))
+        {
+            return;
+        }
+
+        var names = ExpressionReferences.Of(model, schemaName, signature.Parameters.Select(static parameter => parameter.DefaultExpressionAst));
+        AddFunctionDependencies(model, schemaName, names.Functions, dependencyIds);
+        AddTypeDependencies(model, schemaName, names.Types, dependencyIds);
+        AddOperatorDependencies(model, names.OperatorKeys, dependencyIds);
+        foreach (var text in ParameterDefaults(signature))
+        {
+            AddSequencesNamedIn(model, schemaName, text, dependencyIds);
+        }
+    }
+
+    private static IEnumerable<string?> ParameterDefaults(PgProj.Parser.RoutineSignature? signature)
+        => signature?.Parameters.Select(static parameter => parameter.DefaultExpression) ?? [];
 
     private static void AddTableDependency(DatabaseModel model, string? schemaName, string? reference, ISet<string> dependencyIds)
     {

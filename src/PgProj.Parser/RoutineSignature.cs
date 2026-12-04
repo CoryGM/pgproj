@@ -16,6 +16,14 @@ public sealed record RoutineParameter(
     public string? WrittenDataType { get; init; }
 
     /// <summary>
+    /// pg_query's tree for <see cref="DefaultExpression"/>, so what the default names (a function, a cast's type, an operator, a collation) can be read
+    /// from it (G-370): PostgreSQL resolves a parameter's default when the routine is created. Null when there is no default. Not compared, and not in
+    /// <c>--dump-model</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DefaultExpressionAst { get; init; }
+
+    /// <summary>
     /// An argument of the routine: not an <c>OUT</c> parameter and not a <c>RETURNS TABLE</c> column (mode <c>TABLE</c>, G-198), which are part of
     /// the result. Only arguments identify an overload and are written in <c>DROP</c>, <c>COMMENT</c>, <c>OWNER</c>, and <c>GRANT</c>.
     /// </summary>

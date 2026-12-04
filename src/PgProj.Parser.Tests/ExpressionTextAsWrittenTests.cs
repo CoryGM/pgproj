@@ -28,6 +28,18 @@ public sealed class ExpressionTextAsWrittenTests
     }
 
     [TestMethod]
+    public void ARoutineParameterDefaultKeepsItsTree()
+    {
+        // G-370: what a parameter's default names is read from its tree, for the order of the publish.
+        var tree = new PgQueryParser().Parse("CREATE PROCEDURE p(a int, b int DEFAULT app.f1(1)) LANGUAGE sql AS $$ SELECT 1 $$;");
+
+        var parameters = tree.Procedures.Single().Signature!.Parameters;
+        Assert.IsNull(parameters[0].DefaultExpressionAst);
+        StringAssert.Contains(parameters[1].DefaultExpressionAst, "\"FuncCall\"");
+        StringAssert.Contains(parameters[1].DefaultExpressionAst, "\"f1\"");
+    }
+
+    [TestMethod]
     public void AnExclusionConstraintsExpressionElementIsAsWrittenWithItsTree()
     {
         var tree = new PgQueryParser().Parse("CREATE TABLE t (a int, r int4range, EXCLUDE USING gist ((CASE WHEN a > 0 THEN 1 ELSE 2 END) WITH =, r WITH &&));");

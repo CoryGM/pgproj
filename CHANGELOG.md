@@ -66,6 +66,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **A routine is created after what its parameters' defaults name:** a `DEFAULT` that calls another function (`x int DEFAULT app.f1(1)`), casts to
+  a project type, or names a sequence, collation, operator or text search configuration gave the function or procedure no dependency on it. A fresh
+  `publish` could create the routine first and fail, and removing both could drop the named object first, which PostgreSQL refuses. PostgreSQL
+  resolves a parameter's default when the routine is created, whatever its language, so the routine is now created after what the default names and
+  dropped before it.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

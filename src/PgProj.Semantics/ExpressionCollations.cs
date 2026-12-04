@@ -40,8 +40,9 @@ public static class ExpressionCollations
                 .Concat(table.DeclarationNode is TableNode declared ? declared.InheritedColumnDefaults.Select(static inherited => inherited.ExpressionAst) : []),
             ViewDefinition { DeclarationNode: ViewNode view } => [view.QueryAst],
             RuleDefinition { DeclarationNode: RuleNode rule } => [rule.QueryAst],
-            FunctionDefinition { DeclarationNode: FunctionNode function } => [function.BodyAst],
-            ProcedureDefinition { DeclarationNode: ProcedureNode procedure } => [procedure.BodyAst],
+            // A parameter's DEFAULT is resolved when the routine is created too (G-370).
+            FunctionDefinition { DeclarationNode: FunctionNode function } => ParameterDefaults(function.Signature).Append(function.BodyAst),
+            ProcedureDefinition { DeclarationNode: ProcedureNode procedure } => ParameterDefaults(procedure.Signature).Append(procedure.BodyAst),
             TypeDefinition type => type.DomainCheckConstraints.Select(static check => check.ExpressionAst),
             PolicyDefinition { DeclarationNode: PolicyNode policy } => [policy.UsingExpressionAst, policy.WithCheckExpressionAst],
             TriggerDefinition { DeclarationNode: TriggerNode trigger } => [trigger.WhenConditionAst],
@@ -49,6 +50,9 @@ public static class ExpressionCollations
             PublicationDefinition { DeclarationNode: PublicationNode publication } => publication.Tables.Select(static table => table.FilterAst),
             _ => [],
         };
+
+    private static IEnumerable<string?> ParameterDefaults(RoutineSignature? signature)
+        => signature?.Parameters.Select(static parameter => parameter.DefaultExpressionAst) ?? [];
 
     private static void Collect(string? tree, HashSet<string> names)
     {

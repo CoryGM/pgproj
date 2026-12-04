@@ -1,0 +1,37 @@
+namespace PgProj.Semantics;
+
+/// <summary>
+/// What a set of expression trees names, for ordering (G-370): the functions they call and the types they cast to, as written, and the keys of the
+/// project operators they use. Read from pg_query's trees with <see cref="ExpressionAstReader"/>, so a word inside a string literal is no name. It is
+/// for the dependency graph only: it binds nothing onto the model and reports nothing, so a name that is no project object simply adds no edge.
+/// </summary>
+public static class ExpressionReferences
+{
+    /// <summary>The names found in the trees.</summary>
+    public sealed record Names(IReadOnlyList<string> Functions, IReadOnlyList<string> Types, IReadOnlyList<string> OperatorKeys);
+
+    /// <summary>The functions, types, and project operators <paramref name="trees"/> name; an operator is resolved from <paramref name="contextSchema"/>.</summary>
+    public static Names Of(DatabaseModel model, string? contextSchema, IEnumerable<string?> trees)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(trees);
+
+        var functions = new List<string>();
+        var types = new List<string>();
+        var operators = new List<string>();
+        foreach (var tree in trees)
+        {
+            if (string.IsNullOrWhiteSpace(tree))
+            {
+                continue;
+            }
+
+            var references = ExpressionAstReader.Collect(tree);
+            functions.AddRange(references.Functions);
+            types.AddRange(references.Types);
+            operators.AddRange(references.Operators);
+        }
+
+        return new Names(functions, types, operators.Count == 0 ? [] : OperatorReferences.Resolve(model, operators, contextSchema));
+    }
+}
