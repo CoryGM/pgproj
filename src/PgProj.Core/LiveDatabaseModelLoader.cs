@@ -105,6 +105,7 @@ public sealed partial class LiveDatabaseModelLoader
             ServerCheckConstraintRenderer.AttachLiveRenderings(model, constraints);
             ServerRuleRenderer.AttachLiveRenderings(model, rules);
             ServerPolicyRenderer.AttachLiveRenderings(model, policies);
+            ServerTriggerConditionRenderer.AttachLiveRenderings(model);
             ServerRoutineBodyRenderer.AttachLiveRenderings(model);
 
             await using var roleCommand = new NpgsqlCommand("select current_user", connection);

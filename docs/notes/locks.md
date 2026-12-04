@@ -35,6 +35,10 @@ Run it again later. The value is any duration PostgreSQL's `lock_timeout` takes:
 
 The timeout bounds the wait for a lock, not how long a statement runs once it has the lock: a rewrite named above still takes as long as it takes. For indexes and constraints, `--concurrently` (below) avoids the long lock.
 
+### Locks `diff` takes
+
+To compare a trigger's `WHEN` condition as PostgreSQL prints it, `diff` and `publish` put the project's trigger in place of the live one inside a transaction that is rolled back ([triggers](triggers.md)). Dropping a trigger locks its table (`ACCESS EXCLUSIVE`), so each trigger is rendered in a transaction of its own, which holds the lock only for that rendering and waits at most 2 seconds for it; past that, the trigger is compared without the rendering. `--lock-timeout` does not change it.
+
 ## `--concurrently`
 
 `publish --execute --concurrently` takes the slow part of new indexes and constraints on tables that already exist out of the transaction. The transaction runs first and commits; then each of these statements runs on its own, one at a time:

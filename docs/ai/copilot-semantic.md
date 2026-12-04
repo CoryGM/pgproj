@@ -175,7 +175,7 @@ to files. New support always starts by reading more from PgQuery's JSON, then mo
 
 | Need | Mechanism |
 |---|---|
-| Compare something PostgreSQL rewrites | `RolledBackRendering` (savepoint per object inside a transaction that is always rolled back) with a `Server*Renderer` per kind in `src/PgProj.Core` (`View`, `RoutineBody`, `Default`, `GeneratedExpression`, `IndexPredicate`, `PartitionBound`, `Rule`); the live side carries the rendering it was read with. A role without the privilege falls back to comparing text. |
+| Compare something PostgreSQL rewrites | `RolledBackRendering` (savepoint per object inside a transaction that is always rolled back) with a `Server*Renderer` per kind in `src/PgProj.Core` (`View`, `RoutineBody`, `Default`, `GeneratedExpression`, `IndexPredicate`, `PartitionBound`, `CheckConstraint`, `DomainCheck`, `Rule`, `Policy`, `TriggerCondition`); the live side carries the rendering it was read with. A role without the privilege falls back to comparing text. |
 | Take dependents out of the way of a drop or retype, and put them back | `LiveDatabaseModelLoader.ReadDependenciesAsync` and `ReadRoutineDependenciesAsync` read `pg_depend` into `LiveDependency` (`ReferencedKind`: `relation`, `routine`, `operator`); `ScriptGenerator.FindDependentRebuilds` decides, `BlockedOperation` refuses what the project does not have. |
 | A column list for something that copies another's columns | `PartitionColumnInheritancePass` (partitions), `TypedTableExpansion` (typed tables). |
 | Comparison form of an expression | `NormalizeTreeExpression` / `TriggerWhenConditionCanonicalizer`; a comparison-only form beside the raw one (§3). |

@@ -21,6 +21,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A trigger whose `WHEN` holds a row comparison converges:** `WHEN ((OLD.a, OLD.b) IS DISTINCT FROM (NEW.a, NEW.b))` (and `ROW(...)`, `IS NOT
+  DISTINCT FROM`, `=`, `<>`, `<` between rows) was reported changed after every `publish`, and dropped and created again, since PostgreSQL stores it one
+  column at a time. A trigger's condition is now compared as the server prints it, the project's rendered in a transaction that is rolled back, as
+  policies and index predicates are.
 - **An index key written with a `COLLATE` around it converges:** `CREATE INDEX ... ((name COLLATE "und-x-icu"), id)` or `((lower(name) COLLATE "C"))`
   was reported changed after every `publish` and dropped and created again, since PostgreSQL stores the `COLLATE` as the key's collation (and the first as
   a plain column key). Such a key is now compared the way PostgreSQL stores it; another collation is still a change, and the index is deployed as you

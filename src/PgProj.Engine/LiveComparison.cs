@@ -64,6 +64,7 @@ internal sealed class LiveComparison
         await RenderProjectCheckConstraintsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectRulesAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectPoliciesAsync(connection, projectModel, liveModel, cancellationToken);
+        await RenderProjectTriggerConditionsAsync(connection, projectModel, liveModel, cancellationToken);
         // A base type's LIKE, which the database stores as the values it copies (G-267).
         await ServerBaseTypeLikeResolver.ResolveAsync(connection, projectModel, cancellationToken);
         return (liveModel, _diffEngine.Diff(liveModel, projectModel));
@@ -194,6 +195,9 @@ internal sealed class LiveComparison
 
     public Task RenderProjectPoliciesAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
         => new ServerPolicyRenderer().RenderAsync(connection, projectModel, liveModel, cancellationToken);
+
+    public Task RenderProjectTriggerConditionsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
+        => new ServerTriggerConditionRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     /// <summary>
     /// The schemas <c>diff</c>/<c>publish</c> scope their live database read to (G-85): empty when the project's <c>pgproj.json</c> never populates <c>schemas</c>,

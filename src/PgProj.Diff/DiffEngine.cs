@@ -2068,8 +2068,11 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(TriggerDefinition.OldTransitionTable), oldTrigger.OldTransitionTable, newTrigger.OldTransitionTable, StringComparison.Ordinal);
         AddValueDifference(details, nameof(TriggerDefinition.NewTransitionTable), oldTrigger.NewTransitionTable, newTrigger.NewTransitionTable, StringComparison.Ordinal);
 
-        // Compared on the canonical form; the values shown are the conditions as written.
-        if (!string.Equals(oldTrigger.NormalizedWhenCondition, newTrigger.NormalizedWhenCondition, StringComparison.Ordinal))
+        // Compared on PostgreSQL's renderings when both have one (G-352), otherwise on the canonical form; the values shown are the conditions as written.
+        var sameWhenCondition = oldTrigger.ServerRenderedWhenCondition is not null && newTrigger.ServerRenderedWhenCondition is not null
+            ? string.Equals(oldTrigger.ServerRenderedWhenCondition, newTrigger.ServerRenderedWhenCondition, StringComparison.Ordinal)
+            : string.Equals(oldTrigger.NormalizedWhenCondition, newTrigger.NormalizedWhenCondition, StringComparison.Ordinal);
+        if (!sameWhenCondition)
         {
             AddOrUpdateDetail(details, "WhenCondition", oldTrigger.RawWhenCondition, newTrigger.RawWhenCondition);
         }
