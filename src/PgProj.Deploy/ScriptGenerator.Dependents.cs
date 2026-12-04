@@ -498,6 +498,92 @@ public sealed partial class ScriptGenerator
         return edgeAdded;
     }
 
+    /// <summary>
+    /// What PostgreSQL drops with a view that this publish drops and creates again (G-171, G-367): its triggers and rules, and a materialized view's indexes and
+    /// extended statistics. Each one the project keeps is made a rebuild of its own, dropped before the view and created again after it with its comment, state,
+    /// and owner; one the project removes is dropped before the view. The views are those changed in a way that drops them (<see cref="IsViewDroppedByItsChange"/>)
+    /// and those rebuilt around a change (<paramref name="forcedRebuilds"/>, G-103). The project's graph has no edge from a trigger, rule, or statistics object to
+    /// its view, so one is added where needed; true when any was, so the order must be computed again.
+    /// </summary>
+    private static bool AddRebuiltViewDependents(
+        DependencyGraph graph,
+        IEnumerable<ModifiedChange> modifiedChanges,
+        Dictionary<string, ModifiedChange> modifiedByNodeId,
+        IReadOnlyDictionary<string, AddedChange> addedByNodeId,
+        IReadOnlyDictionary<string, RemovedChange> removedByNodeId,
+        HashSet<string> forcedRebuilds,
+        Dictionary<string, string> reasons)
+    {
+        var views = modifiedChanges.Where(IsViewDroppedByItsChange).Select(static change => change.NodeId)
+            .Concat(forcedRebuilds.Where(key => graph.IsTargetNode(key) && graph.Nodes.TryGetValue(key, out var node) && node.SemanticNode is ViewDefinition))
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (views.Length == 0)
+        {
+            return false;
+        }
+
+        var edgeAdded = false;
+        foreach (var viewKey in views)
+        {
+            var materialized = graph.Nodes.TryGetValue(viewKey, out var viewNode) && viewNode.SemanticNode is ViewDefinition { IsMaterialized: true };
+            var what = materialized ? "materialized view" : "view";
+            foreach (var dependent in graph.Nodes.Values
+                .Where(node => !string.Equals(node.NodeId, viewKey, StringComparison.Ordinal) && IsCarriedWithView(node.SemanticNode, viewKey))
+                .OrderBy(static node => node.NodeId, StringComparer.OrdinalIgnoreCase)
+                .ToArray())
+            {
+                if (addedByNodeId.ContainsKey(dependent.NodeId))
+                {
+                    continue;
+                }
+
+                if (!graph.GetDependencies(dependent.NodeId).Any(node => string.Equals(node.NodeId, viewKey, StringComparison.Ordinal))
+                    && !Reaches(graph, viewKey, dependent.NodeId))
+                {
+                    graph.AddEdge(dependent.NodeId, viewKey);
+                    edgeAdded = true;
+                }
+
+                if (!graph.IsTargetNode(dependent.NodeId) || removedByNodeId.ContainsKey(dependent.NodeId) || !forcedRebuilds.Add(dependent.NodeId))
+                {
+                    continue;
+                }
+
+                reasons[dependent.NodeId] = $"its {what} {viewKey} is dropped and created again";
+                if (!modifiedByNodeId.ContainsKey(dependent.NodeId))
+                {
+                    modifiedByNodeId[dependent.NodeId] = new ModifiedChange
+                    {
+                        NodeId = dependent.NodeId,
+                        NodeKind = ChangeRecord.MapKind(dependent.SemanticNode),
+                        OldNode = dependent.SemanticNode,
+                        NewNode = dependent.SemanticNode,
+                        Details = [],
+                    };
+                }
+            }
+        }
+
+        return edgeAdded;
+    }
+
+    /// <summary>True when PostgreSQL drops <paramref name="node"/> with the view <paramref name="viewKey"/> (G-367): a trigger or rule on it, an index or extended statistics on it.</summary>
+    private static bool IsCarriedWithView(ISemanticNode node, string viewKey)
+    {
+        var (schemaName, relationName) = node switch
+        {
+            TriggerDefinition trigger => (trigger.SchemaName, trigger.TableName),
+            RuleDefinition rule => (rule.SchemaName, rule.TableName),
+            IndexDefinition index => (index.SchemaName, index.TableName),
+            StatisticsDefinition statistics => (statistics.TableSchemaName ?? statistics.SchemaName, statistics.TableName),
+            _ => (null, null),
+        };
+        return !string.IsNullOrWhiteSpace(relationName)
+            && string.Equals(DatabaseModel.CreateKey(schemaName, relationName), viewKey, StringComparison.Ordinal);
+    }
+
     /// <summary>A key a foreign key can reference (G-368): a primary key, a unique constraint, or a unique index.</summary>
     private static bool IsReferenceableKey(ISemanticNode node)
         => node switch

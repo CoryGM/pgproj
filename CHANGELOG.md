@@ -106,6 +106,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `publish` could create the routine first and fail, and removing both could drop the named object first, which PostgreSQL refuses. PostgreSQL
   resolves a parameter's default when the routine is created, whatever its language, so the routine is now created after what the default names and
   dropped before it.
+- **A view that `publish` rebuilds keeps its triggers, rules, indexes and statistics:** a view dropped and created again around a change to a column it
+  reads, or because its own columns change, lost its `INSTEAD OF` triggers and its rules, since PostgreSQL drops them with the view, so writes through
+  it failed and a `DO INSTEAD NOTHING` rule stopped blocking; a materialized view rebuilt around a column change lost its indexes (and
+  `REFRESH ... CONCURRENTLY` failed), and any rebuilt materialized view lost its extended statistics. Each one is now dropped first and created again
+  after the view, with its comment and owner. A materialized view whose only change is its column comments, storage, tablespace or access method no
+  longer drops and recreates its indexes.
 - **A primary key or unique constraint that a foreign key references can be changed:** a change that drops and adds the key again (`INCLUDE`
   columns, `NULLS NOT DISTINCT`), or a unique index the same way, made `publish --execute` stop with "cannot drop constraint ... because other objects
   depend on it" and roll back. The foreign keys that reference it are now dropped first and added again after it, as the project writes them, with

@@ -9,6 +9,9 @@ it, and recreates them from the project after it, with a comment in the script s
 - **What the project does not have is refused.** A view in the way that the project doesn't define (another project's, outside `schemas`) makes
   `publish` refuse before anything runs, naming it.
 - **A materialized view is recomputed** when it is recreated this way, so the change needs `--allow-destructive`.
+- **What hangs on a recreated view comes back.** PostgreSQL drops a view's triggers (`INSTEAD OF`) and rules with it, and a materialized view's
+  indexes and extended statistics. Each one the project keeps is dropped first and created again after the view, with its comment and owner; a
+  comment on a rule is not modeled, so it is not put back. The same holds for a view dropped and created again because its own columns change (below).
 - **A generated column in the way is refused**, since PostgreSQL 16 can't change one in place: remove it in one publish, make the change, and add it back
   in the next.
 

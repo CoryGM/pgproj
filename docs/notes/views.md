@@ -30,8 +30,10 @@ project) loses its defaults.
 **Indexes.** A materialized view can have indexes (`CREATE [UNIQUE] INDEX ... ON schema.mv (...)`, with expressions and a `WHERE` predicate). They are
 created after the view, compared, changed, and removed like a table's, and `init` writes them into the view's file.
 
-- A change that drops the view and creates it again also drops its indexes and creates them again after it, in the same publish, so the unique index
-  `REFRESH MATERIALIZED VIEW CONCURRENTLY` needs is still there. A change to only the view's comment keeps the view and its indexes.
+- A change that drops the view and creates it again, its own or a change to a column it reads ([dependent objects](dependent-objects.md)), also drops
+  its indexes and extended statistics and creates them again after it, with their comments and owners, in the same publish, so the unique index
+  `REFRESH MATERIALIZED VIEW CONCURRENTLY` needs is still there. A change to only the view's comment, column comments, storage parameters, tablespace,
+  or access method keeps the view, its indexes, and its statistics.
 - The view's output columns are not modeled, so an index's column names are not checked against the view's query.
 
 **Storage.** Storage parameters (`WITH (fillfactor = 50)`) and `WITH NO DATA` are deployed as written.

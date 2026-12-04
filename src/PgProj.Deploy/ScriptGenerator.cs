@@ -151,36 +151,11 @@ public sealed partial class ScriptGenerator
             }
         }
 
-        // A materialized view is dropped to be changed, and its indexes go with it, so each one the project keeps is dropped explicitly first and created
-        // again after the view (G-171); left alone, the next publish would have to add them.
+        // A view dropped to be created again takes its triggers and rules with it, and a materialized view its indexes and extended statistics, so each one the
+        // project keeps is dropped explicitly first and created again after the view (G-171, G-367): a materialized view changed, a view whose columns change
+        // (G-104), and one rebuilt around a change (G-103) alike; left alone, the next publish would have to add them.
         var indexReasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        foreach (var viewChange in modifiedChanges.Where(change => change.NewNode is ViewDefinition { IsMaterialized: true } && !IsCommentOnlyChange<ViewDefinition>(change, nameof(ViewDefinition.Comment))))
-        {
-            foreach (var dependent in graph.GetDependents(viewChange.NodeId))
-            {
-                if (dependent.SemanticNode is not IndexDefinition index
-                    || !graph.IsTargetNode(dependent.NodeId)
-                    || addedByNodeId.ContainsKey(dependent.NodeId)
-                    || removedByNodeId.ContainsKey(dependent.NodeId)
-                    || !forcedRebuilds.Add(dependent.NodeId))
-                {
-                    continue;
-                }
-
-                indexReasons[dependent.NodeId] = $"its materialized view {viewChange.NodeId} is dropped and created again";
-                if (!modifiedByNodeId.ContainsKey(dependent.NodeId))
-                {
-                    modifiedByNodeId[dependent.NodeId] = new ModifiedChange
-                    {
-                        NodeId = dependent.NodeId,
-                        NodeKind = ChangeRecord.MapKind(index),
-                        OldNode = index,
-                        NewNode = index,
-                        Details = [],
-                    };
-                }
-            }
-        }
+        var viewDependentEdges = AddRebuiltViewDependents(graph, modifiedChanges, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
 
         // A check or an index with a predicate or expression on a swapped column compares it with the old type's labels, so it is dropped before the swap
         // and created again after (G-191); a plain index or key moves with the column.
@@ -210,7 +185,7 @@ public sealed partial class ScriptGenerator
 
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
         // for one), so the order drops it first and creates it after the routine anyway.
-        if (droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines))
+        if ((droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines)) || viewDependentEdges)
         {
             orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         }
@@ -917,9 +892,7 @@ public sealed partial class ScriptGenerator
         var columnRenames = modified.OldNode is ViewDefinition { IsMaterialized: false } renamedOld && modified.NewNode is ViewDefinition { IsMaterialized: false } renamedNew
             ? ViewColumnRenames.Plan(renamedOld.ServerOutputColumns, renamedNew.ServerOutputColumns) ?? []
             : [];
-        var requiresDropAndCreate = modified.OldNode is not ViewDefinition { IsMaterialized: false } oldView
-            || modified.NewNode is not ViewDefinition { IsMaterialized: false } newView
-            || (columnRenames.Count == 0 && !oldView.OutputColumnNames.SequenceEqual(newView.OutputColumnNames, StringComparer.Ordinal));
+        var requiresDropAndCreate = RequiresViewDropAndCreate(modified, columnRenames);
 
         if (requiresDropAndCreate)
         {
@@ -942,6 +915,31 @@ public sealed partial class ScriptGenerator
             PreviousColumnDefaults = requiresDropAndCreate ? null : RenamedColumnComments((modified.OldNode as ViewDefinition)?.ColumnDefaults, columnRenames),
             ViewColumnRenames = requiresDropAndCreate ? [] : columnRenames,
         });
+    }
+
+    /// <summary>
+    /// True when a modified view that is not altered in place is dropped and created again rather than replaced (G-104): a materialized view, or a view whose
+    /// output columns change in a way <c>CREATE OR REPLACE VIEW</c> cannot make and that are not only renamed (<paramref name="columnRenames"/>, G-276).
+    /// </summary>
+    private static bool RequiresViewDropAndCreate(ModifiedChange modified, IReadOnlyList<(string From, string To)> columnRenames)
+        => modified.OldNode is not ViewDefinition { IsMaterialized: false } oldView
+            || modified.NewNode is not ViewDefinition { IsMaterialized: false } newView
+            || (columnRenames.Count == 0 && !oldView.OutputColumnNames.SequenceEqual(newView.OutputColumnNames, StringComparer.Ordinal));
+
+    /// <summary>True when a modified view is dropped and created again by its own change (G-104, G-171): see <see cref="AddModifiedViewOperations"/>.</summary>
+    private static bool IsViewDroppedByItsChange(ModifiedChange modified)
+    {
+        if (modified.NewNode is ViewDefinition { IsMaterialized: true })
+        {
+            return !IsChangeOnlyTo<ViewDefinition>(modified, nameof(ViewDefinition.Comment), nameof(ViewDefinition.ColumnComments), nameof(ViewDefinition.StorageOptions), nameof(ViewDefinition.TablespaceName), nameof(ViewDefinition.AccessMethod));
+        }
+
+        if (modified.OldNode is not ViewDefinition { IsMaterialized: false } oldView || modified.NewNode is not ViewDefinition { IsMaterialized: false } newView)
+        {
+            return modified.NewNode is ViewDefinition;
+        }
+
+        return RequiresViewDropAndCreate(modified, ViewColumnRenames.Plan(oldView.ServerOutputColumns, newView.ServerOutputColumns) ?? []);
     }
 
     /// <summary>A view's column comments under the names its columns are renamed to (G-276), since a rename keeps the comment.</summary>
