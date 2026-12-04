@@ -587,9 +587,16 @@ public sealed partial class PgQueryParser
         }
 
         var isNullable = TryGetColumnNullability(element);
+        // Where the column's name is written in the statement, so its clauses are read from its own definition, not from another column whose
+        // name has the same letters (G-377: ID and "ID").
+        var columnPosition = LocationOf(element, "ColumnDef") is int columnLocation
+            && s_context is { } columnContext
+            && string.Equals(columnContext.StatementSql, statementSql, StringComparison.Ordinal)
+                ? columnLocation - columnContext.StatementOffset
+                : (int?)null;
         // pg_query reports a column DEFAULT in the column's constraints list, and the SQL renderer is lossy, so the
         // expression is read verbatim from the statement text (G-56).
-        var rawDefaultExpression = ColumnDefaultTextReader.TryRead(statementSql, columnName)
+        var rawDefaultExpression = ColumnDefaultTextReader.TryRead(statementSql, columnName, columnPosition)
             ?? TryGetColumnRawDefaultExpression(element);
         var identityGeneration = TryGetIdentityGeneration(element);
         if (isSerial)
@@ -613,7 +620,7 @@ public sealed partial class PgQueryParser
         var generatedAst = TryGetGeneratedConstraintExpression(element);
         var generatedExpression = generatedAst is null
             ? TryGetGeneratedExpression(element)
-            : ColumnDefaultTextReader.TryReadGeneratedExpression(statementSql, columnName) ?? TryGetGeneratedExpression(element);
+            : ColumnDefaultTextReader.TryReadGeneratedExpression(statementSql, columnName, columnPosition) ?? TryGetGeneratedExpression(element);
         var typeDetails = ColumnTypeDetailsReader.Read(element);
 
         return new ColumnNode(

@@ -29,19 +29,22 @@ internal static class ColumnDefaultTextReader
     /// <summary>
     /// Returns the default expression of <paramref name="columnName"/> as written in <paramref name="statementSql"/>,
     /// or null when the statement is neither a <c>CREATE TABLE</c> nor an <c>ALTER TABLE</c>, the column is not found, or it has no <c>DEFAULT</c>.
+    /// <paramref name="position"/>, when known, is where the column's name starts in <paramref name="statementSql"/> (its <c>ColumnDef</c>'s
+    /// location): the column written there is the one read (G-377).
     /// </summary>
-    public static string? TryRead(string? statementSql, string columnName)
-        => ReadColumnClause(statementSql, columnName, TryReadDefault);
+    public static string? TryRead(string? statementSql, string columnName, int? position = null)
+        => ReadColumnClause(statementSql, columnName, position, TryReadDefault);
 
     /// <summary>
     /// Returns the expression of <c>GENERATED ALWAYS AS (expression) STORED</c> for <paramref name="columnName"/> as written, without the
     /// parentheses of the clause, or null when the column has none (G-71). pg_query keeps that clause in the column's <c>constraints</c> as a
     /// <c>CONSTR_GENERATED</c> entry and its SQL renderer is lossy, so the text is sliced from the statement, as a default is (G-56).
+    /// <paramref name="position"/> is as for <see cref="TryRead"/>.
     /// </summary>
-    public static string? TryReadGeneratedExpression(string? statementSql, string columnName)
-        => ReadColumnClause(statementSql, columnName, TryReadGenerated);
+    public static string? TryReadGeneratedExpression(string? statementSql, string columnName, int? position = null)
+        => ReadColumnClause(statementSql, columnName, position, TryReadGenerated);
 
-    private static string? ReadColumnClause(string? statementSql, string columnName, Func<string, List<Token>, string?> read)
+    private static string? ReadColumnClause(string? statementSql, string columnName, int? position, Func<string, List<Token>, string?> read)
     {
         if (string.IsNullOrWhiteSpace(statementSql) || string.IsNullOrWhiteSpace(columnName))
         {
@@ -51,10 +54,16 @@ internal static class ColumnDefaultTextReader
         var statement = Analyze(statementSql);
         if (statement.IsAlter)
         {
-            return TryReadFromAlterTable(statementSql, statement.Actions!, columnName, read);
+            return TryReadFromAlterTable(statementSql, statement.Actions!, columnName, position, read);
         }
 
-        // The first column definition named columnName (a quoted name exactly, an unquoted one without regard to case).
+        // The column definition written where the parse tree places the column (G-377); without a place, the first one named columnName, a
+        // quoted name exactly and an unquoted one folded to lower case, as PostgreSQL reads them: ID is id, and "ID" is another column.
+        if (position is int at && statement.ByStart.TryGetValue(at, out var placed))
+        {
+            return read(statementSql, statement.Segments[placed]);
+        }
+
         var index = int.MaxValue;
         if (statement.ByQuotedName.TryGetValue(columnName, out var quoted))
         {
@@ -118,8 +127,10 @@ internal static class ColumnDefaultTextReader
                 }
                 else if (first.Kind == TokenKind.Word)
                 {
-                    ByWordName.TryAdd(sql[first.Start..first.End], index);
+                    ByWordName.TryAdd(FoldWord(sql[first.Start..first.End]), index);
                 }
+
+                ByStart.TryAdd(first.Start, index);
             }
         }
 
@@ -133,8 +144,26 @@ internal static class ColumnDefaultTextReader
 
         public Dictionary<string, int> ByQuotedName { get; } = new(StringComparer.Ordinal);
 
-        public Dictionary<string, int> ByWordName { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The unquoted names, folded to lower case as PostgreSQL folds them (G-377).</summary>
+        public Dictionary<string, int> ByWordName { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Each definition by where its first token starts in the statement: the place the parse tree gives a column (G-377).</summary>
+        public Dictionary<int, int> ByStart { get; } = [];
     }
+
+    /// <summary>
+    /// An unquoted identifier as PostgreSQL reads it: <c>A</c> to <c>Z</c> folded to lower case, every other character kept (its
+    /// <c>downcase_identifier</c> under a multibyte encoding, which is how pg_query folds the names it gives).
+    /// </summary>
+    private static string FoldWord(string word)
+        => string.Create(word.Length, word, static (span, source) =>
+        {
+            for (var index = 0; index < source.Length; index++)
+            {
+                var character = source[index];
+                span[index] = character is >= 'A' and <= 'Z' ? (char)(character + ('a' - 'A')) : character;
+            }
+        });
 
     /// <summary>The text between the parentheses of <c>GENERATED ALWAYS AS ( ... )</c> in a column definition; <c>GENERATED ... AS IDENTITY</c> is not one.</summary>
     private static string? TryReadGenerated(string sql, List<Token> segment)
@@ -189,8 +218,21 @@ internal static class ColumnDefaultTextReader
     /// Reads the default of a column added by <c>ALTER TABLE ... ADD [COLUMN] [IF NOT EXISTS] name type ... DEFAULT expr</c> (G-47). One
     /// statement can add several columns, each in its own top-level comma-separated action, so the actions are split first.
     /// </summary>
-    private static string? TryReadFromAlterTable(string sql, List<List<Token>> actions, string columnName, Func<string, List<Token>, string?> read)
+    private static string? TryReadFromAlterTable(string sql, List<List<Token>> actions, string columnName, int? position, Func<string, List<Token>, string?> read)
     {
+        // The action whose column name starts where the parse tree places the column (G-377).
+        if (position is int at)
+        {
+            foreach (var action in actions)
+            {
+                var placed = action.FindIndex(token => token.Start == at);
+                if (placed > 0)
+                {
+                    return read(sql, action.GetRange(placed, action.Count - placed));
+                }
+            }
+        }
+
         foreach (var action in actions)
         {
             var add = action.FindIndex(token => IsWord(sql, token, "add"));
@@ -305,7 +347,7 @@ internal static class ColumnDefaultTextReader
                 var inner = sql.Substring(token.Start + 1, token.End - token.Start - 2).Replace("\"\"", "\"", StringComparison.Ordinal);
                 return string.Equals(inner, columnName, StringComparison.Ordinal);
             case TokenKind.Word:
-                return string.Equals(sql[token.Start..token.End], columnName, StringComparison.OrdinalIgnoreCase);
+                return string.Equals(FoldWord(sql[token.Start..token.End]), columnName, StringComparison.Ordinal);
             default:
                 return false;
         }
