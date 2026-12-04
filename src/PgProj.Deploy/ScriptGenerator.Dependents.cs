@@ -435,6 +435,82 @@ public sealed partial class ScriptGenerator
     }
 
     /// <summary>
+    /// The foreign keys that reference a primary key, unique constraint, or unique index this publish drops to create again (<paramref name="isDropped"/>), each
+    /// made a rebuild of its own (G-368): PostgreSQL refuses to drop a key a foreign key uses (2BP01), so the foreign key is dropped before it and added again
+    /// after it, from the project, with every option and its comment. A foreign key found only through the live model (one whose new definition references
+    /// another key) gets the edge that puts its drop first. True when an edge was added, so the order must be computed again.
+    /// </summary>
+    private static bool AddReferencingForeignKeyRebuilds(
+        DependencyGraph graph,
+        Dictionary<string, ModifiedChange> modifiedByNodeId,
+        IReadOnlyDictionary<string, AddedChange> addedByNodeId,
+        IReadOnlyDictionary<string, RemovedChange> removedByNodeId,
+        HashSet<string> forcedRebuilds,
+        Dictionary<string, string> reasons,
+        Func<ModifiedChange, bool> isDropped)
+    {
+        var edgeAdded = false;
+        foreach (var key in modifiedByNodeId.Values.Where(change => IsReferenceableKey(change.OldNode) && isDropped(change)).ToArray())
+        {
+            var foreignKeyIds = graph.GetDependents(key.NodeId).Select(static node => node.NodeId)
+                .Concat(graph.GetRetiredDependents(key.NodeId))
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                .Where(id => graph.Nodes.TryGetValue(id, out var node) && IsForeignKey(node.SemanticNode))
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            foreach (var foreignKeyId in foreignKeyIds)
+            {
+                // One the project adds is created after the key already; one it removes is dropped before it by the live model's edge.
+                if (!graph.IsTargetNode(foreignKeyId) || addedByNodeId.ContainsKey(foreignKeyId) || removedByNodeId.ContainsKey(foreignKeyId))
+                {
+                    continue;
+                }
+
+                if (!graph.GetDependencies(foreignKeyId).Any(node => string.Equals(node.NodeId, key.NodeId, StringComparison.Ordinal))
+                    && !Reaches(graph, key.NodeId, foreignKeyId))
+                {
+                    graph.AddEdge(foreignKeyId, key.NodeId);
+                    edgeAdded = true;
+                }
+
+                if (modifiedByNodeId.TryGetValue(foreignKeyId, out var foreignKeyChange) && isDropped(foreignKeyChange))
+                {
+                    continue;
+                }
+
+                forcedRebuilds.Add(foreignKeyId);
+                reasons[foreignKeyId] = $"it references {key.NodeId}, which is dropped and created again, and PostgreSQL refuses to drop a key that a foreign key uses";
+                if (!modifiedByNodeId.ContainsKey(foreignKeyId))
+                {
+                    var foreignKey = graph.Nodes[foreignKeyId].SemanticNode;
+                    modifiedByNodeId[foreignKeyId] = new ModifiedChange
+                    {
+                        NodeId = foreignKeyId,
+                        NodeKind = ChangeRecord.MapKind(foreignKey),
+                        OldNode = foreignKey,
+                        NewNode = foreignKey,
+                        Details = [],
+                    };
+                }
+            }
+        }
+
+        return edgeAdded;
+    }
+
+    /// <summary>A key a foreign key can reference (G-368): a primary key, a unique constraint, or a unique index.</summary>
+    private static bool IsReferenceableKey(ISemanticNode node)
+        => node switch
+        {
+            ConstraintDefinition { ConstraintType: { } type } => type.Trim().Equals("PRIMARY KEY", StringComparison.OrdinalIgnoreCase) || type.Trim().Equals("UNIQUE", StringComparison.OrdinalIgnoreCase),
+            IndexDefinition { IsUnique: true } => true,
+            _ => false,
+        };
+
+    private static bool IsForeignKey(ISemanticNode node)
+        => node is ConstraintDefinition { ConstraintType: { } type } && type.Trim().Equals("FOREIGN KEY", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Adds to the graph, for each object being rebuilt that PostgreSQL records as using a routine being dropped, the edge the project may
     /// not have (a policy's expression, a CHECK), so its drop comes before the routine's and its create after (G-105). An edge that would
     /// close a cycle is left out. True when any was added, so the order must be computed again.

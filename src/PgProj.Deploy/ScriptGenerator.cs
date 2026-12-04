@@ -259,6 +259,16 @@ public sealed partial class ScriptGenerator
                 }
             }
         }
+
+        // A primary key, unique constraint, or unique index dropped to be created again cannot be dropped while a foreign key references it (PostgreSQL refuses,
+        // 2BP01): each foreign key the project keeps on it is dropped first and added again after it, as the project writes it (G-368). One the project removes
+        // is dropped before it anyway, since the live model's foreign key depends on it.
+        if (AddReferencingForeignKeyRebuilds(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons,
+                key => forcedRebuilds.Contains(key.NodeId) || IsDropAndRecreate(key, replaceInPlace)))
+        {
+            orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
+        }
+
         bool Recreates(ModifiedChange change) => forcedRebuilds.Contains(change.NodeId) || typeSwaps.ContainsKey(change.NodeId) || supportReasons.ContainsKey(change.NodeId) || IsDropAndRecreate(change, replaceInPlace);
         string? DropReason(string nodeId)
             => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
@@ -438,8 +448,35 @@ public sealed partial class ScriptGenerator
             .Concat(changes.Modified
                 .Where(static modified => modified.NewNode is TableDefinition && modified.Details.Any(static detail => detail.PropertyName == nameof(TableDefinition.InternalTriggerState)))
                 .Select(static modified => (modified.NodeId, modified.NodeKind, Table: (TableDefinition)modified.NewNode)))
-            .ToArray();
-        if (tables.Length == 0)
+            .ToList();
+
+        // A foreign key created again (around its key, G-368, or for a change of its own) comes with new internal triggers, enabled, on both of its tables: a table
+        // whose internal triggers the project keeps disabled gets its state written again.
+        foreach (var foreignKey in operations.OfType<CreateOperation>().Select(static create => create.Node).Where(IsForeignKey).Cast<ConstraintDefinition>())
+        {
+            foreach (var (schemaName, tableName) in new[]
+            {
+                (foreignKey.SchemaName, foreignKey.TableName),
+                (foreignKey.ForeignKeyReferencedSchemaName ?? foreignKey.SchemaName, foreignKey.ForeignKeyReferencedTable),
+            })
+            {
+                if (string.IsNullOrWhiteSpace(tableName))
+                {
+                    continue;
+                }
+
+                var tableKey = DatabaseModel.CreateKey(schemaName, tableName);
+                if (graph.IsTargetNode(tableKey)
+                    && graph.Nodes.TryGetValue(tableKey, out var tableNode)
+                    && tableNode.SemanticNode is TableDefinition { InternalTriggerState: "DISABLE" } table
+                    && !tables.Any(entry => string.Equals(entry.NodeId, tableKey, StringComparison.Ordinal)))
+                {
+                    tables.Add((tableKey, ChangeRecord.MapKind(table), table));
+                }
+            }
+        }
+
+        if (tables.Count == 0)
         {
             return operations;
         }

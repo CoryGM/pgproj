@@ -106,6 +106,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `publish` could create the routine first and fail, and removing both could drop the named object first, which PostgreSQL refuses. PostgreSQL
   resolves a parameter's default when the routine is created, whatever its language, so the routine is now created after what the default names and
   dropped before it.
+- **A primary key or unique constraint that a foreign key references can be changed:** a change that drops and adds the key again (`INCLUDE`
+  columns, `NULLS NOT DISTINCT`), or a unique index the same way, made `publish --execute` stop with "cannot drop constraint ... because other objects
+  depend on it" and roll back. The foreign keys that reference it are now dropped first and added again after it, as the project writes them, with
+  their options and comment. Adding one back validates its rows again. A table whose internal triggers the project disables has them disabled again
+  after a foreign key on it is added or added again, which before was left enabled.
 - **A collation or text search dictionary or configuration with a stated owner can be changed:** with an `ALTER ... OWNER TO` in the project, a
   change that needs the object dropped and created again (a collation's locale or determinism, a dictionary's template, a configuration's parser) was
   refused, `publish` naming the object's own owner as something that used it. The object is now dropped and created, and given its owner and comment

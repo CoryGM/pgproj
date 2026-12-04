@@ -23,6 +23,20 @@ out of the way first and put back after:
 
 The routine keeps its grants and owner. Something else that uses it and that pgproj cannot recreate, such as a cast, makes `publish` refuse, naming it.
 
+## A key that foreign keys reference
+
+A primary key, unique constraint, or unique index is dropped and created again for most changes (`INCLUDE` columns, `NULLS NOT DISTINCT`, its
+columns), and PostgreSQL refuses to drop one while a foreign key references it. `publish` drops each foreign key of the project that references it first
+and adds it back after it, as the project writes it: with its `MATCH`, `ON DELETE`/`ON UPDATE` actions, `DEFERRABLE` setting, and comment, and `NOT VALID`
+only when the project writes it so. A foreign key the project removes is dropped before the key.
+
+- **The foreign key is validated again.** Adding it back checks every row of its table against the key, under a `SHARE ROW EXCLUSIVE` lock on both
+  tables until the publish commits; on a large table that takes time.
+- **Disabled internal triggers stay disabled.** The foreign key comes back with new internal triggers, so a table whose internal triggers the project
+  disables (`ALTER TABLE ... DISABLE TRIGGER ALL`) has them disabled again at the end of the script, which needs `--allow-superuser-statements`.
+- **A foreign key pgproj does not know is not handled:** one on a table outside `schemas`, or another project's, still makes PostgreSQL refuse the drop
+  (`2BP01`), and the publish is rolled back.
+
 ## A view whose columns change
 
 - A view whose output columns change in a way `CREATE OR REPLACE VIEW` can't make (a column removed, reordered, or retyped, or two columns trading names)
