@@ -32,8 +32,11 @@ internal static class DependencyOrderAssert
         AssertOrder(statements, userStart, usedStart);
     }
 
+    public static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)
+        => new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));
+
     public static List<string> Statements(DatabaseModel oldModel, DatabaseModel newModel)
-        => new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel)).Operations
+        => Generate(oldModel, newModel).Operations
             .Where(static operation => operation is not SchemaCreateOperation)
             .Select(static operation => operation.GenerateSql().Trim().Replace("\r\n", "\n", StringComparison.Ordinal))
             .ToList();

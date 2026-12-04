@@ -27,6 +27,15 @@ An aggregate cannot be altered, so any change is a drop and a create.
 - A function under it that has to be dropped and created again rebuilds it too.
 - Removing one is a destructive change, so `publish --execute` refuses it without `--allow-destructive`.
 
+## Privileges
+
+A grant or revoke on an aggregate names it as a function (`GRANT EXECUTE ON FUNCTION app.ag(int) TO reader`, `REVOKE ALL ON FUNCTION app.ag(int) FROM
+PUBLIC`), and is written after `CREATE AGGREGATE`, whatever order the files are in. When the aggregate is dropped and created again, its grants and revokes are
+written again, so a revoke from `PUBLIC` still holds; on an aggregate the script creates, a revoke from `PUBLIC` takes nothing away and needs no
+`--allow-destructive`. A revoke from `PUBLIC` on an aggregate is not read from the database (below), so one on an aggregate that exists is written on every
+`publish`, and needs `--allow-destructive`. `GRANT ... ON ALL FUNCTIONS IN SCHEMA`, which PostgreSQL applies to aggregates too, is written after them, and
+covers them as it does in PostgreSQL (see [routine privileges](routine-privileges.md#aggregates)).
+
 ## Not the project's, and limits
 
 - The aggregates PostgreSQL ships and one an extension owns are left alone. When `schemas` is set, only the aggregates in one of those schemas are

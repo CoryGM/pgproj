@@ -66,6 +66,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **Grants on an aggregate come after it, and come back when it is recreated:** `GRANT ... ON FUNCTION app.ag(int)` and `REVOKE ALL ON FUNCTION
+  app.ag(int) FROM PUBLIC` on an aggregate were tied to no object, so a fresh `publish` wrote them before `CREATE AGGREGATE` and failed, and an aggregate
+  dropped and created again (a changed `INITCOND`, say) did not get them back: every role could run it again. They are now written after the aggregate and
+  again when it is recreated, and a revoke from `PUBLIC` on an aggregate the same `publish` creates no longer needs `--allow-destructive`.
 - **An object is created after what it names in a `nextval('s')` or a `::regclass` literal:** `nextval('s')` from another schema, naming a
   sequence in `public` (or another schema on the `searchPath`), was not followed, nor were `'app.t'::regclass` naming a table or view, `::regtype`,
   `::regproc` and `::regprocedure` literals, or such a literal in a generated column. A fresh `publish` could create the object first and fail with

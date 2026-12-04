@@ -572,6 +572,13 @@ public sealed class DependencyAnalyzer
                 {
                     dependencyIds.Add(function.Key);
                 }
+
+                // An aggregate is granted as a function (GRANT ... ON FUNCTION app.ag(int)): the grant comes after it, and is given again when it is dropped and
+                // created (G-369).
+                foreach (var aggregate in model.Aggregates.Values.Where(aggregate => Named(aggregate.SchemaName, GrantExpansion.RoutineObjectName(aggregate))))
+                {
+                    dependencyIds.Add(aggregate.Key);
+                }
             }
             else if (objectKey.StartsWith("procedure:", StringComparison.OrdinalIgnoreCase))
             {

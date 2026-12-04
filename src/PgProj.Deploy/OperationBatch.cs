@@ -106,7 +106,7 @@ public sealed record class OperationBatch
         // The types and routines this script creates that the database did not have, as a revoked default names them: neither dropped first, nor renamed out of
         // the way (G-191, G-119), nor replaced in place (G-337, G-338).
         var replacedIds = Operations
-            .Where(static operation => operation is DropOperation { NodeKind: ChangeNodeKind.Type or ChangeNodeKind.Function or ChangeNodeKind.Procedure } or EnumSwapRenameOperation)
+            .Where(static operation => operation is DropOperation { NodeKind: ChangeNodeKind.Type or ChangeNodeKind.Function or ChangeNodeKind.Procedure or ChangeNodeKind.Aggregate } or EnumSwapRenameOperation)
             .Select(static operation => operation.NodeId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var newObjectKeys = Operations
@@ -117,6 +117,8 @@ public sealed record class OperationBatch
                 TypeDefinition => $"type:{create.NodeId}",
                 FunctionDefinition function => $"function:{DatabaseModel.CreateKey(function.SchemaName, GrantExpansion.RoutineObjectName(function))}",
                 ProcedureDefinition procedure => $"procedure:{DatabaseModel.CreateKey(procedure.SchemaName, GrantExpansion.RoutineObjectName(procedure))}",
+                // An aggregate is granted as a function (G-369).
+                AggregateDefinition aggregate => $"function:{DatabaseModel.CreateKey(aggregate.SchemaName, GrantExpansion.RoutineObjectName(aggregate))}",
                 _ => null,
             })
             .OfType<string>()
