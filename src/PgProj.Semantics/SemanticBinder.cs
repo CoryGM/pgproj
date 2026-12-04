@@ -140,6 +140,15 @@ internal sealed class SemanticBinder
             .Select(grant => (GrantDefinition)BindNode(grant))
             .ToDictionary(static definition => definition.Key, PgProj.Parser.SqlIdentifiers.NameComparer);
 
+        // The function a trigger, an event trigger, a rule or a policy calls is held to the same rule as the function a view or a default calls (G-385).
+        foreach (var node in model.Triggers.Values.Cast<ISemanticNode>()
+            .Concat(model.EventTriggers.Values)
+            .Concat(model.Rules.Values)
+            .Concat(model.Policies.Values))
+        {
+            ResolveFunctionReferences(node);
+        }
+
         var diagnostics = model.Diagnostics.Concat(_diagnostics).ToList();
 
         return model with
@@ -410,12 +419,36 @@ internal sealed class SemanticBinder
         return new ResolvedReferenceSet<ColumnDefinition>(nodes.ToArray());
     }
 
+    /// <summary>
+    /// The functions <paramref name="owner"/> calls. A policy's expressions (their subqueries too) and a trigger's <c>WHEN</c> condition are not read into
+    /// <see cref="ISemanticNode.ReferencedFunctions"/> by an earlier pass, so they are read here, from their trees, for the check alone (G-385).
+    /// </summary>
+    private IEnumerable<string> FunctionReferencesOf(ISemanticNode owner)
+    {
+        var trees = owner switch
+        {
+            PolicyDefinition { DeclarationNode: PgProj.Parser.PolicyNode policy } => new[] { policy.UsingExpressionAst, policy.WithCheckExpressionAst },
+            TriggerDefinition { DeclarationNode: PgProj.Parser.TriggerNode trigger } => new[] { trigger.WhenConditionAst },
+            _ => [],
+        };
+
+        if (trees.Length == 0)
+        {
+            return owner.ReferencedFunctions;
+        }
+
+        var names = owner is PolicyDefinition
+            ? ExpressionReferences.OfQueries(_model, owner.SchemaName, trees)
+            : ExpressionReferences.Of(_model, owner.SchemaName, trees);
+        return owner.ReferencedFunctions.Concat(names.Functions).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer);
+    }
+
     private ResolvedReferenceSet<FunctionDefinition> ResolveFunctionReferences(ISemanticNode owner)
     {
         var nodes = new List<FunctionDefinition>();
         var seenKeys = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
-        foreach (var reference in owner.ReferencedFunctions)
+        foreach (var reference in FunctionReferencesOf(owner))
         {
             if (string.IsNullOrWhiteSpace(reference))
             {

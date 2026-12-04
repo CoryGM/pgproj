@@ -66,6 +66,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **A trigger, event trigger, rule or policy that calls a function the project does not declare is reported by `build`:** a mistyped or forgotten trigger
+  function (`EXECUTE FUNCTION missing_fn()`) passed `build` and the publish plan, and failed only when the script ran ("function ... does not exist"), which
+  rolled the publish back. A trigger's function and `WHEN` condition, an event trigger's function, a rule's query and a policy's expressions are now held to
+  the rule a view or a column default already follows: a project function, an aggregate and a PostgreSQL built-in are fine; any other call is "references
+  missing function", a warning, or an error when the project lists its `schemas` and declares no extension (a function an extension provides, such as
+  `moddatetime`, stays a warning when the project declares an extension).
 - **An object that uses a project cast is created after it:** pgproj never ordered a `CREATE CAST` against what uses it, so a fresh `publish` could create
   a view, `CHECK`, index, column default, function body, policy, trigger condition or domain that casts with it (`id::app.mood` with
   `CREATE CAST (int AS app.mood) ...`) before the cast existed, and fail. Whatever casts to a type is now created after every project cast to that type, and
