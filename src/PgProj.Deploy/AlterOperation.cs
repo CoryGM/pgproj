@@ -182,7 +182,8 @@ public sealed record class AlterOperation : SqlOperation
         {
             if (oldFields.TryGetValue(newField.Name, out var oldField)
                 && (!string.Equals(ComparableFieldType(oldField), ComparableFieldType(newField), StringComparison.Ordinal)
-                    || !CollationNames.Same(oldField.CollationName, newField.CollationName)))
+                    // As the diff compares them (G-355).
+                    || !string.Equals(CollationNames.FieldComparable(oldField), CollationNames.FieldComparable(newField), StringComparison.Ordinal)))
             {
                 statements.Add($"ALTER TYPE {qualifiedName} ALTER ATTRIBUTE {QuoteIdentifier(newField.Name)} TYPE {FieldType(newField)}{cascade};");
             }
@@ -936,7 +937,8 @@ public sealed record class AlterOperation : SqlOperation
         // (concurrent detach, existing-data validation) better handled as its own piece of work. This blocks `--execute`
         // (G-28) rather than silently leaving the live table on its old partitioning.
         if (!string.Equals(oldTable.PartitionStrategy, newTable.PartitionStrategy, StringComparison.OrdinalIgnoreCase)
-            || !PgProj.Diff.DiffEngine.SamePartitionKey(oldTable.PartitionKeyElements, newTable.PartitionKeyElements))
+            // The diff's finding, which resolves each key's collation in its model (G-355).
+            || details.Any(static detail => detail.PropertyName == nameof(TableDefinition.PartitionKeyElements)))
         {
             statements.Add($"-- TODO: Table {qualifiedName}'s partition key changed. PostgreSQL has no in-place ALTER for a partitioned table's PARTITION BY; dropping and recreating the whole hierarchy is destructive and is not attempted here.");
         }

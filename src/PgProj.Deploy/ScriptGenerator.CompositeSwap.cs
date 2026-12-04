@@ -60,7 +60,7 @@ public sealed partial class ScriptGenerator
     {
         var oldFields = oldType.CompositeFields.ToDictionary(static field => field.Name, StringComparer.Ordinal);
         return newType.CompositeFields.Any(field => oldFields.TryGetValue(field.Name, out var oldField)
-            && (!string.Equals(ComparableField(oldField), ComparableField(field), StringComparison.Ordinal) || !CollationNames.Same(oldField.CollationName, field.CollationName)));
+            && (!string.Equals(ComparableField(oldField), ComparableField(field), StringComparison.Ordinal) || !string.Equals(CollationNames.FieldComparable(oldField), CollationNames.FieldComparable(field), StringComparison.Ordinal)));
     }
 
     private static string ComparableField(CompositeTypeFieldDefinition field) => field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty;

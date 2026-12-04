@@ -105,7 +105,8 @@ public sealed class CollationEndToEndTests
     public async Task AnIndexKeyRepeatingItsColumnsCollationConverges()
     {
         var databaseName = await CreateDatabaseAsync("g155");
-        var projectDirectory = CreateProjectDirectory("g155");
+        // ci is app.ci only with app on the search path, as PostgreSQL resolves it (G-355).
+        var projectDirectory = CreateProjectDirectory("g155", ", \"searchPath\": [\"app\", \"public\"]");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);

@@ -23,6 +23,14 @@ unqualified name (`COLLATE ci`) is found along the project's `searchPath`, as Po
 A few places are not read for collations yet, so a project collation named only there is not ordered: an exclusion constraint's `WHERE`, a partition key written as an expression (`PARTITION BY RANGE ((lower(n COLLATE app.ci)))`), and a domain's `DEFAULT`. Create such a
 collation in an earlier deployment.
 
+- What a column, domain, index key, exclusion element, partition key or composite field names is compared as PostgreSQL resolves the name: exactly,
+  so `app."CI"` and `app.ci` are two collations, and an unqualified name is the collation the `searchPath` finds (for a tenant template's schema, its
+  own path). A name the project does not declare, such as a built-in, is the same as that name in `pg_catalog` or in a schema on the path, so `"C"` is
+  `pg_catalog."C"`, and a `public` collation the database reports without its schema is the project's `public.ci`. A composite field's collation is
+  resolved the same way, except that an unqualified name the project does not declare is taken to be the one in `public` or `pg_catalog`.
+- PostgreSQL looks in `pg_catalog` before the search path unless the path names it. A project collation that shadows a built-in's name (a
+  `public.ucs_basic`, say) and is written unqualified is taken to be the project's, while PostgreSQL uses the built-in, so `diff` reports a change on
+  every run. Write such a collation with its schema, or give it a name of its own.
 - An ICU locale is compared as a language tag: `en_US` and `en-us` are one locale.
 - An ICU collation on the root locale may be written with an empty locale, `LOCALE = ''`, which is how `pg_dump` writes it before PostgreSQL 16 (16 and
   later print `und`). It is deployed as written, since PostgreSQL 14 and 15 refuse an ICU collation that states no locale at all; `init` writes the

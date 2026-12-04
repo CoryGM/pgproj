@@ -19,6 +19,12 @@ public sealed record CompositeTypeFieldDefinition(
     /// </summary>
     public string? CollationName { get; init; }
 
+    /// <summary>
+    /// <see cref="CollationName"/> resolved in its model (G-355), as <see cref="CollationNames.Resolved"/> gives it: what the diff and deploy compare. Null before
+    /// normalization, and for a field with no collation.
+    /// </summary>
+    public string? ComparedCollationName { get; init; }
+
     private readonly PgProj.Parser.PlaceSlot<SemanticLocation> _location = PgProj.Parser.PlaceSlot<SemanticLocation>.Empty;
 
     /// <summary>

@@ -26,6 +26,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `(n text_ops)` as `(n)` and `COLLATE pg_catalog."C"` as `COLLATE "C"`, so `diff` reported such an index as changed after every `publish`, which
   dropped and created it again. A class the project writes is now compared with the class the database's key actually uses, and the collations are
   compared as a column's are; both are still deployed as written.
+- **Two collations named alike are no longer taken for one:** a column, domain, index key, exclusion element, partition key or composite field
+  using `app."CI"` where the project says `app.ci`, or `other.ci` where the project's `ci` is found along the `searchPath` in another schema, was
+  reported as unchanged. A collation name is now compared as PostgreSQL resolves it: a quoted name keeps its case, and an unqualified name is the
+  collation the `searchPath` finds. `"C"` and `pg_catalog."C"` are still one collation, as is a `public` collation named with or without its schema.
 - **A quoted mixed-case operator class is deployed quoted:** an index key or exclusion element naming `"My_Ops"` was written as `My_Ops`, which
   PostgreSQL folds to `my_ops`, and the publish failed. A plain class name is still written bare.
 

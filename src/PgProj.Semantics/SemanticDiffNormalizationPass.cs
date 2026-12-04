@@ -690,6 +690,10 @@ internal sealed class SemanticDiffNormalizationPass
                 // A type name, compared as PostgreSQL compares names: a quoted name keeps its case (G-286).
                 DomainBaseType = TrimOrNull(type.DomainBaseType),
                 DomainIntervalFields = CanonicalizeOptionalToken(type.DomainIntervalFields),
+                // Each field's collation resolved along the type's search path (G-355).
+                CompositeFields = type.CompositeFields
+                    .Select(field => field with { ComparedCollationName = CollationNames.Resolved(field.CollationName, model, type.SchemaName) })
+                    .ToArray(),
                 DomainCheckConstraints = type.DomainCheckConstraints
                     .Select(constraint => constraint with
                     {
@@ -996,7 +1000,7 @@ internal sealed class SemanticDiffNormalizationPass
             && !string.IsNullOrWhiteSpace(tableName)
             && model.Tables.TryGetValue(DatabaseModel.CreateKey(schemaName, tableName), out var table)
             && table.Columns.FirstOrDefault(column => string.Equals(column.Name, element.Name, StringComparison.Ordinal)) is { } indexed
-            && CollationNames.Same(collation, indexed.CollationName))
+            && CollationNames.Same(collation, model, schemaName, indexed.CollationName, model, schemaName))
         {
             return null;
         }

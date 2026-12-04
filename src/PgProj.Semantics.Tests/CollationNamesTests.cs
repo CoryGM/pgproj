@@ -9,7 +9,6 @@ public sealed class CollationNamesTests
     [DataRow("\"C\"", "pg_catalog.\"C\"")]
     [DataRow("en_US", "pg_catalog.\"en_US\"")]
     [DataRow("app.ci", "ci")]
-    [DataRow("app.CI", "app.ci")]
     [DataRow(null, "default")]
     [DataRow("", "pg_catalog.\"default\"")]
     [DataRow(null, null)]
@@ -24,6 +23,8 @@ public sealed class CollationNamesTests
     [DataRow("app.ci", "other.ci")]
     [DataRow("C", null)]
     [DataRow("app.ci", "C")]
+    [DataRow("app.\"CI\"", "app.ci")]
+    [DataRow("\"Ci\"", "ci")]
     public void DifferentCollationsAreNotTheSame(string? first, string? second)
     {
         Assert.IsFalse(CollationNames.Same(first, second));

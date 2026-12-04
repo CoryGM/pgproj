@@ -16,19 +16,163 @@ public static class CollationNames
     }
 
     /// <summary>
-    /// Whether two collation names, either of which may be missing, name the same collation: equal in <see cref="Plain"/> form, or, when only one has a schema, the same after the
-    /// last dot. No collation and <c>default</c> are the same, since the database's default collation is what a column or key without one has.
+    /// Whether two collation names, either of which may be missing, name the same collation, without a model to resolve them in: compared exactly (G-355), after quotes
+    /// and a <c>pg_catalog</c> schema are taken off; an unqualified name is the same as a qualified one with the same name. No collation and <c>default</c> are the same.
+    /// The comparison that decides what <c>diff</c> reports resolves names in their models instead (<see cref="Same(string?, DatabaseModel?, string?, string?, DatabaseModel?, string?)"/>).
     /// </summary>
-    public static bool Same(string? first, string? second)
+    public static bool Same(string? first, string? second) => Same(first, null, null, second, null, null);
+
+    /// <summary>
+    /// Whether two collation names name the same collation as PostgreSQL resolves them (G-355): exactly, since a quoted name keeps its case (<c>app."CI"</c> is not
+    /// <c>app.ci</c>), and an unqualified name along the search path its object resolves names on, among the collations its model declares (<c>ci</c> is <c>app.ci</c> when
+    /// <c>app</c> is on the path and declares it). A name the model does not find is a built-in or one the model does not hold: it is the same as the same name in
+    /// <c>pg_catalog</c> or in a schema on that path, so the database's <c>pg_catalog."C"</c> is the project's <c>"C"</c>, and a collation in <c>public</c> that the live
+    /// read prints unqualified is the project's <c>public.ci</c>. No collation and <c>default</c> are the same.
+    /// </summary>
+    public static bool Same(string? first, DatabaseModel? firstModel, string? firstSchema, string? second, DatabaseModel? secondModel, string? secondSchema)
     {
-        var a = string.IsNullOrWhiteSpace(first) ? "default" : Plain(first);
-        var b = string.IsNullOrWhiteSpace(second) ? "default" : Plain(second);
-        if (string.Equals(a, b, StringComparison.Ordinal))
+        var a = Resolve(first, firstModel, firstSchema);
+        var b = Resolve(second, secondModel, secondSchema);
+        if (!string.Equals(a.Name, b.Name, StringComparison.Ordinal))
         {
-            return true;
+            return false;
         }
 
-        return (!a.Contains('.', StringComparison.Ordinal) || !b.Contains('.', StringComparison.Ordinal))
-            && string.Equals(a[(a.LastIndexOf('.') + 1)..], b[(b.LastIndexOf('.') + 1)..], StringComparison.Ordinal);
+        if (a.Schema is not null && b.Schema is not null)
+        {
+            return string.Equals(a.Schema, b.Schema, StringComparison.Ordinal);
+        }
+
+        return (a.Schema is null && Reaches(firstModel, firstSchema, b.Schema)) || (b.Schema is null && Reaches(secondModel, secondSchema, a.Schema));
+    }
+
+    // An unresolved name reaches a qualified one in pg_catalog, or in a schema on its object's path; without a model, any schema.
+    private static bool Reaches(DatabaseModel? model, string? objectSchema, string? schema)
+        => schema is null
+            || string.Equals(schema, "pg_catalog", StringComparison.Ordinal)
+            || model is null
+            || model.SearchPathFor(objectSchema).Contains(schema, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The collation a name resolves to: its schema (null when it is unqualified and the model finds it in no schema on the path) and its name, both exact. No collation
+    /// and <c>default</c> resolve to <c>pg_catalog.default</c>.
+    /// </summary>
+    private static (string? Schema, string Name) Resolve(string? name, DatabaseModel? model, string? objectSchema)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return ("pg_catalog", "default");
+        }
+
+        var parts = Parts(name);
+        var last = parts[^1];
+        if (parts.Count > 1)
+        {
+            return (parts[^2], last);
+        }
+
+        if (string.Equals(last, "default", StringComparison.Ordinal))
+        {
+            return ("pg_catalog", "default");
+        }
+
+        if (model is not null)
+        {
+            foreach (var schema in model.SearchPathFor(objectSchema))
+            {
+                if (model.TryGetCollation(DatabaseModel.CreateKey(schema, last), out var found) && found is not null)
+                {
+                    return (schema, last);
+                }
+            }
+        }
+
+        return (null, last);
+    }
+
+    /// <summary>The parts of a dotted name, each exact: a quoted part loses its quotes (and a doubled quote is one), an unquoted part is kept as it is.</summary>
+    private static List<string> Parts(string name)
+    {
+        var parts = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var quoted = false;
+        var text = name.Trim();
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '"')
+            {
+                if (quoted && i + 1 < text.Length && text[i + 1] == '"')
+                {
+                    current.Append('"');
+                    i++;
+                }
+                else
+                {
+                    quoted = !quoted;
+                }
+            }
+            else if (c == '.' && !quoted)
+            {
+                parts.Add(current.ToString());
+                current.Clear();
+            }
+            else
+            {
+                current.Append(c);
+            }
+        }
+
+        parts.Add(current.ToString());
+        return parts;
+    }
+
+    /// <summary>
+    /// A collation name resolved in its model (G-355), as one comparable string: the collation the search path finds for an unqualified name, named
+    /// <c>schema.name</c>, exact, and without its schema when that is <c>pg_catalog</c> or <c>public</c>; an unqualified name the model does not declare stays as
+    /// it is. For a comparison that must be made one side at a time (a composite field's, which deploy compares again without the models); it takes an
+    /// undeclared <c>ci</c> for the database's <c>public.ci</c> whatever the path.
+    /// </summary>
+    public static string? Resolved(string? name, DatabaseModel? model, string? objectSchema)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var (schema, last) = Resolve(name, model, objectSchema);
+        return schema is null or "pg_catalog" or "public" ? last : schema + "." + last;
+    }
+
+    /// <summary>A composite field's collation as compared: <see cref="CompositeTypeFieldDefinition.ComparedCollationName"/> once normalized, else its name as written.</summary>
+    public static string FieldComparable(CompositeTypeFieldDefinition field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (field.ComparedCollationName is { } resolved)
+        {
+            return resolved == "default" ? string.Empty : resolved;
+        }
+
+        return FieldComparable(field.CollationName);
+    }
+
+    /// <summary>A composite field's collation as compared (G-192, G-355): empty for none or <c>default</c>, else <see cref="Comparable"/>.</summary>
+    public static string FieldComparable(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return string.Empty;
+        }
+
+        var comparable = Comparable(name);
+        return comparable == "default" ? string.Empty : comparable;
+    }
+
+    /// <summary>A collation name as one comparable string, exact (G-355): quotes off, and no schema when it is <c>pg_catalog</c> or <c>public</c>.</summary>
+    public static string Comparable(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var parts = Parts(name);
+        return parts.Count > 1 && parts[^2] is "pg_catalog" or "public" ? parts[^1] : string.Join('.', parts);
     }
 }

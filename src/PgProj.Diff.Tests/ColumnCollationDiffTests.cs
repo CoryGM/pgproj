@@ -16,12 +16,37 @@ public sealed class ColumnCollationDiffTests
     [TestMethod]
     [DataRow(" COLLATE \"C\"", " COLLATE pg_catalog.\"C\"")]
     [DataRow(" COLLATE \"en_US\"", " COLLATE pg_catalog.\"en_US\"")]
-    [DataRow(" COLLATE app.ci", " COLLATE ci")]
     [DataRow("", " COLLATE \"default\"")]
     public void TheSameCollationWrittenTwoWaysReportsNothing(string first, string second)
     {
         Assert.IsTrue(IsEmpty(new DiffEngine().Diff(Build(Sql(first)), Build(Sql(second)))));
         Assert.IsTrue(IsEmpty(new DiffEngine().Diff(Build(Sql(second)), Build(Sql(first)))));
+    }
+
+    [TestMethod]
+    public void AnUnqualifiedCollationIsTheOneTheSearchPathFinds()
+    {
+        // G-355: ci is app.ci when app is on the search path, as PostgreSQL resolves it.
+        string[] path = ["app", "public"];
+
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(Build(Sql(" COLLATE app.ci"), path), Build(Sql(" COLLATE ci"), path))));
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(Build(Sql(" COLLATE ci"), path), Build(Sql(" COLLATE app.ci"), path))));
+    }
+
+    [TestMethod]
+    [DataRow(" COLLATE app.\"CI\"", " COLLATE app.ci", null)]
+    [DataRow(" COLLATE ci", " COLLATE app.ci", null)]
+    [DataRow(" COLLATE ci", " COLLATE app.ci", "other")]
+    [DataRow(" COLLATE other.ci", " COLLATE ci", "app")]
+    public void TwoCollationsNamedAlikeAreAChange(string before, string after, string? firstOnPath)
+    {
+        // G-355: a quoted name keeps its case, and an unqualified name is the collation the search path finds, not any with that name.
+        const string more = "CREATE SCHEMA other; CREATE COLLATION app.\"CI\" (provider = icu, locale = 'und'); CREATE COLLATION other.ci (provider = icu, locale = 'und'); ";
+        string[] path = firstOnPath is null ? ["public"] : [firstOnPath, "public"];
+
+        var changes = new DiffEngine().Diff(Build(more + Sql(before), path), Build(more + Sql(after), path));
+
+        Assert.IsTrue(changes.Modified.Any(static change => change.Details.Any(static detail => detail.PropertyName is "ModifiedColumns" or "CollationName")), "Expected the column to be reported as changed.");
     }
 
     [TestMethod]
@@ -39,6 +64,6 @@ public sealed class ColumnCollationDiffTests
 
     private static bool IsEmpty(ChangeSet diff) => diff.Added.Count + diff.Removed.Count + diff.Modified.Count == 0;
 
-    private static DatabaseModel Build(string sql)
-        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
+    private static DatabaseModel Build(string sql, IReadOnlyList<string>? searchPath = null)
+        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)], searchPath: searchPath);
 }

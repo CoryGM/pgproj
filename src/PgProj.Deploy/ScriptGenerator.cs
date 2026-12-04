@@ -1126,8 +1126,8 @@ public sealed partial class ScriptGenerator
             && oldType.DomainBaseTypeModifiers.SequenceEqual(newType.DomainBaseTypeModifiers, StringComparer.Ordinal)
             && oldType.DomainBaseTypeArrayDimensions == newType.DomainBaseTypeArrayDimensions
             && string.Equals(oldType.DomainIntervalFields, newType.DomainIntervalFields, StringComparison.OrdinalIgnoreCase)
-            // There is no ALTER DOMAIN ... COLLATE (G-196).
-            && CollationNames.Same(oldType.DomainCollationName, newType.DomainCollationName);
+            // There is no ALTER DOMAIN ... COLLATE (G-196). Whether it changed is the diff's finding, which resolves the names in their models (G-355).
+            && !IsDomainCollationChange(modified);
     }
 
     /// <summary>

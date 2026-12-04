@@ -20,7 +20,6 @@ public sealed class IndexKeyCollationDiffTests
     [DataRow(" COLLATE app.ci", " COLLATE app.ci")]
     [DataRow(" COLLATE \"C\"", " COLLATE \"C\"")]
     [DataRow(" COLLATE \"C\"", " COLLATE pg_catalog.\"C\"")]
-    [DataRow(" COLLATE app.ci", " COLLATE ci")]
     [DataRow("", " COLLATE \"default\"")]
     public void AKeyRepeatingItsColumnsCollationIsTheSameIndexAsOneThatLeavesItOut(string columnCollation, string keyCollation)
     {
@@ -29,6 +28,19 @@ public sealed class IndexKeyCollationDiffTests
 
         Assert.IsTrue(IsEmpty(new DiffEngine().Diff(repeated, omitted)));
         Assert.IsTrue(IsEmpty(new DiffEngine().Diff(omitted, repeated)));
+    }
+
+    [TestMethod]
+    public void AKeyRepeatingItsColumnsCollationUnqualifiedIsTheSameIndexWhenTheSearchPathFindsIt()
+    {
+        // G-355: ci is app.ci only when app is on the search path.
+        string[] path = ["app", "public"];
+        var repeated = Build(Sql(" COLLATE app.ci", " COLLATE ci"), path);
+        var omitted = Build(Sql(" COLLATE app.ci", string.Empty), path);
+
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(repeated, omitted)));
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(omitted, repeated)));
+        Assert.IsFalse(IsEmpty(new DiffEngine().Diff(Build(Sql(" COLLATE app.ci", string.Empty)), Build(Sql(" COLLATE app.ci", " COLLATE ci")))));
     }
 
     [TestMethod]
@@ -53,6 +65,6 @@ public sealed class IndexKeyCollationDiffTests
 
     private static bool IsEmpty(ChangeSet diff) => diff.Added.Count + diff.Removed.Count + diff.Modified.Count == 0;
 
-    private static DatabaseModel Build(string sql)
-        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
+    private static DatabaseModel Build(string sql, IReadOnlyList<string>? searchPath = null)
+        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)], searchPath: searchPath);
 }

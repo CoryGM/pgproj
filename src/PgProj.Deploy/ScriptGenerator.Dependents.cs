@@ -257,10 +257,13 @@ public sealed partial class ScriptGenerator
         => node is FunctionDefinition function
             && baseType.BaseTypeOptions?.Functions.Values.Contains($"{function.SchemaName ?? "public"}.{function.Name}", StringComparer.Ordinal) == true;
 
-    /// <summary>A domain whose collation changed (G-196): PostgreSQL has no <c>ALTER DOMAIN ... COLLATE</c>, so it is dropped and created again.</summary>
+    /// <summary>
+    /// A domain whose collation changed (G-196): PostgreSQL has no <c>ALTER DOMAIN ... COLLATE</c>, so it is dropped and created again. Read from the diff's
+    /// finding, which resolves both names in their models (G-355), so the two never disagree.
+    /// </summary>
     private static bool IsDomainCollationChange(ModifiedChange change)
-        => change.OldNode is TypeDefinition { DomainBaseType: not null } oldType && change.NewNode is TypeDefinition { DomainBaseType: not null } newType
-            && !CollationNames.Same(oldType.DomainCollationName, newType.DomainCollationName);
+        => change.OldNode is TypeDefinition { DomainBaseType: not null } && change.NewNode is TypeDefinition { DomainBaseType: not null }
+            && change.Details.Any(static detail => detail.PropertyName == nameof(TypeDefinition.DomainCollationName));
 
     private static SqlOperation BlockedChangedObject(ModifiedChange change, IReadOnlyList<string> users, string? swapRefusal = null)
     {

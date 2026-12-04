@@ -35,6 +35,9 @@ public sealed class DomainCollationDeployTests
     [TestMethod]
     [DataRow("CREATE DOMAIN public.d AS text;", """CREATE DOMAIN public.d AS text COLLATE "C";""")]
     [DataRow("""CREATE DOMAIN public.d AS text COLLATE "C";""", """CREATE DOMAIN public.d AS text COLLATE "POSIX";""")]
+    // G-355: two collations whose names differ only in case.
+    [DataRow("""CREATE COLLATION public."CI" (provider = icu, locale = 'und'); CREATE COLLATION public.ci (provider = icu, locale = 'und'); CREATE DOMAIN public.d AS text COLLATE public."CI";""",
+        """CREATE COLLATION public."CI" (provider = icu, locale = 'und'); CREATE COLLATION public.ci (provider = icu, locale = 'und'); CREATE DOMAIN public.d AS text COLLATE public.ci;""")]
     public void AChangedCollationOfADomainNothingUsesDropsAndCreatesIt(string before, string after)
     {
         var batch = Generate(Build(before), Build(after));
