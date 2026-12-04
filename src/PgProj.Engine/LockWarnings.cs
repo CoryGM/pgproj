@@ -113,7 +113,7 @@ internal static partial class LockWarnings
                 continue;
             }
 
-            var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), column.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase);
+            var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), column.GetComparableTypeSignature(), StringComparison.Ordinal);
             if (retyped && !IsBinaryCoercibleWidening(oldColumn, column))
             {
                 warnings.Add(new LockWarning(key, $"ALTER COLUMN {column.Name} TYPE", rewrites));

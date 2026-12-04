@@ -1129,8 +1129,8 @@ public sealed class DiffEngine
         // Base types are compared without the pg_catalog./public. prefix: the same type spelled two ways (timestamptz
         // versus timestamp with time zone, or a project's public.citext versus the live-read-back unqualified citext)
         // reaches the model as bare and prefixed names (G-45, G-75).
-        AddValueDifference(details, nameof(ColumnDefinition.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.DataType), StringComparison.OrdinalIgnoreCase);
-        AddValueDifference(details, nameof(ColumnDefinition.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.RawType), StringComparison.OrdinalIgnoreCase);
+        AddValueDifference(details, nameof(ColumnDefinition.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.DataType), StringComparison.Ordinal);
+        AddValueDifference(details, nameof(ColumnDefinition.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.RawType), StringComparison.Ordinal);
 
         // Modifiers, interval fields, and array-ness are part of the type (G-45). Modifier order is significant
         // (precision then scale), and only array-or-not matters to PostgreSQL, not the number of dimensions.

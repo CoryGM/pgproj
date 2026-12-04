@@ -129,6 +129,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **A column moved to a type that only case or quoting sets apart is retyped:** a column's type was compared with letter case ignored, so moving it
+  from `"Mood"` to `mood`, from `"S".m` to `s.m`, from `"Mood"[]` to `mood[]`, or from your own `"Text"` or `"Integer"` to the built-in `text` or
+  `integer` showed no change in `diff`, and `publish` left the column on the old type (or, with `NOT NULL` added at the same time, made only that change).
+  Such a move is now a change, deployed with `ALTER COLUMN ... TYPE` (it can lose data, so it waits for `--allow-destructive` like any other type
+  change), and its reason quotes the names (`type changed ("Mood" -> mood)`). The built-in spellings (`integer` and `int4`, `varchar` and
+  `character varying`, `timestamptz` and `timestamp with time zone`) are still one type, in any letter case, when they are written unquoted.
 - **A cast to `numeric` that changes the result is a change:** an integer constant cast to `numeric` was taken for the bare constant everywhere, so
   `(a / 2::numeric)` (which divides as `numeric`) and `(a / 2)` (which divides integers) were one expression in extended statistics, a publication's
   row filter, and wherever else an expression was compared without the server's rendering of it, and the change was never deployed. The cast is now

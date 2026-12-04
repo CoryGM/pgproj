@@ -813,7 +813,7 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
-            var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase);
+            var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
             // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356).
             var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name));
             if (altersType && newTable.PartitionKeyElements.Any(key => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(key.Name, newColumn.Name)))
@@ -1067,10 +1067,11 @@ public sealed record class AlterOperation : SqlOperation
             }
 
             // A change that keeps every value (varchar(50) to varchar(100), int to bigint) loses nothing (G-281); whether it rewrites the table is the lock warning's.
-            if (!string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase)
+            if (!string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal)
                 && !ColumnTypeWidening.KeepsEveryValue(oldColumn, newColumn))
             {
-                reasons.Add($"column \"{newColumn.Name}\" type changed ({oldColumn.GetComparableTypeSignature()} -> {newColumn.GetComparableTypeSignature()})");
+                // A name keeps the quotes it needs, so a move from "Mood" to mood does not read as no change (G-362).
+                reasons.Add($"column \"{newColumn.Name}\" type changed ({PgProj.Parser.SqlIdentifiers.QuoteTypeName(oldColumn.GetComparableTypeSignature())} -> {PgProj.Parser.SqlIdentifiers.QuoteTypeName(newColumn.GetComparableTypeSignature())})");
             }
         }
 

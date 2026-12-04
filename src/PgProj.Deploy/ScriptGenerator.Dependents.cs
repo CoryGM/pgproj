@@ -199,7 +199,7 @@ public sealed partial class ScriptGenerator
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
             if (expressionChanged
                 || recollatedColumns.Contains(newColumn.Name)
-                || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
+                || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal))
             {
                 changed.Add(oldColumn.Name);
             }

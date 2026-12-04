@@ -317,7 +317,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         return oldTable.Columns
             .Where(column => !newColumns.TryGetValue(column.Name, out var newColumn)
                 || recollatedColumns.Contains(column.Name)
-                || !string.Equals(column.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
+                || !string.Equals(column.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal))
             .Select(static column => column.Name)
             .ToHashSet(StringComparer.Ordinal);
     }
