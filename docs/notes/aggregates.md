@@ -13,7 +13,8 @@ An aggregate is identified like an overloaded function, by its schema, its name,
 
 An aggregate is deployed after the state, final, combine, and moving-aggregate functions and the types it uses, and before whatever calls it (a view, a
 default, a `CHECK`, a routine body), whatever order the files are in. It is read back from `pg_aggregate` and compared option by option; an option the
-project leaves out and PostgreSQL defaults (`PARALLEL = UNSAFE`, `FINALFUNC_MODIFY`, a zero `SSPACE`) is not a difference.
+project leaves out and PostgreSQL defaults (`PARALLEL = UNSAFE`, `FINALFUNC_MODIFY`, a zero `SSPACE`) is not a difference. Keywords (`PARALLEL = SAFE`)
+are compared ignoring case; an initial value (`INITCOND = 'a'` against `'A'`) and a quoted function name are compared exactly.
 
 An argument's name (`CREATE AGGREGATE f(VARIADIC items anycompatiblearray)`) is deployed and read back, so `pg_proc.proargnames`, `\df`, and `document`
 keep it. The names are not part of the aggregate's identity and are not compared, as a routine's parameter names are not; `DROP AGGREGATE` and

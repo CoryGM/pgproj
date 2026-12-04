@@ -17,7 +17,8 @@ A rule is read back from `pg_rewrite`. PostgreSQL rewrites a rule when it stores
 by replacing the live rule with it inside a transaction that is always rolled back. A rule written differently from how PostgreSQL prints it is
 therefore not a change. This needs the connecting role to own the table. Replacing the rule locks its table for that moment, waiting at most
 `--lock-timeout` (2 seconds when not given); a table that stays locked by others for longer has its rule compared by its text
-([Locks `diff` takes](locks.md#locks-diff-takes)).
+([Locks `diff` takes](locks.md#locks-diff-takes)). Compared by its text, a rule ignores white space and the case of keywords and unquoted names, as
+PostgreSQL does, but not the case or the spacing inside a string literal or a quoted name: `'active'` becoming `'Active'` is a change.
 
 - A modified rule is dropped and created again.
 - A column, routine, or operator that a rule uses can be changed: the rule is dropped first and created again after.

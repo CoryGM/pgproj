@@ -129,6 +129,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **A change of case in a literal or a quoted name is a change:** a publication's row filter (`WHERE (status = 'active')` becoming `'Active'`, or
+  `flag` becoming `"Flag"`, another column), an aggregate's `INITCOND` (`'a'` becoming `'A'`) or a quoted function name in its options, a text search
+  template, parser, or dictionary that only quoting sets apart, and a rule compared by its text (when the server cannot render it) were compared with
+  letter case ignored, so `diff` reported no change and `publish` left the old definition in place. Case is now ignored only where PostgreSQL ignores it:
+  in keywords and unquoted names.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

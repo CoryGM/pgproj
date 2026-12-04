@@ -16,7 +16,8 @@ A publication belongs to no schema; its name is its identity. It is deployed aft
 It is read back from `pg_publication` and compared by whether it is `FOR ALL TABLES`, its options, its schemas, and its tables with their column lists
 (a set) and row filters.
 
-- PostgreSQL prints a row filter its own way (`(n > 0)`), so a filter is compared in a form that ignores that.
+- PostgreSQL prints a row filter its own way (`(n > 0)`), so a filter is compared in a form that ignores that. The case of a string literal or a quoted
+  name is part of the filter: `WHERE (status = 'active')` becoming `'Active'`, or `flag` becoming `"Flag"` (another column), is a change.
 - An option the project leaves out and PostgreSQL defaults is not a difference.
 - A modified publication is changed in place with `ALTER PUBLICATION` (its options, its tables, its schemas), so nothing is dropped and subscribers see
   no gap. Only a change to `FOR ALL TABLES`, which cannot be altered into or out of, is a drop and a create.

@@ -1705,7 +1705,7 @@ public sealed class DiffEngine
 
         foreach (var schema in (string[])["public.", "pg_catalog.", "\"public\".", "\"pg_catalog\"."])
         {
-            if (functionName.StartsWith(schema, StringComparison.OrdinalIgnoreCase))
+            if (functionName.StartsWith(schema, StringComparison.Ordinal))
             {
                 return functionName[schema.Length..];
             }
@@ -1754,7 +1754,7 @@ public sealed class DiffEngine
         }
         else
         {
-            AddValueDifference(details, nameof(RuleDefinition.NormalizedDefinition), oldRule.NormalizedDefinition, newRule.NormalizedDefinition, StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, nameof(RuleDefinition.NormalizedDefinition), oldRule.NormalizedDefinition, newRule.NormalizedDefinition, StringComparison.Ordinal);
         }
 
         return details;
@@ -1775,7 +1775,7 @@ public sealed class DiffEngine
             oldAggregate.NormalizedOptions.TryGetValue(option, out var oldValue);
             newAggregate.NormalizedOptions.TryGetValue(option, out var newValue);
             var isName = AggregateOptions.FunctionOptions.Contains(option) || option == "sortop";
-            AddValueDifference(details, "Option:" + option, isName ? WithoutSearchPathSchema(oldValue) : oldValue, isName ? WithoutSearchPathSchema(newValue) : newValue, StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, "Option:" + option, isName ? WithoutSearchPathSchema(oldValue) : oldValue, isName ? WithoutSearchPathSchema(newValue) : newValue, StringComparison.Ordinal);
         }
 
         return details;
@@ -1786,7 +1786,7 @@ public sealed class DiffEngine
     {
         var details = new List<ModificationDetail>();
 
-        AddValueDifference(details, nameof(TextSearchDictionaryDefinition.Template), oldDictionary.NormalizedTemplate, newDictionary.NormalizedTemplate, StringComparison.OrdinalIgnoreCase);
+        AddValueDifference(details, nameof(TextSearchDictionaryDefinition.Template), oldDictionary.NormalizedTemplate, newDictionary.NormalizedTemplate, StringComparison.Ordinal);
         foreach (var option in oldDictionary.Options.Keys.Union(newDictionary.Options.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             oldDictionary.Options.TryGetValue(option, out var oldValue);
@@ -1809,7 +1809,7 @@ public sealed class DiffEngine
 
         if (!newConfiguration.IsCopy)
         {
-            AddValueDifference(details, nameof(TextSearchConfigurationDefinition.Parser), oldConfiguration.NormalizedParser, newConfiguration.NormalizedParser, StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, nameof(TextSearchConfigurationDefinition.Parser), oldConfiguration.NormalizedParser, newConfiguration.NormalizedParser, StringComparison.Ordinal);
         }
 
         var tokens = newConfiguration.IsCopy
@@ -1817,7 +1817,7 @@ public sealed class DiffEngine
             : oldConfiguration.NormalizedMappings.Keys.Union(newConfiguration.NormalizedMappings.Keys, StringComparer.Ordinal);
         foreach (var token in tokens.Order(StringComparer.Ordinal))
         {
-            AddValueDifference(details, "Mapping:" + token, Describe(oldConfiguration, token), Describe(newConfiguration, token), StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, "Mapping:" + token, Describe(oldConfiguration, token), Describe(newConfiguration, token), StringComparison.Ordinal);
         }
 
         AddValueDifference(details, nameof(TextSearchConfigurationDefinition.Comment), oldConfiguration.Comment, newConfiguration.Comment, StringComparison.Ordinal);
@@ -1962,7 +1962,7 @@ public sealed class DiffEngine
             if (newTables.TryGetValue(key, out var newTable))
             {
                 AddValueDifference(details, $"Table:{key}:Columns", string.Join(",", oldTable.NormalizedColumns), string.Join(",", newTable.NormalizedColumns), StringComparison.Ordinal);
-                AddValueDifference(details, $"Table:{key}:Filter", oldTable.NormalizedFilter, newTable.NormalizedFilter, StringComparison.OrdinalIgnoreCase);
+                AddValueDifference(details, $"Table:{key}:Filter", oldTable.NormalizedFilter, newTable.NormalizedFilter, StringComparison.Ordinal);
             }
         }
 

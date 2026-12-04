@@ -477,11 +477,21 @@ internal sealed class SemanticDiffNormalizationPass
     private static readonly System.Text.RegularExpressions.Regex OrReplace = new(@"^\s*CREATE\s+OR\s+REPLACE\s+RULE\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Text.RegularExpressions.Regex WhiteSpace = new(@"\s+", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>A rule's text in the form two spellings of it share: <c>CREATE RULE</c>, no trailing semicolon, one space between words.</summary>
+    /// <summary>
+    /// A rule's text in the form two spellings of it share: <c>create rule</c>, no trailing semicolon, one space between tokens, and keywords and unquoted names
+    /// in lower case, as PostgreSQL folds them; a string literal or a quoted name keeps its case and its spacing, which are part of its meaning (G-363). Text
+    /// PostgreSQL's lexer cannot read keeps its case, with its white space collapsed.
+    /// </summary>
     internal static string? NormalizeRuleText(string? text)
-        => string.IsNullOrWhiteSpace(text)
-            ? null
-            : WhiteSpace.Replace(OrReplace.Replace(text.Trim().TrimEnd(';'), "CREATE RULE"), " ").Trim();
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var statement = OrReplace.Replace(text.Trim().TrimEnd(';'), "CREATE RULE");
+        return PgProj.Parser.SqlCaseFolding.Fold(statement) ?? WhiteSpace.Replace(statement, " ").Trim();
+    }
 
     /// <summary>
     /// Aggregates (G-130): the key from the schema, name, and argument types (in comparison form, like a routine's), and the options in comparison form
@@ -614,7 +624,9 @@ internal sealed class SemanticDiffNormalizationPass
                         NormalizedColumns = [.. table.Columns.Order(StringComparer.Ordinal)],
                         NormalizedFilter = table.FilterAst is null
                             ? null
-                            : NormalizeTreeExpression(model, table.SchemaName, table.TableName, table.FilterAst) ?? CanonicalizeExpression(table.RawFilter),
+                            : NormalizeTreeExpression(model, table.SchemaName, table.TableName, table.FilterAst)
+                                ?? (table.RawFilter is null ? null : PgProj.Parser.SqlCaseFolding.Fold(table.RawFilter))
+                                ?? CanonicalizeExpression(table.RawFilter),
                     })
                     .ToArray(),
             })
