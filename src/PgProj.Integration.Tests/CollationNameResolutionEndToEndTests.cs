@@ -29,15 +29,11 @@ public sealed class CollationNameResolutionEndToEndTests
     [DataRow("CREATE DOMAIN app.d AS text COLLATE {0};", "ci", "other.ci")]
     [DataRow("CREATE TYPE app.pair AS (n text COLLATE {0});", "app.ci", "app.\"CI\"")]
     [DataRow("CREATE TYPE app.pair AS (n text COLLATE {0});", "ci", "other.ci")]
-    public async Task AnObjectUsingACollationNamedAlikeIsFoundAndCorrected(string template, string project, string database)
-        => await FindAsync(template, project, database, correct: true);
-
-    // A column whose collation alone changes is found; publish does not yet alter it, a separate gap (G-356).
-    [TestMethod]
+    // A column is altered to its type with the project's collation (G-356).
     [DataRow("CREATE TABLE app.t (n text COLLATE {0});", "app.ci", "app.\"CI\"")]
     [DataRow("CREATE TABLE app.t (n text COLLATE {0});", "ci", "other.ci")]
-    public async Task AColumnUsingACollationNamedAlikeIsFound(string template, string project, string database)
-        => await FindAsync(template, project, database, correct: false);
+    public async Task AnObjectUsingACollationNamedAlikeIsFoundAndCorrected(string template, string project, string database)
+        => await FindAsync(template, project, database, correct: true);
 
     // A partition key cannot be altered, so its change is refused, as any partition key change is, rather than published as nothing.
     [TestMethod]

@@ -32,6 +32,7 @@ public sealed partial class ScriptGenerator
         IEnumerable<ModifiedChange> modifiedChanges,
         IReadOnlySet<string> droppedRoutines,
         DependencyGraph graph,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
         IEnumerable<KeyValuePair<string, IReadOnlySet<string>>>? swappedColumns = null)
     {
         // The columns an enum type's swap moves (G-191) are retyped as surely as a table alter's, and what uses them is in the way the same.
@@ -58,7 +59,7 @@ public sealed partial class ScriptGenerator
         foreach (var modified in modifiedChanges)
         {
             if (modified.OldNode is TableDefinition oldTable && modified.NewNode is TableDefinition newTable
-                && ColumnsChangedUnderDependents(oldTable, newTable) is { Count: > 0 } columns)
+                && ColumnsChangedUnderDependents(oldTable, newTable, ColumnCollationChanges.Of(recollatedColumns, newTable)) is { Count: > 0 } columns)
             {
                 changedColumns[modified.NodeId] = changedColumns.TryGetValue(modified.NodeId, out var swappedHere)
                     ? swappedHere.Concat(columns).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer)
@@ -160,12 +161,13 @@ public sealed partial class ScriptGenerator
             || ViewColumnRenames.Plan(oldColumns, newColumns) is not null;
 
     /// <summary>
-    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, retypes, or drops and adds (a changed
-    /// generated expression): the changes PostgreSQL refuses while a view uses the column. Matches the statements
-    /// <see cref="AlterOperation"/> emits, including explicit renames.
+    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, retypes (or gives another collation, G-356:
+    /// <paramref name="recollatedColumns"/>, by their names in the project), or drops and adds (a changed generated expression): the changes
+    /// PostgreSQL refuses while a view uses the column. Matches the statements <see cref="AlterOperation"/> emits, including explicit renames.
     /// </summary>
-    public static IReadOnlySet<string> ColumnsChangedUnderDependents(TableDefinition oldTable, TableDefinition newTable)
+    public static IReadOnlySet<string> ColumnsChangedUnderDependents(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string>? recollatedColumns = null)
     {
+        recollatedColumns ??= ColumnCollationChanges.Empty;
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
         var newColumns = newTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
         var counterparts = new Dictionary<string, ColumnDefinition>(PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -196,6 +198,7 @@ public sealed partial class ScriptGenerator
             var expressionChanged = oldColumn.IsGenerated && newColumn.IsGenerated
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
             if (expressionChanged
+                || recollatedColumns.Contains(newColumn.Name)
                 || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
             {
                 changed.Add(oldColumn.Name);

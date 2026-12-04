@@ -30,6 +30,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   using `app."CI"` where the project says `app.ci`, or `other.ci` where the project's `ci` is found along the `searchPath` in another schema, was
   reported as unchanged. A collation name is now compared as PostgreSQL resolves it: a quoted name keeps its case, and an unqualified name is the
   collation the `searchPath` finds. `"C"` and `pg_catalog."C"` are still one collation, as is a `public` collation named with or without its schema.
+- **A column's collation is changed by `publish`:** a column whose only difference was its collation was reported by `diff`, but the script had no
+  statement for it (`-- No column-level changes detected`), so the column kept its old collation. `publish` now writes
+  `ALTER TABLE ... ALTER COLUMN ... TYPE <type> COLLATE <collation>`, dropping and creating a view on the column around it as it does for a type change,
+  and names it among the changes that lock the table: PostgreSQL builds the column's indexes again, and keeps the rows. A type change on a column with a
+  collation also keeps that collation now; it took the new type's default before. A partitioned table's column, given another type or collation, is
+  changed by the parent's `ALTER` alone, which PostgreSQL carries to the partitions: an `ALTER` on each partition was written too, which PostgreSQL
+  refuses, and the publish failed. A column in a partition key, which cannot be altered, now stops `publish --execute` before anything runs, naming the
+  table.
 - **A quoted mixed-case operator class is deployed quoted:** an index key or exclusion element naming `"My_Ops"` was written as `My_Ops`, which
   PostgreSQL folds to `my_ops`, and the publish failed. A plain class name is still written bare.
 

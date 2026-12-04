@@ -17,6 +17,7 @@ What is named:
 - **Rewrites the table and its indexes** (`ACCESS EXCLUSIVE`, nothing else can read or write the table): a column type change, except a binary-coercible widening (`varchar(10)` to `varchar(20)` or to `varchar` or `text`, a `varbit` made longer, a `numeric` given more precision with the same scale); `SET ACCESS METHOD`; `SET LOGGED` or `SET UNLOGGED`; and an added column that is an identity, a serial, a stored generated column, or has a default that calls a volatile function (`random()`, `clock_timestamp()`, `gen_random_uuid()`, `nextval()`, or a project function not declared `IMMUTABLE` or `STABLE`). An added column with a constant or a `now()` default does not rewrite the table.
 - **Scans the whole table under its lock:** `SET NOT NULL`; an added `CHECK` (`ACCESS EXCLUSIVE`); an added foreign key (`SHARE ROW EXCLUSIVE` on the table and the one it references). A constraint written `NOT VALID` does not scan; `VALIDATE CONSTRAINT` does it later under a lighter lock.
 - **Blocks writes while an index is built:** a new index (`SHARE`), and a new primary key, unique, or exclusion constraint (which build one).
+- **Rebuilds the column's indexes** (`ACCESS EXCLUSIVE`): a column given another collation that keeps its type, or widens it as above. The rows are not rewritten.
 
 A table the same script creates has no rows yet, so nothing on it is named.
 

@@ -53,7 +53,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             .Where(static alter => alter.Change is { OldNode: TableDefinition, NewNode: TableDefinition })
             .ToDictionary(
                 static alter => TableId(((TableDefinition)alter.Change.NewNode).SchemaName, ((TableDefinition)alter.Change.NewNode).Name),
-                static alter => ChangedColumns((TableDefinition)alter.Change.OldNode, (TableDefinition)alter.Change.NewNode));
+                static alter => ChangedColumns((TableDefinition)alter.Change.OldNode, (TableDefinition)alter.Change.NewNode, alter.RecollatedColumns));
         var newTables = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<TableDefinition>().ToList();
         var liveTables = liveModel.Tables.Values.ToDictionary(static table => TableId(table.SchemaName, table.Name));
         var liveRelations = liveTables.Keys.Concat(liveModel.Views.Values.Where(static view => view.IsMaterialized).Select(static view => TableId(view.SchemaName, view.Name))).ToHashSet();
@@ -294,12 +294,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         return (steps, inTransaction);
     }
 
-    /// <summary>The columns of a table that a change drops or gives another type.</summary>
-    private static HashSet<string> ChangedColumns(TableDefinition oldTable, TableDefinition newTable)
+    /// <summary>The columns of a table that a change drops or gives another type or collation (G-356).</summary>
+    private static HashSet<string> ChangedColumns(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
     {
         var newColumns = newTable.Columns.ToDictionary(static column => column.Name, StringComparer.Ordinal);
         return oldTable.Columns
             .Where(column => !newColumns.TryGetValue(column.Name, out var newColumn)
+                || recollatedColumns.Contains(column.Name)
                 || !string.Equals(column.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
             .Select(static column => column.Name)
             .ToHashSet(StringComparer.Ordinal);

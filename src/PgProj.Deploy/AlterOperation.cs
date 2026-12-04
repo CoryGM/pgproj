@@ -7,11 +7,14 @@ public sealed record class AlterOperation : SqlOperation
 {
     public required ModifiedChange Change { get; init; }
 
+    /// <summary>For a table, the columns whose collation the diff found changed (G-356): each is altered to the type it has with its new collation.</summary>
+    public IReadOnlySet<string> RecollatedColumns { get; init; } = ColumnCollationChanges.Empty;
+
     public override string GenerateSql()
         => Change.NewNode switch
         {
             SequenceDefinition sequence => GenerateAlterSequence(sequence, Change.Details),
-            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details),
+            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns),
             TypeDefinition newType when Change.OldNode is TypeDefinition oldType => GenerateAlterType(oldType, newType),
             IndexDefinition newIndex when Change.OldNode is IndexDefinition oldIndex => GenerateAlterIndex(oldIndex, newIndex, Change.Details),
             ViewDefinition newView => GenerateAlterView(Change.OldNode as ViewDefinition, newView),
@@ -622,7 +625,7 @@ public sealed record class AlterOperation : SqlOperation
         }
     }
 
-    private static string GenerateAlterTable(TableDefinition oldTable, TableDefinition newTable, IReadOnlyList<ModificationDetail> details)
+    private static string GenerateAlterTable(TableDefinition oldTable, TableDefinition newTable, IReadOnlyList<ModificationDetail> details, IReadOnlySet<string> recollatedColumns)
     {
         var qualifiedName = FormatQualifiedName(newTable.SchemaName, newTable.Name);
 
@@ -676,6 +679,9 @@ public sealed record class AlterOperation : SqlOperation
         var newParents = newTable.InheritsFrom.ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         var keptParents = oldParents.Intersect(newParents, PgProj.Parser.SqlIdentifiers.NameComparer).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         bool ThroughKeptParent(ColumnDefinition? column) => column?.InheritedFromTable is { } parent && keptParents.Contains(parent);
+        var partitionOfKeptParent = newTable.PartitionOfTableName is not null
+            && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfTableName, oldTable.PartitionOfTableName)
+            && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfSchemaName ?? "public", oldTable.PartitionOfSchemaName ?? "public");
         foreach (var parent in oldTable.InheritsFrom.Where(parent => !newParents.Contains(parent)))
         {
             statements.Add($"ALTER TABLE {qualifiedName} NO INHERIT {CreateOperation.FormatTableKey(parent)};");
@@ -807,11 +813,23 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
-            if (!typed && !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
+            var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase);
+            // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356).
+            var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name));
+            if (altersType && newTable.PartitionKeyElements.Any(key => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(key.Name, newColumn.Name)))
+            {
+                statements.Add($"-- TODO: Column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} is in its partition key and {(retyped ? "changed its type" : "changed its collation")}. PostgreSQL cannot alter a column of a partition key; recreate the partitioned table.");
+            }
+            else if (altersType)
             {
                 var quotedColumn = QuoteIdentifier(newColumn.Name);
                 var newType = CreateOperation.BuildColumnTypeSql(newColumn);
-                statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType} USING {quotedColumn}::{newType};");
+                // The collation is stated whenever the project states one: without it, PostgreSQL gives the column its new type's default collation (G-356).
+                // A column the project states none for takes that default, which is what it asks for. A collation change alone keeps the type, so needs no USING.
+                var collate = string.IsNullOrWhiteSpace(newColumn.CollationName) ? string.Empty : " COLLATE " + CreateOperation.QuoteDottedName(newColumn.CollationName);
+                statements.Add(retyped
+                    ? $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {quotedColumn}::{newType};"
+                    : $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate};");
             }
 
             // An identity is dropped before its column may allow nulls, since PostgreSQL refuses DROP NOT NULL on an identity column (G-214). Its sequence goes with it.

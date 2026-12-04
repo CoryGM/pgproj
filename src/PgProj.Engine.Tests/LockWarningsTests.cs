@@ -28,6 +28,10 @@ public sealed class LockWarningsTests
     [DataRow(Table + "ALTER TABLE public.t ADD CONSTRAINT t_a_ck CHECK (a > 0);", "ADD CONSTRAINT t_a_ck CHECK scans the whole table")]
     [DataRow(Table + "CREATE TABLE public.r (id int PRIMARY KEY); ALTER TABLE public.t ADD CONSTRAINT t_a_fk FOREIGN KEY (a) REFERENCES public.r;", "ADD CONSTRAINT t_a_fk FOREIGN KEY scans the whole table")]
     [DataRow(Table + "ALTER TABLE public.t ADD CONSTRAINT t_a_uq UNIQUE (a);", "ADD CONSTRAINT t_a_uq builds an index")]
+    // G-356: a collation change keeps the type, and the rows.
+    [DataRow("CREATE TABLE public.t (id int PRIMARY KEY, a int, v varchar(10), n numeric(8, 2), s text COLLATE \"C\");", "ALTER COLUMN s TYPE ... COLLATE rebuilds the indexes on the column")]
+    [DataRow("CREATE TABLE public.t (id int PRIMARY KEY, a int, v varchar(20) COLLATE \"C\", n numeric(8, 2), s text);", "ALTER COLUMN v TYPE ... COLLATE rebuilds the indexes on the column")]
+    [DataRow("CREATE TABLE public.t (id int PRIMARY KEY, a int, v varchar(10), n numeric(8, 2),\n-- @renamed-from: s\nr text COLLATE \"C\");", "ALTER COLUMN r TYPE ... COLLATE rebuilds the indexes on the column")]
     public void AChangeThatRewritesScansOrBlocksIsNamed(string projectSql, string expected)
     {
         var warnings = Find(Table, projectSql);

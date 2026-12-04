@@ -37,6 +37,15 @@ collation in an earlier deployment.
   empty locale for a collation read that way; and `''` and `und` are the same locale to the comparison.
 - `VERSION` is not modeled: the server records it.
 
+## Changing a column's collation
+
+A column whose collation changes is altered to its type with the new one, `ALTER TABLE ... ALTER COLUMN ... TYPE <type> COLLATE <collation>`; a column
+the project gives no collation goes back to its type's default. PostgreSQL keeps the rows and builds the column's indexes again under an
+`ACCESS EXCLUSIVE` lock, which `publish` names among the [lock warnings](locks.md). It refuses the change while a view uses the column, so a view is
+dropped and created again around it, as it is around a type change. A type change keeps the collation the project states. A partition's column
+is changed by its parent's `ALTER`, which PostgreSQL carries to every partition. A column in a partition key cannot be altered, so `publish --execute`
+stops and names it.
+
 ## Changing one
 
 A collation cannot be altered.

@@ -30,6 +30,8 @@ public sealed partial class ScriptGenerator
                     && (change.OldNode is not TypeDefinition oldType || AlterOperation.ExtensionAlterStatements(oldType, newType).Count == 0)))
             .ToArray();
         var removedChanges = changes.Removed.Where(static change => !IsColumnChange(change.Node)).ToArray();
+        // The columns whose collation changed, from the column changes, for the table's alter to write (G-356).
+        var recollatedColumns = ColumnCollationChanges.ByTable(changes.Modified);
 
         // A collation that something uses cannot be dropped to be created again (PostgreSQL refuses), so a change to one in use is not carried out (G-148).
         var changedCollationsInUse = FindChangedObjectsInUse(modifiedChanges, graph);
@@ -101,7 +103,7 @@ public sealed partial class ScriptGenerator
             .Where(change => change.NewNode is FunctionDefinition or ProcedureDefinition or OperatorDefinition or AggregateDefinition && IsDropAndRecreate(change, replaceInPlace))
             .Select(static change => change.NodeId)
             .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable));
+        var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, recollatedColumns, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable));
         var forcedRebuilds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var detaches = new List<SqlOperation>();
         var reattaches = new List<SqlOperation>();
@@ -368,7 +370,7 @@ public sealed partial class ScriptGenerator
                 }
                 else
                 {
-                    AddModifiedOperations(operations, modified, replaceInPlace);
+                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns);
                 }
             }
         }
@@ -403,7 +405,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            AddModifiedOperations(operations, modified, replaceInPlace);
+            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns);
         }
 
         AddUnorderedOperations(operations, removedChanges.Where(change => !cascadedFunctions.Contains(change.NodeId)), orderedNodeIdSet, static removedChange => new DropOperation
@@ -765,7 +767,7 @@ public sealed partial class ScriptGenerator
     /// modified grant is redeployed as REVOKE-then-GRANT (see <see cref="AddModifiedGrantOperations"/>).
     /// All other kinds keep the existing alter path.
     /// </summary>
-    private static void AddModifiedOperations(ICollection<SqlOperation> operations, ModifiedChange modified, IReadOnlySet<string> replaceInPlace)
+    private static void AddModifiedOperations(ICollection<SqlOperation> operations, ModifiedChange modified, IReadOnlySet<string> replaceInPlace, IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns)
     {
         if (replaceInPlace.Contains(modified.NodeId))
         {
@@ -823,6 +825,7 @@ public sealed partial class ScriptGenerator
             NodeId = modified.NodeId,
             NodeKind = modified.NodeKind,
             Change = modified,
+            RecollatedColumns = modified.NewNode is TableDefinition table ? ColumnCollationChanges.Of(recollatedColumns, table) : ColumnCollationChanges.Empty,
         });
     }
 

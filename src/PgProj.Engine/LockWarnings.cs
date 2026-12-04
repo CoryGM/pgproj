@@ -17,6 +17,7 @@ internal sealed record LockWarning(string TableKey, string Operation, string Eff
 /// <item><description>Scans the whole table under its lock: <c>SET NOT NULL</c> (<c>ACCESS EXCLUSIVE</c>), an added <c>CHECK</c> (<c>ACCESS EXCLUSIVE</c>), and an added foreign key
 /// (<c>SHARE ROW EXCLUSIVE</c> on both tables), unless written <c>NOT VALID</c>.</description></item>
 /// <item><description>Blocks writes while an index is built: a new index (<c>SHARE</c>), and a new primary key, unique, or exclusion constraint.</description></item>
+/// <item><description>Rebuilds a column's indexes under <c>ACCESS EXCLUSIVE</c>: a column given another collation that keeps its type, or widens it without a rewrite (G-356).</description></item>
 /// </list>
 /// </summary>
 internal static partial class LockWarnings
@@ -41,8 +42,8 @@ internal static partial class LockWarnings
             switch (operation)
             {
                 // A foreign table keeps no rows here, so nothing is rewritten or scanned (G-133).
-                case AlterOperation { Change: { OldNode: TableDefinition { IsForeign: false } oldTable, NewNode: TableDefinition { IsForeign: false } newTable } }:
-                    AddTableChanges(warnings, oldTable, newTable, project);
+                case AlterOperation { Change: { OldNode: TableDefinition { IsForeign: false } oldTable, NewNode: TableDefinition { IsForeign: false } newTable } } alter:
+                    AddTableChanges(warnings, oldTable, newTable, project, alter.RecollatedColumns);
                     break;
                 case CreateOperation { Node: IndexDefinition index, OnlyParent: false } when Exists(live, index.SchemaName, index.TableName):
                     warnings.Add(new LockWarning(Key(index.SchemaName, index.TableName), $"CREATE INDEX {index.Name}", "blocks writes to the table while the index is built"));
@@ -82,7 +83,7 @@ internal static partial class LockWarnings
             + string.Join(Environment.NewLine, warnings.Select(static warning => $"  {DatabaseModel.DisplayKey(warning.TableKey)}: {warning.Operation} {warning.Effect}"));
     }
 
-    private static void AddTableChanges(List<LockWarning> warnings, TableDefinition oldTable, TableDefinition newTable, DatabaseModel project)
+    private static void AddTableChanges(List<LockWarning> warnings, TableDefinition oldTable, TableDefinition newTable, DatabaseModel project, IReadOnlySet<string> recollatedColumns)
     {
         var key = Key(newTable.SchemaName, newTable.Name);
         const string rewrites = "rewrites the table and its indexes under an ACCESS EXCLUSIVE lock";
@@ -100,7 +101,9 @@ internal static partial class LockWarnings
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, StringComparer.Ordinal);
         foreach (var column in newTable.Columns.Where(static column => column.InheritedFromTable is null && column.CopiedByLike is null))
         {
-            if (!oldColumns.TryGetValue(column.Name, out var oldColumn))
+            // A renamed column is the live one it was renamed from.
+            if (!oldColumns.TryGetValue(column.Name, out var oldColumn)
+                && (column.RenamedFrom is null || !oldColumns.TryGetValue(column.RenamedFrom, out oldColumn)))
             {
                 if (AddedColumnRewrites(column, project) is { } why)
                 {
@@ -110,10 +113,15 @@ internal static partial class LockWarnings
                 continue;
             }
 
-            if (!string.Equals(oldColumn.GetComparableTypeSignature(), column.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase)
-                && !IsBinaryCoercibleWidening(oldColumn, column))
+            var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), column.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase);
+            if (retyped && !IsBinaryCoercibleWidening(oldColumn, column))
             {
                 warnings.Add(new LockWarning(key, $"ALTER COLUMN {column.Name} TYPE", rewrites));
+            }
+            else if (recollatedColumns.Contains(column.Name))
+            {
+                // The rows are kept as they are; what orders by the collation is built again (G-356).
+                warnings.Add(new LockWarning(key, $"ALTER COLUMN {column.Name} TYPE ... COLLATE", "rebuilds the indexes on the column under an ACCESS EXCLUSIVE lock"));
             }
 
             if (oldColumn.AllowsNull && !column.AllowsNull && !column.NotNullIsNotValid)

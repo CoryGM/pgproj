@@ -1049,7 +1049,7 @@ public sealed record class CreateOperation : SqlOperation
             : $"{option} = OPERATOR({QuoteDottedName(operatorName[..dot])}.{operatorName[(dot + 1)..]})");
     }
 
-    private static string QuoteDottedName(string name) => string.Join('.', name.Split('.').Select(QuoteIdentifier));
+    internal static string QuoteDottedName(string name) => string.Join('.', name.Split('.').Select(QuoteIdentifier));
 
     /// <summary>An operator's name as SQL: its schema quoted, its symbols not.</summary>
     internal static string FormatOperatorName(OperatorDefinition definition)
