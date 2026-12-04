@@ -20,6 +20,7 @@ public sealed class TriggerWhenConditionCanonicalizerTests
         ["n"] = "text",
         ["v"] = "varchar",
         ["c"] = "citext",
+        ["x"] = "numeric",
     };
 
     [TestMethod]
@@ -96,6 +97,45 @@ public sealed class TriggerWhenConditionCanonicalizerTests
     [DataRow("new.v in ('a', 'b')", "new.v not in ('a', 'b')")]
     public void ACastThatChangesWhatIsComparedIsKept(string one, string other)
     {
+        Assert.AreNotEqual(Canonical(one), Canonical(other), $"'{one}' and '{other}' are different conditions.");
+    }
+
+    [TestMethod]
+    [DataRow("new.x * 2 > 0", "((new.x * (2)::numeric) > (0)::numeric)")]
+    [DataRow("new.x / 2 + 1 > 0", "(((new.x / (2)::numeric) + (1)::numeric) > (0)::numeric)")]
+    [DataRow("new.x in (1, 2)", "(new.x = ANY (ARRAY[(1)::numeric, (2)::numeric]))")]
+    [DataRow("new.x not in (1, 2)", "(new.x <> ALL (ARRAY[(1)::numeric, (2)::numeric]))")]
+    [DataRow("new.x between 1 and 5", "((new.x >= (1)::numeric) AND (new.x <= (5)::numeric))")]
+    [DataRow("coalesce(new.x, 0) > 1", "(COALESCE(new.x, (0)::numeric) > (1)::numeric)")]
+    [DataRow("greatest(new.x, 0) > 1", "(GREATEST(new.x, (0)::numeric) > (1)::numeric)")]
+    [DataRow("nullif(new.x, 0) > 1", "(NULLIF(new.x, (0)::numeric) > (1)::numeric)")]
+    [DataRow("case when new.a > 0 then new.x else 0 end > 1", "(CASE WHEN (new.a > 0) THEN new.x ELSE (0)::numeric END > (1)::numeric)")]
+    [DataRow("new.a / 2::numeric > 0", "(((new.a)::numeric / (2)::numeric) > (0)::numeric)")]
+    [DataRow("new.a::numeric / 2 > 0", "(((new.a)::numeric / (2)::numeric) > (0)::numeric)")]
+    [DataRow("new.a > 0::numeric", "((new.a)::numeric > (0)::numeric)")]
+    [DataRow("new.x > 2::numeric / 3", "(new.x > ((2)::numeric / (3)::numeric))")]
+    [DataRow("new.x > 2 / 3::numeric", "(new.x > ((2)::numeric / (3)::numeric))")]
+    [DataRow("coalesce(new.a, 0::numeric) > 0", "(COALESCE((new.a)::numeric, (0)::numeric) > (0)::numeric)")]
+    public void AnIntegerConstantPostgreSqlCastsToMeetANumericOperandIsTheBareConstant(string written, string rendered)
+    {
+        // G-364: PostgreSQL casts an integer constant to numeric where the other operand is numeric, and there the cast does not change the meaning.
+        Assert.AreEqual(Canonical(written), Canonical(rendered), $"'{written}' and '{rendered}' must compare equal.");
+    }
+
+    [TestMethod]
+    [DataRow("new.a / 2::numeric > 0", "new.a / 2 > 0")]
+    [DataRow("new.a * 2::numeric > 0", "new.a * 2 > 0")]
+    [DataRow("(new.a / 2::numeric) = 0", "new.a / 2 = 0")]
+    [DataRow("round(2::numeric) > new.a", "round(2) > new.a")]
+    [DataRow("public.f(2::numeric) > 0", "public.f(2) > 0")]
+    [DataRow("coalesce(new.a, 0::numeric) > 0", "coalesce(new.a, 0) > 0")]
+    [DataRow("case when new.a > 0 then new.b else 0::numeric end > 0", "case when new.a > 0 then new.b else 0 end > 0")]
+    [DataRow("new.x > 2::numeric / 3", "new.x > 2 / 3")]
+    [DataRow("new.a::numeric / 2 > 0", "new.a / 2 > 0")]
+    [DataRow("new.n::numeric / 2 > 0", "new.n / 2::numeric > 0")]
+    public void AnIntegerConstantCastToNumericWhereTheCastChangesTheMeaningIsKept(string one, string other)
+    {
+        // G-364: a / 2::numeric divides as numeric, a / 2 as integer; f(2::numeric) may call another function than f(2); the cast is part of the expression.
         Assert.AreNotEqual(Canonical(one), Canonical(other), $"'{one}' and '{other}' are different conditions.");
     }
 

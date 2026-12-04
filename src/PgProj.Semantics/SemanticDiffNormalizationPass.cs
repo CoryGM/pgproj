@@ -86,7 +86,7 @@ internal sealed class SemanticDiffNormalizationPass
                         .ToArray(),
                 };
 
-                normalizedTable = NormalizeColumns(normalizedTable);
+                normalizedTable = NormalizeColumns(model, normalizedTable);
                 normalizedTable = NormalizeConstraints(normalizedTable);
                 normalizedTable = NormalizeIndexes(normalizedTable);
                 ReportDuplicateColumns(normalizedTable, diagnostics);
@@ -97,7 +97,7 @@ internal sealed class SemanticDiffNormalizationPass
         ReplaceDefinitions(tables, normalizedTables);
     }
 
-    private TableDefinition NormalizeColumns(TableDefinition table)
+    private TableDefinition NormalizeColumns(DatabaseModel model, TableDefinition table)
     {
         var columns = table.Columns
             .Select(column => column with
@@ -108,7 +108,7 @@ internal sealed class SemanticDiffNormalizationPass
                 TableName = PreserveOptionalIdentifier(column.TableName),
                 DataType = TrimOrNull(column.DataType),
                 NormalizedTypeModifiers = ColumnTypeNormalizer.NormalizeModifiers(column.DataType, column.TypeModifiers),
-                NormalizedGeneratedExpression = NormalizeGeneratedExpression(table, column),
+                NormalizedGeneratedExpression = NormalizeGeneratedExpression(model, table, column),
                 IntervalFields = TrimOrNull(column.IntervalFields)?.ToLowerInvariant(),
                 ReferencedTables = CanonicalizeList(column.ReferencedTables),
                 ReferencedColumns = CanonicalizeList(column.ReferencedColumns),
@@ -134,22 +134,60 @@ internal sealed class SemanticDiffNormalizationPass
     /// The comparison form of a generated column's expression (G-71): PostgreSQL stores and prints it fully parenthesized, so the text is
     /// never compared; the parsed expression is, with the column types of the table so a <c>varchar</c> column's own <c>::text</c> folds.
     /// </summary>
-    private static string? NormalizeGeneratedExpression(TableDefinition table, ColumnDefinition column)
+    private static string? NormalizeGeneratedExpression(DatabaseModel model, TableDefinition table, ColumnDefinition column)
     {
         if (!column.IsGenerated || string.IsNullOrWhiteSpace(column.GeneratedExpression))
         {
             return null;
         }
 
-        return TriggerWhenConditionCanonicalizer.Canonicalize(column.DeclarationNode?.GeneratedExpressionAst, name => ColumnBaseType(table, name))
+        return TriggerWhenConditionCanonicalizer.Canonicalize(column.DeclarationNode?.GeneratedExpressionAst, name => ColumnBaseType(model, table, name))
             ?? CanonicalizeExpression(column.GeneratedExpression);
     }
 
-    private static string? ColumnBaseType(TableDefinition? table, string column)
+    /// <summary>
+    /// The base type of a column of <paramref name="table"/>, for the canonicalizer's folds: a domain is followed to the type it is over (G-364), since PostgreSQL
+    /// adds its casts by that type (a domain over <c>numeric</c> meets an integer constant as a numeric column does).
+    /// </summary>
+    private static string? ColumnBaseType(DatabaseModel model, TableDefinition? table, string column)
     {
         var type = table?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, column, StringComparison.Ordinal))?.RawType;
-        var name = ColumnTypeNormalizer.NormalizeBaseType(type);
+        var name = ColumnTypeNormalizer.NormalizeBaseType(DomainRootType(model, type, table?.SchemaName) ?? type);
         return name is "character varying" ? "varchar" : name;
+    }
+
+    /// <summary>The type a domain named by <paramref name="typeName"/> is over, down to the first that is not a domain; null when it names no domain of the model.</summary>
+    private static string? DomainRootType(DatabaseModel model, string? typeName, string? contextSchema)
+    {
+        if (string.IsNullOrWhiteSpace(typeName) || model.Types.Count == 0)
+        {
+            return null;
+        }
+
+        string? found = null;
+        var current = typeName.Trim();
+        var schema = contextSchema ?? "public";
+        for (var depth = 0; depth < 32; depth++)
+        {
+            var separator = current.LastIndexOf('.');
+            var candidateSchema = separator < 0 ? null : current[..separator].Trim('"');
+            var candidateName = (separator < 0 ? current : current[(separator + 1)..]).Trim('"');
+            var domain = model.Types.Values.FirstOrDefault(candidate =>
+                candidate.DomainBaseType is not null
+                && string.Equals(candidate.Name, candidateName, StringComparison.Ordinal)
+                && (candidateSchema is null
+                    ? string.Equals(candidate.SchemaName ?? "public", schema, StringComparison.Ordinal) || string.Equals(candidate.SchemaName ?? "public", "public", StringComparison.Ordinal)
+                    : string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal)));
+            if (domain is null)
+            {
+                return found;
+            }
+
+            found = current = domain.DomainBaseType!.Trim();
+            schema = domain.SchemaName ?? "public";
+        }
+
+        return found;
     }
 
     private TableDefinition NormalizeConstraints(TableDefinition table)
@@ -303,15 +341,8 @@ internal sealed class SemanticDiffNormalizationPass
         }
 
         var table = FindTriggerTable(model, trigger);
-        string? ColumnBaseType(string column)
-        {
-            var type = table?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, column, StringComparison.Ordinal))?.RawType;
-            var name = ColumnTypeNormalizer.NormalizeBaseType(type);
-            return name is "character varying" ? "varchar" : name;
-        }
-
         var ast = (trigger.DeclarationNode as TriggerNode)?.WhenConditionAst;
-        return TriggerWhenConditionCanonicalizer.Canonicalize(ast, ColumnBaseType) ?? CanonicalizeExpression(trigger.RawWhenCondition);
+        return TriggerWhenConditionCanonicalizer.Canonicalize(ast, column => ColumnBaseType(model, table, column)) ?? CanonicalizeExpression(trigger.RawWhenCondition);
     }
 
     private static TableDefinition? FindTriggerTable(DatabaseModel model, TriggerDefinition trigger)
@@ -850,7 +881,7 @@ internal sealed class SemanticDiffNormalizationPass
             : model.Tables.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, tableName, StringComparison.Ordinal)
                 && string.Equals(candidate.SchemaName ?? "public", schemaName ?? "public", StringComparison.Ordinal));
-        return TriggerWhenConditionCanonicalizer.Canonicalize(astJson, name => ColumnBaseType(table, name));
+        return TriggerWhenConditionCanonicalizer.Canonicalize(astJson, name => ColumnBaseType(model, table, name));
     }
 
     private void NormalizeStandaloneConstraints(DatabaseModel model)

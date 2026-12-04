@@ -17,7 +17,8 @@ It is read back from `pg_publication` and compared by whether it is `FOR ALL TAB
 (a set) and row filters.
 
 - PostgreSQL prints a row filter its own way (`(n > 0)`), so a filter is compared in a form that ignores that. The case of a string literal or a quoted
-  name is part of the filter: `WHERE (status = 'active')` becoming `'Active'`, or `flag` becoming `"Flag"` (another column), is a change.
+  name is part of the filter: `WHERE (status = 'active')` becoming `'Active'`, or `flag` becoming `"Flag"` (another column), is a change. So is a cast that
+  changes the result, as in `(a / 2::numeric) = 0` against `a / 2 = 0`, while the `(0)::numeric` PostgreSQL adds to `x > 0` on a `numeric` column is not.
 - An option the project leaves out and PostgreSQL defaults is not a difference.
 - A modified publication is changed in place with `ALTER PUBLICATION` (its options, its tables, its schemas), so nothing is dropped and subscribers see
   no gap. Only a change to `FOR ALL TABLES`, which cannot be altered into or out of, is a drop and a create.

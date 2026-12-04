@@ -129,6 +129,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **A cast to `numeric` that changes the result is a change:** an integer constant cast to `numeric` was taken for the bare constant everywhere, so
+  `(a / 2::numeric)` (which divides as `numeric`) and `(a / 2)` (which divides integers) were one expression in extended statistics, a publication's
+  row filter, and wherever else an expression was compared without the server's rendering of it, and the change was never deployed. The cast is now
+  left out of the comparison only where PostgreSQL adds it itself and it changes nothing: where the constant is compared, or meets a `numeric` operand.
+  An expression where PostgreSQL casts an integer column, or a column of a domain over `numeric`, to meet a `numeric` operand
+  (`((a)::numeric / (2)::numeric)`) now converges as written, where it was reported changed after every `publish`.
 - **A change of case in a literal or a quoted name is a change:** a publication's row filter (`WHERE (status = 'active')` becoming `'Active'`, or
   `flag` becoming `"Flag"`, another column), an aggregate's `INITCOND` (`'a'` becoming `'A'`) or a quoted function name in its options, a text search
   template, parser, or dictionary that only quoting sets apart, and a rule compared by its text (when the server cannot render it) were compared with
