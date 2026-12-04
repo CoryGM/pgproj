@@ -48,6 +48,7 @@ internal static class RenamedColumnReferences
                     ForeignKeyDeleteSetColumns = Names(renamed.ForeignKeyDeleteSetColumns, own),
                     IncludeColumns = Names(renamed.IncludeColumns, own),
                     RawExclusionPredicateExpression = Text(renamed.RawExclusionPredicateExpression, own),
+                    NormalizedExclusionPredicateExpression = ParseTree(renamed.NormalizedExclusionPredicateExpression, own),
                     ExclusionElements = renamed.ExclusionElements
                         .Select(element => element with
                         {

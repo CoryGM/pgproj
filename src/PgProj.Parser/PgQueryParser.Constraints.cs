@@ -404,7 +404,7 @@ public sealed partial class PgQueryParser
             ExclusionAccessMethod = exclusionAccessMethod,
             ExclusionElements = exclusionElements,
             RawExclusionPredicateExpression = rawExclusionPredicateExpression,
-            ExclusionPredicateAst = TryGetDirectProperty(element, "where_clause", out var exclusionPredicateTree) ? exclusionPredicateTree.GetRawText() : null,
+            ExclusionPredicateAst = rawExclusionPredicateExpression is null ? null : whereClauseElement.GetRawText(),
             IsNoInherit = TryGetDirectBooleanProperty(element, "is_no_inherit", out var isNoInherit) && isNoInherit,
             // The WITH (...) of a key or exclusion constraint's index, each option as written (G-195).
             IndexStorageOptions = ExtractStorageOptions(element, statementSql, statementOffset),

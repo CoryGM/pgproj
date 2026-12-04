@@ -75,6 +75,8 @@ internal sealed class LiveComparison
         await RenderProjectRulesAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectPoliciesAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectTriggerConditionsAsync(connection, projectModel, liveModel, cancellationToken);
+        await RenderProjectStatisticsExpressionsAsync(connection, projectModel, liveModel, cancellationToken);
+        await RenderProjectPublicationFiltersAsync(connection, projectModel, liveModel, cancellationToken);
         // A base type's LIKE, which the database stores as the values it copies (G-267).
         await ServerBaseTypeLikeResolver.ResolveAsync(connection, projectModel, cancellationToken);
         return (liveModel, _diffEngine.Diff(liveModel, projectModel));
@@ -201,7 +203,16 @@ internal sealed class LiveComparison
 
         // A domain's checks too (G-288), the same way.
         await new ServerDomainCheckRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
+
+        // And an exclusion constraint's WHERE and element expressions (G-366).
+        await new ServerExclusionConstraintRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
     }
+
+    public Task RenderProjectStatisticsExpressionsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
+        => new ServerStatisticsExpressionRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
+
+    public Task RenderProjectPublicationFiltersAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
+        => new ServerPublicationFilterRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectRulesAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
         => new ServerRuleRenderer() { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);

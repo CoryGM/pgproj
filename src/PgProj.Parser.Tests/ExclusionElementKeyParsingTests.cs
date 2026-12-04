@@ -29,4 +29,17 @@ public sealed class ExclusionElementKeyParsingTests
         Assert.IsFalse(elements[3].IsDescending);
         Assert.IsNull(elements[3].NullsFirst);
     }
+
+    [TestMethod]
+    public void TheWherePredicatesTreeIsKeptBesideItsText()
+    {
+        // G-366: the tree is what the predicate is compared by when the server has not rendered it.
+        var constraints = new PgQueryParser().Parse(
+            "CREATE TABLE public.t (id int, s text, CONSTRAINT t_ex EXCLUDE USING btree (id WITH =) WHERE (s = 'live'), CONSTRAINT t_ex2 EXCLUDE USING btree (id WITH =));").Constraints;
+
+        var withWhere = constraints.Single(static c => c.Name == "t_ex");
+        Assert.IsNotNull(withWhere.RawExclusionPredicateExpression);
+        StringAssert.Contains(withWhere.ExclusionPredicateAst, "\"A_Expr\"");
+        Assert.IsNull(constraints.Single(static c => c.Name == "t_ex2").ExclusionPredicateAst);
+    }
 }

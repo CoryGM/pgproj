@@ -1298,9 +1298,21 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(ConstraintDefinition.WithoutOverlaps), oldConstraint.WithoutOverlaps, newConstraint.WithoutOverlaps);
         AddValueDifference(details, nameof(ConstraintDefinition.ForeignKeyUsesPeriod), oldConstraint.ForeignKeyUsesPeriod, newConstraint.ForeignKeyUsesPeriod);
         AddValueDifference(details, nameof(ConstraintDefinition.ExclusionAccessMethod), oldConstraint.ExclusionAccessMethod, newConstraint.ExclusionAccessMethod, StringComparison.OrdinalIgnoreCase);
-        AddValueDifference(details, nameof(ConstraintDefinition.RawExclusionPredicateExpression), oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression, StringComparison.Ordinal);
 
-        if (!ExclusionElementsEqual(oldConstraint.ExclusionElements, newConstraint.ExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName))
+        // G-366: the WHERE is compared on PostgreSQL's renderings when both sides have one, otherwise on its canonical tree, and as written only when a side has
+        // no tree; the values shown are the predicates as written.
+        var sameExclusionPredicate = oldConstraint.ServerRenderedExclusionPredicate is not null && newConstraint.ServerRenderedExclusionPredicate is not null
+            ? string.Equals(oldConstraint.ServerRenderedExclusionPredicate, newConstraint.ServerRenderedExclusionPredicate, StringComparison.Ordinal)
+            : oldConstraint.NormalizedExclusionPredicateExpression is not null && newConstraint.NormalizedExclusionPredicateExpression is not null
+                ? string.Equals(oldConstraint.NormalizedExclusionPredicateExpression, newConstraint.NormalizedExclusionPredicateExpression, StringComparison.Ordinal)
+                : string.Equals(oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression, StringComparison.Ordinal);
+        if (!sameExclusionPredicate)
+        {
+            AddOrUpdateDetail(details, nameof(ConstraintDefinition.RawExclusionPredicateExpression), oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression);
+        }
+
+        var (oldExclusionElements, newExclusionElements) = WithRenderedExclusionKeys(oldConstraint, newConstraint);
+        if (!ExclusionElementsEqual(oldExclusionElements, newExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName))
         {
             AddOrUpdateDetail(
                 details,
@@ -1351,6 +1363,39 @@ public sealed class DiffEngine
         AddListDifference(details, nameof(ConstraintDefinition.ReferencedFunctions), oldConstraint.ReferencedFunctions, newConstraint.ReferencedFunctions);
 
         return details;
+    }
+
+    /// <summary>
+    /// The two constraints' elements, each expression element given its server rendering as its comparison form when both sides have one for every element (G-366),
+    /// as an index's keys are (G-344); otherwise the elements as they are.
+    /// </summary>
+    private static (IReadOnlyList<ConstraintExclusionElementDefinition> Old, IReadOnlyList<ConstraintExclusionElementDefinition> New) WithRenderedExclusionKeys(
+        ConstraintDefinition oldConstraint,
+        ConstraintDefinition newConstraint)
+    {
+        if (oldConstraint.ServerRenderedExclusionKeys is not { } oldRendered
+            || newConstraint.ServerRenderedExclusionKeys is not { } newRendered
+            || oldRendered.Count != oldConstraint.ExclusionElements.Count
+            || newRendered.Count != newConstraint.ExclusionElements.Count
+            || oldConstraint.ExclusionElements.Count != newConstraint.ExclusionElements.Count)
+        {
+            return (oldConstraint.ExclusionElements, newConstraint.ExclusionElements);
+        }
+
+        var oldElements = oldConstraint.ExclusionElements.ToArray();
+        var newElements = newConstraint.ExclusionElements.ToArray();
+        for (var element = 0; element < oldElements.Length; element++)
+        {
+            if (oldElements[element].RawExpression is not null && !oldElements[element].HasTopLevelCollate
+                && newElements[element].RawExpression is not null && !newElements[element].HasTopLevelCollate
+                && oldRendered[element] is { } oldText && newRendered[element] is { } newText)
+            {
+                oldElements[element] = oldElements[element] with { NormalizedExpression = oldText };
+                newElements[element] = newElements[element] with { NormalizedExpression = newText };
+            }
+        }
+
+        return (oldElements, newElements);
     }
 
     private bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements, string? oldSchema, string? newSchema)
@@ -1850,7 +1895,13 @@ public sealed class DiffEngine
         static string ColumnSet(StatisticsDefinition statistics)
             => string.Join(", ", statistics.Elements.Where(static element => element.Name is not null).Select(static element => element.Name!).Order(PgProj.Parser.SqlIdentifiers.NameComparer));
 
-        static string ExpressionSet(StatisticsDefinition statistics)
+        // On PostgreSQL's renderings when both sides have one (G-366), otherwise on the canonical form.
+        string ExpressionSet(StatisticsDefinition statistics)
+            => oldStatistics.ServerRenderedExpressions is not null && newStatistics.ServerRenderedExpressions is not null
+                ? string.Join(", ", statistics.ServerRenderedExpressions!.Order(StringComparer.Ordinal))
+                : PlainExpressionSet(statistics);
+
+        static string PlainExpressionSet(StatisticsDefinition statistics)
             => string.Join(", ", statistics.Elements.Where(static element => element.Name is null).Select(static element => element.NormalizedExpression ?? element.RawExpression ?? string.Empty).Order(StringComparer.Ordinal));
     }
 
@@ -1966,7 +2017,15 @@ public sealed class DiffEngine
             if (newTables.TryGetValue(key, out var newTable))
             {
                 AddValueDifference(details, $"Table:{key}:Columns", string.Join(",", oldTable.NormalizedColumns), string.Join(",", newTable.NormalizedColumns), StringComparison.Ordinal);
-                AddValueDifference(details, $"Table:{key}:Filter", oldTable.NormalizedFilter, newTable.NormalizedFilter, StringComparison.Ordinal);
+                // On PostgreSQL's renderings when both sides have one (G-366), otherwise on the canonical form.
+                if (oldTable.ServerRenderedFilter is not null && newTable.ServerRenderedFilter is not null)
+                {
+                    AddValueDifference(details, $"Table:{key}:Filter", oldTable.ServerRenderedFilter, newTable.ServerRenderedFilter, StringComparison.Ordinal);
+                }
+                else
+                {
+                    AddValueDifference(details, $"Table:{key}:Filter", oldTable.NormalizedFilter, newTable.NormalizedFilter, StringComparison.Ordinal);
+                }
             }
         }
 

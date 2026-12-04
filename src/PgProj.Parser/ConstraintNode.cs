@@ -108,7 +108,7 @@ public sealed record ConstraintNode(
     /// <summary>Raw SQL text of an EXCLUDE constraint's WHERE predicate, if any.</summary>
     public string? RawExclusionPredicateExpression { get; init; }
 
-    /// <summary>The pg_query tree of an exclusion constraint's <c>WHERE</c> (JSON), so what it names can be read from it (G-371); null when it has none.</summary>
+    /// <summary>The pg_query JSON of an EXCLUDE constraint's WHERE predicate, for its comparison form (G-366) and so what it names can be read from it (G-371); null when it has none.</summary>
     public string? ExclusionPredicateAst { get; init; }
 
     /// <summary>True for <c>CHECK (...) NO INHERIT</c>: the check is the table's alone, not its children's (G-194).</summary>

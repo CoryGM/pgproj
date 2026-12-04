@@ -48,6 +48,10 @@ the live object against every other query (`ACCESS EXCLUSIVE`):
   table (and a view's columns on the live view, when its rendering shows them renamed), so those tables and views stay locked until the views are done,
   whether or not a view uses the column.
 
+A publication's row filter is rendered on a copy too, though not a temporary one, since a publication cannot hold a temporary table: an ordinary table
+`LIKE` the live one in the same schema, put in a scratch publication, both rolled back with the rest. It locks the live table as any copy does
+(`ACCESS SHARE`), and nothing else sees it.
+
 Each rendering waits at most `--lock-timeout` for a lock (`diff --lock-timeout`, and `publish`'s, which also bounds its script), or 2 seconds when it is not
 given. An object whose lock is not granted in time is compared without the server's rendering, and the run warns which ones (`renderingLockWaits` in
 `diff --format json`): they can read as changed when they are not, and `publish` may drop and create them again for nothing. Once one rendering has waited

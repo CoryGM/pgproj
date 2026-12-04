@@ -217,6 +217,25 @@ public sealed record ConstraintDefinition(
     /// <summary>Raw SQL text of an EXCLUDE constraint's WHERE predicate, if any.</summary>
     public string? RawExclusionPredicateExpression { get; init; }
 
+    /// <summary>
+    /// The WHERE predicate's comparison form (G-366), built from its tree with the column types of the table, as an index predicate's is; null when it has
+    /// none. <see cref="RawExclusionPredicateExpression"/> is what is deployed.
+    /// </summary>
+    public string? NormalizedExclusionPredicateExpression { get; init; }
+
+    /// <summary>
+    /// The WHERE predicate as PostgreSQL renders it (<c>pg_get_expr</c> of the constraint index's predicate), or null (G-366). Set on both sides by
+    /// <c>ServerExclusionConstraintRenderer</c> during <c>diff</c>/<c>publish</c> when the server rendered both: the live constraint's as stored, the project's on a
+    /// temporary copy of the live table. Comparison only.
+    /// </summary>
+    public string? ServerRenderedExclusionPredicate { get; init; }
+
+    /// <summary>
+    /// Each element's key as PostgreSQL renders it (<c>pg_get_indexdef(index, k, true)</c>), in element order, or null (G-366); set as
+    /// <see cref="ServerRenderedExclusionPredicate"/> is. An expression element is compared by it when both sides have one. Comparison only.
+    /// </summary>
+    public IReadOnlyList<string?>? ServerRenderedExclusionKeys { get; init; }
+
     /// <summary>True for <c>CHECK (...) NO INHERIT</c> (G-194): a child of the table (<c>INHERITS</c>) does not get the check. Compared, and part of the definition.</summary>
     public bool IsNoInherit { get; init; }
 

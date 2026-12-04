@@ -943,6 +943,8 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedFunctions = CanonicalizeList(constraint.ResolvedFunctions),
                 NormalizedExpressions = CanonicalizeExpressions(constraint.NormalizedExpressions, preserveOrder: false),
                 NormalizedCheckExpression = NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, constraint.DeclarationNode?.CheckExpressionAst),
+                // An exclusion constraint's WHERE is its index's predicate, compared as one (G-366).
+                NormalizedExclusionPredicateExpression = NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, constraint.DeclarationNode?.ExclusionPredicateAst),
                 ExclusionAccessMethod = CanonicalizeOptionalToken(constraint.ExclusionAccessMethod),
                 ExclusionElements = constraint.ExclusionElements
                     .Select(element => NormalizeExclusionElement(model, constraint, element))

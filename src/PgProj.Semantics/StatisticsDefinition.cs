@@ -77,6 +77,13 @@ public sealed record StatisticsDefinition(string Key, string Name) : ISemanticNo
 
     public IReadOnlyList<StatisticsElementDefinition> Elements { get; init; } = [];
 
+    /// <summary>
+    /// The expressions as PostgreSQL renders them (<c>pg_get_statisticsobjdef_expressions</c>), in its order, or null (G-366). Set on both sides by
+    /// <c>ServerStatisticsExpressionRenderer</c> during <c>diff</c>/<c>publish</c> when the server rendered both: the live object's as stored, the project's on a
+    /// temporary copy of the live table. Compared as a set, as the expressions are. Comparison only.
+    /// </summary>
+    public IReadOnlyList<string>? ServerRenderedExpressions { get; init; }
+
     /// <summary>The <c>COMMENT ON STATISTICS</c> text; null when there is none (G-154).</summary>
     public string? Comment { get; init; }
 

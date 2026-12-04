@@ -129,6 +129,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **An exclusion constraint's `WHERE`, a publication's row filter, and extended statistics expressions converge:** they were compared with what
+  PostgreSQL prints for them in a form that missed some of its rewrites, so `diff` reported them changed after every `publish`, and `publish` dropped and
+  created them again: an exclusion constraint's `WHERE (status = 'live')` (compared as written, so even `WHERE (a>0)` against `a > 0` was a change), its
+  `COLLATE`, its element `(lower(code))` on a `char` column or `(amount * -1.5)`; a row filter on a `char` or `date` column, or with `SIMILAR TO`; and a
+  statistics expression with a negative number or a function on a `char` column. Each is now compared as the server renders it, the project's on a
+  temporary copy of the table (for a row filter, a scratch table and publication), in a transaction that is always rolled back; when it cannot be rendered,
+  by its parsed form. Another expression is still a change.
 - **A partition key written as an expression converges:** `PARTITION BY LIST ((lower(name)))`, `RANGE (date_trunc('month', ts))`, `LIST ((id+1))`, or a
   key that uses an operator or a text search configuration was compared as written against what PostgreSQL prints, so `diff` reported the key changed
   after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
