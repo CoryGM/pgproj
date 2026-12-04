@@ -312,6 +312,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   failed with `cannot update table`. `build` now warns, naming the publication, the table, and the column, for a table whose identity is the primary key, an
   index, `NOTHING`, or missing (no primary key). It is a warning because the deploy itself succeeds; stating `REPLICA IDENTITY FULL`, filtering on the
   identity columns, or a `publish` option without `update` or `delete` clears it. Partitioned tables and partitions are not checked.
+- **`build` warns when a publication publishes `UPDATE` or `DELETE` on a table with no replica identity key:** a table with no primary key (and the default
+  identity), or with `REPLICA IDENTITY NOTHING`, makes every `UPDATE` and `DELETE` on it fail with `cannot update table ... because it does not have a
+  replica identity and publishes updates`, with or without a row filter. PostgreSQL accepts the publication, so `publish` succeeded and the application broke
+  later. `build` now warns, naming the publication and the table, for each table a `FOR TABLE`, `FOR TABLES IN SCHEMA` or `FOR ALL TABLES` publication covers
+  (unlogged and foreign tables, which are not published, are left out). Insert-only and truncate-only publications, and tables with a primary key, `FULL`, or
+  `USING INDEX`, stay quiet. A keyless table with a row filter gets this one warning instead of the filter's. Partitioned tables and partitions are not checked.
 
 ### Documentation
 

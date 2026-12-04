@@ -64,7 +64,7 @@ public sealed class PublicationReplicaIdentitySemanticsTests
     {
         var model = Build("CREATE TABLE public.t (id int, region text); CREATE PUBLICATION p FOR TABLE public.t WHERE (id > 0);");
 
-        StringAssert.Contains(Single(model).Message, "the table has no primary key, so no replica identity");
+        StringAssert.Contains(Single(model).Message, "the table has no replica identity key (it has no primary key and its replica identity is the default)");
     }
 
     [TestMethod]
@@ -80,7 +80,7 @@ public sealed class PublicationReplicaIdentitySemanticsTests
     {
         var model = Build(Pk + "ALTER TABLE public.t REPLICA IDENTITY NOTHING; CREATE PUBLICATION p FOR TABLE public.t WHERE (id > 0);");
 
-        StringAssert.Contains(Single(model).Message, "the table's replica identity is NOTHING");
+        StringAssert.Contains(Single(model).Message, "the table has no replica identity key (its replica identity is NOTHING)");
     }
 
     [TestMethod]
@@ -150,6 +150,9 @@ public sealed class PublicationReplicaIdentitySemanticsTests
         Assert.AreEqual("/project/sql/p.sql", warning.Location?.FilePath);
         Assert.IsFalse(model.HasErrors);
     }
+
+    private static IReadOnlyList<SemanticDiagnostic> Replica(DatabaseModel model)
+        => [.. model.Diagnostics.Where(static d => d.Message.Contains("replica identity", StringComparison.Ordinal))];
 
     private static SemanticDiagnostic Single(DatabaseModel model)
         => model.Diagnostics.Single(static d => d.Message.Contains("replica identity", StringComparison.Ordinal));

@@ -60,8 +60,18 @@ key, the columns of the index named by `REPLICA IDENTITY USING INDEX`, or all co
 the publication or the identity is created or altered, in any order. They fail the table's own `UPDATE` (`42P10 cannot update table "t"`) or `DELETE`
 (`cannot delete from table "t"`) afterwards, and only the commands the publication publishes (`publish = 'insert'` is never affected). So `publish` succeeds and
 the application breaks, and `build` warns, naming the publication, the table, and the column. A table with no primary key, or with `REPLICA IDENTITY NOTHING`,
-has no column the filter may use. Fix it by filtering on identity columns, stating `ALTER TABLE ... REPLICA IDENTITY FULL` or `USING INDEX`, or leaving `update`
+has no column the filter may use (see below). Fix it by filtering on identity columns, stating `ALTER TABLE ... REPLICA IDENTITY FULL` or `USING INDEX`, or leaving `update`
 and `delete` out of `publish`. Partitioned tables and partitions are not checked: the rule depends on `publish_via_partition_root` and on each partition's own identity.
+
+### Tables with no replica identity key
+
+A table with no primary key and the default identity, or with `REPLICA IDENTITY NOTHING`, fails every `UPDATE` and `DELETE` that the publication publishes, with
+or without a row filter (`55000 cannot update table "t" because it does not have a replica identity and publishes updates`; with a filter, `42P10` as above).
+`build` warns, naming the publication and the table, for each table the publication covers: those of `FOR TABLE`, every table of the project in the schemas of
+`FOR TABLES IN SCHEMA`, and every table of the project for `FOR ALL TABLES`. An unlogged or foreign table is not published and is left out. `FULL`, `USING INDEX`,
+and a primary key are quiet, as is a publication whose `publish` option leaves out `update` and `delete`. When a keyless table also has a row filter, this is the one
+warning for it. Partitioned tables and partitions are skipped here as for the filters: whether a partition's identity or the root's applies depends on
+`publish_via_partition_root`. Fix it with a primary key, `ALTER TABLE ... REPLICA IDENTITY FULL` or `USING INDEX`, or a `publish` option without `update` and `delete`.
 
 ## `ALTER PUBLICATION` in project SQL
 

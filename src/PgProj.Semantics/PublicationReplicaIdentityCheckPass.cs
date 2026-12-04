@@ -7,8 +7,9 @@ namespace PgProj.Semantics;
 /// column its row filter uses to be part of the table's replica identity: the primary key by default, the index of <c>REPLICA IDENTITY USING INDEX</c>, or every
 /// column with <c>FULL</c>. <c>CREATE PUBLICATION</c> and <c>ALTER PUBLICATION</c> do not check it (15 to 18); the table's own <c>UPDATE</c> or <c>DELETE</c> fails with
 /// <c>42P10 cannot update table</c> (or <c>cannot delete from table</c>), only for the commands the publication publishes. So <c>publish</c> succeeds and the
-/// application breaks later: a warning, not an error. A table with no replica identity key (no primary key, or <c>NOTHING</c>) has no column the filter may use.
-/// Partitioned tables and partitions are not checked (the rule depends on <c>publish_via_partition_root</c> and on each partition's own identity).
+/// application breaks later: a warning, not an error. A table with no replica identity key (no primary key, or <c>NOTHING</c>) fails its <c>UPDATE</c> or <c>DELETE</c>
+/// with or without a row filter (G-403), so it is warned about once, for every table the publication covers (<c>FOR TABLE</c>, <c>FOR TABLES IN SCHEMA</c>, <c>FOR ALL TABLES</c>),
+/// and its filter gets no second warning. Partitioned tables and partitions are not checked (the rule depends on <c>publish_via_partition_root</c> and on each partition's own identity).
 /// </summary>
 internal sealed class PublicationReplicaIdentityCheckPass
 {
@@ -29,9 +30,26 @@ internal sealed class PublicationReplicaIdentityCheckPass
                 continue;
             }
 
+            var reported = new HashSet<string>(StringComparer.Ordinal);
+
+            // A table with no replica identity key fails its UPDATE or DELETE whatever its filter (G-403): one message for it, so the filter's own warning (G-402) is left out.
+            foreach (var definition in TablesInScope(model, publication))
+            {
+                if (IsKeyless(model, definition) && reported.Add(definition.Key))
+                {
+                    var why = string.Equals((definition.ReplicaIdentity ?? "DEFAULT").Trim(), "NOTHING", StringComparison.OrdinalIgnoreCase) ? "its replica identity is NOTHING" : "it has no primary key and its replica identity is the default";
+                    diagnostics.Add(SemanticDiagnostics.Warning(
+                        $"The publication {publication.Name}, table {definition.Key}: the table has no replica identity key ({why}), and the publication publishes {string.Join(" and ", operations)}, "
+                        + $"so PostgreSQL fails the table's {string.Join(" and ", operations)} with '{(operations[0] == "update" ? $"cannot update table \"{definition.Name}\" because it does not have a replica identity and publishes updates" : $"cannot delete from table \"{definition.Name}\" because it does not have a replica identity and publishes deletes")}', whatever the publication's row filter. "
+                        + "publish succeeds, but the application's statements fail: add a primary key, set REPLICA IDENTITY FULL or USING INDEX, or leave update and delete out of the publication's 'publish' option.",
+                        publication.Location,
+                        nameof(PublicationReplicaIdentityCheckPass)));
+                }
+            }
+
             foreach (var table in publication.Tables.Where(static table => !string.IsNullOrWhiteSpace(table.FilterAst)))
             {
-                if (FindTable(model, table) is not { } definition || definition.PartitionStrategy is not null || definition.PartitionOfTableName is not null)
+                if (FindTable(model, table) is not { } definition || !IsChecked(definition) || reported.Contains(definition.Key))
                 {
                     continue;
                 }
@@ -50,20 +68,39 @@ internal sealed class PublicationReplicaIdentityCheckPass
                     continue;
                 }
 
-                var what = identity switch
-                {
-                    "NOTHING" => "the table's replica identity is NOTHING",
-                    "USING INDEX" => $"the replica identity index covers only ({string.Join(", ", key)})",
-                    _ => key.Count == 0 ? "the table has no primary key, so no replica identity" : $"the replica identity is the primary key ({string.Join(", ", key)})",
-                };
+                var what = identity == "USING INDEX"
+                    ? $"the replica identity index covers only ({string.Join(", ", key)})"
+                    : $"the replica identity is the primary key ({string.Join(", ", key)})";
                 diagnostics.Add(SemanticDiagnostics.Warning(
                     $"The publication {publication.Name}, table {table.Key}: its row filter uses {(outside.Length == 1 ? "the column" : "the columns")} {string.Join(", ", outside)}, which {(outside.Length == 1 ? "is" : "are")} not in the replica identity ({what}). "
-                    + $"The publication publishes {string.Join(" and ", operations)}, and PostgreSQL then fails the table's {string.Join(" and ", operations)} with 'cannot {(operations[0] == "update" ? "update table" : "delete from table")}'. "
+                    + $"The publication publishes {string.Join(" and ", operations)}, and PostgreSQL then fails the table's {string.Join(" and ", operations)} with '{(operations[0] == "update" ? "cannot update table" : "cannot delete from table")}'. "
                     + "publish succeeds, but the application's statements fail: use only replica identity columns in the filter, set REPLICA IDENTITY FULL or USING INDEX, or leave update and delete out of the publication's 'publish' option.",
                     publication.Location,
                     nameof(PublicationReplicaIdentityCheckPass)));
             }
         }
+    }
+
+    /// <summary>Not a partitioned table or a partition: the rule depends on <c>publish_via_partition_root</c> and on each partition's own identity, so those are skipped.</summary>
+    private static bool IsChecked(TableDefinition table) => table.PartitionStrategy is null && table.PartitionOfTableName is null;
+
+    /// <summary>
+    /// The tables the publication publishes that can be checked: those of <c>FOR TABLE</c>, every table of <c>FOR TABLES IN SCHEMA</c>, or every table of the project for
+    /// <c>FOR ALL TABLES</c>. A foreign or unlogged table is not published, and a partitioned table or partition is skipped (<see cref="IsChecked"/>).
+    /// </summary>
+    private static IEnumerable<TableDefinition> TablesInScope(DatabaseModel model, PublicationDefinition publication)
+    {
+        var named = publication.Tables.Select(table => FindTable(model, table)).OfType<TableDefinition>();
+        var schemas = publication.Schemas.ToHashSet(StringComparer.Ordinal);
+        var scoped = model.Tables.Values.Where(table => publication.IsAllTables || (table.SchemaName is not null && schemas.Contains(table.SchemaName)));
+        return named.Concat(scoped).Where(static table => IsChecked(table) && !table.IsForeign && !table.IsUnlogged).DistinctBy(static table => table.Key, StringComparer.Ordinal);
+    }
+
+    /// <summary>A table with no replica identity key: <c>NOTHING</c>, or the default with no primary key. <c>FULL</c>, an index, and a primary key all have one.</summary>
+    private static bool IsKeyless(DatabaseModel model, TableDefinition table)
+    {
+        var identity = (table.ReplicaIdentity ?? "DEFAULT").Trim().ToUpperInvariant();
+        return identity == "NOTHING" || (identity == "DEFAULT" && IdentityColumns(model, table, identity).Count == 0);
     }
 
     /// <summary>The published operations that need the replica identity: <c>update</c> and <c>delete</c>.</summary>
