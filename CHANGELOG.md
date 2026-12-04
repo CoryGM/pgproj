@@ -106,6 +106,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `publish` could create the routine first and fail, and removing both could drop the named object first, which PostgreSQL refuses. PostgreSQL
   resolves a parameter's default when the routine is created, whatever its language, so the routine is now created after what the default names and
   dropped before it.
+- **A collation or text search dictionary or configuration with a stated owner can be changed:** with an `ALTER ... OWNER TO` in the project, a
+  change that needs the object dropped and created again (a collation's locale or determinism, a dictionary's template, a configuration's parser) was
+  refused, `publish` naming the object's own owner as something that used it. The object is now dropped and created, and given its owner and comment
+  again.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

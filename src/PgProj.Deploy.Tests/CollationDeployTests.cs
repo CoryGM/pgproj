@@ -103,6 +103,23 @@ public sealed class CollationDeployTests
         Assert.IsFalse(Sql(batch).Any(static s => s.StartsWith("DROP COLLATION", StringComparison.Ordinal)));
     }
 
+    [TestMethod]
+    [DataRow("CREATE COLLATION app.o (provider = icu, locale = 'und'); ", "CREATE COLLATION app.o (provider = icu, locale = 'und', deterministic = false); ", "ALTER COLLATION app.o OWNER TO app_owner;", "COLLATION")]
+    [DataRow("CREATE TEXT SEARCH DICTIONARY app.o (TEMPLATE = simple); ", "CREATE TEXT SEARCH DICTIONARY app.o (TEMPLATE = snowball, Language = english); ", "ALTER TEXT SEARCH DICTIONARY app.o OWNER TO app_owner;", "TEXT SEARCH DICTIONARY")]
+    [DataRow("CREATE TEXT SEARCH CONFIGURATION app.o (PARSER = pg_catalog.\"default\"); ", "CREATE TEXT SEARCH CONFIGURATION app.o (PARSER = public.p); ", "ALTER TEXT SEARCH CONFIGURATION app.o OWNER TO app_owner;", "TEXT SEARCH CONFIGURATION")]
+    public void AChangedObjectWithAStatedOwnerIsDroppedCreatedAndGivenItsOwnerAgain(string before, string after, string owner, string kind)
+    {
+        // G-378: the object's own OWNER TO is not something that uses it; it is put back after the create.
+        var batch = Generate(Build("CREATE SCHEMA app; " + before + owner), Build("CREATE SCHEMA app; " + after + owner));
+
+        Assert.AreEqual(0, batch.GetUnsupportedOperations().Count(), string.Join("\n", Sql(batch)));
+        var statements = Sql(batch);
+        var dropAt = statements.FindIndex(s => s.StartsWith($"DROP {kind} \"app\".\"o\"", StringComparison.Ordinal));
+        var createAt = statements.FindIndex(s => s.StartsWith($"CREATE {kind} \"app\".\"o\"", StringComparison.Ordinal));
+        var ownerAt = statements.IndexOf($"ALTER {kind} \"app\".\"o\" OWNER TO \"app_owner\";");
+        Assert.IsTrue(dropAt >= 0 && dropAt < createAt && createAt < ownerAt, string.Join("\n", statements));
+    }
+
     private static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)
         => new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));
 

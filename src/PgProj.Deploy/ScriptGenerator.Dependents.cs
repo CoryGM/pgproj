@@ -230,7 +230,10 @@ public sealed partial class ScriptGenerator
                     TableDefinition table => !IsCarriedWithForeignTable(node.SemanticNode, table),
                     // A server dropped and created again (G-132) takes its user mappings with it; a foreign table on it refuses the change (G-133).
                     ForeignServerDefinition => node.SemanticNode is TableDefinition,
-                    _ => change.NewNode is not TypeDefinition || node.SemanticNode is TableDefinition or ColumnDefinition or TypeDefinition,
+                    // The object's own owner and grants are not users: they are put back after it is created again (G-378).
+                    _ => change.NewNode is not TypeDefinition
+                        ? node.SemanticNode is not (GrantDefinition or OwnerDefinition)
+                        : node.SemanticNode is TableDefinition or ColumnDefinition or TypeDefinition,
                 })
                 .Select(static node => node.NodeId)
                 .OrderBy(static id => DatabaseModel.ShownKey(id), StringComparer.OrdinalIgnoreCase)

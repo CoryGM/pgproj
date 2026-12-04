@@ -50,7 +50,7 @@ stops and names it.
 
 A collation cannot be altered.
 
-- A change to one nothing uses is a drop and a create.
+- A change to one nothing uses is a drop and a create, after which its owner and comment are set again. Its own `OWNER TO` does not count as a use.
 - A change to one that something uses (a column, an index, a range type, or an object whose expression names it, such as a view or a `CHECK`) is not
   carried out, because PostgreSQL refuses to drop it: `publish --execute` stops and names the collation. Create it under a new name, move what uses it, and drop the old one.
 - A removed collation is dropped. That is not a destructive change, since a collation holds no data, and PostgreSQL itself refuses while anything uses
