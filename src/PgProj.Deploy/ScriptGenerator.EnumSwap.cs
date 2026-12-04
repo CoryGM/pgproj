@@ -80,7 +80,8 @@ public sealed partial class ScriptGenerator
     /// dropped before the type is renamed) whose own type is the type, or an array of it (<see cref="ColumnTextCasts.IsOfType"/>). A column of another type
     /// whose default names the type is not moved, but its default is dropped and set again around the swap (G-392), and counts toward neither the
     /// columns by table nor a partition key's refusal. False, with the reason, when a partition or an inheritance child uses it, or a partition key does.
-    /// With <paramref name="movesOff"/> (an enum's swap), a column the project gives another type is moved straight to it (G-389).
+    /// With <paramref name="movesOff"/> (an enum's swap), a column the project gives another type is moved straight to it (G-389). A column the publish drops
+    /// (the project has none of its name, nor one renamed from it) is dropped by the swap, before the old type, and not moved (G-393).
     /// </summary>
     private static bool TryCollectSwapColumns(
         string nodeId,
@@ -118,9 +119,25 @@ public sealed partial class ScriptGenerator
             }
 
             var projectTable = graph.Nodes.TryGetValue(table.Key, out var node) ? node.SemanticNode as TableDefinition : null;
-            foreach (var column in using_)
+            // The project's column for a database column: the one of its name, or the one renamed from it. None when the publish drops the column (G-393).
+            ColumnDefinition? Counterpart(ColumnDefinition column)
+                => projectTable?.Columns.FirstOrDefault(candidate => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate.Name, column.Name))
+                    ?? projectTable?.Columns.FirstOrDefault(candidate => candidate.RenamedFrom is { } renamedFrom
+                        && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(renamedFrom, column.Name));
+            var dropped = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+            foreach (var column in using_.Concat(defaultOnly))
             {
-                var projectColumn = projectTable?.Columns.FirstOrDefault(candidate => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate.Name, column.Name));
+                if (projectTable is not null && Counterpart(column) is null)
+                {
+                    // Dropped before the old type, not moved, so a row holding a label the new type lacks does not stop the publish (G-393).
+                    dropped.Add(column.Name);
+                    columns.Add(new EnumSwapColumn(table.SchemaName, table.Name, column.Name, false, null, false) { Dropped = true });
+                }
+            }
+
+            foreach (var column in using_.Where(column => !dropped.Contains(column.Name)))
+            {
+                var projectColumn = Counterpart(column);
                 // The same test the table's alter makes for a retype (G-362), so the column is moved once, by whichever of the two the test gives it to.
                 var movedOff = movesOff
                     && projectColumn is not null
@@ -138,18 +155,20 @@ public sealed partial class ScriptGenerator
                 });
             }
 
-            foreach (var column in defaultOnly)
+            foreach (var column in defaultOnly.Where(column => !dropped.Contains(column.Name)))
             {
-                var projectColumn = projectTable?.Columns.FirstOrDefault(candidate => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate.Name, column.Name));
+                var projectColumn = Counterpart(column);
                 columns.Add(new EnumSwapColumn(table.SchemaName, table.Name, column.Name, false, projectColumn is { IsGenerated: false } ? projectColumn.RawDefaultExpression : null, true)
                 {
                     DefaultOnly = true,
                 });
             }
 
-            if (using_.Length > 0)
+            // What uses a moved or dropped column is in the way of the swap, and is dropped before it.
+            var changed = using_.Select(static column => column.Name).Concat(dropped).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+            if (changed.Count > 0)
             {
-                byTable[table.Key] = using_.Select(static column => column.Name).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+                byTable[table.Key] = changed;
             }
         }
 

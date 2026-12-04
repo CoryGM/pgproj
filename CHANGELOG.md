@@ -158,6 +158,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
   renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
   expression is still a change.
+- **An enum's rebuild is no longer stopped by a column the same publish drops:** when an enum type loses a label and the same publish drops a column of
+  that type, the column was moved onto the rebuilt enum first, so a row holding the removed label stopped the publish (`the column ... holds a label the
+  enum type ... no longer has`), although the column was going away. Such a column is now dropped during the rebuild, before the old type, and not
+  moved; dropping it still needs `--allow-destructive`. A column the project renames is still moved, and its default set again
+  ([enum types](docs/notes/enum-types.md#rebuilding-a-type-under-its-columns)).
 - **An enum's rebuild leaves alone a column whose default only names the enum:** when an enum type loses or reorders a label, `publish` rebuilds it under
   the columns that use it, and a column of another type whose default names the enum (`note text DEFAULT 'sad'::mood`) was taken for one of them: it was
   moved onto the rebuilt enum, so a row holding any other text stopped the publish. When only such a default used the enum, the type was dropped and

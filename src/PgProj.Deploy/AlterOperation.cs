@@ -735,7 +735,8 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
-            if (!typed && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn))
+            // A column a type's rebuild has already dropped, before the old type, is not dropped again (G-393).
+            if (!typed && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn) && !swappedColumns.Contains(oldColumn.Name))
             {
                 statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};");
             }

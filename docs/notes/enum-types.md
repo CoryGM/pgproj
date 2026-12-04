@@ -54,6 +54,9 @@ a row holding a label the rebuilt type drops but the new type has comes through.
 A column of another type whose default names the enum (`note text DEFAULT 'sad'::app.mood`) is not moved: it keeps its type and its rows, and only its
 default is dropped before the rebuild and set again after it, so the old type can be dropped. A type that only such a default uses is rebuilt the same way.
 
+A column of the type that the same publish drops is not moved: it is dropped during the rebuild, before the old type, so a row holding a removed label
+does not stop the publish. Dropping it still needs `--allow-destructive`. A column the project renames (`-- @renamed-from:`) is moved like any other.
+
 The type is not rebuilt, and `publish` refuses the change, naming why, when a domain over it, a composite type with a field of it, a routine with it in its
 signature or its SQL body (a PL/pgSQL body is not read for this), a partition key, or a partition or inheritance child's column uses it. Make that change by hand, the same way.
 

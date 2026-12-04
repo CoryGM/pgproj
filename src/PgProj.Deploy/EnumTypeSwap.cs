@@ -24,8 +24,14 @@ public sealed record EnumSwapColumn(string? SchemaName, string TableName, string
     /// </summary>
     public bool DefaultOnly { get; init; }
 
-    /// <summary>True when the rebuild changes the column's type: not for a column whose default is all that names the type.</summary>
-    public bool IsMoved => !DefaultOnly;
+    /// <summary>
+    /// True for a column the same publish drops (G-393): the rebuild drops it before the old type, which PostgreSQL will not drop while a column uses it, and
+    /// does not move it, so a row holding a label the rebuilt type lacks does not stop the publish. The table's alter leaves it.
+    /// </summary>
+    public bool Dropped { get; init; }
+
+    /// <summary>True when the rebuild changes the column's type: not for a column whose default is all that names the type, nor one it drops.</summary>
+    public bool IsMoved => !DefaultOnly && !Dropped;
 }
 
 /// <summary>
@@ -84,6 +90,13 @@ public sealed record class EnumSwapOperation : SqlOperation
         {
             var table = EnumSwapSql.Qualify(column.SchemaName, column.TableName);
             var name = EnumSwapSql.Quote(column.ColumnName);
+            if (column.Dropped)
+            {
+                // The publish drops the column (G-393): dropped here, before the old type, rather than moved onto the new one first.
+                statements.Add($"ALTER TABLE {table} DROP COLUMN {name};");
+                continue;
+            }
+
             if (column.HasLiveDefault)
             {
                 statements.Add($"ALTER TABLE {table} ALTER COLUMN {name} DROP DEFAULT;");

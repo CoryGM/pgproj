@@ -67,6 +67,13 @@ public sealed record class CompositeSwapOperation : SqlOperation
             var table = EnumSwapSql.Qualify(column.SchemaName, column.TableName);
             var name = EnumSwapSql.Quote(column.ColumnName);
             var columnName = $"{(column.SchemaName is null ? string.Empty : column.SchemaName + ".")}{column.TableName}.{column.ColumnName}";
+            if (column.Dropped)
+            {
+                // The publish drops the column (G-393): dropped here, before the old type, rather than moved onto the new one first.
+                statements.Add($"ALTER TABLE {table} DROP COLUMN {name};");
+                continue;
+            }
+
             if (column.HasLiveDefault)
             {
                 statements.Add($"ALTER TABLE {table} ALTER COLUMN {name} DROP DEFAULT;");

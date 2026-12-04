@@ -60,10 +60,11 @@ public sealed partial class ScriptGenerator
             typeSwaps[key] = swap;
         }
 
-        // The columns an enum's rebuild moves straight to the new type the project gives them (G-389), by table: the table's alter leaves their type alone.
+        // The columns an enum's rebuild moves straight to the new type the project gives them (G-389), and those a rebuild drops (G-393), by table: the table's
+        // alter leaves their type alone, and does not drop them again.
         var swappedColumns = typeSwaps.Values
             .SelectMany(static swap => swap.Columns)
-            .Where(static column => column.MovedToType is not null)
+            .Where(static column => column.MovedToType is not null || column.Dropped)
             .GroupBy(static column => DatabaseModel.CreateKey(column.SchemaName, column.TableName), PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToDictionary(
                 static group => group.Key,
