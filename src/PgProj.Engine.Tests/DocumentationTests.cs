@@ -41,6 +41,76 @@ public sealed class DocumentationTests
         StringAssert.Contains(DocumentationFiles.Render(document, DocFormat.Html), "<td>The x.</td>");
     }
 
+    /// <summary>G-384: two tables whose names differ only in case each list only their own constraints, indexes, triggers and policies, and the counts add up.</summary>
+    [TestMethod]
+    public void TablesThatDifferOnlyInCaseEachListOnlyTheirOwnMembers()
+    {
+        var sql = """
+            CREATE FUNCTION app.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+            CREATE TABLE app.t (x int PRIMARY KEY, y int, CONSTRAINT c_lower CHECK (y > 0));
+            CREATE TABLE app."T" (x int PRIMARY KEY, z text, CONSTRAINT c_upper CHECK (x > 0));
+            CREATE INDEX i_lower ON app.t (y);
+            CREATE INDEX i_upper ON app."T" (z);
+            CREATE TRIGGER tg_lower BEFORE INSERT ON app.t FOR EACH ROW EXECUTE FUNCTION app.f();
+            CREATE TRIGGER tg_upper BEFORE INSERT ON app."T" FOR EACH ROW EXECUTE FUNCTION app.f();
+            ALTER TABLE app.t ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE app."T" ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY p_lower ON app.t USING (true);
+            CREATE POLICY p_upper ON app."T" USING (true);
+            """;
+        var document = Document(sql);
+        var tables = document.Schemas.Single(static schema => schema.Name == "app").Tables;
+
+        var lower = tables.Single(static table => table.Name == "t");
+        var upper = tables.Single(static table => table.Name == "T");
+        CollectionAssert.AreEquivalent(new[] { "t_pkey", "c_lower" }, lower.Constraints.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "T_pkey", "c_upper" }, upper.Constraints.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "i_lower" }, lower.Indexes.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "i_upper" }, upper.Indexes.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "tg_lower" }, lower.Triggers.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "tg_upper" }, upper.Triggers.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "p_lower" }, lower.Policies.Select(static item => item.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "p_upper" }, upper.Policies.Select(static item => item.Name).ToArray());
+        Assert.AreEqual(4, document.Counts.Constraints);
+        Assert.AreEqual(2, document.Counts.Indexes);
+    }
+
+    /// <summary>G-384: the diagram draws each table's foreign key once when another table differs from it only in case.</summary>
+    [TestMethod]
+    public void TheDiagramKeepsTablesThatDifferOnlyInCaseApart()
+    {
+        var diagram = ErdDiagram.Build(Model("""
+            CREATE TABLE app.p (id int PRIMARY KEY);
+            CREATE TABLE app.t (x int, y int CONSTRAINT fk_lower REFERENCES app.p (id));
+            CREATE TABLE app."T" (x int, z int CONSTRAINT fk_upper REFERENCES app.p (id));
+            """));
+
+        var lines = diagram.Split('\n').Select(static line => line.Trim()).ToArray();
+        CollectionAssert.Contains(lines, "p |o--o{ t : \"fk_lower\"", diagram);
+        CollectionAssert.Contains(lines, "p |o--o{ T : \"fk_upper\"", diagram);
+    }
+
+    /// <summary>G-384: schemas whose names differ only in case are two schemas, each with its own tables, and the diagram names each table's schema.</summary>
+    [TestMethod]
+    public void SchemasThatDifferOnlyInCaseAreDocumentedApart()
+    {
+        var sql = """
+            CREATE SCHEMA app;
+            CREATE SCHEMA "App";
+            CREATE TABLE app.a (x int);
+            CREATE TABLE "App".b (x int);
+            """;
+        var document = Document(sql);
+
+        CollectionAssert.AreEqual(new[] { "App", "app" }, document.Schemas.Select(static schema => schema.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "b" }, document.Schemas.Single(static schema => schema.Name == "App").Tables.Select(static table => table.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "a" }, document.Schemas.Single(static schema => schema.Name == "app").Tables.Select(static table => table.Name).ToArray());
+        Assert.AreEqual(2, document.Counts.Schemas);
+        Assert.AreEqual(2, document.Counts.Tables);
+        StringAssert.Contains(document.Erd, "App.b");
+        StringAssert.Contains(document.Erd, "app.a");
+    }
+
     // ---- tags
 
     [TestMethod]

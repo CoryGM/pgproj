@@ -114,6 +114,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   that its triggers cannot be enabled or disabled, and `publish` stops before it touches the database. `TRIGGER USER` and `TRIGGER ALL` on a view no longer
   say that the project does not declare the table. A view's rule state (`ALTER TABLE <view> DISABLE RULE r`, and the `ENABLE` forms), which PostgreSQL refuses the same way, is refused too; a table's
   trigger and rule state are accepted as before.
+- **`document` keeps tables and schemas whose names differ only in case apart:** with `app.t` and `app."T"`, each table's page listed the constraints,
+  indexes, triggers, and policies of both, and the totals counted them twice; the entity relationship diagram could draw one table's foreign key from
+  the other. Each table now lists only its own, and the diagram draws each foreign key from the table that has it. Schemas `app` and `"App"` were
+  documented as one schema holding both schemas' tables; they are now two, listed in a fixed order.
 
 ### Documentation
 

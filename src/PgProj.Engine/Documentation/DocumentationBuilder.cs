@@ -26,22 +26,22 @@ internal static class DocumentationBuilder
 
         var constraintsByTable = model.Constraints.Values
             .Where(static constraint => !string.IsNullOrWhiteSpace(constraint.TableName))
-            .GroupBy(static constraint => DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName!), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(static group => group.Key, static group => group.OrderBy(static constraint => ConstraintRank(constraint.ConstraintType)).ThenBy(static constraint => constraint.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(static constraint => DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName!), PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ToDictionary(static group => group.Key, static group => group.OrderBy(static constraint => ConstraintRank(constraint.ConstraintType)).ThenBy(static constraint => constraint.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), PgProj.Parser.SqlIdentifiers.NameComparer);
         var indexesByTable = model.Indexes.Values
             .Where(static index => !string.IsNullOrWhiteSpace(index.TableName))
-            .GroupBy(static index => DatabaseModel.CreateKey(index.SchemaName, index.TableName!), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(static group => group.Key, static group => group.OrderBy(static index => index.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(static index => DatabaseModel.CreateKey(index.SchemaName, index.TableName!), PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ToDictionary(static group => group.Key, static group => group.OrderBy(static index => index.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), PgProj.Parser.SqlIdentifiers.NameComparer);
 
         var triggersByTable = model.Triggers.Values
             .Where(static trigger => !string.IsNullOrWhiteSpace(trigger.TableName))
-            .GroupBy(static trigger => DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName!), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(static group => group.Key, static group => group.OrderBy(static trigger => trigger.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(static trigger => DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName!), PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ToDictionary(static group => group.Key, static group => group.OrderBy(static trigger => trigger.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), PgProj.Parser.SqlIdentifiers.NameComparer);
 
         var policiesByTable = model.Policies.Values
             .Where(static policy => !string.IsNullOrWhiteSpace(policy.TableName))
-            .GroupBy(static policy => DatabaseModel.CreateKey(policy.SchemaName, policy.TableName!), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(static group => group.Key, static group => group.OrderBy(static policy => policy.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(static policy => DatabaseModel.CreateKey(policy.SchemaName, policy.TableName!), PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ToDictionary(static group => group.Key, static group => group.OrderBy(static policy => policy.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(), PgProj.Parser.SqlIdentifiers.NameComparer);
 
         var tables = new List<DocTable>();
         foreach (var table in model.Tables.Values.Where(table => filter.Keeps(table.SchemaName)))
@@ -194,8 +194,8 @@ internal static class DocumentationBuilder
             .Concat(types.Select(static item => item.Schema))
             .Concat(sequences.Select(static item => item.Schema))
             .Concat(model.SchemaDefinitions.Values.Where(definition => filter.Keeps(definition.Name)).Select(static definition => definition.Name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+            .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase).ThenBy(static name => name, PgProj.Parser.SqlIdentifiers.NameComparer)
             .Select(name => Track(
                 new DocSchema
                 {
@@ -203,7 +203,7 @@ internal static class DocumentationBuilder
                     QualifiedName = name,
                     Tables = Sorted(tables.Where(item => Same(item.Schema, name))),
                     Views = Sorted(views.Where(item => Same(item.Schema, name))),
-                    Routines = routines.Where(item => Same(item.Schema, name)).OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.Signature, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    Routines = routines.Where(item => Same(item.Schema, name)).OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.Signature, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ThenBy(static item => item.Signature, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray(),
                     Types = Sorted(types.Where(item => Same(item.Schema, name))),
                     Sequences = Sorted(sequences.Where(item => Same(item.Schema, name))),
                 },
@@ -256,8 +256,8 @@ internal static class DocumentationBuilder
             .Concat(model.Sequences.Values.Select(static item => item.SchemaName))
             .Concat(model.SchemaDefinitions.Values.Select(static item => item.Name))
             .Select(SchemaOf)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+            .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase).ThenBy(static name => name, PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
     }
 
@@ -291,9 +291,9 @@ internal static class DocumentationBuilder
 
     private static T[] Sorted<T>(IEnumerable<T> items)
         where T : DocItem
-        => items.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        => items.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.Name, PgProj.Parser.SqlIdentifiers.NameComparer).ToArray();
 
-    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.Ordinal);
 
     private static string SchemaOf(string? schemaName) => string.IsNullOrWhiteSpace(schemaName) ? "public" : schemaName;
 
