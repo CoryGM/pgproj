@@ -129,6 +129,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **A partition key column with capital letters is published quoted:** `CREATE TABLE public.p ("Code" int) PARTITION BY LIST ("Code")` was published as
+  `PARTITION BY LIST (Code)`, which PostgreSQL folds to lower case: `publish` failed with "column code does not exist", or partitioned the table by another column
+  of that name. A key column is now written with the quotes its name needs (capitals, spaces, or a reserved word such as `"order"`), in a table's key and in
+  a sub-partitioned partition's.
 - **A routine parameter's default that PostgreSQL rewrites converges:** a `DEFAULT` such as `to_tsvector('app.cfg', 'a')`, which PostgreSQL prints as
   `to_tsvector('app.cfg'::regconfig, 'a'::text)`, or `lower('X' || 'Y')`, printed with an extra pair of parentheses, made `diff` report the function or
   procedure changed after every `publish`, and `publish` replace it again. The defaults are now compared as the server renders them, both sides through a

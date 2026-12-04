@@ -37,6 +37,9 @@ a serial's or an identity's sequence on an unlogged table is unlogged, as Postgr
 
 ## Partitioning
 
+**A key column's name** is written with the quotes it needs: `PARTITION BY LIST ("Code")` is deployed as `("Code")`, not `(Code)`, which PostgreSQL would read as the
+column `code`. The same holds for a name with a space or a reserved word (`"order"`), and for a sub-partitioned partition's key.
+
 **A partition key column** keeps its `COLLATE` and operator class (`PARTITION BY LIST (c COLLATE "C")`, `PARTITION BY RANGE (a text_pattern_ops)`),
 deployed as written and compared element by element: the database's `pg_catalog."C"` is the project's `"C"`, an operator class is compared when the
 project states one, and a class in `pg_catalog` or `public` is the same with or without its schema. A key written with an expression keeps its `COLLATE`

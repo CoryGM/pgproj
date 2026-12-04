@@ -36,11 +36,14 @@ public sealed record PartitionKeyElementNode(string? Name, string? RawExpression
     /// </summary>
     public string? NormalizedExpression { get; init; }
 
-    /// <summary>The element as SQL: the column or expression, then <c>COLLATE</c> and the operator class when it states them (G-240). <paramref name="quoteName"/> quotes a collation or operator class name.</summary>
+    /// <summary>
+    /// The element as SQL: the column (quoted when its spelling needs it, <c>"Code"</c>, G-396) or expression, then <c>COLLATE</c> and the operator class when it states them (G-240).
+    /// <paramref name="quoteName"/> quotes a collation or operator class name.
+    /// </summary>
     public string ToSql(Func<string, string>? quoteName = null)
     {
         quoteName ??= static name => name;
-        var text = Name ?? RawExpression ?? string.Empty;
+        var text = Name is null ? RawExpression ?? string.Empty : SqlIdentifiers.QuoteName(Name);
         if (!string.IsNullOrWhiteSpace(CollationName))
         {
             text += " COLLATE " + quoteName(CollationName);

@@ -28,11 +28,11 @@ public sealed class ServerPartitionKeyRendererTests
         => Assert.IsFalse(new ServerPartitionKeyRenderer(new PgQueryParser()).IsPartitionKey(strategy, key, count));
 
     [TestMethod]
-    public void TheKeyIsWrittenWithItsColumnsQuotedAndItsExpressionsAsWritten()
+    public void TheKeyIsWrittenWithItsColumnsQuotedWhereNeededAndItsExpressionsAsWritten()
     {
         var model = Build("CREATE TABLE app.p (id int, name text, \"Code\" text) PARTITION BY RANGE (\"Code\", name COLLATE \"C\" text_pattern_ops, (lower(name)));");
 
-        Assert.AreEqual("\"Code\", \"name\" COLLATE \"C\" \"text_pattern_ops\", (lower(name))", ServerPartitionKeyRenderer.KeySql(model.Tables["app.p"]));
+        Assert.AreEqual("\"Code\", name COLLATE \"C\" \"text_pattern_ops\", (lower(name))", ServerPartitionKeyRenderer.KeySql(model.Tables["app.p"]));
     }
 
     [TestMethod]

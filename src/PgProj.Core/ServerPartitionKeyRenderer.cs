@@ -101,7 +101,7 @@ public sealed class ServerPartitionKeyRenderer
     /// <summary>The key's elements as SQL: each column (quoted) or expression as written, then its <c>COLLATE</c> and operator class.</summary>
     internal static string KeySql(TableDefinition table)
         => string.Join(", ", table.PartitionKeyElements.Select(static element =>
-            (element.Name is null ? element : element with { Name = SqlIdentifiers.Quote(element.Name) }).ToSql(QuoteDottedName)));
+            element.ToSql(QuoteDottedName)));
 
     /// <summary>
     /// The key is project SQL placed inside <c>PARTITION BY strategy (...)</c> of a temporary <c>CREATE TABLE</c>, so it must be that many key elements and
