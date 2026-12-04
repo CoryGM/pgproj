@@ -21,7 +21,9 @@
 #                                                                   empty folders, compared file by file (G-309d)
 #   [PARITY_PG="..." PARITY_CONTAINER=<name>] tools/engine-parity/parity.sh document <new-cli-dir>
 #                                                                   document of both samples, a project with tag problems, the errors, and with PARITY_PG a database (G-309d)
-# <new-cli-dir> is the output of `dotnet publish src/PgProj.Cli/PgProj.Cli.csproj -c Release -o <dir>` of the commit being checked.
+# <new-cli-dir> is the output of `dotnet publish src/PgProj.Cli/PgProj.Cli.csproj -f net10.0 -c Release -o <dir>` of the commit being checked.
+# (net10.0: the baseline is a .NET 10 build, so both run on the image's .NET 10 runtime; the CLI targets 10 and 11, G-357. Building the baseline needs a
+# .NET 10 SDK installed: that commit's global.json pins 10.0.404, and a .NET 11 SDK does not stand in for it.)
 # Environment: BASELINE (default artifacts/baseline-cli), OUT (default artifacts/engine-parity/<UTC time>), PARITY_COMBINED=1 (compare standard output and
 # standard error as one stream, in the order a terminal shows them).
 #

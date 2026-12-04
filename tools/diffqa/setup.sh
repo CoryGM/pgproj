@@ -18,7 +18,7 @@ until docker exec "$DIFFQA_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; do
 fi
 if [ "${1:-}" = build ] || [ ! -f "$DIFFQA_LINUX/pgproj" ]; then
 rm -rf "$DIFFQA_LINUX"
-dotnet publish "$repo/src/PgProj.Cli" -c Release -r linux-x64 --self-contained -o "$DIFFQA_LINUX" > "$DIFFQA_WORK/publish.log" 2>&1 \
+dotnet publish "$repo/src/PgProj.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$DIFFQA_LINUX" > "$DIFFQA_WORK/publish.log" 2>&1 \
   || { echo "the Linux build failed: $DIFFQA_WORK/publish.log" >&2; exit 1; }
 fi
 echo "$DIFFQA_CONTAINER on $DIFFQA_NETWORK; pgproj $("${pgproj_cmd[@]}" --version 2>&1 | head -1)"

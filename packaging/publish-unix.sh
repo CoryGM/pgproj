@@ -12,8 +12,9 @@ name="pgproj-$version-$rid"
 
 rm -rf "$out/$name"
 mkdir -p "$out"
+# The CLI targets .NET 10 and 11 for the .NET tool (G-357); the self-contained build carries the .NET 11 runtime.
 dotnet publish "$root/src/PgProj.Cli/PgProj.Cli.csproj" \
-    --configuration Release --runtime "$rid" --self-contained true \
+    --framework net11.0 --configuration Release --runtime "$rid" --self-contained true \
     -p:DebugType=none -p:DebugSymbols=false -p:MinVerVersion="$version" \
     --output "$out/$name"
 

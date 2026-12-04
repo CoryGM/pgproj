@@ -16,7 +16,7 @@ pgproj publish --target-connection "Host=localhost;Database=shop_test;Username=p
 - `pgproj diff` lists what differs from a database; `pgproj publish` writes the script, in dependency order, and runs it in one transaction with `--execute`.
 - `pgproj init` turns an existing database into a project, one file per object; `pgproj document` writes a data dictionary and diagram.
 
-**Platforms:** this package needs the .NET 10 runtime, on win-x64, win-arm64, linux-x64, linux-arm64 (glibc), or osx-arm64, the platforms its PostgreSQL
+**Platforms:** this package needs the .NET 10 or .NET 11 runtime, on win-x64, win-arm64, linux-x64, linux-arm64 (glibc), or osx-arm64, the platforms its PostgreSQL
 parser (libpg_query, PostgreSQL 18's grammar) is built for. PostgreSQL servers 14 to 18. Without .NET, use the self-contained builds, the installers, or the
 apt and dnf repositories ([Installing](https://github.com/CoryGM/pgproj#installing)).
 

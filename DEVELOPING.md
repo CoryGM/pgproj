@@ -8,8 +8,10 @@ This guide explains how to set up a development environment, understand the arch
 
 You will need:
 
-- .NET 10 SDK 10.0.404 or a later 10.0 SDK. `global.json` pins it: the newest .NET 10 SDK installed is used (`rollForward: latestFeature`), never a later major version, even
-  where one is installed, as on a machine or CI runner that has .NET 11.  
+- .NET 11 SDK 11.0.100 or a later 11.0 SDK. `global.json` pins it: the newest .NET 11 SDK installed is used (`rollForward: latestFeature`), never a later major version, even
+  where one is installed. The libraries and the CLI target .NET 10 and 11 (`net10.0;net11.0`, G-357), so the NuGet package and the .NET tool work on either;
+  the tests and the self-contained builds are .NET 11. `dotnet run --project src/PgProj.Cli` needs `--framework net11.0` (or `net10.0`), and so does a
+  `dotnet publish` of it. Running the .NET 10 build, as `packaging/nuget/verify-package.sh` and `verify-tool.sh` do, needs the .NET 10 runtime too.  
 - PostgreSQL 14, 15, 16, 17, or 18 (local or remote). These are the versions the Docker suite is run against (G-120, G-269). The parser is
   libpg_query with PostgreSQL 18's grammar (NuGet `Npgquery`, native library only), which parses every version's SQL. The PostgreSQL 18
   schema features (`NOT ENFORCED`, temporal keys, `VIRTUAL` columns, `NOT NULL ... NOT VALID`; G-121) are supported, and a project that
@@ -286,7 +288,7 @@ version, for example `0.1.0-preview.0.181`; `pgproj --version` prints it (System
    run: it builds and verifies everything, the package included, and keeps the files as workflow artifacts; nothing is published.
 
 **The NuGet package.** One package, `PgProj.Engine`: the engine and the six assemblies it is built on (its project references are `PrivateAssets="all"` and
-packed into `lib/net10.0` by the `PackInnerAssemblies` target; their `.pdb` files go to the `.snupkg`), `libpg_query` for the five runtimes under
+packed into `lib/net10.0` and `lib/net11.0` by the `PackInnerAssemblies` target; their `.pdb` files go to the `.snupkg`), `libpg_query` for the five runtimes under
 `runtimes/<rid>/native`, a dependency on Npgsql, and `buildTransitive/PgProj.Engine.targets`, which fails a consumer's build for any other runtime
 (`PGPROJ001`). `PackageRuntimesTests` checks that the parser's libraries, the package's, the build check, and the package readme name the same runtimes. It is
 pushed with nuget.org's **Trusted Publishing**: the policy on the `CoryGM` nuget.org account trusts `release.yml` of `CoryGM/pgproj`, and the job exchanges
@@ -294,8 +296,8 @@ GitHub's OIDC token for a one-hour key (`NuGet/login`), so no API key is stored.
 A project that references the engine's project (the tests, the CLI) references the inner projects it uses itself.
 
 **The .NET tool.** `pgproj` (`dotnet tool install --global pgproj`) is `src/PgProj.Cli` packed with `PackAsTool` (its readme is `src/PgProj.Cli/README.md`):
-framework-dependent, so it needs the .NET 10 runtime, with every assembly it uses and `libpg_query` for the five runtimes under
-`tools/net10.0/any/runtimes/<rid>/native` (a build without a runtime identifier keeps them all). It is pushed by the same Trusted Publishing policy, whose
+framework-dependent, so it needs the .NET 10 or 11 runtime (it carries a build for each), with every assembly it uses and `libpg_query` for the five runtimes under
+`tools/<net10.0|net11.0>/any/runtimes/<rid>/native` (a build without a runtime identifier keeps them all). It is pushed by the same Trusted Publishing policy, whose
 scope must allow the package `pgproj` as well as `PgProj.*`. On a platform without a library (an Intel Mac, a musl Linux) it installs, and every file
 reports `Unable to load libpg_query` (`docs/troubleshooting.md`). Every public member of the engine has an XML comment, which the package carries for IntelliSense: a public member without one fails the build (CS1591 is an error in `PgProj.Engine.csproj`).
 
@@ -328,7 +330,7 @@ packaging/windows/build-packages.ps1 -Rid win-x64 -Version 0.1.0 -Output dist   
 ```
 
 Build the Linux packages on Linux (a Windows file system loses the executable bit that the `.tar.gz` needs). They carry the .NET runtime of the SDK
-that builds them, which must be a .NET 10 runtime with OpenSSL 4 support (expected in 10.0.15) to load OpenSSL 4 (Fedora 45, Ubuntu 26.10):
+that builds them, which must be a runtime with OpenSSL 4 support (.NET 10.0.15 or later, or .NET 11) to load OpenSSL 4 (Fedora 45, Ubuntu 26.10):
 `verify-packages.sh` checks the archive with only OpenSSL 4 and the `.rpm` on the newest Fedora, and both fail on a runtime without it with
 `No usable version of libssl was found` (G-334).
 

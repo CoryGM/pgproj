@@ -20,7 +20,7 @@ bash "$here/fetch.sh" || { echo "fetch failed" >&2; exit 1; }
 
 # The Linux build the sweep runs, from this checkout.
 rm -rf "$work/rw-tools/pgproj-linux"
-dotnet publish "$repo/src/PgProj.Cli" -c Release -r linux-x64 --self-contained -o "$work/rw-tools/pgproj-linux" > "$work/rw-tools/publish.log" 2>&1 \
+dotnet publish "$repo/src/PgProj.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$work/rw-tools/pgproj-linux" > "$work/rw-tools/publish.log" 2>&1 \
   || { echo "the Linux build failed: $work/rw-tools/publish.log" >&2; exit 1; }
 pgproj() { docker run --rm --network "$net" -v "$work:/work" -w /work "$image" /work/rw-tools/pgproj-linux/pgproj "$@"; }
 

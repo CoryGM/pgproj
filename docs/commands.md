@@ -448,7 +448,7 @@ Options:
 pgproj 0.2.0+<commit>
   Installed as: a .NET tool
   Operating system: Ubuntu 24.04.1 LTS (X64)
-  .NET: .NET 10.0.13 (linux-x64)
+  .NET: .NET 11.0.0 (linux-x64)
   PostgreSQL parser: loads (libpg_query, PostgreSQL 18's grammar)
 
 Project: pgproj.json

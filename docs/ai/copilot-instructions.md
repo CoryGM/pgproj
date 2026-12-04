@@ -254,7 +254,7 @@ Copilot should:
   default and the baseline the same way. See `DEVELOPING.md` §7.
 - Run a single test: `dotnet test --filter "FullyQualifiedName~ClassName.MethodName"` (tests use MSTest, not
   xUnit/NUnit).
-- Run the CLI from source: `dotnet run --project src/PgProj.Cli -- build --project ./pgproj.json` (swap `build`
+- Run the CLI from source: `dotnet run --project src/PgProj.Cli --framework net11.0 -- build --project ./pgproj.json` (swap `build`
   for `diff`/`publish`/`init` and their options).
 - Each `src/<Project>.Tests` project tests only `<Project>`; `PgProj.Integration.Tests` is the only one that
   talks to a real (containerized) PostgreSQL server, exercising the full publish/rollback/re-diff workflow.

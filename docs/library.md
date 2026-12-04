@@ -15,7 +15,7 @@ ways.
 
 ## Referencing it
 
-The engine is the NuGet package `PgProj.Engine` on nuget.org, published with every release from the first one, with the same version as the command line. It needs .NET 10:
+The engine is the NuGet package `PgProj.Engine` on nuget.org, published with every release from the first one, with the same version as the command line. It needs .NET 10 or 11:
 
 ```sh
 dotnet add package PgProj.Engine

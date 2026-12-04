@@ -38,7 +38,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Build
         run: dotnet build pgproj.slnx --configuration Release
@@ -67,7 +67,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       # Docker Hub sometimes times out on the runner (a 2026-10-09 run failed every test that way), so the image is pulled here, with retries,
       # instead of leaving the first pull to the test fixture.

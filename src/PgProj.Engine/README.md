@@ -19,7 +19,7 @@ foreach (var diagnostic in result.Diagnostics)
 - `CheckDocumentAsync` and `ParseCache`: an editor's syntax check as the person types, and builds that parse only the files that changed.
 - The project's files come from disk, from memory, or from an editor's unsaved buffers (`IProjectFileSource`).
 
-**Platforms:** .NET 10 on win-x64, win-arm64, linux-x64, linux-arm64 (glibc), and osx-arm64, the platforms its PostgreSQL parser (libpg_query, PostgreSQL
+**Platforms:** .NET 10 or 11 on win-x64, win-arm64, linux-x64, linux-arm64 (glibc), and osx-arm64, the platforms its PostgreSQL parser (libpg_query, PostgreSQL
 18's grammar) is built for; a build for another runtime fails with error PGPROJ001. PostgreSQL servers 14 to 18.
 
 **Before 1.0** the API may change; each change is listed in the [changelog](https://github.com/CoryGM/pgproj/blob/main/CHANGELOG.md).

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Verifies a packed pgproj .NET tool (G-323) as a user would meet it, before it is published:
 #   1. its contents: the tool, libpg_query for the five supported runtimes and no other, the readme and notices;
-#   2. dotnet tool install from that package alone (no other source), then packaging/smoke-test.sh on the installed command: its version, and a build.
+#   2. dotnet tool install from that package alone (no other source), then packaging/smoke-test.sh on the installed command: its version, and a build;
+#   3. the .NET 10 build in the package, run on the .NET 10 runtime (G-357: the tool targets .NET 10 and 11, and the install in step 2 runs only one of them).
 # Usage: packaging/nuget/verify-tool.sh <folder with the .nupkg> <version>
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -25,15 +26,16 @@ echo "== 1. contents of $(basename "$nupkg")"
 "$python" - "$(winpath "$nupkg")" <<'PY'
 import sys, zipfile
 names = set(zipfile.ZipFile(sys.argv[1]).namelist())
-tool = "tools/net10.0/any/"
-expected = {tool + name for name in ["pgproj.dll", "pgproj.runtimeconfig.json", "DotnetToolSettings.xml", "PgProj.Engine.dll"]} | {
-    tool + "runtimes/win-x64/native/libpg_query.dll", tool + "runtimes/win-arm64/native/libpg_query.dll",
-    tool + "runtimes/linux-x64/native/libpg_query.so", tool + "runtimes/linux-arm64/native/libpg_query.so",
-    tool + "runtimes/osx-arm64/native/libpg_query.dylib",
-    "README.md", "NOTICE", "THIRD-PARTY-NOTICES.txt",
-}
+tools = ["tools/net10.0/any/", "tools/net11.0/any/"]
+expected = {"README.md", "NOTICE", "THIRD-PARTY-NOTICES.txt"}
+for tool in tools:
+    expected |= {tool + name for name in ["pgproj.dll", "pgproj.runtimeconfig.json", "DotnetToolSettings.xml", "PgProj.Engine.dll"]} | {
+        tool + "runtimes/win-x64/native/libpg_query.dll", tool + "runtimes/win-arm64/native/libpg_query.dll",
+        tool + "runtimes/linux-x64/native/libpg_query.so", tool + "runtimes/linux-arm64/native/libpg_query.so",
+        tool + "runtimes/osx-arm64/native/libpg_query.dylib",
+    }
 missing = sorted(expected - names)
-other_runtimes = sorted(name for name in names if name.startswith(tool + "runtimes/") and name not in expected)
+other_runtimes = sorted(name for name in names if any(name.startswith(tool + "runtimes/") for tool in tools) and name not in expected)
 for problem, found in [("missing", missing), ("a runtime it does not support", other_runtimes)]:
     for name in found:
         print(f"{problem}: {name}")
@@ -61,5 +63,13 @@ exe="$work/tools/pgproj"
 [[ -f "$exe.exe" ]] && exe="$exe.exe"
 # With path conversion back on: on Windows the smoke test hands the executable a /c/... path to its project.
 env -u MSYS_NO_PATHCONV "$here/../smoke-test.sh" "$exe" "$version"
+
+echo "== 3. the .NET 10 build, on the .NET 10 runtime"
+mkdir -p "$work/unpacked"
+"$python" -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$(winpath "$nupkg")" "$(winpath "$work/unpacked")"
+about="$(dotnet "$(winpath "$work/unpacked/tools/net10.0/any/pgproj.dll")" about)"
+echo "$about"
+grep -q "\.NET 10\." <<<"$about" || { echo "the .NET 10 build did not run on .NET 10" >&2; exit 1; }
+grep -q "PostgreSQL parser: loads" <<<"$about" || { echo "the .NET 10 build could not load libpg_query" >&2; exit 1; }
 
 echo "tool verified: pgproj $version"

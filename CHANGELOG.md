@@ -6,6 +6,19 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Installing
+
+- **pgproj runs on .NET 11:** the self-contained builds (the installers, archives, and Linux packages) now carry the .NET 11 runtime, which needs an
+  x86-64-v2 processor on x64 (one with SSE4.2 and POPCNT) and, on Windows on Arm, one with LSE. The .NET tool and the `PgProj.Engine` library now carry
+  a build for .NET 10 and one for .NET 11, so they install and run on either.
+
+### Library
+
+- **`PgProj.Engine` targets .NET 10 and .NET 11,** and depends on Npgsql 11.0.0, which runs on both. A program that references Npgsql 10 itself must
+  move to Npgsql 11 (restore reports a downgrade, NU1605, otherwise); see Npgsql's
+  [breaking changes](https://www.npgsql.org/doc/release-notes/11.0.html#breaking-changes). Npgsql 11 also brings Microsoft.Extensions.*.Abstractions
+  11.0.0.
+
 ### Commands
 
 - **An index key written with a `COLLATE` around it converges:** `CREATE INDEX ... ((name COLLATE "und-x-icu"), id)` or `((lower(name) COLLATE "C"))`

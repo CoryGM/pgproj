@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -49,7 +49,7 @@
 
   <!-- What the inner assemblies need from NuGet, as the package's own dependencies: Npgsql, the version PgProj.Core references. -->
   <ItemGroup>
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
   <!--
@@ -57,8 +57,16 @@
     runtimes/<rid>/native for the five runtimes it is built for: a consumer's build copies them where PgQueryInterop looks, and a publish for one
     runtime keeps that runtime's. buildTransitive/PgProj.Engine.targets fails a consumer's build for any other runtime.
   -->
+  <Import Project="../Npgquery.props" />
+
+  <PropertyGroup>
+    <!-- With two target frameworks (G-357), NuGet defines PkgNpgquery only inside each framework's build, while pack reads the items below in the outer
+         one; there the package's folder is found from the package root. -->
+    <PkgNpgquery Condition="'$(PkgNpgquery)' == '' and '$(NuGetPackageRoot)' != ''">$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))npgquery/$(NpgqueryVersion)</PkgNpgquery>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="Npgquery" Version="1.2.0" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all">
+    <PackageReference Include="Npgquery" Version="$(NpgqueryVersion)" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all">
       <IncludeAssets>none</IncludeAssets>
     </PackageReference>
   </ItemGroup>

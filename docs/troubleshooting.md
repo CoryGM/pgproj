@@ -51,6 +51,16 @@ Run pgproj on a supported platform, or in a Debian or Ubuntu based container on 
 [`PgProj.Engine` package](library.md#referencing-it) and builds for an unsupported runtime (`-r osx-x64`, `-r linux-musl-x64`) gets error `PGPROJ001`
 at build time instead; built for no runtime in particular, it gets this error when it runs on one.
 
+### The current CPU is missing one or more of the baseline instruction sets
+
+```text
+The current CPU is missing one or more of the baseline instruction sets.
+```
+
+.NET prints this, and nothing runs, on a processor older than .NET 11 supports. The self-contained builds (the installers, archives, and Linux
+packages) carry .NET 11 from the release after 0.3.0, which needs an x86-64-v2 processor on x64 (one with SSE4.2 and POPCNT) and, on Windows on Arm,
+one with LSE. Use the .NET tool (`dotnet tool install --global pgproj`) on .NET 10, which still runs on such a processor, or a release up to 0.3.0.
+
 ### No usable version of libssl was found
 
 ```text
