@@ -530,10 +530,11 @@ public sealed partial class PgQueryParser
                             continue;
                         case "CreateSchemaStmt":
                             // The schema is declared, so it is created even with nothing in it (G-284); `CREATE SCHEMA name AUTHORIZATION role` states the
-                            // schema's owner; its elements are read below as before.
+                            // schema's owner; its elements are read each from its own text, in the schema (G-360).
                             AddIfNotNull(nodes, OwnerStatementReader.ReadCreateSchemaName(property.Value));
                             AddIfNotNull(nodes, OwnerStatementReader.ReadCreateSchema(property.Value));
-                            break;
+                            VisitSchemaElements(property.Value, nodes, statementSql, statementOffset);
+                            continue;
                         case "ColumnDef":
                             var columnNode = TryCreateColumnNode(property.Value, currentTableName, currentSchemaName, statementSql);
                             // A column with no type is options for a column the table takes from its type or parent (WITH OPTIONS), which its table node carries (G-136, G-266).

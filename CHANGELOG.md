@@ -53,6 +53,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **Columns whose names differ only in letter case keep their own `DEFAULT` and generated expression:** in `CREATE TABLE t (ID int DEFAULT 1, "ID"
   int DEFAULT 2)`, `ID` is the column `id` and `"ID"` another, but `"ID"` was given `ID`'s `DEFAULT 1` (or its `GENERATED ALWAYS AS` expression), and
   `publish` deployed it so; `ALTER TABLE ... ADD COLUMN` had the same fault. Each column's clauses are now read from its own definition.
+- **Objects written inside `CREATE SCHEMA` are created in that schema, each as written:** with `CREATE SCHEMA s CREATE TABLE a (...) CREATE TABLE b
+  (...) CREATE INDEX ... CREATE VIEW ...`, the tables, views, indexes, sequences, triggers and grants were put in `public`; a second element took the
+  first one's `DEFAULT`, generated expression, index key or trigger `WHEN`; an index's `WHERE` or a view's query ran on to the end of the statement,
+  taking in the elements after it; and a trigger was deployed as the whole `CREATE SCHEMA`. Each element is now read as a statement of its own, in `s`
+  (one that names another schema is an error, as in PostgreSQL), and a trigger is deployed with its table qualified. A name inside a view's query, a
+  `DEFAULT` or a trigger's function that only `s` has must still be written `s.name`, which `build` says; see the schemas note.
 - **`diff` no longer stalls a busy database:** to compare what PostgreSQL rewrites, `diff` and `publish` create the project's objects on the target in a
   transaction that is rolled back, and rendering a rule or a policy locked its table until the whole comparison ended, waiting as long as it took to get
   the lock. Each rule, policy, and trigger is now rendered in a transaction of its own, and every rendering waits at most 2 seconds for a lock; an object

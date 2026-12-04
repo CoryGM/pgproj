@@ -10,7 +10,7 @@ order of a publish is dependency-safe ([order](order.md)), and what the project 
 
 | Kind | What is covered |
 |---|---|
-| Schemas | A declared schema is created even with nothing in it; none is ever dropped ([schemas](schemas.md)); its comment and owner. |
+| Schemas | A declared schema is created even with nothing in it; none is ever dropped ([schemas](schemas.md)); its comment and owner; the tables, views, indexes, sequences, triggers, and grants written inside its `CREATE SCHEMA`. |
 | Tables and columns | Types with their modifiers, nullability, defaults, identity ([identity columns](identity-columns.md)), stored and, on 18, virtual generated columns ([generated columns](generated-columns.md)), collation, `STORAGE` and `COMPRESSION`, type changes (a widening is not destructive), and renames declared with `-- @renamed-from` ([renaming columns](../renaming-columns.md)). `UNLOGGED`, storage parameters, `TABLESPACE`, and `USING` ([storage, partitioning, and comments](storage-partitioning-and-comments.md)). |
 | Partitioning | `PARTITION BY`, `PARTITION OF` with its bound and element list, a partition written as `CREATE TABLE` plus `ATTACH PARTITION`, and a partition's own index, key, and exclusion constraint names ([storage, partitioning, and comments](storage-partitioning-and-comments.md), [`ALTER TABLE`](alter-table.md)). |
 | Inheritance, typed tables, `LIKE` | `INHERITS` ([table inheritance](inheritance.md)), `CREATE TABLE ... OF type` ([typed tables](typed-tables.md)), and `LIKE ... INCLUDING` ([tables written with `LIKE`](table-like.md)). |
