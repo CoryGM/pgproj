@@ -172,6 +172,11 @@ at its own `file:line:column-endLine:endColumn`), and a syntax error is a build 
 never modeled: an `INSERT`, a `DO` block, or a `CREATE TABLE` in a script is
 neither warned about nor part of the schema.
 
+As in psql, the end of a file ends its last statement, so it needs no final `;`: where other SQL follows the file in the deployment script (the
+generated operations, the other script, or the line after a `:r`), pgproj puts the `;` right after that statement, before any comment that ends the
+file. `publish --execute` runs the script one statement at a time and finds each statement's end as PostgreSQL does: block comments nest
+(`/* ... /* ... */ ... */` is one comment), and a dollar-quote tag may hold any identifier character, non-ASCII letters included (`$é$`).
+
 #### Running a file only when something changed
 
 A script runs on every publish by default. A file of it whose first comment lines include `-- pgproj: run when=changed` runs

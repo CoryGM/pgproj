@@ -32,6 +32,10 @@ public sealed class ScriptWriter
         return builder.ToString().TrimEnd();
     }
 
+    /// <summary>
+    /// Each pre- or post-deploy script, its last statement given a <c>;</c> when it has none (G-379): <c>build</c> checked the script on its own, where the
+    /// end of the file ends that statement, and here other SQL follows it.
+    /// </summary>
     private static void AppendScripts(StringBuilder builder, IEnumerable<string> scripts)
     {
         foreach (var script in scripts)
@@ -41,7 +45,7 @@ public sealed class ScriptWriter
                 builder.AppendLine();
             }
 
-            builder.AppendLine(script);
+            builder.AppendLine(PgProj.Parser.ScriptStatementEnd.Terminate(script));
         }
     }
 }

@@ -21,6 +21,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **`publish --execute` runs every deploy script `build` accepts:** it runs the script one statement at a time, and three valid pre- or post-deploy
+  scripts were cut in the wrong place, so a fragment reached the server and the publish rolled back: a block comment holding another (PostgreSQL nests
+  them), a dollar-quoted body whose tag has a non-ASCII letter (`$é$`), and a script or `:r`-included file whose last statement had no `;`, which ran
+  into the statement after it. Statements now end where PostgreSQL ends them, and the end of a script or included file ends its last statement, as in
+  psql; pgproj adds the `;` in the deployment script. `publish --comments-only` also sets a comment whose text holds `$pgproj_comments_only$`, which
+  ended the `DO` block it runs in.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused
