@@ -70,6 +70,16 @@ public sealed class ExpressionTextAsWrittenTests
     }
 
     [TestMethod]
+    public void APublicationRowFilterWithAnInListAndAParenthesizedDivisionIsAsWritten()
+    {
+        const string filter = "x > 0 AND x IN (1, 2) AND (a / 2::numeric) > 0";
+        var tree = new PgQueryParser().Parse($"CREATE PUBLICATION p FOR TABLE public.t WHERE ({filter});");
+
+        Assert.AreEqual(filter, tree.Nodes.OfType<PublicationNode>().Single().Tables.Single().RawFilter);
+        Assert.IsEmpty(tree.Diagnostics);
+    }
+
+    [TestMethod]
     [DataRow("set search_path = pg_catalog, public")]
     [DataRow("SET search_path TO 'pg_catalog', 'public'")]
     [DataRow("set work_mem = '64MB'")]

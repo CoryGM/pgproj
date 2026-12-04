@@ -121,6 +121,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   change that needs the object dropped and created again (a collation's locale or determinism, a dictionary's template, a configuration's parser) was
   refused, `publish` naming the object's own owner as something that used it. The object is now dropped and created, and given its owner and comment
   again.
+- **A publication row filter with an `IN` list deploys as written:** `CREATE PUBLICATION p FOR TABLE t WHERE (x > 0 AND x IN (1, 2) AND (a / 2::numeric) > 0)`
+  was deployed as `x = 1, 2`, which PostgreSQL rejects with a syntax error (42601). pgproj could not find the filter's own text because of the `IN`
+  list, so it rebuilt the filter, and rebuilt the list wrongly. The text is found again, and the rebuilt form, which a warning still names, now reads back
+  as the same expression for `IN`, `NOT IN`, `BETWEEN` (and `SYMMETRIC`), `LIKE`, `ILIKE`, `SIMILAR TO` (with `ESCAPE`), `IS [NOT] DISTINCT FROM`,
+  `ANY`/`ALL`, row comparisons, `CASE`, `COALESCE`, `NULLIF`, `GREATEST`/`LEAST`, array constructors and subscripts, `COLLATE`, `IS TRUE`/`IS UNKNOWN`,
+  `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
+  `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
+  constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused
