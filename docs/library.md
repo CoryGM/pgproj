@@ -368,7 +368,7 @@ Every command has the same envelope: `schemaVersion`, `status` (camelCase: `succ
 (`project` with its `name`, `file`, and `sourcePath`, `documents` with their `path` and `version`, `templateDocuments` for a project with tenants, `diagnostics`
 with `severity`, `message`, `file`, `line`, `column`, `endLine`, and `endColumn` when known, and `counts` of `errors`, `warnings`, and `information`). A build
 of a database adds `source` (`database`, `host`, `port`). A comparison follows the build part with its own (`source` and `target` in source mode, `added`,
-`removed`, `modified`, the tenant blocks, `bodyNotes`, `undroppedSchemas`, `summary`), but only when it compared.
+`removed`, `modified`, the tenant blocks, `bodyNotes`, `undroppedSchemas`, `renderingLockWaits`, `summary`), but only when it compared.
 The optional function rewrites each path; the command line makes them relative to the current folder.
 
 `schemaVersion` is 1. It changes only when a property is removed or changes meaning; a new property does not change it, so a reader should ignore properties it

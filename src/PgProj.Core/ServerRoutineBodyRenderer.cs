@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerRoutineBodyRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private readonly PgQueryParser _parser;
 
     public ServerRoutineBodyRenderer(PgQueryParser parser)
@@ -54,7 +60,7 @@ public sealed class ServerRoutineBodyRenderer
 
         var functionRenderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var procedureRenderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
@@ -63,7 +69,7 @@ public sealed class ServerRoutineBodyRenderer
                 {
                     var header = $"CREATE FUNCTION pg_temp.{SqlIdentifiers.QuoteName(function.Name)}({function.Signature?.RenderParameterList()}) RETURNS "
                         + (function.Signature?.RenderReturnsClause() ?? "void");
-                    if (await TryRenderAsync(connection, transaction, header, function.Name, function.Signature, function.RawBody!, index++, cancellationToken) is { } rendering)
+                    if (await TryRenderAsync(connection, transaction, header, function.Name, function.Signature, function.RawBody!, index++, $"the body of function {function.Key}", LockWaits, cancellationToken) is { } rendering)
                     {
                         functionRenderings[function.Key] = rendering;
                     }
@@ -72,7 +78,7 @@ public sealed class ServerRoutineBodyRenderer
                 foreach (var procedure in procedures)
                 {
                     var header = $"CREATE PROCEDURE pg_temp.{SqlIdentifiers.QuoteName(procedure.Name)}({procedure.Signature?.RenderParameterList()})";
-                    if (await TryRenderAsync(connection, transaction, header, procedure.Name, procedure.Signature, procedure.RawBody!, index++, cancellationToken) is { } rendering)
+                    if (await TryRenderAsync(connection, transaction, header, procedure.Name, procedure.Signature, procedure.RawBody!, index++, $"the body of procedure {procedure.Key}", LockWaits, cancellationToken) is { } rendering)
                     {
                         procedureRenderings[procedure.Key] = rendering;
                     }
@@ -139,6 +145,8 @@ public sealed class ServerRoutineBodyRenderer
         RoutineSignature? signature,
         string body,
         int index,
+        string subject,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var create = $"{header} LANGUAGE sql {body}";
@@ -155,7 +163,10 @@ public sealed class ServerRoutineBodyRenderer
             $"pgproj_render_routine_{index}",
             [create],
             $"SELECT pg_catalog.pg_get_functiondef('{identity}'::pg_catalog.regprocedure);",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            subject,
+            null);
 
         // The body is read out of the definition the way the live routine's was, so both are printed and sliced alike.
         if (definition is null)

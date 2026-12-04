@@ -312,7 +312,7 @@ compares the shared schemas, says `Tenants: not read`, and warns that the query 
 
 **`--format json`** writes one document for CI, the same envelope as for any project (`schemaVersion`, `status`, `project`, `documents`, `diagnostics`, `counts`): `added`, `removed`, and `modified` (the shared changes; before the engine they were under `shared`), `standInSchema`,
 `tenantGroups` (each with `tenants` and the group's changes, in the stand-in schema), `newTenants` (each `schema`, `identifier`, and `objects`), `upToDate`,
-`formerTenants`, `tenantsNotRead` (when the query could not run), `bodyNotes`, `undroppedSchemas`, and `summary` (the totals). It names every tenant; the text form names
+`formerTenants`, `tenantsNotRead` (when the query could not run), `bodyNotes`, `undroppedSchemas`, `renderingLockWaits`, and `summary` (the totals). It names every tenant; the text form names
 ten in a line and says how many more.
 
 ## Deploying: `publish`

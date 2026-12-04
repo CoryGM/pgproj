@@ -100,6 +100,18 @@ public sealed partial class PgProjEngine
 
     private static string Lines(params string[] lines) => string.Join(Environment.NewLine, lines);
 
+    /// <summary>Warns about the objects compared without the server's rendering for a lock (G-358), when there are any.</summary>
+    private static void WarnRenderingLockWaits(List<PublishNotice> warnings, IProgress<EngineEvent>? progress, IReadOnlyList<string> objects, string lockTimeout, string? part)
+    {
+        if (objects.Count > 0)
+        {
+            Warn(warnings, progress, new PublishNotice(
+                PublishNoticeKind.RenderingLockWait,
+                RenderingLockNotes.Describe(objects, lockTimeout) + (objects.Count == 1 ? " The script may drop and create it again for nothing." : " The script may drop and create them again for nothing."),
+                [.. objects.Select(subject => new PublishItem(PublishNoticeKind.RenderingLockWait, subject, Part: part))]));
+        }
+    }
+
     /// <summary>A warning, kept for the result and reported as it is found, so a shell can print it in the order the checks find it (G-316).</summary>
     private static void Warn(List<PublishNotice> warnings, IProgress<EngineEvent>? progress, PublishNotice notice)
     {
@@ -109,7 +121,7 @@ public sealed partial class PgProjEngine
 
     private static async Task<PublishResult> RunPublishAsync(PublishRequest request, CompareState state, CancellationToken cancellationToken)
     {
-        var live = new LiveComparison();
+        var live = new LiveComparison { RenderingLockTimeout = request.LockTimeout?.Trim() ?? RenderingTransaction.DefaultLockTimeout };
         var progress = request.Progress;
         var executing = request.Mode == PublishMode.Execute;
         var commentsOnly = request.CommentsOnly;
@@ -267,6 +279,10 @@ public sealed partial class PgProjEngine
             Warn(warnings, progress, new PublishNotice(PublishNoticeKind.UndroppedSchema, UndroppedSchemas.Describe(undroppedSchemas), PublishItems.Schemas(PublishNoticeKind.UndroppedSchema, undroppedSchemas)));
         }
 
+        // Objects compared without the server's rendering because their table stayed locked (G-358): the script may change them for nothing.
+        var renderingLockWaits = live.LockWaits.Objects.ToArray();
+        WarnRenderingLockWaits(warnings, progress, renderingLockWaits, live.RenderingLockTimeout, part: null);
+
         // Nothing but comments is deployed with --comments-only, so what the rest of the project needs from the server is not checked (G-169).
         var newerThanServer = commentsOnly ? [] : ServerFeatureRequirements.FindNewerThan(model, serverMajor);
         if (newerThanServer.Count > 0 && !executing)
@@ -342,6 +358,7 @@ public sealed partial class PgProjEngine
             ModifiedCount = changeSet.Modified.Count,
             BodyNotes = bodyNotes,
             UndroppedSchemas = undroppedSchemas,
+            RenderingLockWaits = renderingLockWaits,
         };
         var plan = new PublishResult { Status = PublishStatus.Planned, Compare = compare, Parts = [ToPart(unit)], Warnings = warnings, Refusals = refusals, Script = written };
         if (request.AfterPlan is { } afterPlan)

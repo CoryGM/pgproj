@@ -18,8 +18,11 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerTriggerConditionRenderer
 {
-    /// <summary>How long a rendering waits for its table's lock before the trigger is compared by its canonical form instead.</summary>
-    internal const string LockTimeout = "2s";
+    /// <summary>How long a rendering waits for its table's lock before the trigger is compared by its canonical form instead (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
 
     private readonly PgQueryParser _parser;
 
@@ -53,17 +56,21 @@ public sealed class ServerTriggerConditionRenderer
         }
 
         var renderings = new Dictionary<string, string>(SqlIdentifiers.NameComparer);
+        var lockWaits = LockWaits ?? new RenderingLockWaits();
         for (var index = 0; index < candidates.Length; index++)
         {
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            // A table whose lock was not granted for one trigger is not waited for again (G-358): its other triggers are compared without the rendering.
+            var table = $"{SqlIdentifiers.Quote(candidates[index].SchemaName ?? "public")}.{SqlIdentifiers.Quote(candidates[index].TableName!)}";
+            if (lockWaits.HasTimedOut(table))
+            {
+                lockWaits.Add($"trigger {SqlIdentifiers.Quote(candidates[index].Name)} on {table}", table);
+                continue;
+            }
+
+            await using var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken);
             try
             {
-                await using (var timeout = new NpgsqlCommand($"SET LOCAL lock_timeout = '{LockTimeout}';", connection, transaction))
-                {
-                    await timeout.ExecuteNonQueryAsync(cancellationToken);
-                }
-
-                var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, cancellationToken);
+                var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, lockWaits, cancellationToken);
                 if (rendering is not null)
                 {
                     renderings[candidates[index].Key] = rendering;
@@ -95,7 +102,7 @@ public sealed class ServerTriggerConditionRenderer
         liveModel.Triggers = WithRenderings(liveModel.Triggers, static trigger => string.IsNullOrWhiteSpace(trigger.RawWhenCondition) ? null : trigger.RawWhenCondition.Trim());
     }
 
-    private async Task<string?> TryRenderAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, TriggerDefinition trigger, int position, CancellationToken cancellationToken)
+    private async Task<string?> TryRenderAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, TriggerDefinition trigger, int position, RenderingLockWaits lockWaits, CancellationToken cancellationToken)
     {
         var table = $"{SqlIdentifiers.Quote(trigger.SchemaName ?? "public")}.{SqlIdentifiers.Quote(trigger.TableName!)}";
         var literalTable = table.Replace("'", "''", StringComparison.Ordinal);
@@ -106,7 +113,10 @@ public sealed class ServerTriggerConditionRenderer
             $"pgproj_trigger_{position}",
             [$"DROP TRIGGER {SqlIdentifiers.Quote(trigger.Name)} ON {table};", trigger.RawStatement!],
             $"SELECT pg_catalog.pg_get_triggerdef(trg.oid) FROM pg_catalog.pg_trigger trg WHERE trg.tgrelid = '{literalTable}'::regclass AND trg.tgname = '{literalName}';",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"trigger {SqlIdentifiers.Quote(trigger.Name)} on {table}",
+            table);
 
         // Read out of the statement the way the live model reads it, so the same tree gives the same text.
         return definition is null ? null : _parser.Parse(definition).Triggers.FirstOrDefault()?.RawWhenCondition?.Trim();

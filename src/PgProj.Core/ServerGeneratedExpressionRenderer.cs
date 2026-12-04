@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerGeneratedExpressionRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private const string RenderedColumn = "pgproj_generated";
 
     private readonly PgQueryParser _parser;
@@ -61,14 +67,14 @@ public sealed class ServerGeneratedExpressionRenderer
         }
 
         var renderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
                 for (var index = 0; index < candidates.Count; index++)
                 {
                     var (liveTable, column) = candidates[index];
-                    var rendering = await TryRenderAsync(connection, transaction, liveTable, column, index, cancellationToken);
+                    var rendering = await TryRenderAsync(connection, transaction, liveTable, column, index, LockWaits, cancellationToken);
                     if (rendering is not null)
                     {
                         renderings[column.Key] = rendering;
@@ -141,6 +147,7 @@ public sealed class ServerGeneratedExpressionRenderer
         TableDefinition liveTable,
         ColumnDefinition column,
         int index,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var liveName = $"{SqlIdentifiers.Quote(liveTable.SchemaName ?? "public")}.{SqlIdentifiers.Quote(liveTable.Name)}";
@@ -165,7 +172,10 @@ public sealed class ServerGeneratedExpressionRenderer
             JOIN pg_catalog.pg_attribute att ON att.attrelid = def.adrelid AND att.attnum = def.adnum
             WHERE def.adrelid = 'pg_temp.{tableCopy}'::regclass AND att.attname = '{RenderedColumn}';
             """,
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"the generated column {liveName}.{SqlIdentifiers.Quote(column.Name)}",
+            liveName);
         return rendering?.Trim();
     }
 

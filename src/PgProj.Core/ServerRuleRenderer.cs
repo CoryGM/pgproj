@@ -12,6 +12,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerRuleRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     /// <summary>
     /// Sets <see cref="RuleDefinition.ServerRenderedDefinition"/> on each rule of <paramref name="projectModel"/> that also exists in <paramref name="liveModel"/>
     /// (with a rendering of its own, which is what a live rule has).
@@ -36,17 +42,25 @@ public sealed class ServerRuleRenderer
         }
 
         var renderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        // A transaction per rule (G-358): dropping one locks its table (ACCESS EXCLUSIVE) until the transaction ends.
+        var lockWaits = LockWaits ?? new RenderingLockWaits();
+        for (var index = 0; index < candidates.Length; index++)
         {
+            // A table whose lock was not granted for one rule is not waited for again (G-358): its other rules are compared without the rendering.
+            var table = $"{SqlIdentifiers.Quote(candidates[index].SchemaName ?? "public")}.{SqlIdentifiers.Quote(candidates[index].TableName!)}";
+            if (lockWaits.HasTimedOut(table))
+            {
+                lockWaits.Add($"rule {SqlIdentifiers.Quote(candidates[index].Name)} on {table}", table);
+                continue;
+            }
+
+            await using var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken);
             try
             {
-                for (var index = 0; index < candidates.Length; index++)
+                var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, lockWaits, cancellationToken);
+                if (rendering is not null)
                 {
-                    var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, cancellationToken);
-                    if (rendering is not null)
-                    {
-                        renderings[candidates[index].Key] = rendering;
-                    }
+                    renderings[candidates[index].Key] = rendering;
                 }
             }
             finally
@@ -83,6 +97,7 @@ public sealed class ServerRuleRenderer
         NpgsqlTransaction transaction,
         RuleDefinition rule,
         int position,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var table = $"{SqlIdentifiers.Quote(rule.SchemaName ?? "public")}.{SqlIdentifiers.Quote(rule.TableName!)}";
@@ -96,7 +111,10 @@ public sealed class ServerRuleRenderer
                 rule.RawDefinition!.TrimEnd().TrimEnd(';') + ";",
             ],
             $"SELECT pg_catalog.pg_get_ruledef(r.oid, false) FROM pg_catalog.pg_rewrite r WHERE r.ev_class = '{table.Replace("'", "''", StringComparison.Ordinal)}'::regclass AND r.rulename = '{rule.Name.Replace("'", "''", StringComparison.Ordinal)}';",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"rule {SqlIdentifiers.Quote(rule.Name)} on {table}",
+            table);
         return rendering?.Trim();
     }
 

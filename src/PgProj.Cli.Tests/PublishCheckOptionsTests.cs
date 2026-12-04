@@ -19,6 +19,12 @@ public sealed class PublishCheckOptionsTests
     [DataRow("five seconds", false)]
     [DataRow("5s; DROP TABLE t", false)]
     [DataRow("'5s'", false)]
+    [DataRow("5S", false)]
+    [DataRow("2MIN", false)]
+    [DataRow("2147483647", true)]
+    [DataRow("2147483648", false)]
+    [DataRow("24d", true)]
+    [DataRow("25d", false)]
     public void ALockTimeoutIsAPostgreSqlDuration(string value, bool valid)
         => Assert.AreEqual(valid, PublishCommand.IsDuration(value));
 
@@ -32,6 +38,18 @@ public sealed class PublishCheckOptionsTests
         StringAssert.Contains(option.Description, "rolled back");
         StringAssert.Contains(command.Description, "--lock-timeout 5s");
         StringAssert.Contains(command.Description, "rewrites, scans, or blocks writes to a table that already exists");
+    }
+
+    [TestMethod]
+    public void DiffTakesALockTimeoutForItsRenderingsAndPublishsAlsoBoundsThem()
+    {
+        // G-358.
+        var diff = DiffCommand.Create(new CliContext()).Options.Single(static option => option.Name == "--lock-timeout");
+        var publish = PublishCommand.Create(new CliContext()).Options.Single(static option => option.Name == "--lock-timeout");
+
+        Assert.AreEqual("duration", diff.HelpName);
+        StringAssert.Contains(diff.Description, "Default 2s");
+        StringAssert.Contains(publish.Description, "renders the project's objects");
     }
 
     [TestMethod]

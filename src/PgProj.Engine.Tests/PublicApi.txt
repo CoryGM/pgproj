@@ -107,6 +107,7 @@ sealed class PgProj.Engine.CompareRequest
   System.Nullable`1[System.Boolean] ExcludeGrants
   System.Nullable`1[System.Boolean] ExcludeOwners
   System.Nullable`1[System.Boolean] ExcludeRoleMemberships
+  System.String LockTimeout
   System.String ProjectFilePath
   System.String RootDirectory
   System.String SourceConnectionString
@@ -131,6 +132,7 @@ sealed class PgProj.Engine.CompareResult
   System.Collections.Generic.IReadOnlyList`1[PgProj.Engine.DocumentInfo] TemplateDocuments
   System.Collections.Generic.IReadOnlyList`1[PgProj.Engine.EngineDiagnostic] Diagnostics
   System.Collections.Generic.IReadOnlyList`1[PgProj.Engine.PlpgsqlBodyNote] BodyNotes
+  System.Collections.Generic.IReadOnlyList`1[System.String] RenderingLockWaits
   System.Collections.Generic.IReadOnlyList`1[System.String] UndroppedSchemas
   System.String Message
   System.String ProjectFilePath
@@ -298,6 +300,7 @@ enum PgProj.Engine.EngineEventKind
   ScriptPlanned
   Notice
   DocumentationBuilt
+  RenderingLockWait
 enum PgProj.Engine.EngineEventLevel
   Detail
   Information
@@ -438,6 +441,7 @@ enum PgProj.Engine.PublishNoticeKind
   ServerNotice
   Variables
   PublicGrant
+  RenderingLockWait
 sealed class PgProj.Engine.PublishPart
   Boolean HasStatements
   PgProj.Diff.ChangeSet Changes

@@ -6,7 +6,8 @@ namespace PgProj.Core;
 /// Asks the server to render a piece of project SQL the way it renders the live object (G-96, G-101): the caller's
 /// statements create temporary objects under a savepoint inside a transaction the caller always rolls back, and a query
 /// reads back PostgreSQL's rendering. A statement the server rejects rolls back to the savepoint and yields no rendering,
-/// so one failure doesn't affect the others.
+/// so one failure doesn't affect the others. A lock not granted within the transaction's <c>lock_timeout</c> (G-358) is recorded in the caller's
+/// <see cref="RenderingLockWaits"/> with the object's table, and later renderings on that table are then not tried.
 /// </summary>
 internal static class RolledBackRendering
 {
@@ -16,8 +17,19 @@ internal static class RolledBackRendering
         string savepointName,
         IReadOnlyList<string> setupStatements,
         string renderingQuery,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RenderingLockWaits? lockWaits = null,
+        string? subject = null,
+        string? table = null)
     {
+        // A table whose lock was not granted for another rendering in this run is not waited for again (G-358): the object is compared without the
+        // rendering, and the run's warning names it.
+        if (table is not null && lockWaits is not null && lockWaits.HasTimedOut(table) && subject is not null)
+        {
+            lockWaits.Add(subject, table);
+            return null;
+        }
+
         await ExecuteAsync(connection, transaction, $"SAVEPOINT {savepointName};", cancellationToken);
         try
         {
@@ -35,9 +47,16 @@ internal static class RolledBackRendering
             await ExecuteAsync(connection, transaction, $"RELEASE SAVEPOINT {savepointName};", cancellationToken);
             return rendering;
         }
-        catch (PostgresException)
+        catch (PostgresException exception)
         {
             await ExecuteAsync(connection, transaction, $"ROLLBACK TO SAVEPOINT {savepointName};", CancellationToken.None);
+
+            // A lock not granted within the rendering's lock_timeout (G-358): the run warns that this object was compared without the rendering.
+            if (exception.SqlState == PostgresErrorCodes.LockNotAvailable && subject is not null)
+            {
+                lockWaits?.Add(subject, table);
+            }
+
             return null;
         }
     }

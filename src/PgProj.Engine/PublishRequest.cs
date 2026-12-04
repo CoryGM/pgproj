@@ -63,7 +63,11 @@ public sealed record PublishRequest
     /// <summary>Let <see cref="PublishMode.Execute"/> run a script estimated to need more locks than the server's lock table holds (<c>--allow-lock-limit</c>, G-280).</summary>
     public bool AllowLockLimit { get; init; }
 
-    /// <summary>How long each statement may wait for a lock: <c>5s</c>, <c>500ms</c>, <c>2min</c> (<c>--lock-timeout</c>, G-270). Null waits as long as the server allows.</summary>
+    /// <summary>
+    /// How long each statement may wait for a lock: <c>5s</c>, <c>500ms</c>, <c>2min</c> (<c>--lock-timeout</c>, G-270). Null waits as long as the server allows. It also
+    /// bounds the wait of the server's rendering of each project object before anything is written (G-358), which waits
+    /// <see cref="PgProj.Core.RenderingTransaction.DefaultLockTimeout"/> when this is null.
+    /// </summary>
     public string? LockTimeout { get; init; }
 
     /// <summary>Build new indexes and check new constraints after the commit, a statement at a time (<c>--concurrently</c>, G-271). Not with <see cref="CommentsOnly"/>.</summary>

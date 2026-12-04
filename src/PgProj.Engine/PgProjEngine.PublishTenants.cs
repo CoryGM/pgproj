@@ -84,6 +84,10 @@ public sealed partial class PgProjEngine
             IReadOnlyList<PublishUnit> units = [shared, .. tenantUnits.Select(static pair => pair.Unit)];
             var written = ComposeScript(units, lockTimeout, warnings);
 
+            // Objects compared without the server's rendering because their table stayed locked (G-358).
+            var lockWaitsWarned = live.LockWaits.Objects.Count;
+            WarnRenderingLockWaits(warnings, progress, [.. live.LockWaits.Objects], live.RenderingLockTimeout, part: null);
+
             // The first check that refuses (only with --execute) ends the checks, and has said so in the refusals.
             if (await CheckAllAsync(units, warnings, refusals))
             {
@@ -134,6 +138,7 @@ public sealed partial class PgProjEngine
                 tenantUnits = await PlanTenantsAsync(list);
                 units = [shared, .. tenantUnits.Select(static pair => pair.Unit)];
                 var lateUnits = units.Skip(1).ToArray();
+                WarnRenderingLockWaits(warnings, progress, [.. live.LockWaits.Objects.Skip(lockWaitsWarned)], live.RenderingLockTimeout, part: null);
                 if (!await CheckAllAsync(lateUnits, warnings, refusals))
                 {
                     return plan with
@@ -193,6 +198,7 @@ public sealed partial class PgProjEngine
                     RemovedCount = sharedChanges.Removed.Count + removed,
                     ModifiedCount = sharedChanges.Modified.Count + modified,
                     UndroppedSchemas = UndroppedSchemas.Find(sharedLive, sharedModel),
+                    RenderingLockWaits = [.. live.LockWaits.Objects],
                 };
             }
 

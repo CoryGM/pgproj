@@ -21,6 +21,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **`diff` no longer stalls a busy database:** to compare what PostgreSQL rewrites, `diff` and `publish` create the project's objects on the target in a
+  transaction that is rolled back, and rendering a rule or a policy locked its table until the whole comparison ended, waiting as long as it took to get
+  the lock. Each rule, policy, and trigger is now rendered in a transaction of its own, and every rendering waits at most 2 seconds for a lock; an object
+  that waits longer is compared without the rendering, with a warning that names it (`renderingLockWaits` in `diff --format json`); once one has waited
+  on a table, nothing else on it is waited for in that run. `diff --lock-timeout` sets the wait, and `publish --lock-timeout` now bounds it too.
+- **`--lock-timeout` takes only what PostgreSQL takes:** a unit in capitals (`5S`) or a wait past the server's limit (about 24 days) is refused before
+  anything is read, rather than failing once the database was read.
 - **A trigger whose `WHEN` holds a row comparison converges:** `WHEN ((OLD.a, OLD.b) IS DISTINCT FROM (NEW.a, NEW.b))` (and `ROW(...)`, `IS NOT
   DISTINCT FROM`, `=`, `<>`, `<` between rows) was reported changed after every `publish`, and dropped and created again, since PostgreSQL stores it one
   column at a time. A trigger's condition is now compared as the server prints it, the project's rendered in a transaction that is rolled back, as

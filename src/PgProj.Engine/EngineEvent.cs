@@ -74,6 +74,12 @@ public enum EngineEventKind
 
     /// <summary>The documentation's dictionary and diagram were built (G-309d).</summary>
     DocumentationBuilt,
+
+    /// <summary>
+    /// Objects compared without the server's rendering, because another session held a lock for longer than the rendering waits (G-358); a warning, reported
+    /// by a comparison once it is done. A publish reports it as a <see cref="Notice"/> instead.
+    /// </summary>
+    RenderingLockWait,
 }
 
 /// <summary>How a shell should show an event's message: as a line of progress detail, or as information the person running it always sees.</summary>

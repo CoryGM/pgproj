@@ -22,6 +22,15 @@ internal sealed class LiveComparison
         _liveDatabaseModelLoader = new LiveDatabaseModelLoader(_parser, new SemanticBuilder());
     }
 
+    /// <summary>
+    /// How long each rendering of a project object waits for a lock before that object is compared without it (G-358): the request's <c>--lock-timeout</c>, or
+    /// <see cref="RenderingTransaction.DefaultLockTimeout"/>.
+    /// </summary>
+    public string RenderingLockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>The renderings of this run that gave up for a lock (G-358), for its warning; every comparison of the run adds to it.</summary>
+    public RenderingLockWaits LockWaits { get; } = new();
+
     /// <summary>The loader that reads a live database, for the commands that scaffold from it (<c>init</c>, source mode).</summary>
     public LiveDatabaseModelLoader Loader => _liveDatabaseModelLoader;
 
@@ -165,39 +174,39 @@ internal sealed class LiveComparison
     }
 
     public Task RenderProjectViewsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerViewRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerViewRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectRoutineBodiesAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerRoutineBodyRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerRoutineBodyRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectPartitionBoundsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerPartitionBoundRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerPartitionBoundRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectDefaultsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerDefaultRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerDefaultRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectGeneratedExpressionsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerGeneratedExpressionRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerGeneratedExpressionRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectIndexPredicatesAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerIndexPredicateRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerIndexPredicateRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public async Task RenderProjectCheckConstraintsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
     {
-        await new ServerCheckConstraintRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        await new ServerCheckConstraintRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
         // A domain's checks too (G-288), the same way.
-        await new ServerDomainCheckRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        await new ServerDomainCheckRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
     }
 
     public Task RenderProjectRulesAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerRuleRenderer().RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerRuleRenderer() { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectPoliciesAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerPolicyRenderer().RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerPolicyRenderer() { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectTriggerConditionsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
-        => new ServerTriggerConditionRenderer(_parser).RenderAsync(connection, projectModel, liveModel, cancellationToken);
+        => new ServerTriggerConditionRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     /// <summary>
     /// The schemas <c>diff</c>/<c>publish</c> scope their live database read to (G-85): empty when the project's <c>pgproj.json</c> never populates <c>schemas</c>,

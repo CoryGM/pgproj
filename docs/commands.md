@@ -212,7 +212,7 @@ Options:
 - `--format text|json` - `text` (the default) is the list above. `json` writes the comparison as one JSON document on standard output, for
   an editor or CI, the same document the engine returns (it starts as `build --format json`'s does: `schemaVersion`, `status`, `project`, `documents` with their versions, `diagnostics` (each with its `file`,
   `line`, `column`, `endLine`, and `endColumn` when known; the end is just past the last character) and `counts`, then `added`, `removed`, and `modified` (each change with its
-  `property`, named as in the text, `old`, and `new`), `bodyNotes`, `undroppedSchemas`, and `summary` counts; `source` and `target` with `--source-connection`, and the tenant blocks for a project with
+  `property`, named as in the text, `old`, and `new`), `bodyNotes`, `undroppedSchemas`, `renderingLockWaits` (objects compared without the server's rendering, because their table stayed locked), and `summary` counts; `source` and `target` with `--source-connection`, and the tenant blocks for a project with
   tenants). Everything else goes to standard error. When nothing could be compared (the project has errors, the run is refused, a database cannot be
   reached), the document has that `status` (`failed`, `refused`, `projectNotFound`, `connectionFailed`, ...), a `message`, and what was read, without the
   comparison's part, and the exit code is `1`.
@@ -220,6 +220,11 @@ Options:
   drift check; an error is still `1`, and warnings are not differences. Without it, `diff` exits `0` whether or not it finds differences.
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override the `pgproj.json` setting for this run; it applies to
   both the project and the database.
+- `--lock-timeout <duration>` - wait at most this long for each lock taken while the server renders the project's objects to compare them
+  (`5s`, `500ms`, `2min`; `0` waits as long as the server allows; `2s` when not given). `diff` changes nothing, but rendering a trigger, rule, or policy
+  locks its table against every other query for that moment, as does a column the project renames while views are rendered
+  ([Locks `diff` takes](notes/locks.md#locks-diff-takes)); an object whose lock is not granted in time is compared without the rendering, which can
+  report a difference that is not there, and `diff` warns which (`renderingLockWaits` in `--format json`).
 - `--tenants <identifiers>` - for a project with tenants, compare only these tenants (`--tenants acme,globex`; identifiers, not schema names). Such a
   project is compared in parts: the shared schemas once, then each tenant's schema against the template, the tenants grouped by the changes they need
   ([Schema-per-tenant databases](notes/tenants.md#comparing-diff)).
@@ -311,7 +316,9 @@ Options:
   (`max_locks_per_transaction * (max_connections + max_prepared_transactions)`). Without it, `--execute` refuses such a script; from 80% of the table,
   `publish` warns.
 - `--lock-timeout <duration>` - wait at most this long for each lock (`5s`, `500ms`, `2min`): past it, the script is rolled back and the
-  statement that was waiting is named. Off unless given; a printed or written script starts with `SET lock_timeout`.
+  statement that was waiting is named. Off unless given; a printed or written script starts with `SET lock_timeout`. It also bounds the wait
+  for each lock taken while the server renders the project's objects to compare them, before anything is written, as `diff --lock-timeout`
+  does (`2s` when not given).
 - `--concurrently` - after the transaction commits, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
   (a partitioned table's on each partition, then attached), swap in a changed index built under a temporary name, build a new unique key
   (or a primary key on columns already `NOT NULL`) as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK`,

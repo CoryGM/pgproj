@@ -37,7 +37,22 @@ The timeout bounds the wait for a lock, not how long a statement runs once it ha
 
 ### Locks `diff` takes
 
-To compare a trigger's `WHEN` condition as PostgreSQL prints it, `diff` and `publish` put the project's trigger in place of the live one inside a transaction that is rolled back ([triggers](triggers.md)). Dropping a trigger locks its table (`ACCESS EXCLUSIVE`), so each trigger is rendered in a transaction of its own, which holds the lock only for that rendering and waits at most 2 seconds for it; past that, the trigger is compared without the rendering. `--lock-timeout` does not change it.
+`diff` changes nothing, but to compare what PostgreSQL rewrites when it stores it, `diff` and `publish` create the project's version of each object on the
+target, in a transaction that is always rolled back, and read the server's rendering back. Most of it is made on temporary copies, which only read-lock the
+tables they copy (`ACCESS SHARE`, kept until that kind of object is done: it lets every query through, but an `ALTER TABLE` waits for it). Some kinds lock
+the live object against every other query (`ACCESS EXCLUSIVE`):
+
+- **A trigger's `WHEN`, a rule, or a policy:** it is dropped and created again on its table. Each one is rendered in a transaction of its own, so its table
+  is locked only for that moment.
+- **Views, when the project renames a column** (`@renamed-from`): while the views are rendered, every column the project renames is renamed on its live
+  table (and a view's columns on the live view, when its rendering shows them renamed), so those tables and views stay locked until the views are done,
+  whether or not a view uses the column.
+
+Each rendering waits at most `--lock-timeout` for a lock (`diff --lock-timeout`, and `publish`'s, which also bounds its script), or 2 seconds when it is not
+given. An object whose lock is not granted in time is compared without the server's rendering, and the run warns which ones (`renderingLockWaits` in
+`diff --format json`): they can read as changed when they are not, and `publish` may drop and create them again for nothing. Once one rendering has waited
+out the timeout on a table (a trigger, rule, or policy on it, a renamed column of it, or a temporary copy of it), nothing else on that table is waited for
+in the same run, and a view that waited it out is not tried again.
 
 ## `--concurrently`
 

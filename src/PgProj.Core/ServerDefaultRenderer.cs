@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerDefaultRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private readonly PgQueryParser _parser;
 
     public ServerDefaultRenderer(PgQueryParser parser)
@@ -59,14 +65,14 @@ public sealed class ServerDefaultRenderer
         }
 
         var renderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
                 for (var index = 0; index < candidates.Count; index++)
                 {
                     var (liveTable, column) = candidates[index];
-                    var rendering = await TryRenderAsync(connection, transaction, liveTable, column, index, cancellationToken);
+                    var rendering = await TryRenderAsync(connection, transaction, liveTable, column, index, LockWaits, cancellationToken);
                     if (rendering is not null)
                     {
                         renderings[column.Key] = rendering;
@@ -146,6 +152,7 @@ public sealed class ServerDefaultRenderer
         TableDefinition liveTable,
         ColumnDefinition column,
         int index,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var columnType = await ReadLiveColumnTypeAsync(connection, transaction, liveTable, column.Name, cancellationToken);
@@ -161,7 +168,10 @@ public sealed class ServerDefaultRenderer
             tableCopy,
             [$"CREATE TEMPORARY TABLE {tableCopy} (c {columnType} DEFAULT {column.RawDefaultExpression});"],
             $"SELECT pg_catalog.pg_get_expr(def.adbin, def.adrelid) FROM pg_catalog.pg_attrdef def WHERE def.adrelid = 'pg_temp.{tableCopy}'::regclass;",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"the default of {SqlIdentifiers.Quote(liveTable.SchemaName ?? "public")}.{SqlIdentifiers.Quote(liveTable.Name)}.{SqlIdentifiers.Quote(column.Name)}",
+            null);
         return rendering?.Trim();
     }
 

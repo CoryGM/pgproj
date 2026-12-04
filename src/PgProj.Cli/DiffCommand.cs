@@ -34,6 +34,7 @@ public static class DiffCommand
             Description = "Exit with 2 when there are differences (an added, removed, or modified object) and 0 when there are none, for a CI " +
                 "drift check. An error is still 1. Warnings are not differences. Without it, diff exits 0 whether or not it finds differences.",
         };
+        var lockTimeoutOption = CreateLockTimeoutOption();
         var tenantsOption = CreateTenantsOption(
             "Compare only these tenants, by identifier (acme, not tenant_acme), as a comma-separated list or the option repeated. Only for a project with "
             + "tenants; each must be a tenant the project already has. The shared schemas are compared either way.");
@@ -52,6 +53,8 @@ public static class DiffCommand
                 --format json writes the comparison as one JSON document on standard output, for CI: schemaVersion, status, the project, the documents read, the diagnostics with their places, the added, removed, and modified objects, and the counts. When nothing could be compared (the project has errors, the run is refused, a database cannot be reached), the document has that status, the message, and what was read, and the exit code is 1.
 
                 A project with tenants ("tenants" in pgproj.json, a schema per tenant built from one template) is compared in parts: the shared schemas once, then each tenant's schema against the template. The tenants are grouped by the changes they need, shown once in the template's stand-in schema (the prefix); a tenant whose schema does not exist yet is counted, and tenants with nothing to change are named. A schema named as a tenant's that the tenant query or file no longer lists is left as it is, and a warning says to drop it by other means. --tenants a,b compares only those tenants. The closing counts add up every tenant. See docs/notes/tenants.md.
+
+                diff only reads, but to compare what PostgreSQL rewrites (a view's query, a default, a trigger's WHEN, a policy) it creates the project's version on the target in a transaction that is always rolled back. Some of that locks the table for a moment; --lock-timeout bounds the wait for each lock (2 seconds by default), and an object that waits longer is compared without the server's rendering.
 
                 Exit codes: 0 when diff ran (whatever it found), 1 on an error (no connection, a project with errors). With --exit-code: 0 when there are no differences, 2 when there are, 1 on an error; warnings do not count as differences.
 
@@ -89,6 +92,7 @@ public static class DiffCommand
         command.Options.Add(excludeOwnersOption);
         command.Options.Add(formatOption);
         command.Options.Add(exitCodeOption);
+        command.Options.Add(lockTimeoutOption);
         command.Options.Add(tenantsOption);
         var erdOptions = ErdOptions.AddTo(command);
         var logOptions = LogOptions.AddTo(command);
@@ -120,6 +124,7 @@ public static class DiffCommand
                         TargetConnectionString = ConnectionSettings.ShellTarget(parseResult.GetValue(connectionOption)),
                         SourceConnectionString = sourceConnection,
                         Tenants = SplitTenantIdentifiers(parseResult.GetValue(tenantsOption)),
+                        LockTimeout = parseResult.GetValue(lockTimeoutOption),
                         Progress = new LogProgress(log, announceProjectFile: sourceConnection is not null),
                         AfterBuild = async (build, token) =>
                         {
@@ -260,6 +265,16 @@ public static class DiffCommand
         ArgumentNullException.ThrowIfNull(changeSet);
         return changeSet.Added.Count + changeSet.Removed.Count + changeSet.Modified.Count;
     }
+
+    /// <summary><c>--lock-timeout</c> on <c>diff</c> (G-358): how long the server's rendering of each project object waits for a lock.</summary>
+    private static Option<string?> CreateLockTimeoutOption() => new("--lock-timeout")
+    {
+        HelpName = "duration",
+        Description = "Wait at most this long for each lock taken while the server renders the project's objects to compare them (5s, 500ms, 2min; 0 waits as long " +
+            "as the server allows). Rendering a trigger, rule, or policy locks its table against every other query, and so does renaming a column (@renamed-from) " +
+            "while views are rendered; an object whose lock is not granted in time is compared without the rendering, which can report a difference that is " +
+            "not there, and diff warns which. Default 2s.",
+    };
 
     private static Option<string> CreateProjectOption()
         => new("--project")

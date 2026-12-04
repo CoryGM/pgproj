@@ -10,7 +10,9 @@ A policy's `USING` and `WITH CHECK` are compared as PostgreSQL prints them: a pr
 one inside a transaction that is always rolled back, and `pg_get_expr` is read back. So a subquery written `(SELECT t.c <= m.c1 FROM public.m)` is the
 same policy the server prints as `( SELECT (t.c <= m.c1) FROM m)`.
 
-A role that does not own the table, or a policy that uses something the publish has yet to create, is compared by its canonical text instead.
+Replacing the policy locks its table for that moment, waiting at most `--lock-timeout` (2 seconds when not given;
+[Locks `diff` takes](locks.md#locks-diff-takes)). A role that does not own the table, a policy that uses something the publish has yet to create, or a
+table that stays locked by others for longer, is compared by its canonical text instead.
 
 ## Changing a policy
 

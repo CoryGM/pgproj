@@ -101,6 +101,12 @@ public enum PublishNoticeKind
     /// type's or domain's <c>USAGE</c> given back because the project does not revoke it. A warning.
     /// </summary>
     PublicGrant,
+
+    /// <summary>
+    /// Objects compared without the server's rendering, because another session held a lock on their table for longer than the rendering waits (G-358): they
+    /// can read as changed when they are not. A warning.
+    /// </summary>
+    RenderingLockWait,
 }
 
 /// <summary>One thing a warning or refusal names (G-316): an object of the model, a role, a tablespace, a feature, or a statement, so a shell can go to it.</summary>

@@ -103,6 +103,12 @@ public sealed record CompareResult
     /// <summary>The schemas a publish would leave behind, since pgproj never drops a schema (G-166).</summary>
     public IReadOnlyList<string> UndroppedSchemas { get; init; } = [];
 
+    /// <summary>
+    /// The objects compared without the server's rendering because another session held a lock for longer than the rendering waits (G-358), such as
+    /// <c>trigger t on "public"."meet"</c>: they can read as changed when they are not.
+    /// </summary>
+    public IReadOnlyList<string> RenderingLockWaits { get; init; } = [];
+
     /// <summary>The tenants' side of a project with tenants; null otherwise.</summary>
     public TenantsComparison? Tenants { get; init; }
 
@@ -173,6 +179,7 @@ internal static class CompareResultJson
 
         json.WriteEndArray();
         WriteNames(json, "undroppedSchemas", result.UndroppedSchemas);
+        WriteNames(json, "renderingLockWaits", result.RenderingLockWaits);
         json.WriteStartObject("summary");
         json.WriteNumber("added", result.AddedCount);
         json.WriteNumber("removed", result.RemovedCount);

@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerDomainCheckRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private readonly ServerCheckConstraintRenderer _checkRenderer;
 
     public ServerDomainCheckRenderer(PgQueryParser parser)
@@ -41,7 +47,7 @@ public sealed class ServerDomainCheckRenderer
 
         var projectRenderings = new Dictionary<string, IReadOnlyList<string?>>(SqlIdentifiers.NameComparer);
         var liveRenderings = new Dictionary<string, IReadOnlyList<string?>>(SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
@@ -55,7 +61,7 @@ public sealed class ServerDomainCheckRenderer
                     var liveList = new List<string?>();
                     foreach (var check in live.DomainCheckConstraints)
                     {
-                        liveList.Add(check.Name is null ? null : await RenderAsync(connection, transaction, $"pgproj_domain_live_{position++}", [], type, check.Name, cancellationToken));
+                        liveList.Add(check.Name is null ? null : await RenderAsync(connection, transaction, $"pgproj_domain_live_{position++}", [], type, check.Name, $"check {SqlIdentifiers.Quote(check.Name)} of domain {DomainName(domain)}", LockWaits, cancellationToken));
                     }
 
                     var projectList = new List<string?>();
@@ -70,6 +76,8 @@ public sealed class ServerDomainCheckRenderer
                                 [$"ALTER DOMAIN {SqlIdentifiers.Quote(domain.SchemaName ?? "public")}.{SqlIdentifiers.Quote(domain.Name)} ADD CONSTRAINT {name} CHECK ({check.RawExpression}) NOT VALID;"],
                                 type,
                                 name,
+                                $"a check of domain {DomainName(domain)}",
+                                LockWaits,
                                 cancellationToken)
                             : null);
                     }
@@ -95,6 +103,8 @@ public sealed class ServerDomainCheckRenderer
         IReadOnlyList<string> setup,
         string typeLiteral,
         string constraintName,
+        string subject,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var rendering = await RolledBackRendering.TryRenderAsync(
@@ -103,13 +113,17 @@ public sealed class ServerDomainCheckRenderer
             savepoint,
             setup,
             $"SELECT pg_catalog.pg_get_expr(con.conbin, 0) FROM pg_catalog.pg_constraint con WHERE con.contypid = {typeLiteral}::regtype AND con.conname = {Literal(constraintName)};",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            subject,
+            null);
         return rendering?.Trim();
     }
 
     /// <summary>The domain as a <c>regtype</c> literal, quoted as PostgreSQL reads a name.</summary>
-    private static string DomainLiteral(TypeDefinition domain)
-        => Literal($"{SqlIdentifiers.Quote(domain.SchemaName ?? "public")}.{SqlIdentifiers.Quote(domain.Name)}");
+    private static string DomainLiteral(TypeDefinition domain) => Literal(DomainName(domain));
+
+    private static string DomainName(TypeDefinition domain) => $"{SqlIdentifiers.Quote(domain.SchemaName ?? "public")}.{SqlIdentifiers.Quote(domain.Name)}";
 
     private static string Literal(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
 

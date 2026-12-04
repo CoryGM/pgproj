@@ -69,7 +69,8 @@ public static class PublishCommand
             HelpName = "duration",
             Description = "Wait at most this long for each lock the script needs (5s, 500ms, 2min): a statement that cannot get its lock in time fails, " +
                 "the whole script is rolled back, and the error names the statement, instead of waiting behind a long transaction and blocking everything that queues " +
-                "behind it. Off unless given. A printed or written script starts with SET lock_timeout.",
+                "behind it. Off unless given. A printed or written script starts with SET lock_timeout. It also bounds the wait for each lock taken while the server " +
+                "renders the project's objects to compare them, before anything is written (2s when not given; see diff --lock-timeout).",
         };
         var concurrentlyOption = new Option<bool>("--concurrently")
         {

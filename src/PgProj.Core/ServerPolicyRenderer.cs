@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerPolicyRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private const char Separator = '\u001f';
 
     /// <summary>
@@ -39,17 +45,25 @@ public sealed class ServerPolicyRenderer
         }
 
         var renderings = new Dictionary<string, (string? Using, string? WithCheck)>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        // A transaction per policy (G-358): dropping one locks its table (ACCESS EXCLUSIVE) until the transaction ends.
+        var lockWaits = LockWaits ?? new RenderingLockWaits();
+        for (var index = 0; index < candidates.Length; index++)
         {
+            // A table whose lock was not granted for one policy is not waited for again (G-358): its other policies are compared without the rendering.
+            var table = $"{SqlIdentifiers.Quote(candidates[index].SchemaName ?? "public")}.{SqlIdentifiers.Quote(candidates[index].TableName!)}";
+            if (lockWaits.HasTimedOut(table))
+            {
+                lockWaits.Add($"policy {SqlIdentifiers.Quote(candidates[index].Name)} on {table}", table);
+                continue;
+            }
+
+            await using var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken);
             try
             {
-                for (var index = 0; index < candidates.Length; index++)
+                var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, lockWaits, cancellationToken);
+                if (rendering is not null)
                 {
-                    var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, cancellationToken);
-                    if (rendering is not null)
-                    {
-                        renderings[candidates[index].Key] = rendering.Value;
-                    }
+                    renderings[candidates[index].Key] = rendering.Value;
                 }
             }
             finally
@@ -87,6 +101,7 @@ public sealed class ServerPolicyRenderer
         NpgsqlTransaction transaction,
         PolicyDefinition policy,
         int position,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var table = $"{SqlIdentifiers.Quote(policy.SchemaName ?? "public")}.{SqlIdentifiers.Quote(policy.TableName!)}";
@@ -104,7 +119,10 @@ public sealed class ServerPolicyRenderer
             $"pgproj_policy_{position}",
             [$"DROP POLICY {name} ON {table};", statement],
             $"SELECT coalesce(pg_catalog.pg_get_expr(pol.polqual, pol.polrelid), '') || chr(31) || coalesce(pg_catalog.pg_get_expr(pol.polwithcheck, pol.polrelid), '') FROM pg_catalog.pg_policy pol WHERE pol.polrelid = '{literalTable}'::regclass AND pol.polname = '{literalName}';",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"policy {SqlIdentifiers.Quote(policy.Name)} on {table}",
+            table);
         if (rendering is null)
         {
             return null;
