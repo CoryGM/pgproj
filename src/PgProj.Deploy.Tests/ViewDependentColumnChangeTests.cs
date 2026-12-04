@@ -121,7 +121,7 @@ public sealed class ViewDependentColumnChangeTests
             + " CREATE TRIGGER tr BEFORE UPDATE OF score ON s.c FOR EACH ROW EXECUTE FUNCTION s.tf();"
             + " CREATE TRIGGER other BEFORE INSERT ON s.c FOR EACH ROW EXECUTE FUNCTION s.tf();";
         var live = Build(Table + Rest);
-        live.LiveDependencies = [new LiveDependency("policy", "s.c.p", "s.c", "score"), new LiveDependency("trigger", "s.c.tr", "s.c", "score")];
+        live.LiveDependencies = [new LiveDependency("policy", "policy:s.c.p", "s.c", "score"), new LiveDependency("trigger", "trigger:s.c.tr", "s.c", "score")];
 
         var statements = Statements(live, Build(Table.Replace("score int", "score bigint", StringComparison.Ordinal) + Rest));
 

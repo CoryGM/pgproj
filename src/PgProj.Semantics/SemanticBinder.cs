@@ -343,7 +343,7 @@ internal sealed class SemanticBinder
 
             AddDiagnostic(
                 _diagnostics,
-                $"{owner.Kind} '{owner.Key}' references missing table '{trimmedReference}'.",
+                $"{owner.Kind} '{DatabaseModel.ShownKey(owner.Key)}' references missing table '{trimmedReference}'.",
                 nameof(SemanticBinder),
                 SchemaScopeSeverity.ForReference(_model, SchemaScopeSeverity.SchemaOfObjectReference(trimmedReference)),
                 PlaceOfTable(owner, trimmedReference));
@@ -401,7 +401,7 @@ internal sealed class SemanticBinder
 
             AddDiagnostic(
                 _diagnostics,
-                $"{owner.Kind} '{owner.Key}' references missing column '{trimmedReference}'.",
+                $"{owner.Kind} '{DatabaseModel.ShownKey(owner.Key)}' references missing column '{trimmedReference}'.",
                 nameof(SemanticBinder),
                 SchemaScopeSeverity.ForReference(_model, SchemaScopeSeverity.SchemaOfColumnReference(trimmedReference)),
                 owner.Location);
@@ -448,7 +448,7 @@ internal sealed class SemanticBinder
 
             AddDiagnostic(
                 _diagnostics,
-                $"{owner.Kind} '{owner.Key}' references missing function '{trimmedReference}'.",
+                $"{owner.Kind} '{DatabaseModel.ShownKey(owner.Key)}' references missing function '{trimmedReference}'.",
                 nameof(SemanticBinder),
                 SchemaScopeSeverity.Lenient(
                     BuiltInFunctions.MissingFunctionSeverity(_model),
@@ -483,7 +483,7 @@ internal sealed class SemanticBinder
                 continue;
             }
 
-            var message = $"{owner.Kind} '{owner.Key}' references missing type '{trimmedReference}'.";
+            var message = $"{owner.Kind} '{DatabaseModel.ShownKey(owner.Key)}' references missing type '{trimmedReference}'.";
             if (!IsKnownBuiltInType(trimmedReference) && !IsRowType(owner.SchemaName, trimmedReference)
                 && MultirangeTypes.FindRange(_model, owner.SchemaName, trimmedReference) is null
                 && !_reportedMissingTypes.Contains(message)

@@ -233,7 +233,7 @@ public sealed partial class ScriptGenerator
                     _ => change.NewNode is not TypeDefinition || node.SemanticNode is TableDefinition or ColumnDefinition or TypeDefinition,
                 })
                 .Select(static node => node.NodeId)
-                .Order(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(static id => DatabaseModel.ShownKey(id), StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             if (users.Length > 0)
             {
@@ -270,7 +270,7 @@ public sealed partial class ScriptGenerator
 
     private static SqlOperation BlockedChangedObject(ModifiedChange change, IReadOnlyList<string> users, string? swapRefusal = null)
     {
-        var userList = string.Join(", ", users.Take(5)) + (users.Count > 5 ? $" and {users.Count - 5} more" : string.Empty);
+        var userList = string.Join(", ", users.Take(5).Select(DatabaseModel.ShownKey)) + (users.Count > 5 ? $" and {users.Count - 5} more" : string.Empty);
         if (IsDomainCollationChange(change))
         {
             return new BlockedOperation
@@ -368,7 +368,7 @@ public sealed partial class ScriptGenerator
                 // table; that is left to the user (the approved plan, decision 2).
                 ? $"The generated column {key} is in the way because {reason}. PostgreSQL cannot change it in place, so pgproj does not "
                     + "drop and re-add it. Remove the generated column in one publish, make this change, and add it back in the next."
-                : $"The {kind} {key} must be dropped and recreated because {reason}, but it is not in this project, so pgproj cannot recreate it. "
+                : $"The {kind} {DatabaseModel.ShownKey(key)} must be dropped and recreated because {reason}, but it is not in this project, so pgproj cannot recreate it. "
                     + "Add it to the project (or to its \"schemas\"), or drop it first.",
         };
 

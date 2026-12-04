@@ -502,8 +502,8 @@ public sealed record DatabaseModel
     public static string CreateStatisticsKey(string? schemaName, string name) => "statistics:" + CreateKey(schemaName, name);
 
     /// <summary>
-    /// A key as a message shows it (G-228): without the kind a statistics object's, a collation's, or a text search object's key carries, since the message names
-    /// the kind already. Any other key is returned as it is.
+    /// A key as a message shows it (G-228): without the kind a statistics object's, a collation's, a text search object's, a trigger's, or a policy's key
+    /// carries, since the message names the kind already. Any other key is returned as it is.
     /// </summary>
     public static string DisplayKey(string key)
     {
@@ -516,8 +516,32 @@ public sealed record DatabaseModel
             }
         }
 
+        return ShownKey(key);
+    }
+
+    /// <summary>
+    /// A key as pgproj has always shown it (G-374): a trigger's and a policy's key without the kind it carries in the model, which is the key they had before
+    /// they carried it (<c>schema.table.name</c>), so the text, the JSON, and the script that name one read as they did. Any other key is returned as it is.
+    /// </summary>
+    public static string ShownKey(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        foreach (var prefix in TableObjectKeyPrefixes)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return key[prefix.Length..];
+            }
+        }
+
         return key;
     }
+
+    private static readonly string[] TableObjectKeyPrefixes = [TriggerKeyPrefix, PolicyKeyPrefix];
+
+    private const string TriggerKeyPrefix = "trigger:";
+
+    private const string PolicyKeyPrefix = "policy:";
 
     /// <summary>The key of a collation (G-228); see <see cref="CreateStatisticsKey"/>.</summary>
     public static string CreateCollationKey(string? schemaName, string name) => "collation:" + CreateKey(schemaName, name);
@@ -561,15 +585,16 @@ public sealed record DatabaseModel
     /// <summary>
     /// Builds the identity key for a trigger. PostgreSQL scopes trigger names to their table, not
     /// their schema, so the same trigger name may legitimately exist on several tables in one schema
-    /// (G-36). The key is <c>schema.table.trigger</c>; when the table is unknown it degrades to the
-    /// plain schema-qualified name.
+    /// (G-36). The key is <c>trigger:schema.table.trigger</c>; when the table is unknown it degrades to the
+    /// plain schema-qualified name behind the prefix. The prefix keeps it apart from a constraint or a policy of
+    /// the same table and name, which PostgreSQL allows (G-374); <see cref="ShownKey"/> takes it off for display.
     /// </summary>
     public static string CreateTriggerKey(string? schemaName, string? tableName, string triggerName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(triggerName);
-        return string.IsNullOrWhiteSpace(tableName)
+        return TriggerKeyPrefix + (string.IsNullOrWhiteSpace(tableName)
             ? CreateKey(schemaName, triggerName)
-            : $"{CreateKey(schemaName, tableName)}.{triggerName.Trim()}";
+            : $"{CreateKey(schemaName, tableName)}.{triggerName.Trim()}");
     }
 
     /// <summary>
@@ -593,14 +618,16 @@ public sealed record DatabaseModel
     /// <summary>
     /// Builds the identity key for a row-level security policy (G-76). PostgreSQL scopes a policy's name to its table, the
     /// same as a trigger (G-36) or a constraint (G-38), so the same policy name may legitimately exist on several tables.
-    /// The key is <c>schema.table.policy</c>; when the table is unknown it degrades to the plain schema-qualified name.
+    /// The key is <c>policy:schema.table.policy</c>; when the table is unknown it degrades to the plain schema-qualified name behind the prefix.
+    /// The prefix keeps it apart from a constraint or a trigger of the same table and name, which PostgreSQL allows (G-374); <see cref="ShownKey"/>
+    /// takes it off for display.
     /// </summary>
     public static string CreatePolicyKey(string? schemaName, string? tableName, string policyName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyName);
-        return string.IsNullOrWhiteSpace(tableName)
+        return PolicyKeyPrefix + (string.IsNullOrWhiteSpace(tableName)
             ? CreateKey(schemaName, policyName)
-            : $"{CreateKey(schemaName, tableName)}.{policyName.Trim()}";
+            : $"{CreateKey(schemaName, tableName)}.{policyName.Trim()}");
     }
 
     /// <summary>

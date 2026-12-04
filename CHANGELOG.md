@@ -18,6 +18,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   move to Npgsql 11 (restore reports a downgrade, NU1605, otherwise); see Npgsql's
   [breaking changes](https://www.npgsql.org/doc/release-notes/11.0.html#breaking-changes). Npgsql 11 also brings Microsoft.Extensions.*.Abstractions
   11.0.0.
+- **A trigger's and a policy's key carry their kind:** `ChangeRecord.NodeId` and `ISemanticNode.Key` of a trigger are `trigger:schema.table.name`, and
+  of a policy `policy:schema.table.name` (they were `schema.table.name`, which a constraint of the same table and name has too).
+  `DatabaseModel.CreateTriggerKey` and `CreatePolicyKey` make them, and `DatabaseModel.ShownKey` gives the name as before. The keys of
+  `DatabaseModel.Triggers` and `DatabaseModel.Policies`, and `PublishItem.NodeId` of a trigger or a policy in a publish plan (its items, and its blocked
+  and destructive items), carry the prefix too. What pgproj prints and `diff --format json` writes still name them `schema.table.name`.
 
 ### Commands
 
@@ -46,6 +51,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   it with one for every role. `build` now fails with an error on the word, `The policy own_rows on app.orders is for current_user, which names whoever
   runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).`, and `diff` and `publish` stop before reading or
   changing the database. Write the role's name, `TO app_user`.
+- **A constraint, a trigger, and a policy of one table may share a name:** PostgreSQL gives each kind its own namespace, but `build`, `diff`, and
+  `publish` stopped with "An item with the same key has already been added" on a project, or a database, where two of them had one name. They are
+  now created, compared, read back, and scaffolded by `init` each on its own.
 - **Objects whose names differ only in letter case are told apart everywhere:** `tab` and `"Tab"` are two objects, and one that used the other (a
   column of the other table's row type, a function calling the other) made `build`, `diff`, and `publish` fail with a dependency cycle that does not
   exist. A real cycle among such names was reported for only one of them. And of two objects named alike that `publish` drops and creates again (two

@@ -95,9 +95,9 @@ internal sealed class ErrorRecoveryPass
             return false;
         }
 
-        return diagnostic.Message.Contains($"'{node.Key}'", StringComparison.OrdinalIgnoreCase)
+        return diagnostic.Message.Contains($"'{DatabaseModel.ShownKey(node.Key)}'", StringComparison.OrdinalIgnoreCase)
             || diagnostic.Message.Contains($"'{node.Name}'", StringComparison.OrdinalIgnoreCase)
-            || diagnostic.Message.Contains($"{node.Kind} '{node.Key}'", StringComparison.OrdinalIgnoreCase)
+            || diagnostic.Message.Contains($"{node.Kind} '{DatabaseModel.ShownKey(node.Key)}'", StringComparison.OrdinalIgnoreCase)
             || diagnostic.Message.Contains($"{node.Kind} '{node.Name}'", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -262,7 +262,7 @@ internal sealed class ValidationPass
     {
         if (string.IsNullOrWhiteSpace(reference))
         {
-            AddDiagnostic(diagnostics, $"{node.Kind} '{node.Key}' contains a blank {referenceKind} column reference.", nameof(ValidationPass), location: node.Location);
+            AddDiagnostic(diagnostics, $"{node.Kind} '{DatabaseModel.ShownKey(node.Key)}' contains a blank {referenceKind} column reference.", nameof(ValidationPass), location: node.Location);
             return;
         }
 
@@ -270,7 +270,7 @@ internal sealed class ValidationPass
         {
             AddDiagnostic(
                 diagnostics,
-                $"{node.Kind} '{node.Key}' references missing column '{reference}' on table '{table.Key}'.",
+                $"{node.Kind} '{DatabaseModel.ShownKey(node.Key)}' references missing column '{reference}' on table '{table.Key}'.",
                 nameof(ValidationPass),
                 SchemaScopeSeverity.ForReference(model, table.SchemaName), location: node.Location);
         }

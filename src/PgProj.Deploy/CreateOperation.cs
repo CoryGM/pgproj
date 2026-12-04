@@ -674,7 +674,7 @@ public sealed record class CreateOperation : SqlOperation
 
         if (string.IsNullOrWhiteSpace(trigger.FunctionName) || string.IsNullOrWhiteSpace(trigger.TableName))
         {
-            return $"-- TODO: Insufficient metadata to emit CREATE TRIGGER for '{trigger.Key}'.";
+            return $"-- TODO: Insufficient metadata to emit CREATE TRIGGER for '{DatabaseModel.ShownKey(trigger.Key)}'.";
         }
 
         var events = trigger.Events.Count == 0 ? "INSERT" : string.Join(" OR ", trigger.Events);

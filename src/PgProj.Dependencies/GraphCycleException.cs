@@ -16,6 +16,6 @@ public sealed class GraphCycleException : Exception
 
         return cyclePath.Count == 0
             ? "A cycle was detected in the dependency graph."
-            : $"A cycle was detected in the dependency graph: {string.Join(" -> ", cyclePath)}.";
+            : $"A cycle was detected in the dependency graph: {string.Join(" -> ", cyclePath.Select(PgProj.Semantics.DatabaseModel.ShownKey))}.";
     }
 }

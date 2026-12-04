@@ -26,8 +26,8 @@ public sealed class TriggerIdentitySemanticsTests
 
         Assert.IsFalse(model.HasErrors, string.Join(Environment.NewLine, model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
         Assert.AreEqual(2, model.Triggers.Count);
-        Assert.IsTrue(model.Triggers.ContainsKey("public.orders.audit_trg"));
-        Assert.IsTrue(model.Triggers.ContainsKey("public.customers.audit_trg"));
+        Assert.IsTrue(model.Triggers.ContainsKey("trigger:public.orders.audit_trg"));
+        Assert.IsTrue(model.Triggers.ContainsKey("trigger:public.customers.audit_trg"));
     }
 
     [TestMethod]
@@ -46,15 +46,15 @@ public sealed class TriggerIdentitySemanticsTests
     {
         var model = BuildModel(Prelude + "create trigger Audit_Trg after insert on Public.Orders for each row execute function public.audit();");
 
-        Assert.IsTrue(model.Triggers.ContainsKey("public.orders.audit_trg"));
+        Assert.IsTrue(model.Triggers.ContainsKey("trigger:public.orders.audit_trg"));
     }
 
     [TestMethod]
     public void TriggerKeyDegradesToSchemaQualifiedNameWithoutTable()
     {
-        Assert.AreEqual("public.audit_trg", DatabaseModel.CreateTriggerKey("public", null, "audit_trg"));
-        Assert.AreEqual("audit_trg", DatabaseModel.CreateTriggerKey(null, null, "audit_trg"));
-        Assert.AreEqual("public.orders.audit_trg", DatabaseModel.CreateTriggerKey("public", "orders", "audit_trg"));
+        Assert.AreEqual("trigger:public.audit_trg", DatabaseModel.CreateTriggerKey("public", null, "audit_trg"));
+        Assert.AreEqual("trigger:audit_trg", DatabaseModel.CreateTriggerKey(null, null, "audit_trg"));
+        Assert.AreEqual("trigger:public.orders.audit_trg", DatabaseModel.CreateTriggerKey("public", "orders", "audit_trg"));
     }
 
     private static DatabaseModel BuildModel(string sql)

@@ -21,7 +21,7 @@ public sealed class PolicySemanticsTests
     {
         var policy = Policy("CREATE POLICY p ON public.items USING (true);");
 
-        Assert.AreEqual("public.items.p", policy.Key);
+        Assert.AreEqual("policy:public.items.p", policy.Key);
         Assert.AreEqual("p", policy.Name);
         Assert.AreEqual("public", policy.SchemaName);
         Assert.AreEqual("items", policy.TableName);
@@ -40,8 +40,8 @@ public sealed class PolicySemanticsTests
         ]);
 
         Assert.HasCount(2, model.Policies);
-        Assert.IsTrue(model.Policies.ContainsKey("public.items.p"));
-        Assert.IsTrue(model.Policies.ContainsKey("public.other.p"));
+        Assert.IsTrue(model.Policies.ContainsKey("policy:public.items.p"));
+        Assert.IsTrue(model.Policies.ContainsKey("policy:public.other.p"));
     }
 
     [TestMethod]

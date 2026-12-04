@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using PgProj.Diff;
+using PgProj.Semantics;
 
 namespace PgProj.Engine;
 
@@ -227,7 +228,7 @@ internal static class CompareResultJson
         json.WriteStartArray("added");
         foreach (var change in changeSet.Added)
         {
-            WriteObject(json, change.Node.Kind, display(change.NodeId));
+            WriteObject(json, change.Node.Kind, display(DatabaseModel.ShownKey(change.NodeId)));
         }
 
         json.WriteEndArray();
@@ -235,7 +236,7 @@ internal static class CompareResultJson
         json.WriteStartArray("removed");
         foreach (var change in changeSet.Removed)
         {
-            WriteObject(json, change.Node.Kind, display(change.NodeId));
+            WriteObject(json, change.Node.Kind, display(DatabaseModel.ShownKey(change.NodeId)));
         }
 
         json.WriteEndArray();
@@ -245,7 +246,7 @@ internal static class CompareResultJson
         {
             json.WriteStartObject();
             json.WriteString("kind", change.NewNode.Kind);
-            json.WriteString("id", display(change.NodeId));
+            json.WriteString("id", display(DatabaseModel.ShownKey(change.NodeId)));
             json.WriteStartArray("changes");
             foreach (var detail in change.Details)
             {

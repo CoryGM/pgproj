@@ -44,7 +44,7 @@ public sealed class PolicyDiffTests
         Assert.IsEmpty(result.AddedPolicies);
         Assert.IsEmpty(result.RemovedPolicies);
         Assert.HasCount(1, result.ModifiedPolicies);
-        Assert.AreEqual("public.items.p", result.ModifiedPolicies[0].NodeId);
+        Assert.AreEqual("policy:public.items.p", result.ModifiedPolicies[0].NodeId);
     }
 
     [TestMethod]
@@ -104,7 +104,7 @@ public sealed class PolicyDiffTests
         var result = new DiffEngine().Execute(oldModel, newModel);
 
         Assert.HasCount(1, result.ModifiedPolicies);
-        Assert.AreEqual("public.b.p", result.ModifiedPolicies[0].NodeId);
+        Assert.AreEqual("policy:public.b.p", result.ModifiedPolicies[0].NodeId);
     }
 
     // --- A table's own row-security flags (ENABLE/FORCE) diff as ordinary table properties, not as a policy. ---

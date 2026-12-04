@@ -261,10 +261,10 @@ public sealed partial class ScriptGenerator
         }
         bool Recreates(ModifiedChange change) => forcedRebuilds.Contains(change.NodeId) || typeSwaps.ContainsKey(change.NodeId) || supportReasons.ContainsKey(change.NodeId) || IsDropAndRecreate(change, replaceInPlace);
         string? DropReason(string nodeId)
-            => forcedRebuilds.Contains(nodeId) ? $"{nodeId} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
+            => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
         string? CreateReason(string nodeId)
-            => forcedRebuilds.Contains(nodeId) ? $"{nodeId} is recreated; it was dropped above because {RebuildReason(nodeId)}."
-                : supportReasons.TryGetValue(nodeId, out var supportReason) ? $"{nodeId} is recreated: {supportReason}." : null;
+            => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is recreated; it was dropped above because {RebuildReason(nodeId)}."
+                : supportReasons.TryGetValue(nodeId, out var supportReason) ? $"{DatabaseModel.ShownKey(nodeId)} is recreated: {supportReason}." : null;
         string RebuildReason(string nodeId) => rebuilds.Reasons.TryGetValue(nodeId, out var reason) ? reason : indexReasons[nodeId];
 
         // Defaults and domain CHECKs are detached before anything is dropped and put back once everything has been created (G-105).

@@ -1148,7 +1148,7 @@ internal sealed class DeclarationPass
         if (definitions.ContainsKey(definition.Key))
         {
             // The second definition is the one named (G-309e): the first is not a mistake on its own.
-            diagnostics.Add(SemanticDiagnostics.Error($"Duplicate {definition.Kind} definition '{definition.Key}'.", definition.Location, nameof(DeclarationPass)));
+            diagnostics.Add(SemanticDiagnostics.Error($"Duplicate {definition.Kind} definition '{DatabaseModel.ShownKey(definition.Key)}'.", definition.Location, nameof(DeclarationPass)));
             return;
         }
 

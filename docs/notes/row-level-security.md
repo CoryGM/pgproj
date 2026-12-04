@@ -2,7 +2,7 @@
 
 Row-level security policies (`CREATE POLICY`) are compared by their command (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, or `ALL`), their `PERMISSIVE` or
 `RESTRICTIVE` kind, their role list, and their `USING` and `WITH CHECK` expressions. A policy belongs to its table, as a trigger or a constraint does:
-the same policy name can exist on two tables.
+the same policy name can exist on two tables, and a policy may have the name of a trigger or a constraint of its own table.
 
 ## Roles
 

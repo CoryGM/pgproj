@@ -137,13 +137,13 @@ public sealed class TriggerLiveLoaderTests
         Assert.IsFalse(model.HasErrors, string.Join(Environment.NewLine, model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
         Assert.HasCount(2, model.Triggers);
 
-        var orders = model.Triggers["public.orders.audit_trg"];
+        var orders = model.Triggers["trigger:public.orders.audit_trg"];
         Assert.AreEqual("public.audit", orders.FunctionName);
         Assert.AreEqual("after", orders.Timing);
         Assert.IsTrue(orders.IsRowLevel);
         CollectionAssert.AreEqual(new[] { "INSERT" }, orders.Events.ToArray());
 
-        var customers = model.Triggers["public.customers.audit_trg"];
+        var customers = model.Triggers["trigger:public.customers.audit_trg"];
         CollectionAssert.AreEqual(new[] { "INSERT", "UPDATE" }, customers.Events.ToArray());
     }
 
