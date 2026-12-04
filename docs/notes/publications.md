@@ -53,6 +53,16 @@ of known ones (`to_char(timestamptz, text)`, a cast of `timestamptz` to `date`),
 type that is neither built in nor declared by the project (an extension's, or a typo) is a warning, and an error only when the project lists `schemas`
 that include its schema and declares no extension, as a missing function is.
 
+### Row filters and the replica identity
+
+When a publication publishes `UPDATE` or `DELETE` (the default), every column of a table's row filter must be in the table's replica identity: the primary
+key, the columns of the index named by `REPLICA IDENTITY USING INDEX`, or all columns with `REPLICA IDENTITY FULL`. PostgreSQL 15 to 18 do not check this when
+the publication or the identity is created or altered, in any order. They fail the table's own `UPDATE` (`42P10 cannot update table "t"`) or `DELETE`
+(`cannot delete from table "t"`) afterwards, and only the commands the publication publishes (`publish = 'insert'` is never affected). So `publish` succeeds and
+the application breaks, and `build` warns, naming the publication, the table, and the column. A table with no primary key, or with `REPLICA IDENTITY NOTHING`,
+has no column the filter may use. Fix it by filtering on identity columns, stating `ALTER TABLE ... REPLICA IDENTITY FULL` or `USING INDEX`, or leaving `update`
+and `delete` out of `publish`. Partitioned tables and partitions are not checked: the rule depends on `publish_via_partition_root` and on each partition's own identity.
+
 ## `ALTER PUBLICATION` in project SQL
 
 `pg_dump` writes a publication as an empty `CREATE PUBLICATION` and one `ADD TABLE` for each table, so these are applied to the publication of that name,

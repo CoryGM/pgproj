@@ -10,6 +10,7 @@ public sealed class SemanticPipeline
     private readonly TableInheritancePass _tableInheritancePass = new();
     private readonly ForeignTableCheckPass _foreignTableCheckPass = new();
     private readonly PublicationRowFilterCheckPass _publicationRowFilterCheckPass = new();
+    private readonly PublicationReplicaIdentityCheckPass _publicationReplicaIdentityCheckPass = new();
     private readonly InheritedColumnDefaultPass _inheritedColumnDefaultPass = new();
     private readonly ConstraintPass _constraintPass = new();
     private readonly ExpressionMappingPass _expressionMappingPass = new();
@@ -122,6 +123,8 @@ public sealed class SemanticPipeline
         _foreignTableCheckPass.Execute(model);
         // What PostgreSQL refuses in a publication's row filter (G-398), reported here.
         _publicationRowFilterCheckPass.Execute(model);
+        // A row filter on a column outside the replica identity (G-402), reported here.
+        _publicationReplicaIdentityCheckPass.Execute(model);
         _semanticCyclePass.Execute(model);
         _semanticGraphPass.Execute(model);
         _semanticCycleExplanationPass.Execute(model);

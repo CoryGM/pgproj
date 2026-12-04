@@ -21,6 +21,7 @@ public sealed class PublicationRowFilterSemanticsTests
         CREATE TABLE app.t (
             id int PRIMARY KEY, n int, txt text, ts timestamptz,
             st app.state, sts app.state[], d app.pos, c app.pair, ci text COLLATE app.ci);
+        ALTER TABLE app.t REPLICA IDENTITY FULL;
         """;
 
     [TestMethod]

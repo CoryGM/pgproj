@@ -306,6 +306,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   or type that is neither built in nor declared is reported like a missing function (a warning unless the project lists `schemas` and declares no extension). A stable
   built-in outside the known ones (`to_char(timestamptz, text)`) and a cast through text (`n::text`) are still left to the server; the publications
   note lists the limits.
+- **`build` warns when a row filter uses a column outside the replica identity:** when a publication publishes `UPDATE` or `DELETE`, PostgreSQL
+  requires every column of a table's row filter to be in the table's replica identity (the primary key, the index of `REPLICA IDENTITY USING INDEX`, or
+  every column with `FULL`). It checks only when the table is updated or deleted from, so `publish` succeeded and the application's later statement
+  failed with `cannot update table`. `build` now warns, naming the publication, the table, and the column, for a table whose identity is the primary key, an
+  index, `NOTHING`, or missing (no primary key). It is a warning because the deploy itself succeeds; stating `REPLICA IDENTITY FULL`, filtering on the
+  identity columns, or a `publish` option without `update` or `delete` clears it. Partitioned tables and partitions are not checked.
 
 ### Documentation
 
