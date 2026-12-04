@@ -46,6 +46,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   it with one for every role. `build` now fails with an error on the word, `The policy own_rows on app.orders is for current_user, which names whoever
   runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).`, and `diff` and `publish` stop before reading or
   changing the database. Write the role's name, `TO app_user`.
+- **Objects whose names differ only in letter case are told apart everywhere:** `tab` and `"Tab"` are two objects, and one that used the other (a
+  column of the other table's row type, a function calling the other) made `build`, `diff`, and `publish` fail with a dependency cycle that does not
+  exist. A real cycle among such names was reported for only one of them. And of two objects named alike that `publish` drops and creates again (two
+  indexes `ix` and `"IX"` on a materialized view being changed), only one was created again: the other was lost with the view.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

@@ -55,10 +55,10 @@ internal sealed class SemanticCycleExplanationPass
     {
         ArgumentNullException.ThrowIfNull(graph);
 
-        var visitState = new Dictionary<string, VisitState>(StringComparer.OrdinalIgnoreCase);
+        var visitState = new Dictionary<string, VisitState>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var stack = new Stack<string>();
         var cycles = new List<string[]>();
-        var reportedCycles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reportedCycles = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         foreach (var key in graph.Nodes.Keys)
         {
@@ -79,7 +79,7 @@ internal sealed class SemanticCycleExplanationPass
         }
 
         var path = new List<string> { startNode };
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { startNode };
+        var visited = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer) { startNode };
 
         return TryBuildCyclePath(startNode, startNode, graph, visited, path, out var cycle)
             ? cycle
@@ -100,32 +100,32 @@ internal sealed class SemanticCycleExplanationPass
             return $"{fromLabel} depends on {toLabel}.";
         }
 
-        if (fromNode.Source.ResolvedTables.Any(reference => string.Equals(reference.Key, to, StringComparison.OrdinalIgnoreCase)))
+        if (fromNode.Source.ResolvedTables.Any(reference => string.Equals(reference.Key, to, StringComparison.Ordinal)))
         {
             return $"{fromLabel} resolves table dependency on {toLabel}.";
         }
 
-        if (fromNode.Source.ResolvedFunctions.Any(reference => string.Equals(reference.Key, to, StringComparison.OrdinalIgnoreCase)))
+        if (fromNode.Source.ResolvedFunctions.Any(reference => string.Equals(reference.Key, to, StringComparison.Ordinal)))
         {
             return $"{fromLabel} resolves function dependency on {toLabel}.";
         }
 
-        if (fromNode.Source.ResolvedTypes.Any(reference => string.Equals(reference.Key, to, StringComparison.OrdinalIgnoreCase)))
+        if (fromNode.Source.ResolvedTypes.Any(reference => string.Equals(reference.Key, to, StringComparison.Ordinal)))
         {
             return $"{fromLabel} resolves type dependency on {toLabel}.";
         }
 
-        if (fromNode.Source.ReferencedTables.Any(reference => string.Equals(reference, to, StringComparison.OrdinalIgnoreCase)))
+        if (fromNode.Source.ReferencedTables.Any(reference => string.Equals(reference, to, StringComparison.Ordinal)))
         {
             return $"{fromLabel} references table {toLabel}.";
         }
 
-        if (fromNode.Source.ReferencedFunctions.Any(reference => string.Equals(reference, to, StringComparison.OrdinalIgnoreCase)))
+        if (fromNode.Source.ReferencedFunctions.Any(reference => string.Equals(reference, to, StringComparison.Ordinal)))
         {
             return $"{fromLabel} references function {toLabel}.";
         }
 
-        if (fromNode.Source.ReferencedTypes.Any(reference => string.Equals(reference, to, StringComparison.OrdinalIgnoreCase)))
+        if (fromNode.Source.ReferencedTypes.Any(reference => string.Equals(reference, to, StringComparison.Ordinal)))
         {
             return $"{fromLabel} references type {toLabel}.";
         }
@@ -178,7 +178,7 @@ internal sealed class SemanticCycleExplanationPass
         ISet<string> reportedCycles)
     {
         var path = stack.Reverse().ToArray();
-        var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase));
+        var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.Ordinal));
         if (cycleStart < 0)
         {
             return;
@@ -210,7 +210,7 @@ internal sealed class SemanticCycleExplanationPass
 
         foreach (var dependency in dependencies)
         {
-            if (string.Equals(dependency, startNode, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(dependency, startNode, StringComparison.Ordinal))
             {
                 cycle = [.. path, startNode];
                 return true;
@@ -246,11 +246,11 @@ internal sealed class SemanticCycleExplanationPass
         var loop = cycle.Take(cycle.Count - 1).ToArray();
         if (loop.Length == 0)
         {
-            return cycle[0].ToUpperInvariant();
+            return cycle[0];
         }
 
         var rotations = Enumerable.Range(0, loop.Length)
-            .Select(index => loop[index..].Concat(loop[..index]).Select(static value => value.ToUpperInvariant()))
+            .Select(index => loop[index..].Concat(loop[..index]))
             .Select(parts => string.Join("->", parts))
             .OrderBy(static value => value, StringComparer.Ordinal)
             .ToArray();

@@ -13,9 +13,9 @@ public sealed class SemanticGraph
 {
     public static SemanticGraph Empty => new();
 
-    public Dictionary<string, SemanticNode> Nodes { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, SemanticNode> Nodes { get; } = new(PgProj.Parser.SqlIdentifiers.NameComparer);
 
-    public Dictionary<string, List<string>> Edges { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, List<string>> Edges { get; } = new(PgProj.Parser.SqlIdentifiers.NameComparer);
 
     public List<string> TopologicalOrder { get; } = [];
 }
@@ -62,7 +62,7 @@ internal sealed class SemanticGraphPass
                 .Where(reference => !string.IsNullOrWhiteSpace(reference))
                 .Where(graph.Nodes.ContainsKey)
                 .Where(reference => !string.Equals(reference, pair.Key, StringComparison.Ordinal))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
                 .ToList();
 
             graph.Edges[pair.Key] = dependencies;
@@ -75,9 +75,9 @@ internal sealed class SemanticGraphPass
 
     private static void DetectCycles(SemanticGraph graph, ICollection<SemanticDiagnostic> diagnostics)
     {
-        var visitState = new Dictionary<string, VisitState>(StringComparer.OrdinalIgnoreCase);
+        var visitState = new Dictionary<string, VisitState>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var stack = new Stack<string>();
-        var reportedCycles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reportedCycles = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         foreach (var key in graph.Nodes.Keys)
         {
@@ -89,7 +89,7 @@ internal sealed class SemanticGraphPass
     {
         // Kahn's algorithm: Edges[key] = dependencies of key; dependencies must precede key.
         var inDegree = new Dictionary<string, int>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var reverseEdges = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var reverseEdges = new Dictionary<string, List<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         foreach (var key in graph.Nodes.Keys)
         {
@@ -179,7 +179,7 @@ internal sealed class SemanticGraphPass
             foreach (var sequence in model.Sequences.Values)
             {
                 if (!string.IsNullOrWhiteSpace(sequence.OwnedByTable)
-                    && string.Equals(sequence.OwnedByTable.Trim(), tableNode.Key, StringComparison.OrdinalIgnoreCase))
+                    && string.Equals(sequence.OwnedByTable.Trim(), tableNode.Key, StringComparison.Ordinal))
                 {
                     yield return sequence.Key;
                 }
@@ -236,7 +236,7 @@ internal sealed class SemanticGraphPass
         Func<string, SemanticLocation?> place)
     {
         var path = stack.Reverse().ToArray();
-        var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase));
+        var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.Ordinal));
 
         if (cycleStart < 0)
         {
@@ -244,7 +244,7 @@ internal sealed class SemanticGraphPass
         }
 
         var cycle = path[cycleStart..].Concat([key]).ToArray();
-        var signature = string.Join("->", cycle.Select(static value => value.ToUpperInvariant()));
+        var signature = string.Join("->", cycle);
 
         if (!reportedCycles.Add(signature))
         {

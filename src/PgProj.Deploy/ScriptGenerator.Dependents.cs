@@ -72,8 +72,8 @@ public sealed partial class ScriptGenerator
             return DependentRebuilds.None;
         }
 
-        var reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var reasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var kinds = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var pending = new Queue<(string Key, string Kind)>();
         void Add(LiveDependency dependency, string reason)
         {
@@ -112,7 +112,7 @@ public sealed partial class ScriptGenerator
             {
                 // A generated column the same alter drops or regenerates is out of the way already.
                 if (dependency.DependentKind == "generated column"
-                    && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.OrdinalIgnoreCase)
+                    && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.Ordinal)
                     && columns.Contains(dependency.DependentKey[(dependency.ReferencedKey.Length + 1)..]))
                 {
                     continue;
@@ -215,7 +215,7 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static Dictionary<string, IReadOnlyList<string>> FindChangedObjectsInUse(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
     {
-        var inUse = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        var inUse = new Dictionary<string, IReadOnlyList<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges.Where(static change => (change.NewNode is CollationDefinition or TextSearchDictionaryDefinition or TextSearchConfigurationDefinition or TypeDefinition { EnumLabels.Count: > 0 } or TypeDefinition { IsBaseType: true } or TableDefinition or ForeignServerDefinition || IsDomainCollationChange(change))
                      && IsDropAndRecreateObject(change)))
         {
@@ -249,8 +249,8 @@ public sealed partial class ScriptGenerator
         => node switch
         {
             ColumnDefinition or GrantDefinition or OwnerDefinition => true,
-            ConstraintDefinition constraint => string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName ?? string.Empty), table.Key, StringComparison.OrdinalIgnoreCase),
-            TriggerDefinition trigger => string.Equals(DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName ?? string.Empty), table.Key, StringComparison.OrdinalIgnoreCase),
+            ConstraintDefinition constraint => string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName ?? string.Empty), table.Key, StringComparison.Ordinal),
+            TriggerDefinition trigger => string.Equals(DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName ?? string.Empty), table.Key, StringComparison.Ordinal),
             StatisticsDefinition => true,
             _ => false,
         };
@@ -462,7 +462,7 @@ public sealed partial class ScriptGenerator
         var pending = new Stack<string>([from]);
         while (pending.TryPop(out var current))
         {
-            if (string.Equals(current, to, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(current, to, StringComparison.Ordinal))
             {
                 return true;
             }

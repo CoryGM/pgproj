@@ -38,7 +38,7 @@ public sealed partial class ScriptGenerator
 
         // An enum type that loses or reorders a label under table columns is rebuilt under them instead (G-191); what else uses one keeps it refused.
         // typeSwaps holds the composite types rebuilt the same way too (G-119), below.
-        var swapRefusals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var swapRefusals = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var typeSwaps = FindEnumSwaps(changedCollationsInUse, modifiedChanges, graph, swapRefusals);
         foreach (var (key, users) in changedCollationsInUse)
         {
@@ -52,7 +52,7 @@ public sealed partial class ScriptGenerator
         var compositeRefusals = new List<SqlOperation>();
         var compositeSwaps = FindCompositeSwaps(modifiedChanges, graph, compositeRefusals);
         operations.AddRange(compositeRefusals);
-        var refusedComposites = compositeRefusals.Select(static operation => operation.NodeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var refusedComposites = compositeRefusals.Select(static operation => operation.NodeId).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var (key, swap) in compositeSwaps)
         {
             typeSwaps[key] = swap;
@@ -75,7 +75,7 @@ public sealed partial class ScriptGenerator
         // A base type the script drops, to remove it or to create it again, is dropped with CASCADE, which takes its support functions with it (G-267): they are not
         // dropped on their own, and those of a type created again are created again before it.
         var cascadedFunctions = FindCascadedSupportFunctions(removedChanges, modifiedChanges, graph);
-        var supportReasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var supportReasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var rebuilt in modifiedChanges.Where(static change => change.NewNode is TypeDefinition { IsBaseType: true } && IsDropAndRecreateObject(change)))
         {
             foreach (var node in graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && IsOwnSupportFunction(node.SemanticNode, (TypeDefinition)rebuilt.NewNode)))
@@ -104,7 +104,7 @@ public sealed partial class ScriptGenerator
             .Select(static change => change.NodeId)
             .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, recollatedColumns, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable));
-        var forcedRebuilds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var forcedRebuilds = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var detaches = new List<SqlOperation>();
         var reattaches = new List<SqlOperation>();
         foreach (var (key, reason) in rebuilds.Reasons)
@@ -153,7 +153,7 @@ public sealed partial class ScriptGenerator
 
         // A materialized view is dropped to be changed, and its indexes go with it, so each one the project keeps is dropped explicitly first and created
         // again after the view (G-171); left alone, the next publish would have to add them.
-        var indexReasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var indexReasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var viewChange in modifiedChanges.Where(change => change.NewNode is ViewDefinition { IsMaterialized: true } && !IsCommentOnlyChange<ViewDefinition>(change, nameof(ViewDefinition.Comment))))
         {
             foreach (var dependent in graph.GetDependents(viewChange.NodeId))
@@ -502,13 +502,13 @@ public sealed partial class ScriptGenerator
             .Where(static operation => operation.NodeKind is not (ChangeNodeKind.Grant or ChangeNodeKind.Owner))
             .Select(static operation => operation.NodeId)
             .Concat(operations.OfType<EnumSwapRenameOperation>().Select(static operation => operation.NodeId))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         if (dropped.Count == 0)
         {
             return operations;
         }
 
-        var regranted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var regranted = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var result = new List<SqlOperation>(operations.Count);
         foreach (var operation in operations)
         {
@@ -622,7 +622,7 @@ public sealed partial class ScriptGenerator
     private static HashSet<string> FindDeferredRemovals(DependencyGraph graph, IEnumerable<string> removedIds, IReadOnlySet<string> orderedNodeIds)
     {
         var removed = removedIds.Where(orderedNodeIds.Contains).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var deferred = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var deferred = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var pending = new Queue<string>();
 
         foreach (var removedId in removed)
@@ -985,14 +985,14 @@ public sealed partial class ScriptGenerator
         var dropped = changes
             .Where(change => (IsScriptedObject(change.NodeKind) && !HasCompatibleRoutineSignature(change)) || IsDropAndRecreateObject(change))
             .Select(static change => change.NodeId)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return changes
             .Where(change => IsScriptedObject(change.NodeKind)
                 && HasCompatibleRoutineSignature(change)
                 && (!orderedNodeIds.Contains(change.NodeId) || !graph.GetDependencies(change.NodeId).Any(dependency => dropped.Contains(dependency.NodeId))))
             .Select(static change => change.NodeId)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
     }
 
     /// <summary>

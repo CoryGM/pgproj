@@ -26,7 +26,7 @@ public sealed class DependencyAnalyzer
         ArgumentNullException.ThrowIfNull(newModel);
 
         var graph = AnalyzeCore([newModel, oldModel]);
-        graph.TargetNodeIds = newModel.GetAllNodes().Select(static node => node.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        graph.TargetNodeIds = newModel.GetAllNodes().Select(static node => node.Key).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         graph.ReplacedUnmodeledPrivileges = oldModel.UnmodeledPrivileges;
         graph.ReplacedDependencies = oldModel.LiveDependencies;
         graph.ReplacedTables = oldModel.Tables;
