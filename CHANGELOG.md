@@ -108,6 +108,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   it mattered most, `publish --comments-only` quotes the head of a skipped comment in the SQL it runs: with an emoji at the cut (a very long object
   name) the publish failed with "Unable to translate Unicode character"; it now skips the comment with its warning. The temporary names of a rebuilt
   index and of an enum type swapped in place, shortened to PostgreSQL's 63 bytes, no longer end in half an emoji either.
+- **A trigger state set on a view's trigger is refused by `build`:** `ALTER TABLE <view> DISABLE TRIGGER t` (and `ENABLE`, `ENABLE REPLICA`, `ENABLE ALWAYS`,
+  `TRIGGER USER`, `TRIGGER ALL`), written for a view's `INSTEAD OF` trigger, passed `build`, and then `publish --execute` failed with PostgreSQL's error 42809 and
+  rolled back, since only a table's or a foreign table's triggers have a firing mode. `build` now reports an error on the statement, naming the view and saying
+  that its triggers cannot be enabled or disabled, and `publish` stops before it touches the database. `TRIGGER USER` and `TRIGGER ALL` on a view no longer
+  say that the project does not declare the table. A view's rule state (`ALTER TABLE <view> DISABLE RULE r`, and the `ENABLE` forms), which PostgreSQL refuses the same way, is refused too; a table's
+  trigger and rule state are accepted as before.
 
 ### Documentation
 

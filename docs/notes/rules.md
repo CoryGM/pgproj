@@ -32,7 +32,8 @@ A view's own `_RETURN` rule, the rules PostgreSQL ships, a rule an extension own
 
 ## Limits
 
-- A rule's enabled state (`ALTER TABLE ... DISABLE RULE`) is not modeled.
+- A rule's enabled state (`ALTER TABLE t DISABLE RULE r`, and the `ENABLE` forms) is modeled for a table's rule ([`ALTER TABLE` forms](alter-table.md)). On a
+  view PostgreSQL refuses it (42809), and `build` reports it as an error at the statement.
 - `DROP RULE`, `ALTER RULE`, and `COMMENT ON RULE` are warned about and ignored.
 
 ---

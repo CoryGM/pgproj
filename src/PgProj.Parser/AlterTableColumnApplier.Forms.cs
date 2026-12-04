@@ -242,6 +242,11 @@ public static partial class AlterTableColumnApplier
         List<List<SqlDiagnostic>> diagnosticsByTree,
         bool deferrable = false)
     {
+        if (state.ObjectKind is "trigger" or "rule" && RefuseTriggerStateOnView(state, treeIndex, nodesByTree, diagnosticsByTree))
+        {
+            return true;
+        }
+
         for (var tree = 0; tree < nodesByTree.Count; tree++)
         {
             var nodes = nodesByTree[tree];
@@ -277,6 +282,51 @@ public static partial class AlterTableColumnApplier
             SqlDiagnosticSeverity.Warning,
             $"ALTER TABLE {Describe(state.SchemaName, state.TableName ?? string.Empty)} {state.State} {state.ObjectKind.ToUpperInvariant()} {state.ObjectName}: the project does not declare that {state.ObjectKind}, so the action is ignored.",
             DiagnosticSource));
+        return true;
+    }
+
+    /// <summary>
+    /// <c>ALTER TABLE v { ENABLE | DISABLE | ENABLE REPLICA | ENABLE ALWAYS } { TRIGGER | RULE } ...</c> on a view or a materialized view (G-382): PostgreSQL accepts the trigger forms only for a
+    /// table or a foreign table, and the rule forms only for a table, and fails the statement with 42809 otherwise, which would roll the publish back, so it is an error at build, reported at the
+    /// statement. A plain <c>ENABLE</c> is refused too: PostgreSQL refuses it, and a view's trigger or rule is always enabled. Returns true when <paramref name="state"/> is about a view and has been
+    /// reported.
+    /// </summary>
+    private static bool RefuseTriggerStateOnView(
+        AlterTableObjectStateNode state,
+        int treeIndex,
+        List<List<SqlNode>> nodesByTree,
+        List<List<SqlDiagnostic>> diagnosticsByTree)
+    {
+        var view = state.TableName is null
+            ? null
+            : nodesByTree.SelectMany(static nodes => nodes).OfType<ViewNode>().FirstOrDefault(candidate =>
+                string.Equals(candidate.Name, state.TableName, StringComparison.Ordinal)
+                && string.Equals(candidate.SchemaName, state.SchemaName, StringComparison.Ordinal));
+        if (view is null)
+        {
+            return false;
+        }
+
+        var what = state.ObjectKind switch
+        {
+            AlterTableObjectStateNode.UserTriggersKind => "TRIGGER USER",
+            AlterTableObjectStateNode.AllTriggersKind => "TRIGGER ALL",
+            "rule" => $"RULE {state.ObjectName}",
+            _ => $"TRIGGER {state.ObjectName}",
+        };
+        var (objects, allowed) = state.ObjectKind == "rule" ? ("rules", "only those of a table") : ("triggers", "only those of a table or a foreign table");
+        var target = Describe(state.SchemaName, state.TableName);
+        var kind = view.IsMaterialized ? "materialized view" : "view";
+        var diagnostic = new SqlDiagnostic(
+            SqlDiagnosticSeverity.Error,
+            $"ALTER TABLE {target} {state.State} {what}: {target} is a {kind}, and PostgreSQL does not let the {objects} of a {kind} be enabled or disabled ({allowed}), so the publish would fail and be rolled back; remove the statement.",
+            DiagnosticSource);
+        if (state.Range is { } range)
+        {
+            diagnostic = diagnostic with { LineNumber = range.Line, Column = range.Column, EndLine = range.EndLine, EndColumn = range.EndColumn };
+        }
+
+        diagnosticsByTree[treeIndex].Add(diagnostic);
         return true;
     }
 
