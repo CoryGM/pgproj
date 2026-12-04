@@ -66,6 +66,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **An object is created after what it names in a `nextval('s')` or a `::regclass` literal:** `nextval('s')` from another schema, naming a
+  sequence in `public` (or another schema on the `searchPath`), was not followed, nor were `'app.t'::regclass` naming a table or view, `::regtype`,
+  `::regproc` and `::regprocedure` literals, or such a literal in a generated column. A fresh `publish` could create the object first and fail with
+  `relation "s" does not exist` and the like, and removing both could drop the named object first. These names are now found as PostgreSQL finds
+  them, and the object is created after what they name and dropped before it; `::regoperator`, `::regcollation` and `::regdictionary` literals, and
+  `CAST('x' AS regclass)` and `regclass 'x'`, are read too.
 - **A routine is created after what its parameters' defaults name:** a `DEFAULT` that calls another function (`x int DEFAULT app.f1(1)`), casts to
   a project type, or names a sequence, collation, operator or text search configuration gave the function or procedure no dependency on it. A fresh
   `publish` could create the routine first and fail, and removing both could drop the named object first, which PostgreSQL refuses. PostgreSQL

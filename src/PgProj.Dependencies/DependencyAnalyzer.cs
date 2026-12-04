@@ -1164,18 +1164,24 @@ public sealed class DependencyAnalyzer
         }
     }
 
-    private static bool TryResolveSequenceKey(DatabaseModel model, string? schemaName, string? reference, out string key)
-        => TryResolveKey<SequenceDefinition>(reference, schemaName, model.TryGetSequence, out key);
-
     // A sequence is named by a string literal: nextval('s.seq'), or any 'name'::regclass (which is what PostgreSQL
     // itself writes back, nextval('s.seq'::regclass)).
     private static readonly System.Text.RegularExpressions.Regex SequenceCallRegex = new(
         @"\b(?:nextval|currval|setval)\s*\(\s*'(?<name>(?:''|[^'])*)'",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private static readonly System.Text.RegularExpressions.Regex RegclassCastRegex = new(
-        @"'(?<name>(?:''|[^'])*)'\s*::\s*(?:pg_catalog\s*\.\s*)?regclass\b",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    private const string RegTypes = "regclass|regtype|regprocedure|regproc|regoperator|regoper|regcollation|regdictionary";
+
+    // A name given to an object identifier type: 'name'::regclass (what PostgreSQL itself writes back), CAST('name' AS regclass), or regclass 'name' (G-373).
+    private static readonly System.Text.RegularExpressions.Regex[] RegLiteralRegexes =
+    [
+        new(@"'(?<name>(?:''|[^'])*)'\s*::\s*(?:pg_catalog\s*\.\s*)?(?<kind>" + RegTypes + @")\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+        new(@"\bCAST\s*\(\s*'(?<name>(?:''|[^'])*)'\s+AS\s+(?:pg_catalog\s*\.\s*)?(?<kind>" + RegTypes + @")\s*\)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+        new(@"(?<![\w.])(?:pg_catalog\s*\.\s*)?(?<kind>" + RegTypes + @")\s+'(?<name>(?:''|[^'])*)'",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
+    ];
 
     /// <summary>
     /// A column default such as <c>DEFAULT nextval('s.ticket_seq')</c> needs that sequence to exist first, so the table
@@ -1184,14 +1190,11 @@ public sealed class DependencyAnalyzer
     /// </summary>
     private static void AddDefaultSequenceDependencies(DatabaseModel model, TableDefinition table, ISet<string> dependencyIds)
     {
+        // A generation expression is resolved when the table is created, as a default is (G-373).
         foreach (var column in table.Columns)
         {
-            if (string.IsNullOrWhiteSpace(column.RawDefaultExpression))
-            {
-                continue;
-            }
-
             AddSequencesNamedIn(model, table.SchemaName, column.RawDefaultExpression, dependencyIds);
+            AddSequencesNamedIn(model, table.SchemaName, column.GeneratedExpression, dependencyIds);
         }
     }
 
@@ -1233,6 +1236,13 @@ public sealed class DependencyAnalyzer
         }
     }
 
+    /// <summary>
+    /// The objects a text names in string literals PostgreSQL resolves when the object holding the text is created: a sequence by <c>nextval('s')</c>
+    /// (<c>currval</c>, <c>setval</c>), and the object an identifier type's literal names (G-373): <c>::regclass</c> a table, view, or sequence,
+    /// <c>::regtype</c> a type, <c>::regproc</c> and <c>::regprocedure</c> every overload of the function (or aggregate) of that name, <c>::regoper</c> and
+    /// <c>::regoperator</c> the operators of that name, <c>::regcollation</c> a collation, <c>::regdictionary</c> a text search dictionary. An unqualified
+    /// name is found along the search path, as PostgreSQL finds it, and in the object's own schema too, which only fixes an order.
+    /// </summary>
     private static void AddSequencesNamedIn(DatabaseModel model, string? schemaName, string? text, ISet<string> dependencyIds)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -1240,16 +1250,144 @@ public sealed class DependencyAnalyzer
             return;
         }
 
-        foreach (var regex in new[] { SequenceCallRegex, RegclassCastRegex })
+        foreach (System.Text.RegularExpressions.Match match in SequenceCallRegex.Matches(text))
+        {
+            AddAlongPath(model, schemaName, LiteralName(match), (schema, name) => AddSequence(model, schema, name, dependencyIds));
+        }
+
+        foreach (var regex in RegLiteralRegexes)
         {
             foreach (System.Text.RegularExpressions.Match match in regex.Matches(text))
             {
-                var name = match.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal).Replace("\"", string.Empty, StringComparison.Ordinal);
-                if (TryResolveSequenceKey(model, schemaName, name, out var sequenceKey))
-                {
-                    dependencyIds.Add(sequenceKey);
-                }
+                AddNamedByIdentifierLiteral(model, schemaName, match.Groups["kind"].Value.ToLowerInvariant(), LiteralName(match), dependencyIds);
             }
+        }
+    }
+
+    private static string LiteralName(System.Text.RegularExpressions.Match match)
+        => match.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal).Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
+
+    private static void AddNamedByIdentifierLiteral(DatabaseModel model, string? schemaName, string kind, string name, ISet<string> dependencyIds)
+    {
+        // A function's or operator's argument list, and a type's modifiers or array brackets, are not part of the name.
+        var end = name.IndexOfAny(['(', '[']);
+        if (end >= 0)
+        {
+            name = name[..end].TrimEnd();
+        }
+
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        switch (kind)
+        {
+            case "regclass":
+                AddAlongPath(model, schemaName, name, (schema, relation) =>
+                {
+                    if (TryResolveKey<TableDefinition>(relation, schema, model.TryGetTable, out var key)
+                        || TryResolveKey<ViewDefinition>(relation, schema, model.TryGetView, out key)
+                        || TryResolveKey<SequenceDefinition>(relation, schema, model.TryGetSequence, out key))
+                    {
+                        dependencyIds.Add(key);
+                        return true;
+                    }
+
+                    return false;
+                });
+                break;
+            case "regtype":
+                AddAlongPath(model, schemaName, name, (schema, type) =>
+                {
+                    var before = dependencyIds.Count;
+                    AddTypeDependency(model, schema, type, dependencyIds);
+                    return dependencyIds.Count > before || (schema is not null && dependencyIds.Contains(DatabaseModel.CreateKey(schema, type)));
+                });
+                break;
+            case "regproc" or "regprocedure":
+                AddAlongPath(model, schemaName, name, (schema, routine) =>
+                {
+                    var qualified = schema is null ? routine : DatabaseModel.CreateKey(schema, routine);
+                    var dot = qualified.LastIndexOf('.');
+                    var (routineSchema, routineName) = dot < 0 ? ((string?)null, qualified) : (qualified[..dot], qualified[(dot + 1)..]);
+                    var found = false;
+                    foreach (var function in model.Functions.Values.Where(function => string.Equals(function.Name, routineName, StringComparison.Ordinal)
+                        && string.Equals(function.SchemaName ?? "public", routineSchema ?? "public", StringComparison.Ordinal)))
+                    {
+                        dependencyIds.Add(function.Key);
+                        found = true;
+                    }
+
+                    foreach (var aggregate in AggregateReferences.Find(model, null, qualified))
+                    {
+                        dependencyIds.Add(aggregate.Key);
+                        found = true;
+                    }
+
+                    return found;
+                });
+                break;
+            case "regoper" or "regoperator":
+                AddOperatorDependencies(model, ExpressionReferences.Operators(model, schemaName, [name]), dependencyIds);
+                break;
+            case "regcollation":
+                AddCollationDependencies(model, schemaName, [name], dependencyIds);
+                break;
+            case "regdictionary":
+                AddAlongPath(model, schemaName, name, (schema, dictionary) =>
+                {
+                    if (model.TextSearchDictionaries.TryGetValue("tsdictionary:" + (schema is null ? dictionary : DatabaseModel.CreateKey(schema, dictionary)), out var found))
+                    {
+                        dependencyIds.Add(found.Key);
+                        return true;
+                    }
+
+                    return false;
+                });
+                break;
+        }
+    }
+
+    private static bool AddSequence(DatabaseModel model, string? schemaName, string name, ISet<string> dependencyIds)
+    {
+        if (TryResolveKey<SequenceDefinition>(name, schemaName, model.TryGetSequence, out var key))
+        {
+            dependencyIds.Add(key);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Offers <paramref name="name"/> to <paramref name="tryAdd"/> as PostgreSQL resolves it (G-373): a qualified name as it is (schema null); an unqualified
+    /// one in the first schema of the object's search path that has it, and then in the object's own schema as well, which only fixes an order.
+    /// </summary>
+    private static void AddAlongPath(DatabaseModel model, string? schemaName, string name, Func<string?, string, bool> tryAdd)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        if (name.Contains('.', StringComparison.Ordinal))
+        {
+            tryAdd(null, name);
+            return;
+        }
+
+        foreach (var pathSchema in model.SearchPathFor(schemaName))
+        {
+            if (tryAdd(pathSchema, name))
+            {
+                break;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(schemaName))
+        {
+            tryAdd(schemaName, name);
         }
     }
 

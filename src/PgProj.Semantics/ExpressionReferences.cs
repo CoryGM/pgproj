@@ -34,4 +34,13 @@ public static class ExpressionReferences
 
         return new Names(functions, types, operators.Count == 0 ? [] : OperatorReferences.Resolve(model, operators, contextSchema));
     }
+
+    /// <summary>The keys of the project operators named <paramref name="names"/> (<c>===</c> or <c>app.===</c>), every overload, as an expression's are found (G-373).</summary>
+    public static IReadOnlyList<string> Operators(DatabaseModel model, string? contextSchema, IEnumerable<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(names);
+
+        return OperatorReferences.Resolve(model, names, contextSchema);
+    }
 }
