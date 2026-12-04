@@ -44,7 +44,7 @@ public sealed record class CompositeSwapOperation : SqlOperation
         var oldType = EnumSwapSql.Qualify(SchemaName, EnumSwapRenameOperation.OldName(TypeName));
         var function = EnumSwapSql.Qualify(SchemaName, MoveFunctionName(TypeName));
         var typeText = EnumSwapSql.Literal($"{(SchemaName is null ? string.Empty : SchemaName + ".")}{TypeName}");
-        var needsFunction = !FieldsLineUp && Columns.Any(static column => column.IsArray);
+        var needsFunction = !FieldsLineUp && Columns.Any(static column => column.IsMoved && column.IsArray);
         var statements = new List<string>();
         if (needsFunction)
         {
@@ -72,21 +72,25 @@ public sealed record class CompositeSwapOperation : SqlOperation
                 statements.Add($"ALTER TABLE {table} ALTER COLUMN {name} DROP DEFAULT;");
             }
 
-            var (newType, expression) = (column.IsArray, FieldsLineUp) switch
+            // A column whose default is all that names the type (G-392) keeps its type: only its default is set again below, on the new type.
+            if (column.IsMoved)
             {
-                (false, _) => (type, Rebuilt(name, type)),
-                (true, true) => ($"{type}[]", $"{name}::text::{type}[]"),
-                (true, false) => ($"{type}[]", $"{function}({name}, {EnumSwapSql.Literal(columnName)})"),
-            };
-            statements.Add(
-                "DO $pgproj$" + Environment.NewLine
-                + "BEGIN" + Environment.NewLine
-                + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {newType} USING {expression};" + Environment.NewLine
-                + "EXCEPTION WHEN data_exception OR integrity_constraint_violation THEN" + Environment.NewLine
-                + $"    RAISE EXCEPTION 'the column % holds a value the composite type % cannot take after the change, so the type was not rebuilt: %', {EnumSwapSql.Literal(columnName)}, {typeText}, SQLERRM" + Environment.NewLine
-                + "        USING ERRCODE = SQLSTATE, HINT = 'Change those rows first (a pre-deploy script can), or keep the field''s type.';" + Environment.NewLine
-                + "END" + Environment.NewLine
-                + "$pgproj$;");
+                var (newType, expression) = (column.IsArray, FieldsLineUp) switch
+                {
+                    (false, _) => (type, Rebuilt(name, type)),
+                    (true, true) => ($"{type}[]", $"{name}::text::{type}[]"),
+                    (true, false) => ($"{type}[]", $"{function}({name}, {EnumSwapSql.Literal(columnName)})"),
+                };
+                statements.Add(
+                    "DO $pgproj$" + Environment.NewLine
+                    + "BEGIN" + Environment.NewLine
+                    + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {newType} USING {expression};" + Environment.NewLine
+                    + "EXCEPTION WHEN data_exception OR integrity_constraint_violation THEN" + Environment.NewLine
+                    + $"    RAISE EXCEPTION 'the column % holds a value the composite type % cannot take after the change, so the type was not rebuilt: %', {EnumSwapSql.Literal(columnName)}, {typeText}, SQLERRM" + Environment.NewLine
+                    + "        USING ERRCODE = SQLSTATE, HINT = 'Change those rows first (a pre-deploy script can), or keep the field''s type.';" + Environment.NewLine
+                    + "END" + Environment.NewLine
+                    + "$pgproj$;");
+            }
             if (column.DefaultExpression is { } defaultExpression)
             {
                 statements.Add($"ALTER TABLE {table} ALTER COLUMN {name} SET DEFAULT {defaultExpression};");

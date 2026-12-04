@@ -52,7 +52,7 @@ public sealed partial class ScriptGenerator
 
         // A composite type that retypes a field under table columns is rebuilt under them the same way (G-119); one that cannot be is refused, naming why.
         var compositeRefusals = new List<SqlOperation>();
-        var compositeSwaps = FindCompositeSwaps(modifiedChanges, graph, compositeRefusals);
+        var compositeSwaps = FindCompositeSwaps(modifiedChanges, graph, compositeRefusals, textCasts);
         operations.AddRange(compositeRefusals);
         var refusedComposites = compositeRefusals.Select(static operation => operation.NodeId).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var (key, swap) in compositeSwaps)

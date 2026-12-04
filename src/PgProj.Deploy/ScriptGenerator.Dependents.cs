@@ -236,6 +236,16 @@ public sealed partial class ScriptGenerator
                         : node.SemanticNode is TableDefinition or ColumnDefinition or TypeDefinition,
                 })
                 .Select(static node => node.NodeId)
+                // A database table the project keeps whose column's default names an enum uses it too, though the graph has no edge for it: PostgreSQL will not drop the
+                // type under the default, so the type is rebuilt and the default moved to the new one (G-392).
+                .Concat(change.NewNode is TypeDefinition { IsEnum: true }
+                    ? graph.ReplacedTables.Values
+                        .Where(table => graph.IsTargetNode(table.Key) && table.Columns.Any(column => !column.IsGenerated
+                            && !string.IsNullOrWhiteSpace(column.RawDefaultExpression)
+                            && column.ReferencedTypes.Contains(change.NodeId, PgProj.Parser.SqlIdentifiers.NameComparer)))
+                        .Select(static table => table.Key)
+                    : [])
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
                 .OrderBy(static id => DatabaseModel.ShownKey(id), StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             if (users.Length > 0)

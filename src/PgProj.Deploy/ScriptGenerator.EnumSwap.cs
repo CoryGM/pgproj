@@ -47,7 +47,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            if (!TryCollectSwapColumns(change.NodeId, graph, out var columns, out var byTable, out var problem, textCasts))
+            if (!TryCollectSwapColumns(change.NodeId, graph, textCasts, movesOff: true, out var columns, out var byTable, out var problem))
             {
                 refusals[change.NodeId] = problem;
                 continue;
@@ -77,29 +77,35 @@ public sealed partial class ScriptGenerator
 
     /// <summary>
     /// The columns of the database's tables that use the type and that a swap moves (G-191, G-119): those of a table the project keeps (one it drops is
-    /// dropped before the type is renamed). False, with the reason, when a partition or an inheritance child uses it, or a partition key does. With
-    /// <paramref name="movesOff"/> (an enum's swap), a column the project gives another type is moved straight to it (G-389).
+    /// dropped before the type is renamed) whose own type is the type, or an array of it (<see cref="ColumnTextCasts.IsOfType"/>). A column of another type
+    /// whose default names the type is not moved, but its default is dropped and set again around the swap (G-392), and counts toward neither the
+    /// columns by table nor a partition key's refusal. False, with the reason, when a partition or an inheritance child uses it, or a partition key does.
+    /// With <paramref name="movesOff"/> (an enum's swap), a column the project gives another type is moved straight to it (G-389).
     /// </summary>
     private static bool TryCollectSwapColumns(
         string nodeId,
         DependencyGraph graph,
+        ColumnTextCasts types,
+        bool movesOff,
         out List<EnumSwapColumn> columns,
         out Dictionary<string, IReadOnlySet<string>> byTable,
-        out string problem,
-        ColumnTextCasts? movesOff = null)
+        out string problem)
     {
         columns = [];
         byTable = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         problem = string.Empty;
         foreach (var table in graph.ReplacedTables.Values.OrderBy(static table => table.Key, StringComparer.Ordinal))
         {
-            var using_ = table.Columns.Where(column => column.ReferencedTypes.Contains(nodeId, PgProj.Parser.SqlIdentifiers.NameComparer)).ToArray();
-            if (using_.Length == 0 || !graph.IsTargetNode(table.Key))
+            var naming = table.Columns.Where(column => column.ReferencedTypes.Contains(nodeId, PgProj.Parser.SqlIdentifiers.NameComparer)).ToArray();
+            if (naming.Length == 0 || !graph.IsTargetNode(table.Key))
             {
                 continue; // a table the project drops is dropped before the type is renamed
             }
 
-            if (table.PartitionOfTableName is not null || table.InheritsFrom.Count > 0)
+            // A column whose type is the type is moved; one whose default is all that names it keeps its type (G-392). A generated column that names it is neither.
+            var using_ = naming.Where(column => types.IsOfType(column, nodeId)).ToArray();
+            var defaultOnly = naming.Where(column => !types.IsOfType(column, nodeId) && !column.IsGenerated && !string.IsNullOrWhiteSpace(column.RawDefaultExpression)).ToArray();
+            if (using_.Length > 0 && (table.PartitionOfTableName is not null || table.InheritsFrom.Count > 0))
             {
                 problem = $"{table.Key} uses it and is a partition or an inheritance child, whose columns pgproj does not move on their own";
                 return false;
@@ -116,7 +122,7 @@ public sealed partial class ScriptGenerator
             {
                 var projectColumn = projectTable?.Columns.FirstOrDefault(candidate => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate.Name, column.Name));
                 // The same test the table's alter makes for a retype (G-362), so the column is moved once, by whichever of the two the test gives it to.
-                var movedOff = movesOff is not null
+                var movedOff = movesOff
                     && projectColumn is not null
                     && !string.Equals(column.GetComparableTypeSignature(), projectColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
                 columns.Add(new EnumSwapColumn(
@@ -128,11 +134,23 @@ public sealed partial class ScriptGenerator
                     !string.IsNullOrWhiteSpace(column.RawDefaultExpression))
                 {
                     MovedToType = movedOff ? CreateOperation.BuildColumnTypeSql(projectColumn!) : null,
-                    MovedThrough = movedOff ? movesOff!.For(column, projectColumn!) : null,
+                    MovedThrough = movedOff ? types.For(column, projectColumn!) : null,
                 });
             }
 
-            byTable[table.Key] = using_.Select(static column => column.Name).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+            foreach (var column in defaultOnly)
+            {
+                var projectColumn = projectTable?.Columns.FirstOrDefault(candidate => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate.Name, column.Name));
+                columns.Add(new EnumSwapColumn(table.SchemaName, table.Name, column.Name, false, projectColumn is { IsGenerated: false } ? projectColumn.RawDefaultExpression : null, true)
+                {
+                    DefaultOnly = true,
+                });
+            }
+
+            if (using_.Length > 0)
+            {
+                byTable[table.Key] = using_.Select(static column => column.Name).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+            }
         }
 
         return true;

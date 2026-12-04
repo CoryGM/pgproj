@@ -13,7 +13,7 @@ public sealed partial class ScriptGenerator
     /// composite type, or a routine uses, that a typed table is of, or whose columns a swap cannot move, is refused, each with a
     /// <see cref="BlockedOperation"/> in <paramref name="blocked"/> naming why.
     /// </summary>
-    private static Dictionary<string, TypeSwap> FindCompositeSwaps(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph, List<SqlOperation> blocked)
+    private static Dictionary<string, TypeSwap> FindCompositeSwaps(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph, List<SqlOperation> blocked, ColumnTextCasts types)
     {
         var swaps = new Dictionary<string, TypeSwap>(StringComparer.OrdinalIgnoreCase);
         foreach (var change in modifiedChanges)
@@ -26,7 +26,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            if (!TryCollectSwapColumns(change.NodeId, graph, out var columns, out var byTable, out var problem))
+            if (!TryCollectSwapColumns(change.NodeId, graph, types, movesOff: false, out var columns, out var byTable, out var problem))
             {
                 blocked.Add(BlockedCompositeRetype(change, problem));
                 continue;

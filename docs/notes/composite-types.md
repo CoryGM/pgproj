@@ -49,6 +49,9 @@ DROP TYPE "app"."addr_pgproj_old";
 - Changing a column's type rewrites its table under an `ACCESS EXCLUSIVE` lock, which blocks reads and writes for as long as it takes; `publish` warns
   about each table before anything runs ([Locks and large tables](locks.md)). `--concurrently` does not help here.
 - The owner the project states for the type is set on the new one.
+- A column of another type whose default names the type (`s text DEFAULT (ROW('x', 'y')::app.addr)::text`) keeps its type: only its default is
+  dropped before the rebuild and set again after it, so the old type can be dropped. Such a default is reason enough to rebuild the type, since a retype in
+  place would leave the default holding the old field's type.
 
 Adding and dropping fields are done in place, as is a retype on a type no table column uses (a typed table of it takes the change with `CASCADE`).
 

@@ -17,6 +17,15 @@ public sealed record EnumSwapColumn(string? SchemaName, string TableName, string
 
     /// <summary>The type a column moved off the enum goes through on its way to <see cref="MovedToType"/> (<c>text</c> or <c>text[]</c>), or null when it has a cast.</summary>
     public string? MovedThrough { get; init; }
+
+    /// <summary>
+    /// True for a column of another type whose default only names the rebuilt type (G-392): it is not moved, but its default is dropped before the rebuild and
+    /// the project's set after it, so the old type can be dropped.
+    /// </summary>
+    public bool DefaultOnly { get; init; }
+
+    /// <summary>True when the rebuild changes the column's type: not for a column whose default is all that names the type.</summary>
+    public bool IsMoved => !DefaultOnly;
 }
 
 /// <summary>
@@ -53,7 +62,8 @@ public sealed record class EnumSwapRenameOperation : SqlOperation
 /// The second half of an enum type's swap (G-191), right after the project's <c>CREATE TYPE</c>: each column that used the type is moved to the new one
 /// through its text (<c>USING c::text::t</c>, <c>c::text[]::t[]</c> for an array), its default dropped first and set again after, and the old type is
 /// dropped. A row that holds a label the new type does not have fails the move: the statement is in a <c>DO</c> block that says so in words, naming the
-/// column and the type, and the transaction is rolled back. A column the project moves off the type goes straight to its new type instead (G-389).
+/// column and the type, and the transaction is rolled back. A column the project moves off the type goes straight to its new type instead (G-389). A column
+/// of another type whose default names the type keeps its type, and only its default is dropped and set again (G-392).
 /// </summary>
 public sealed record class EnumSwapOperation : SqlOperation
 {
@@ -80,7 +90,8 @@ public sealed record class EnumSwapOperation : SqlOperation
             }
 
             var columnText = EnumSwapSql.Literal($"{(column.SchemaName is null ? string.Empty : column.SchemaName + ".")}{column.TableName}.{column.ColumnName}");
-            if (column.MovedToType is { } movedTo)
+            // A column whose default is all that names the type (G-392) keeps its type: only its default is set again below, on the new type.
+            if (column.IsMoved && column.MovedToType is { } movedTo)
             {
                 // The project moves the column off the type (G-389): straight to its new type, as the table's alter would, rather than into the rebuilt type first.
                 statements.Add(
@@ -93,7 +104,7 @@ public sealed record class EnumSwapOperation : SqlOperation
                     + "END" + Environment.NewLine
                     + "$pgproj$;");
             }
-            else
+            else if (column.IsMoved)
             {
                 var (newType, viaText) = column.IsArray ? ($"{type}[]", "text[]") : (type, "text");
                 var typeText = EnumSwapSql.Literal($"{(SchemaName is null ? string.Empty : SchemaName + ".")}{TypeName}");

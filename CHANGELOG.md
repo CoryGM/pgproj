@@ -158,6 +158,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
   renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
   expression is still a change.
+- **An enum's rebuild leaves alone a column whose default only names the enum:** when an enum type loses or reorders a label, `publish` rebuilds it under
+  the columns that use it, and a column of another type whose default names the enum (`note text DEFAULT 'sad'::mood`) was taken for one of them: it was
+  moved onto the rebuilt enum, so a row holding any other text stopped the publish. When only such a default used the enum, the type was dropped and
+  created again instead, which PostgreSQL refused (`cannot drop type mood because other objects depend on it`). Such a column now keeps its type and its
+  rows, and only its default is dropped before the rebuild and set again after it. A composite type rebuilt because a field changes type (or one only such
+  a default uses) is fixed the same way ([enum types](docs/notes/enum-types.md#rebuilding-a-type-under-its-columns),
+  [composite types](docs/notes/composite-types.md)).
 - **A column whose default cannot follow its new type is retyped:** PostgreSQL converts a column's default to the column's new type when the type
   changes, and refuses the change when it has no automatic cast for it, so a column moved from `text DEFAULT 'happy'` to an enum `mood DEFAULT 'happy'`
   failed with `default for column "c" cannot be cast automatically to type mood` and the publish rolled back. Whenever a column's type changes and the

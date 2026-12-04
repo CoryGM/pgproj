@@ -54,6 +54,18 @@ public sealed class LockWarningsTests
         Assert.IsEmpty(Find(Table, projectSql), LockWarnings.Describe(Find(Table, projectSql)));
     }
 
+    /// <summary>G-392: an enum's rebuild rewrites the tables of the columns of the type, not one whose column's default is all that names it.</summary>
+    [TestMethod]
+    public void AnEnumRebuildNamesTheColumnsItMovesAndNotOneWhoseDefaultNamesTheEnum()
+    {
+        const string tables = " CREATE TABLE public.t (id int, m public.mood); CREATE TABLE public.u (id int, note text DEFAULT 'sad'::public.mood);";
+
+        var warnings = Find("CREATE TYPE public.mood AS ENUM ('happy', 'sad', 'meh');" + tables, "CREATE TYPE public.mood AS ENUM ('happy', 'sad');" + tables);
+
+        StringAssert.Contains(LockWarnings.Describe(warnings), "public.t: ALTER COLUMN m TYPE (enum public.mood rebuilt)");
+        Assert.DoesNotContain("public.u", LockWarnings.Describe(warnings));
+    }
+
     [TestMethod]
     public void ANewTableIsNotNamedForItsIndexesAndConstraints()
     {

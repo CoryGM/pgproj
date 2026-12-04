@@ -53,7 +53,8 @@ internal static partial class LockWarnings
                     break;
                 // An enum type rebuilt under its columns (G-191) changes each column's type, which rewrites its table.
                 case EnumSwapOperation swap:
-                    foreach (var column in swap.Columns)
+                    // A column whose default is all that names the type keeps its type (G-392).
+                    foreach (var column in swap.Columns.Where(static column => column.IsMoved))
                     {
                         warnings.Add(new LockWarning(Key(column.SchemaName, column.TableName), $"ALTER COLUMN {column.ColumnName} TYPE (enum {swap.NodeId} rebuilt)", "rewrites the table and its indexes under an ACCESS EXCLUSIVE lock"));
                     }
@@ -61,7 +62,7 @@ internal static partial class LockWarnings
                     break;
                 // A composite type rebuilt under its columns (G-119), the same.
                 case CompositeSwapOperation swap:
-                    foreach (var column in swap.Columns)
+                    foreach (var column in swap.Columns.Where(static column => column.IsMoved))
                     {
                         warnings.Add(new LockWarning(Key(column.SchemaName, column.TableName), $"ALTER COLUMN {column.ColumnName} TYPE (composite {swap.NodeId} rebuilt)", "rewrites the table and its indexes under an ACCESS EXCLUSIVE lock"));
                     }

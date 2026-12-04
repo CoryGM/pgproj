@@ -124,6 +124,20 @@ internal sealed class ColumnTextCasts
     }
 
     /// <summary>
+    /// True when the database's column is of the type <paramref name="typeKey"/>, or an array of it (G-392): its own type, read among the types it references
+    /// as <see cref="For"/> reads it, and not a type its default names. A column of a domain over the type is the domain's, not the type's.
+    /// </summary>
+    public bool IsOfType(ColumnDefinition liveColumn, string typeKey)
+    {
+        ArgumentNullException.ThrowIfNull(liveColumn);
+        ArgumentNullException.ThrowIfNull(typeKey);
+
+        return !string.IsNullOrWhiteSpace(liveColumn.DataType)
+            && Resolve(liveColumn.DataType, liveColumn.ReferencedTypes, _oldTypes) is { } type
+            && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(type.Key, typeKey);
+    }
+
+    /// <summary>
     /// What the column holds under its domains: the kind (<c>enum</c>, <c>range</c>, or <c>multirange</c>, null for anything else), that type's key or name, and
     /// whether the column or a domain on the way is an array.
     /// </summary>
