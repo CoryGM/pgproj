@@ -19,11 +19,14 @@ public sealed record class AlterOperation : SqlOperation
     /// <summary>For a table, the columns a type's rebuild has already moved to their new type (G-389): the alter leaves their type alone.</summary>
     public IReadOnlySet<string> SwappedColumns { get; init; } = ColumnCollationChanges.Empty;
 
+    /// <summary>For a table, the columns that move from one composite type to another (G-395), each with how its value is rebuilt by field name.</summary>
+    public IReadOnlyDictionary<string, CompositeColumnMove> CompositeMoveColumns { get; init; } = CompositeColumnMove.Empty;
+
     public override string GenerateSql()
         => Change.NewNode switch
         {
             SequenceDefinition sequence => GenerateAlterSequence(sequence, Change.Details),
-            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns),
+            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns),
             TypeDefinition newType when Change.OldNode is TypeDefinition oldType => GenerateAlterType(oldType, newType),
             IndexDefinition newIndex when Change.OldNode is IndexDefinition oldIndex => GenerateAlterIndex(oldIndex, newIndex, Change.Details),
             ViewDefinition newView => GenerateAlterView(Change.OldNode as ViewDefinition, newView),
@@ -640,7 +643,8 @@ public sealed record class AlterOperation : SqlOperation
         IReadOnlyList<ModificationDetail> details,
         IReadOnlySet<string> recollatedColumns,
         IReadOnlyDictionary<string, string> textCastColumns,
-        IReadOnlySet<string> swappedColumns)
+        IReadOnlySet<string> swappedColumns,
+        IReadOnlyDictionary<string, CompositeColumnMove> compositeMoveColumns)
     {
         var qualifiedName = FormatQualifiedName(newTable.SchemaName, newTable.Name);
 
@@ -835,12 +839,15 @@ public sealed record class AlterOperation : SqlOperation
             var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
             // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389).
             var textCast = retyped && altersType ? textCastColumns.GetValueOrDefault(newColumn.Name) : null;
+            // A move from one composite type to another is rebuilt by field name (G-395).
+            var compositeMove = retyped && altersType ? compositeMoveColumns.GetValueOrDefault(newColumn.Name) : null;
             var defaultSetAside = false;
             if (altersType && newTable.PartitionKeyElements.Any(key => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(key.Name, newColumn.Name)))
             {
                 statements.Add($"-- TODO: Column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} is in its partition key and {(retyped ? "changed its type" : "changed its collation")}. PostgreSQL cannot alter a column of a partition key; recreate the partitioned table.");
             }
-            else if (altersType)
+            // A move pgproj cannot make is refused by an operation of its own, which says why (ScriptGenerator.AddModifiedOperations); nothing is written for it here.
+            else if (altersType && compositeMove?.Problem is null)
             {
                 var quotedColumn = QuoteIdentifier(newColumn.Name);
                 var newType = CreateOperation.BuildColumnTypeSql(newColumn);
@@ -855,9 +862,19 @@ public sealed record class AlterOperation : SqlOperation
                     defaultSetAside = true;
                 }
 
-                statements.Add(retyped
-                    ? $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {quotedColumn}::{(textCast is null ? string.Empty : textCast + "::")}{newType};"
-                    : $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate};");
+                if (compositeMove is not null)
+                {
+                    var columnLabel = $"{(newTable.SchemaName is null ? string.Empty : newTable.SchemaName + ".")}{newTable.Name}.{newColumn.Name}";
+                    statements.AddRange(compositeMove.Before(newType));
+                    statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {compositeMove.Using(quotedColumn, columnLabel, newType)};");
+                    statements.AddRange(compositeMove.After());
+                }
+                else
+                {
+                    statements.Add(retyped
+                        ? $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {quotedColumn}::{(textCast is null ? string.Empty : textCast + "::")}{newType};"
+                        : $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate};");
+                }
             }
 
             // An identity is dropped before its column may allow nulls, since PostgreSQL refuses DROP NOT NULL on an identity column (G-214). Its sequence goes with it.

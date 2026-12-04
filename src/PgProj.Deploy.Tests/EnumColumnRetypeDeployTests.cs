@@ -80,15 +80,6 @@ public sealed class EnumColumnRetypeDeployTests
     }
 
     [TestMethod]
-    public void ACompositeMoveIsNotBridged()
-    {
-        // Through text a composite's fields would be matched by position, not by name: (a, b) read as (b, a) without an error. Left as it was.
-        var script = Script("c1", "c2");
-
-        StringAssert.Contains(script, "ALTER COLUMN \"c\" TYPE c2 USING \"c\"::c2;", script);
-    }
-
-    [TestMethod]
     public void TheDefaultOfAColumnMovedThroughTextIsDroppedBeforeAndSetAfter()
     {
         var script = Script("mood DEFAULT 'happy'", "feeling DEFAULT 'happy'").ReplaceLineEndings("\n");

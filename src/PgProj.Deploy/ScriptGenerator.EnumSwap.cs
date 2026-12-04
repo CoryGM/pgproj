@@ -17,6 +17,9 @@ public sealed partial class ScriptGenerator
         public TypeDefinition OldType => (TypeDefinition)Change.OldNode;
 
         public bool IsEnum => NewType.IsEnum;
+
+        /// <summary>For a composite type, how each value is rebuilt by field name, nested composite fields too (G-395).</summary>
+        public CompositeRow? Row { get; init; }
     }
 
     /// <summary>
@@ -47,7 +50,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            if (!TryCollectSwapColumns(change.NodeId, graph, textCasts, movesOff: true, out var columns, out var byTable, out var problem))
+            if (!TryCollectSwapColumns(change.NodeId, graph, textCasts, out var columns, out var byTable, out var problem))
             {
                 refusals[change.NodeId] = problem;
                 continue;
@@ -80,14 +83,14 @@ public sealed partial class ScriptGenerator
     /// dropped before the type is renamed) whose own type is the type, or an array of it (<see cref="ColumnTextCasts.IsOfType"/>). A column of another type
     /// whose default names the type is not moved, but its default is dropped and set again around the swap (G-392), and counts toward neither the
     /// columns by table nor a partition key's refusal. False, with the reason, when a partition or an inheritance child uses it, or a partition key does.
-    /// With <paramref name="movesOff"/> (an enum's swap), a column the project gives another type is moved straight to it (G-389). A column the publish drops
-    /// (the project has none of its name, nor one renamed from it) is dropped by the swap, before the old type, and not moved (G-393).
+    /// A column the project gives another type is moved straight to it (G-389; for a composite type's rebuild too since G-395, a move to another composite type
+    /// rebuilt by field name from the old type), and one whose move pgproj cannot make refuses the rebuild. A column the publish drops (the project has none of
+    /// its name, nor one renamed from it) is dropped by the swap, before the old type, and not moved (G-393).
     /// </summary>
     private static bool TryCollectSwapColumns(
         string nodeId,
         DependencyGraph graph,
         ColumnTextCasts types,
-        bool movesOff,
         out List<EnumSwapColumn> columns,
         out Dictionary<string, IReadOnlySet<string>> byTable,
         out string problem)
@@ -95,6 +98,10 @@ public sealed partial class ScriptGenerator
         columns = [];
         byTable = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         problem = string.Empty;
+        // The old type, renamed out of the way when a column moved off it is moved (G-395): what a composite move's function takes.
+        var renamedType = graph.Nodes.TryGetValue(nodeId, out var typeNode) && typeNode.SemanticNode is TypeDefinition swappedType
+            ? EnumSwapSql.Qualify(swappedType.SchemaName, EnumSwapRenameOperation.OldName(swappedType.Name))
+            : null;
         foreach (var table in graph.ReplacedTables.Values.OrderBy(static table => table.Key, StringComparer.Ordinal))
         {
             var naming = table.Columns.Where(column => column.ReferencedTypes.Contains(nodeId, PgProj.Parser.SqlIdentifiers.NameComparer)).ToArray();
@@ -139,9 +146,18 @@ public sealed partial class ScriptGenerator
             {
                 var projectColumn = Counterpart(column);
                 // The same test the table's alter makes for a retype (G-362), so the column is moved once, by whichever of the two the test gives it to.
-                var movedOff = movesOff
-                    && projectColumn is not null
+                var movedOff = projectColumn is not null
                     && !string.Equals(column.GetComparableTypeSignature(), projectColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
+                // Read from the old type under the name the rebuild gives it (G-395); the type is a column's own, never under a domain here.
+                var compositeMove = movedOff && renamedType is not null
+                    ? types.CompositeMove(column, projectColumn!, renamedType + (IsArray(column) ? "[]" : string.Empty))
+                    : null;
+                if (compositeMove?.Problem is { } moveProblem)
+                {
+                    problem = $"{table.Key}.{column.Name} moves from it to the composite type {compositeMove.NewTypeName}, which pgproj rebuilds by field name, and cannot here: {moveProblem}";
+                    return false;
+                }
+
                 columns.Add(new EnumSwapColumn(
                     table.SchemaName,
                     table.Name,
@@ -152,6 +168,7 @@ public sealed partial class ScriptGenerator
                 {
                     MovedToType = movedOff ? CreateOperation.BuildColumnTypeSql(projectColumn!) : null,
                     MovedThrough = movedOff ? types.For(column, projectColumn!) : null,
+                    CompositeMove = compositeMove,
                 });
             }
 

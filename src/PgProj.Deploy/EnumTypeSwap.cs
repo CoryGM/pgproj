@@ -19,6 +19,12 @@ public sealed record EnumSwapColumn(string? SchemaName, string TableName, string
     public string? MovedThrough { get; init; }
 
     /// <summary>
+    /// For a column the project moves off a composite type being rebuilt to another composite type (G-395): how its value is rebuilt by field name, read from the
+    /// old type under the name it was renamed to. Null for any other move.
+    /// </summary>
+    public CompositeColumnMove? CompositeMove { get; init; }
+
+    /// <summary>
     /// True for a column of another type whose default only names the rebuilt type (G-392): it is not moved, but its default is dropped before the rebuild and
     /// the project's set after it, so the old type can be dropped.
     /// </summary>

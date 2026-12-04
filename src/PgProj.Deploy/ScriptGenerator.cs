@@ -851,6 +851,21 @@ public sealed partial class ScriptGenerator
             return;
         }
 
+        var compositeMoves = modified.NewNode is TableDefinition movedTable && modified.OldNode is TableDefinition fromTable
+            ? textCasts.CompositeMovesOf(fromTable, movedTable)
+            : CompositeColumnMove.Empty;
+        // A move from one composite type to another that pgproj cannot rebuild by field name is refused before anything runs, saying why (G-395).
+        foreach (var (column, move) in compositeMoves.Where(static pair => pair.Value.Problem is not null).OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            operations.Add(new BlockedOperation
+            {
+                NodeId = modified.NodeId,
+                NodeKind = modified.NodeKind,
+                Message = $"The column {modified.NodeId}.{column} moves from the composite type {move.OldTypeName} to {move.NewTypeName}, which pgproj rebuilds by field name; "
+                    + $"it cannot here: {move.Problem}. Change the column by hand (ALTER TABLE ... ALTER COLUMN ... TYPE ... USING ...), or keep its type.",
+            });
+        }
+
         operations.Add(new AlterOperation
         {
             NodeId = modified.NodeId,
@@ -859,6 +874,7 @@ public sealed partial class ScriptGenerator
             RecollatedColumns = modified.NewNode is TableDefinition table ? ColumnCollationChanges.Of(recollatedColumns, table) : ColumnCollationChanges.Empty,
             TextCastColumns = modified.NewNode is TableDefinition newTable && modified.OldNode is TableDefinition oldTable ? textCasts.Of(oldTable, newTable) : ColumnTextCasts.Empty,
             SwappedColumns = modified.NewNode is TableDefinition swappedTable ? ColumnCollationChanges.Of(swappedColumns, swappedTable) : ColumnCollationChanges.Empty,
+            CompositeMoveColumns = compositeMoves,
         });
     }
 

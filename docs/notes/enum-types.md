@@ -80,5 +80,5 @@ ALTER TABLE "app"."visits" ALTER COLUMN "mood" SET DEFAULT 'happy';
 - A column moved from one range type to another (`int4range` to `int8range`, to or from a range type of your own, an array of them, one multirange to
   another) goes through text the same way: PostgreSQL has no cast between range types either, and a bound the new type cannot read (`1.5` for
   `int4range`) stops the publish.
-- A column moved from one composite type to another is not: through text the fields would be matched by position, not by name. PostgreSQL refuses the
-  move (`cannot cast type ... to ...`) and nothing is applied; make it by hand, with `USING ROW((col).a, (col).b)::new_type`.
+- A column moved from one composite type to another is not: through text the fields would be matched by position, not by name. It is rebuilt by field
+  name instead ([composite types](composite-types.md#moving-a-column-to-another-composite-type)).

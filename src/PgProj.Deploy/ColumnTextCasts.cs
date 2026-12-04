@@ -9,11 +9,14 @@ namespace PgProj.Deploy;
 /// (multirange to multirange the same), each written as the type itself or as a domain over it. <c>USING c::new</c> fails there with <c>42846</c>;
 /// <c>USING c::text::new</c> (<c>c::text[]::new[]</c> for an array) reads each value back by its new type, and a value the new type cannot take (a label it lacks,
 /// a bound that does not parse) stops the publish. A move between a type and a domain over it, or to or from a string type, has a cast and keeps it. A composite
-/// type is not bridged: through text its fields would be matched by position, not by name.
+/// type is not bridged: through text its fields would be matched by position, not by name, so a move between two composite types is rebuilt by field name
+/// instead (<see cref="CompositeMove"/>, G-395).
 /// </summary>
 internal sealed class ColumnTextCasts
 {
     private const int MaxDomainDepth = 16;
+
+    private const string Composite = "composite";
 
     private static readonly HashSet<string> BuiltInRanges = new(StringComparer.Ordinal) { "int4range", "int8range", "numrange", "tsrange", "tstzrange", "daterange" };
 
@@ -116,11 +119,146 @@ internal sealed class ColumnTextCasts
         ArgumentNullException.ThrowIfNull(oldColumn);
         ArgumentNullException.ThrowIfNull(newColumn);
 
-        var (oldKind, oldType, oldIsArray) = Underlying(oldColumn, _oldTypes);
-        var (newKind, newType, _) = Underlying(newColumn, _newTypes);
-        return oldKind is not null && oldKind == newKind && !string.Equals(oldType, newType, StringComparison.Ordinal)
+        var (oldKind, oldType, oldIsArray, _) = Underlying(oldColumn.DataType, oldColumn.ArrayDimensions > 0, oldColumn.ReferencedTypes, _oldTypes);
+        var (newKind, newType, _, _) = Underlying(newColumn.DataType, newColumn.ArrayDimensions > 0, newColumn.ReferencedTypes, _newTypes);
+        // A composite type is not bridged through text, where its fields would be matched by position: it is rebuilt by name (CompositeMove, G-395).
+        return oldKind is not null && oldKind != Composite && oldKind == newKind && !string.Equals(oldType, newType, StringComparison.Ordinal)
             ? oldIsArray ? "text[]" : "text"
             : null;
+    }
+
+    /// <summary>The columns of the table that move from one composite type to another (G-395), each with how its value is rebuilt.</summary>
+    public IReadOnlyDictionary<string, CompositeColumnMove> CompositeMovesOf(TableDefinition oldTable, TableDefinition newTable)
+    {
+        ArgumentNullException.ThrowIfNull(oldTable);
+        ArgumentNullException.ThrowIfNull(newTable);
+
+        var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
+        Dictionary<string, CompositeColumnMove>? moves = null;
+        foreach (var newColumn in newTable.Columns)
+        {
+            var oldName = string.IsNullOrWhiteSpace(newColumn.RenamedFrom) || oldColumns.ContainsKey(newColumn.Name) ? newColumn.Name : newColumn.RenamedFrom!;
+            if (oldColumns.TryGetValue(oldName, out var oldColumn) && CompositeMove(oldColumn, newColumn) is { } move)
+            {
+                (moves ??= new Dictionary<string, CompositeColumnMove>(PgProj.Parser.SqlIdentifiers.NameComparer))[newColumn.Name] = move;
+            }
+        }
+
+        return moves ?? CompositeColumnMove.Empty;
+    }
+
+    /// <summary>
+    /// How a column moving from one composite type to another (either written as a domain over it, alone or as an array) is rebuilt by field name (G-395), or
+    /// null when the move is not between two different composite types (it has a cast, or goes through <see cref="For"/>). <paramref name="oldColumnType"/> is the
+    /// column's type as the move's function takes it, when not as the database's model writes it (a composite type's rebuild renames the old type, G-119).
+    /// </summary>
+    public CompositeColumnMove? CompositeMove(ColumnDefinition oldColumn, ColumnDefinition newColumn, string? oldColumnType = null)
+    {
+        ArgumentNullException.ThrowIfNull(oldColumn);
+        ArgumentNullException.ThrowIfNull(newColumn);
+
+        var (oldKind, oldKey, oldIsArray, oldComposite) = Underlying(oldColumn.DataType, oldColumn.ArrayDimensions > 0, oldColumn.ReferencedTypes, _oldTypes);
+        var (newKind, newKey, newIsArray, newComposite) = Underlying(newColumn.DataType, newColumn.ArrayDimensions > 0, newColumn.ReferencedTypes, _newTypes);
+        if (oldKind != Composite || newKind != Composite || oldIsArray != newIsArray || oldComposite is null || newComposite is null
+            || string.Equals(oldKey, newKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var problems = new List<string>();
+        var row = Row(oldComposite, newComposite, 0, problems);
+        var newColumnType = CreateOperation.BuildColumnTypeSql(newColumn);
+        return new CompositeColumnMove
+        {
+            Row = row,
+            IsArray = oldIsArray,
+            OldTypeName = DisplayName(oldComposite),
+            NewTypeName = DisplayName(newComposite),
+            OldColumnType = oldColumnType ?? CreateOperation.BuildColumnTypeSql(oldColumn),
+            ElementType = newColumn.ArrayDimensions > 0 ? StripArray(newColumnType) : EnumSwapSql.Qualify(newComposite.SchemaName, newComposite.Name),
+            Function = EnumSwapSql.Qualify(newComposite.SchemaName, CompositeSwapOperation.MoveFunctionName(newComposite.Name)),
+            Problem = problems.Count == 0 ? null : string.Join("; ", problems),
+        };
+    }
+
+    /// <summary>
+    /// How a value of the composite type <paramref name="oldType"/> is rebuilt as <paramref name="newType"/>: each of the new type's fields from the old field of
+    /// its name, or NULL. A field whose old and new types are two different composite types (or domains over them) is rebuilt by name in turn; one that is an
+    /// array of two composite types whose fields do not line up cannot be (a subquery would be needed), and is added to <paramref name="problems"/>.
+    /// </summary>
+    public CompositeRow Row(TypeDefinition oldType, TypeDefinition newType, int depth, List<string> problems)
+    {
+        ArgumentNullException.ThrowIfNull(oldType);
+        ArgumentNullException.ThrowIfNull(newType);
+        ArgumentNullException.ThrowIfNull(problems);
+
+        var oldFields = oldType.CompositeFields.ToDictionary(static field => field.Name, StringComparer.Ordinal);
+        var fields = new List<CompositeFieldSource>();
+        foreach (var newField in newType.CompositeFields)
+        {
+            if (!oldFields.TryGetValue(newField.Name, out var oldField))
+            {
+                fields.Add(new CompositeFieldSource(newField.Name, null));
+                continue;
+            }
+
+            var (oldKind, oldKey, oldIsArray, oldNested) = Underlying(FieldTypeName(oldField), IsArrayField(oldField), oldType.ReferencedTypes, _oldTypes);
+            var (newKind, newKey, newIsArray, newNested) = Underlying(FieldTypeName(newField), IsArrayField(newField), newType.ReferencedTypes, _newTypes);
+            if (oldKind != Composite || newKind != Composite || oldNested is null || newNested is null || string.Equals(oldKey, newKey, StringComparison.Ordinal)
+                || depth >= MaxDomainDepth)
+            {
+                // The same type on both sides (its text reads the same), or not two composite types: read through text, as every field was before G-395.
+                fields.Add(new CompositeFieldSource(newField.Name, oldField.Name));
+                continue;
+            }
+
+            var nested = Row(oldNested, newNested, depth + 1, problems);
+            if (oldIsArray || newIsArray)
+            {
+                if (oldIsArray != newIsArray || !nested.LinesUp)
+                {
+                    problems.Add($"its field \"{newField.Name}\" is an array of the composite type {DisplayName(oldNested)} that becomes {DisplayName(newNested)}, "
+                        + "whose fields do not line up by name and order, and pgproj does not rebuild an array inside a composite value");
+                }
+
+                fields.Add(new CompositeFieldSource(newField.Name, oldField.Name));
+                continue;
+            }
+
+            var nestedType = Resolve(FieldTypeName(newField)!, newType.ReferencedTypes, _newTypes)!;
+            fields.Add(new CompositeFieldSource(newField.Name, oldField.Name) { Nested = nested, NestedType = EnumSwapSql.Qualify(nestedType.SchemaName, nestedType.Name) });
+        }
+
+        return new CompositeRow([.. oldType.CompositeFields.Select(static field => field.Name)], fields);
+    }
+
+    private static string DisplayName(TypeDefinition type) => type.SchemaName is null ? type.Name : $"{type.SchemaName}.{type.Name}";
+
+    /// <summary>A field's type without its array brackets, as the types it references name it.</summary>
+    private static string? FieldTypeName(CompositeTypeFieldDefinition field)
+    {
+        var name = field.DataType ?? field.RawType;
+        return name is null ? null : StripArray(name);
+    }
+
+    private static bool IsArrayField(CompositeTypeFieldDefinition field) => (field.DataType ?? field.RawType ?? string.Empty).TrimEnd().EndsWith(']');
+
+    /// <summary>A type's name without the array brackets after it (<c>c1[]</c>, <c>c1[3][]</c>).</summary>
+    private static string StripArray(string type)
+    {
+        var text = type.TrimEnd();
+        while (text.EndsWith(']'))
+        {
+            var open = text.LastIndexOf('[');
+            if (open < 0)
+            {
+                break;
+            }
+
+            text = text[..open].TrimEnd();
+        }
+
+        return text;
     }
 
     /// <summary>
@@ -138,45 +276,48 @@ internal sealed class ColumnTextCasts
     }
 
     /// <summary>
-    /// What the column holds under its domains: the kind (<c>enum</c>, <c>range</c>, or <c>multirange</c>, null for anything else), that type's key or name, and
-    /// whether the column or a domain on the way is an array.
+    /// What a column (or a composite field) holds under its domains: the kind (<c>enum</c>, <c>range</c>, <c>multirange</c>, or <c>composite</c>, null for
+    /// anything else), that type's key or name, whether the column or a domain on the way is an array, and the composite type itself.
     /// </summary>
-    private static (string? Kind, string? Type, bool IsArray) Underlying(ColumnDefinition column, IReadOnlyDictionary<string, TypeDefinition> types)
+    private static (string? Kind, string? Type, bool IsArray, TypeDefinition? Composite) Underlying(
+        string? name,
+        bool isArray,
+        IReadOnlyList<string> references,
+        IReadOnlyDictionary<string, TypeDefinition> types)
     {
-        var isArray = column.ArrayDimensions > 0;
-        var name = column.DataType;
-        var references = column.ReferencedTypes;
         for (var depth = 0; depth < MaxDomainDepth && !string.IsNullOrWhiteSpace(name); depth++)
         {
             var type = Resolve(name, references, types);
             var builtIn = type is null ? BuiltInName(name) : null;
             if (builtIn is not null && BuiltInRanges.Contains(builtIn))
             {
-                return ("range", builtIn, isArray);
+                return ("range", builtIn, isArray, null);
             }
 
             if (builtIn is not null && BuiltInMultiranges.Contains(builtIn))
             {
-                return ("multirange", builtIn, isArray);
+                return ("multirange", builtIn, isArray, null);
             }
 
             switch (type)
             {
                 case { IsEnum: true }:
-                    return ("enum", type.Key, isArray);
+                    return ("enum", type.Key, isArray, null);
                 case { RangeOptions: not null }:
-                    return ("range", type.Key, isArray);
+                    return ("range", type.Key, isArray, null);
                 case not null when SqlOperation.IsDomain(type):
                     isArray |= type.DomainBaseTypeArrayDimensions > 0;
                     name = type.DomainBaseType;
                     references = type.ReferencedTypes;
                     continue;
+                case { IsComposite: true } or { CompositeFields.Count: > 0 }:
+                    return (Composite, type.Key, isArray, type);
                 default:
-                    return (null, null, false);
+                    return (null, null, false, null);
             }
         }
 
-        return (null, null, false);
+        return (null, null, false, null);
     }
 
     /// <summary>The built-in type a name stands for (<c>int4range</c> for <c>pg_catalog.int4range</c>), or null when it is qualified with another schema.</summary>
