@@ -73,6 +73,19 @@ public static class GrantExpansion
         => RoutineObjectName(procedure.Name, ArgumentTypes(procedure.Signature));
 
     /// <summary>
+    /// The <see cref="RoutineObjectName(string, IEnumerable{string?})"/> of a declared aggregate, which a grant names as a function (<c>ON FUNCTION app.ag(int)</c>,
+    /// G-369): its argument types, without <c>VARIADIC</c>.
+    /// </summary>
+    public static string RoutineObjectName(AggregateDefinition aggregate)
+    {
+        ArgumentNullException.ThrowIfNull(aggregate);
+
+        return RoutineObjectName(
+            aggregate.Name,
+            aggregate.Arguments.Select(static argument => argument.StartsWith("VARIADIC ", StringComparison.OrdinalIgnoreCase) ? argument["VARIADIC ".Length..].Trim() : argument));
+    }
+
+    /// <summary>
     /// The atoms <paramref name="grant"/> stands for in <paramref name="model"/>, which supplies the objects an <c>ALL ... IN SCHEMA</c>
     /// grant covers. Default privileges without <c>FOR ROLE</c> are the connected role's, so <c>FOR ROLE</c> naming
     /// <paramref name="connectedRole"/> is the same grant as none.
@@ -223,6 +236,12 @@ public static class GrantExpansion
             foreach (var function in model.Functions.Values.Where(function => SameSchema(function.SchemaName, schemaName)))
             {
                 yield return (ObjectTarget("function", function.SchemaName, RoutineObjectName(function)), RoutinePrivileges);
+            }
+
+            // ALL FUNCTIONS covers aggregates too, as PostgreSQL does (G-388); they are granted as functions, and not procedures.
+            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => SameSchema(aggregate.SchemaName, schemaName)))
+            {
+                yield return (ObjectTarget("function", aggregate.SchemaName, RoutineObjectName(aggregate)), RoutinePrivileges);
             }
         }
         else if (objectKey.StartsWith("default ", StringComparison.OrdinalIgnoreCase))

@@ -133,7 +133,8 @@ public sealed partial class LiveDatabaseModelLoader
                    count(*) as object_count
             from pg_catalog.pg_proc proc
             inner join pg_catalog.pg_namespace ns on ns.oid = proc.pronamespace
-            where proc.prokind in ('f', 'w')
+            -- ALL FUNCTIONS covers aggregates too (G-388).
+            where proc.prokind in ('f', 'w', 'a')
               and not exists (select 1 from pg_catalog.pg_depend ext_dep where ext_dep.classid = 'pg_catalog.pg_proc'::regclass and ext_dep.objid = proc.oid and ext_dep.deptype = 'e')
               -- A range type's constructor functions and its multirange's are created with the type (G-69).
               and not exists (select 1 from pg_catalog.pg_depend int_dep where int_dep.classid = 'pg_catalog.pg_proc'::regclass and int_dep.objid = proc.oid and int_dep.deptype = 'i' and int_dep.refclassid = 'pg_catalog.pg_type'::regclass)
@@ -175,7 +176,8 @@ public sealed partial class LiveDatabaseModelLoader
             from pg_catalog.pg_proc proc
             inner join pg_catalog.pg_namespace ns on ns.oid = proc.pronamespace
             cross join lateral pg_catalog.aclexplode(proc.proacl) acl
-            where proc.prokind in ('f', 'w', 'p')
+            -- An aggregate is granted as a function (G-388).
+            where proc.prokind in ('f', 'w', 'a', 'p')
               and acl.grantee <> proc.proowner
               and not exists (select 1 from pg_catalog.pg_depend ext_dep where ext_dep.classid = 'pg_catalog.pg_proc'::regclass and ext_dep.objid = proc.oid and ext_dep.deptype = 'e')
               -- A range type's constructor functions and its multirange's are created with the type (G-69).

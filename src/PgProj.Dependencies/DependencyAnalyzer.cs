@@ -522,6 +522,12 @@ public sealed class DependencyAnalyzer
             {
                 dependencyIds.Add(function.Key);
             }
+
+            // ALL FUNCTIONS covers aggregates too (G-369).
+            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => InSchema(aggregate.SchemaName)))
+            {
+                dependencyIds.Add(aggregate.Key);
+            }
         }
         else if (objectKey.StartsWith("foreign data wrapper:", StringComparison.Ordinal) || objectKey.StartsWith("server:", StringComparison.Ordinal))
         {

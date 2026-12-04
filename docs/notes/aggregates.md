@@ -31,8 +31,9 @@ An aggregate cannot be altered, so any change is a drop and a create.
 
 - The aggregates PostgreSQL ships and one an extension owns are left alone. When `schemas` is set, only the aggregates in one of those schemas are
   managed.
-- `DROP AGGREGATE`, `ALTER AGGREGATE`, and `COMMENT ON AGGREGATE` are warned about and ignored, and an aggregate's comment and privileges are not read.
-  Its owner is: see [Owners](owners.md).
+- `DROP AGGREGATE`, `ALTER AGGREGATE`, and `COMMENT ON AGGREGATE` are warned about and ignored, and an aggregate's comment is not read. Its `GRANT`s are
+  read (`ON ALL FUNCTIONS IN SCHEMA` covers aggregates: see [routine privileges](routine-privileges.md#aggregates)); a `REVOKE ... FROM PUBLIC` on one is not.
+  Its owner is read too: see [Owners](owners.md).
 - A hypothetical-set aggregate needs a function written in C, which pgproj does not deploy, so this kind is not tested against a server.
 
 ---

@@ -196,7 +196,7 @@ internal static class PublicGrants
 
         if (objectKey.StartsWith("all functions in schema:", StringComparison.Ordinal))
         {
-            return live.Functions.Values.Any(function => InSchema(function.SchemaName));
+            return live.Functions.Values.Any(function => InSchema(function.SchemaName)) || live.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName));
         }
 
         if (grant.ObjectName is null)

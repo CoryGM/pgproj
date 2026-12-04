@@ -59,7 +59,17 @@ privileges](default-privileges.md#revoking-publics-default-for-new-objects).
 
 A routine whose privileges were never changed has the default and nothing is written; one without `PUBLIC`'s `EXECUTE` is read as `REVOKE ALL ON
 FUNCTION|PROCEDURE ... FROM PUBLIC`, which `init` writes in the routine's own file. With `excludeGrants`, a routine dropped and created again gets back the
-privileges the database had ([excluding grants and owners](excluding-grants-and-owners.md)). Aggregates' privileges are not read.
+privileges the database had ([excluding grants and owners](excluding-grants-and-owners.md)). Aggregates' `GRANT`s are read, but not a `REVOKE ... FROM PUBLIC` on
+one.
+
+## Aggregates
+
+PostgreSQL grants an aggregate as a function (`GRANT EXECUTE ON FUNCTION app.total(integer) TO reader`), and `GRANT ... ON ALL FUNCTIONS IN SCHEMA app`
+covers the schema's aggregates as well as its functions, but not its procedures. pgproj reads it the same way, so such a grant is on each aggregate, `diff`
+reports no difference once it is deployed, and a second `publish` has nothing to do. Before pgproj 0.4.0 the grant was applied to the functions only, and
+what `diff` knew of who may run an aggregate did not match the database's. `GRANT ... ON ALL PROCEDURES IN SCHEMA` and `ON ALL ROUTINES IN SCHEMA` are not
+read (a warning says so): grant on each procedure by name, or use `ON ALL FUNCTIONS` for the functions and aggregates. In PostgreSQL `ON ALL ROUTINES` is all
+three kinds, and `ALTER DEFAULT PRIVILEGES ... ON FUNCTIONS` (or `ON ROUTINES`) applies to the aggregates and procedures created afterwards.
 
 ---
 

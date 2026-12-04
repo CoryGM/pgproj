@@ -58,6 +58,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   column of the other table's row type, a function calling the other) made `build`, `diff`, and `publish` fail with a dependency cycle that does not
   exist. A real cycle among such names was reported for only one of them. And of two objects named alike that `publish` drops and creates again (two
   indexes `ix` and `"IX"` on a materialized view being changed), only one was created again: the other was lost with the view.
+- **`GRANT ... ON ALL FUNCTIONS IN SCHEMA` now covers the schema's aggregates,** as it does in PostgreSQL (procedures it does not cover). pgproj had applied
+  it to functions only, so what it knew of who may run an aggregate differed from the database's. A grant on an aggregate is now read from the database
+  too, so after `publish` the aggregate has the grant, `diff` reports no change, and a second `publish` does nothing; the grant is written after the
+  aggregates it covers. `ON ALL PROCEDURES` and `ON ALL ROUTINES` are still not read, and a warning says so.
 - **A default that names a type whose name differs only in letter case no longer loses its dependency:** a column of `mood` whose default is
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
