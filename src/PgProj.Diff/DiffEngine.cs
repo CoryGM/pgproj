@@ -1086,7 +1086,11 @@ public sealed class DiffEngine
 
         // The key's order is significant (PARTITION BY RANGE (a, b) is not PARTITION BY RANGE (b, a)), so this is positional,
         // not a set comparison, the same reasoning as an index's key columns.
-        if (!SamePartitionKey(oldTable.PartitionKeyElements, _oldModel, oldTable.SchemaName, newTable.PartitionKeyElements, _newModel, newTable.SchemaName))
+        // G-365: PostgreSQL's renderings of both keys decide when both tables have one; otherwise each element, an expression by its canonical tree.
+        var samePartitionKey = oldTable.ServerRenderedPartitionKey is not null && newTable.ServerRenderedPartitionKey is not null
+            ? string.Equals(oldTable.ServerRenderedPartitionKey, newTable.ServerRenderedPartitionKey, StringComparison.Ordinal)
+            : SamePartitionKey(oldTable.PartitionKeyElements, _oldModel, oldTable.SchemaName, newTable.PartitionKeyElements, _newModel, newTable.SchemaName);
+        if (!samePartitionKey)
         {
             AddOrUpdateDetail(details, nameof(TableDefinition.PartitionKeyElements), oldTable.PartitionKeyElements.Select(static element => element.ToSql()).ToArray(), newTable.PartitionKeyElements.Select(static element => element.ToSql()).ToArray());
         }
@@ -2555,12 +2559,21 @@ public sealed class DiffEngine
         string? secondSchema)
         => first.Count == second.Count
             && first.Zip(second, (a, b) =>
-                string.Equals(a.Name ?? a.RawExpression ?? string.Empty, b.Name ?? b.RawExpression ?? string.Empty, StringComparison.Ordinal)
+                SamePartitionKeyColumnOrExpression(a, b)
                 && CollationNames.Same(a.CollationName, firstModel, firstSchema, b.CollationName, secondModel, secondSchema)
                 && string.Equals(
                     string.IsNullOrWhiteSpace(a.OperatorClassName) ? string.Empty : CollationNames.Plain(OperatorClassNames.Comparison(a.OperatorClassName)),
                     string.IsNullOrWhiteSpace(b.OperatorClassName) ? string.Empty : CollationNames.Plain(OperatorClassNames.Comparison(b.OperatorClassName)),
                     StringComparison.Ordinal)).All(static same => same);
+
+    /// <summary>
+    /// The same column, or the same expression: by the canonical tree of each when both have one (G-365), since <c>pg_get_partkeydef</c> prints the stored tree
+    /// with its own parentheses and casts; otherwise as written.
+    /// </summary>
+    private static bool SamePartitionKeyColumnOrExpression(PgProj.Parser.PartitionKeyElementNode first, PgProj.Parser.PartitionKeyElementNode second)
+        => first.NormalizedExpression is not null && second.NormalizedExpression is not null
+            ? string.Equals(first.NormalizedExpression, second.NormalizedExpression, StringComparison.Ordinal)
+            : string.Equals(first.Name ?? first.RawExpression ?? string.Empty, second.Name ?? second.RawExpression ?? string.Empty, StringComparison.Ordinal);
 
     // An operator class option is compared like a storage parameter: spaces around "=" and quotes around the value do not matter (G-239), since
     // pg_get_indexdef prints siglen='1' for what the author wrote as siglen = 1.

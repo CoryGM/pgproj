@@ -27,6 +27,15 @@ public sealed record PartitionKeyElementNode(string? Name, string? RawExpression
         init => _expressionAst = new PlaceSlot<string>(value);
     }
 
+    /// <summary>An expression key's parse tree (pg_query's <c>PartitionElem</c>: the expression, its <c>COLLATE</c>, and its operator class), for its comparison form (G-365); null for a column key.</summary>
+    public string? ElementAst { get; init; }
+
+    /// <summary>
+    /// The expression's comparison form (G-365), from <see cref="ElementAst"/> through <see cref="TriggerWhenConditionCanonicalizer"/>, set by the
+    /// normalization pass; null for a column key or when there is no tree. The written <see cref="RawExpression"/> stays what is deployed.
+    /// </summary>
+    public string? NormalizedExpression { get; init; }
+
     /// <summary>The element as SQL: the column or expression, then <c>COLLATE</c> and the operator class when it states them (G-240). <paramref name="quoteName"/> quotes a collation or operator class name.</summary>
     public string ToSql(Func<string, string>? quoteName = null)
     {

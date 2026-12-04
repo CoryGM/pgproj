@@ -42,6 +42,15 @@ deployed as written and compared element by element: the database's `pg_catalog.
 project states one, and a class in `pg_catalog` or `public` is the same with or without its schema. A key written with an expression keeps its `COLLATE`
 as part of the expression's text.
 
+**A key written with an expression** (`PARTITION BY LIST ((lower(name)))`, `RANGE (date_trunc('month', ts))`) is deployed as written and compared as
+PostgreSQL stores it: `diff` and `publish` put the project's key on a temporary copy of the database's table, in a transaction that is always rolled
+back, and compare what `pg_get_partkeydef` prints for both (see [Locks `diff` takes](locks.md#locks-diff-takes)). So the parentheses PostgreSQL adds or
+drops, the case of a function name, spacing, and the cast it gives a constant (`'month'::text`, `'english'::regconfig`) are no change, while another
+expression, collation, or operator class is. When the server cannot render the project's key (it uses something the database does not have yet, or the
+table's lock is not granted in time), each expression is compared by its parsed form, which sees the same spellings as one, but not a key PostgreSQL
+stores as a column (`((name))`) or a `COLLATE` it moves out of the expression: those read as changed until the key can be rendered. A changed key has no
+`ALTER`: `publish` refuses it, as before.
+
 **A partition's element list** gives the columns it takes from its parent options of its own, and constraints:
 
 ```sql

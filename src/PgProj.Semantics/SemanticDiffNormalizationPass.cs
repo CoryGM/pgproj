@@ -87,6 +87,7 @@ internal sealed class SemanticDiffNormalizationPass
                 };
 
                 normalizedTable = NormalizeColumns(model, normalizedTable);
+                normalizedTable = NormalizePartitionKey(model, normalizedTable);
                 normalizedTable = NormalizeConstraints(normalizedTable);
                 normalizedTable = NormalizeIndexes(normalizedTable);
                 ReportDuplicateColumns(normalizedTable, diagnostics);
@@ -95,6 +96,26 @@ internal sealed class SemanticDiffNormalizationPass
             .ToArray();
 
         ReplaceDefinitions(tables, normalizedTables);
+    }
+
+    /// <summary>
+    /// The comparison form of each expression in a <c>PARTITION BY</c> key (G-365), built from its tree with the column types of the table, as an index key
+    /// expression's is: <c>pg_get_partkeydef</c> prints the stored tree, with its own parentheses, case, and spacing, and a <c>::text</c> or <c>::regconfig</c> on a
+    /// string constant. The written expression stays what is deployed.
+    /// </summary>
+    private static TableDefinition NormalizePartitionKey(DatabaseModel model, TableDefinition table)
+    {
+        if (!table.PartitionKeyElements.Any(static element => element.ElementAst is not null))
+        {
+            return table;
+        }
+
+        return table with
+        {
+            PartitionKeyElements = [.. table.PartitionKeyElements.Select(element => element.ElementAst is null
+                ? element
+                : element with { NormalizedExpression = TriggerWhenConditionCanonicalizer.Canonicalize(element.ElementAst, name => ColumnBaseType(model, table, name)) })],
+        };
     }
 
     private TableDefinition NormalizeColumns(DatabaseModel model, TableDefinition table)

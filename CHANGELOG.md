@@ -129,6 +129,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **A partition key written as an expression converges:** `PARTITION BY LIST ((lower(name)))`, `RANGE (date_trunc('month', ts))`, `LIST ((id+1))`, or a
+  key that uses an operator or a text search configuration was compared as written against what PostgreSQL prints, so `diff` reported the key changed
+  after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
+  renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
+  expression is still a change.
 - **A column moved to a type that only case or quoting sets apart is retyped:** a column's type was compared with letter case ignored, so moving it
   from `"Mood"` to `mood`, from `"S".m` to `s.m`, from `"Mood"[]` to `mood[]`, or from your own `"Text"` or `"Integer"` to the built-in `text` or
   `integer` showed no change in `diff`, and `publish` left the column on the old type (or, with `NOT NULL` added at the same time, made only that change).

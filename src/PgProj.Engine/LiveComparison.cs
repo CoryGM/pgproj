@@ -67,6 +67,7 @@ internal sealed class LiveComparison
         await RenderProjectViewsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectRoutineBodiesAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectPartitionBoundsAsync(connection, projectModel, liveModel, cancellationToken);
+        await RenderProjectPartitionKeysAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectDefaultsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectGeneratedExpressionsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectIndexPredicatesAsync(connection, projectModel, liveModel, cancellationToken);
@@ -181,6 +182,9 @@ internal sealed class LiveComparison
 
     public Task RenderProjectPartitionBoundsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
         => new ServerPartitionBoundRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
+
+    public Task RenderProjectPartitionKeysAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
+        => new ServerPartitionKeyRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectDefaultsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
         => new ServerDefaultRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);

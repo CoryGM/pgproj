@@ -265,7 +265,9 @@ public sealed partial class PgQueryParser
                 var text = TableStorageTextReader.ReadOptions(statementSql, [location - statementOffset]).SingleOrDefault();
                 if (text is not null)
                 {
-                    keyElements.Add(new PartitionKeyElementNode(null, text) { ExpressionAst = keyExpression.GetRawText() });
+                    // The element's tree too (its expression, COLLATE, and operator class), for the comparison form (G-365): the text keeps the parentheses and
+                    // spelling the author wrote. The expression's own tree is what it names, for its dependencies (G-371).
+                    keyElements.Add(new PartitionKeyElementNode(null, text) { ExpressionAst = keyExpression.GetRawText(), ElementAst = partitionElem.GetRawText() });
                 }
             }
         }

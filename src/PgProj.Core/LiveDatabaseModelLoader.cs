@@ -98,6 +98,7 @@ public sealed partial class LiveDatabaseModelLoader
 
             ServerViewRenderer.AttachLiveRenderings(model, views);
             ServerPartitionBoundRenderer.AttachLiveRenderings(model, tables);
+            ServerPartitionKeyRenderer.AttachLiveRenderings(model, tables);
             ServerDefaultRenderer.AttachLiveRenderings(model, tables);
             ServerGeneratedExpressionRenderer.AttachLiveRenderings(model, tables);
             ServerIndexPredicateRenderer.AttachLiveRenderings(model, indexes);
