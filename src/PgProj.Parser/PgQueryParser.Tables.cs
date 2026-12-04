@@ -782,8 +782,11 @@ public sealed partial class PgQueryParser
     /// </summary>
     private static string? TryGetRenamedFromAnnotation(JsonElement element, string statementSql)
     {
-        if (!TryGetDirectInt32Property(element, "location", out var location)
-            || location <= 0
+        // The column's location counts from the start of the parsed text, not of this statement (G-359): without the statement's offset, a table after anything
+        // else in its file had the wrong lines read for its annotations.
+        var statementOffset = s_context is { } context && string.Equals(context.StatementSql, statementSql, StringComparison.Ordinal) ? context.StatementOffset : 0;
+        if (!TryGetDirectInt32Property(element, "location", out var absoluteLocation)
+            || absoluteLocation - statementOffset is not (> 0 and var location)
             || location > statementSql.Length)
         {
             return null;

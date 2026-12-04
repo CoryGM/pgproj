@@ -161,14 +161,13 @@ public sealed class RenderingLockTimeoutEndToEndTests
             var connectionString = ConnectionStringFor(databaseName);
             var projectFile = ProjectFile(projectDirectory);
             const string Trigger = "CREATE TRIGGER a_t AFTER UPDATE ON public.a FOR EACH ROW WHEN ((OLD.n, OLD.m) IS DISTINCT FROM (NEW.n, NEW.m)) EXECUTE FUNCTION public.on_change();\n";
-            WriteSchema(projectDirectory, "CREATE TABLE public.a (id int PRIMARY KEY, n int, m int, x int, y int, z int);\n" + Function + Trigger + "CREATE VIEW public.v AS SELECT id, x, y, z FROM public.a;\n");
+            WriteSchema(projectDirectory, Function + "CREATE TABLE public.a (id int PRIMARY KEY, n int, m int, x int, y int, z int);\n" + Trigger + "CREATE VIEW public.v AS SELECT id, x, y, z FROM public.a;\n");
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
 
-            // The project renames three columns of a; the view uses the new names. The table is the file's first statement: a rename annotation in a table
-            // after another statement or a comment is not read (a gap of its own).
-            WriteSchema(projectDirectory, "CREATE TABLE public.a (id int PRIMARY KEY, n int, m int,\n  -- @renamed-from: x\n  x2 int,\n  -- @renamed-from: y\n  y2 int,\n  -- @renamed-from: z\n  z2 int);\n"
-                + Function + Trigger + "CREATE VIEW public.v AS SELECT id, x2, y2, z2 FROM public.a;\n");
+            // The project renames three columns of a; the view uses the new names.
+            WriteSchema(projectDirectory, Function + "CREATE TABLE public.a (id int PRIMARY KEY, n int, m int,\n  -- @renamed-from: x\n  x2 int,\n  -- @renamed-from: y\n  y2 int,\n  -- @renamed-from: z\n  z2 int);\n"
+                + Trigger + "CREATE VIEW public.v AS SELECT id, x2, y2, z2 FROM public.a;\n");
 
             // Held for the whole diff: the first rename waits 3 seconds and gives up; the other two renames and the trigger on a are not waited for (each
             // rename waiting would take 9 seconds, and the trigger 3 more).

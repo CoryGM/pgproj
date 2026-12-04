@@ -21,6 +21,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
+  thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
+  column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused
+  it without `--allow-destructive` or, with it, lost the column's data. The warning for a mistyped annotation had the same fault.
 - **`diff` no longer stalls a busy database:** to compare what PostgreSQL rewrites, `diff` and `publish` create the project's objects on the target in a
   transaction that is rolled back, and rendering a rule or a policy locked its table until the whole comparison ended, waiting as long as it took to get
   the lock. Each rule, policy, and trigger is now rendered in a transaction of its own, and every rendering waits at most 2 seconds for a lock; an object
