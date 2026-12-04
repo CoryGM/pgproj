@@ -22,7 +22,8 @@ public sealed class ColumnTypeCaseEndToEndTests
         CREATE DOMAIN s.m AS text;
         """;
 
-    // Domains, since PostgreSQL has no cast from one enum to another: a move between two enums fails whatever their names (reported apart from G-362).
+    // Domains: when this was written a move between two enums failed whatever their names, since PostgreSQL has no cast from one enum to another. G-389
+    // moves it through text; EnumColumnRetypeEndToEndTests covers "Mood" to mood.
     private const string RetypeTypes = """
         CREATE DOMAIN public."Mood" AS text;
         CREATE DOMAIN public.mood AS text;

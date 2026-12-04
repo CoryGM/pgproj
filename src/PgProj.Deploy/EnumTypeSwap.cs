@@ -7,7 +7,17 @@ namespace PgProj.Deploy;
 /// <summary>A column moved to a rebuilt type: an enum's by <see cref="EnumSwapOperation"/> (G-191), a composite's by <see cref="CompositeSwapOperation"/> (G-119).</summary>
 /// <param name="DefaultExpression">The project's default for the column, set again after the move; null when it has none.</param>
 /// <param name="HasLiveDefault">True when the database's column has a default, which is dropped before the move (PostgreSQL cannot cast it automatically).</param>
-public sealed record EnumSwapColumn(string? SchemaName, string TableName, string ColumnName, bool IsArray, string? DefaultExpression, bool HasLiveDefault);
+public sealed record EnumSwapColumn(string? SchemaName, string TableName, string ColumnName, bool IsArray, string? DefaultExpression, bool HasLiveDefault)
+{
+    /// <summary>
+    /// The type the project gives a column it moves off an enum being rebuilt (G-389), as written; null when the column stays on the type. The rebuild moves the
+    /// column straight to it, and the table's alter leaves it.
+    /// </summary>
+    public string? MovedToType { get; init; }
+
+    /// <summary>The type a column moved off the enum goes through on its way to <see cref="MovedToType"/> (<c>text</c> or <c>text[]</c>), or null when it has a cast.</summary>
+    public string? MovedThrough { get; init; }
+}
 
 /// <summary>
 /// The first half of a type's swap, an enum's (G-191, the user's design of 2026-11-09) or a composite's (G-119): the type the database has is renamed out of the way, to
@@ -43,7 +53,7 @@ public sealed record class EnumSwapRenameOperation : SqlOperation
 /// The second half of an enum type's swap (G-191), right after the project's <c>CREATE TYPE</c>: each column that used the type is moved to the new one
 /// through its text (<c>USING c::text::t</c>, <c>c::text[]::t[]</c> for an array), its default dropped first and set again after, and the old type is
 /// dropped. A row that holds a label the new type does not have fails the move: the statement is in a <c>DO</c> block that says so in words, naming the
-/// column and the type, and the transaction is rolled back.
+/// column and the type, and the transaction is rolled back. A column the project moves off the type goes straight to its new type instead (G-389).
 /// </summary>
 public sealed record class EnumSwapOperation : SqlOperation
 {
@@ -69,18 +79,34 @@ public sealed record class EnumSwapOperation : SqlOperation
                 statements.Add($"ALTER TABLE {table} ALTER COLUMN {name} DROP DEFAULT;");
             }
 
-            var (newType, viaText) = column.IsArray ? ($"{type}[]", "text[]") : (type, "text");
             var columnText = EnumSwapSql.Literal($"{(column.SchemaName is null ? string.Empty : column.SchemaName + ".")}{column.TableName}.{column.ColumnName}");
-            var typeText = EnumSwapSql.Literal($"{(SchemaName is null ? string.Empty : SchemaName + ".")}{TypeName}");
-            statements.Add(
-                "DO $pgproj$" + Environment.NewLine
-                + "BEGIN" + Environment.NewLine
-                + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {newType} USING {name}::{viaText}::{newType};" + Environment.NewLine
-                + "EXCEPTION WHEN invalid_text_representation THEN" + Environment.NewLine
-                + $"    RAISE EXCEPTION 'the column % holds a label the enum type % no longer has, so the type was not rebuilt: %', {columnText}, {typeText}, SQLERRM" + Environment.NewLine
-                + "        USING HINT = 'Change or delete those rows first (a pre-deploy script can), or keep the label.';" + Environment.NewLine
-                + "END" + Environment.NewLine
-                + "$pgproj$;");
+            if (column.MovedToType is { } movedTo)
+            {
+                // The project moves the column off the type (G-389): straight to its new type, as the table's alter would, rather than into the rebuilt type first.
+                statements.Add(
+                    "DO $pgproj$" + Environment.NewLine
+                    + "BEGIN" + Environment.NewLine
+                    + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {movedTo} USING {name}::{(column.MovedThrough is null ? string.Empty : column.MovedThrough + "::")}{movedTo};" + Environment.NewLine
+                    + "EXCEPTION WHEN invalid_text_representation THEN" + Environment.NewLine
+                    + $"    RAISE EXCEPTION 'the column % holds a value its new type % cannot take, so it was not moved: %', {columnText}, {EnumSwapSql.Literal(movedTo)}, SQLERRM" + Environment.NewLine
+                    + "        USING HINT = 'Change or delete those rows first (a pre-deploy script can), or keep the column''s type.';" + Environment.NewLine
+                    + "END" + Environment.NewLine
+                    + "$pgproj$;");
+            }
+            else
+            {
+                var (newType, viaText) = column.IsArray ? ($"{type}[]", "text[]") : (type, "text");
+                var typeText = EnumSwapSql.Literal($"{(SchemaName is null ? string.Empty : SchemaName + ".")}{TypeName}");
+                statements.Add(
+                    "DO $pgproj$" + Environment.NewLine
+                    + "BEGIN" + Environment.NewLine
+                    + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {newType} USING {name}::{viaText}::{newType};" + Environment.NewLine
+                    + "EXCEPTION WHEN invalid_text_representation THEN" + Environment.NewLine
+                    + $"    RAISE EXCEPTION 'the column % holds a label the enum type % no longer has, so the type was not rebuilt: %', {columnText}, {typeText}, SQLERRM" + Environment.NewLine
+                    + "        USING HINT = 'Change or delete those rows first (a pre-deploy script can), or keep the label.';" + Environment.NewLine
+                    + "END" + Environment.NewLine
+                    + "$pgproj$;");
+            }
             if (column.DefaultExpression is { } expression)
             {
                 statements.Add($"ALTER TABLE {table} ALTER COLUMN {name} SET DEFAULT {expression};");

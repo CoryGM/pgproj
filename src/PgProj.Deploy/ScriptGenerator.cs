@@ -32,6 +32,8 @@ public sealed partial class ScriptGenerator
         var removedChanges = changes.Removed.Where(static change => !IsColumnChange(change.Node)).ToArray();
         // The columns whose collation changed, from the column changes, for the table's alter to write (G-356).
         var recollatedColumns = ColumnCollationChanges.ByTable(changes.Modified);
+        // The kinds of the types each side's columns are of, for the moves PostgreSQL has no cast for, which go through text (G-389).
+        var textCasts = ColumnTextCasts.From(changes, graph);
 
         // A collation that something uses cannot be dropped to be created again (PostgreSQL refuses), so a change to one in use is not carried out (G-148).
         var changedCollationsInUse = FindChangedObjectsInUse(modifiedChanges, graph);
@@ -39,7 +41,7 @@ public sealed partial class ScriptGenerator
         // An enum type that loses or reorders a label under table columns is rebuilt under them instead (G-191); what else uses one keeps it refused.
         // typeSwaps holds the composite types rebuilt the same way too (G-119), below.
         var swapRefusals = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var typeSwaps = FindEnumSwaps(changedCollationsInUse, modifiedChanges, graph, swapRefusals);
+        var typeSwaps = FindEnumSwaps(changedCollationsInUse, modifiedChanges, graph, swapRefusals, textCasts);
         foreach (var (key, users) in changedCollationsInUse)
         {
             if (!typeSwaps.ContainsKey(key))
@@ -57,6 +59,16 @@ public sealed partial class ScriptGenerator
         {
             typeSwaps[key] = swap;
         }
+
+        // The columns an enum's rebuild moves straight to the new type the project gives them (G-389), by table: the table's alter leaves their type alone.
+        var swappedColumns = typeSwaps.Values
+            .SelectMany(static swap => swap.Columns)
+            .Where(static column => column.MovedToType is not null)
+            .GroupBy(static column => DatabaseModel.CreateKey(column.SchemaName, column.TableName), PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ToDictionary(
+                static group => group.Key,
+                static group => (IReadOnlySet<string>)group.Select(static column => column.ColumnName).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer),
+                PgProj.Parser.SqlIdentifiers.NameComparer);
 
         modifiedChanges = modifiedChanges
             .Where(change => (!changedCollationsInUse.ContainsKey(change.NodeId) || typeSwaps.ContainsKey(change.NodeId)) && !refusedComposites.Contains(change.NodeId))
@@ -355,7 +367,7 @@ public sealed partial class ScriptGenerator
                 }
                 else
                 {
-                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns);
+                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
                 }
             }
         }
@@ -390,7 +402,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns);
+            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
         }
 
         AddUnorderedOperations(operations, removedChanges.Where(change => !cascadedFunctions.Contains(change.NodeId)), orderedNodeIdSet, static removedChange => new DropOperation
@@ -779,7 +791,13 @@ public sealed partial class ScriptGenerator
     /// modified grant is redeployed as REVOKE-then-GRANT (see <see cref="AddModifiedGrantOperations"/>).
     /// All other kinds keep the existing alter path.
     /// </summary>
-    private static void AddModifiedOperations(ICollection<SqlOperation> operations, ModifiedChange modified, IReadOnlySet<string> replaceInPlace, IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns)
+    private static void AddModifiedOperations(
+        ICollection<SqlOperation> operations,
+        ModifiedChange modified,
+        IReadOnlySet<string> replaceInPlace,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
+        ColumnTextCasts textCasts,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> swappedColumns)
     {
         if (replaceInPlace.Contains(modified.NodeId))
         {
@@ -838,6 +856,8 @@ public sealed partial class ScriptGenerator
             NodeKind = modified.NodeKind,
             Change = modified,
             RecollatedColumns = modified.NewNode is TableDefinition table ? ColumnCollationChanges.Of(recollatedColumns, table) : ColumnCollationChanges.Empty,
+            TextCastColumns = modified.NewNode is TableDefinition newTable && modified.OldNode is TableDefinition oldTable ? textCasts.Of(oldTable, newTable) : ColumnTextCasts.Empty,
+            SwappedColumns = modified.NewNode is TableDefinition swappedTable ? ColumnCollationChanges.Of(swappedColumns, swappedTable) : ColumnCollationChanges.Empty,
         });
     }
 

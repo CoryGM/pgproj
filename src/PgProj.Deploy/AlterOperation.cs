@@ -10,11 +10,20 @@ public sealed record class AlterOperation : SqlOperation
     /// <summary>For a table, the columns whose collation the diff found changed (G-356): each is altered to the type it has with its new collation.</summary>
     public IReadOnlySet<string> RecollatedColumns { get; init; } = ColumnCollationChanges.Empty;
 
+    /// <summary>
+    /// For a table, the columns whose retype PostgreSQL has no cast for (G-389), each with the type its value goes through: <c>text</c>, or <c>text[]</c> for an array
+    /// (<see cref="ColumnTextCasts"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> TextCastColumns { get; init; } = ColumnTextCasts.Empty;
+
+    /// <summary>For a table, the columns a type's rebuild has already moved to their new type (G-389): the alter leaves their type alone.</summary>
+    public IReadOnlySet<string> SwappedColumns { get; init; } = ColumnCollationChanges.Empty;
+
     public override string GenerateSql()
         => Change.NewNode switch
         {
             SequenceDefinition sequence => GenerateAlterSequence(sequence, Change.Details),
-            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns),
+            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns),
             TypeDefinition newType when Change.OldNode is TypeDefinition oldType => GenerateAlterType(oldType, newType),
             IndexDefinition newIndex when Change.OldNode is IndexDefinition oldIndex => GenerateAlterIndex(oldIndex, newIndex, Change.Details),
             ViewDefinition newView => GenerateAlterView(Change.OldNode as ViewDefinition, newView),
@@ -625,7 +634,13 @@ public sealed record class AlterOperation : SqlOperation
         }
     }
 
-    private static string GenerateAlterTable(TableDefinition oldTable, TableDefinition newTable, IReadOnlyList<ModificationDetail> details, IReadOnlySet<string> recollatedColumns)
+    private static string GenerateAlterTable(
+        TableDefinition oldTable,
+        TableDefinition newTable,
+        IReadOnlyList<ModificationDetail> details,
+        IReadOnlySet<string> recollatedColumns,
+        IReadOnlyDictionary<string, string> textCastColumns,
+        IReadOnlySet<string> swappedColumns)
     {
         var qualifiedName = FormatQualifiedName(newTable.SchemaName, newTable.Name);
 
@@ -815,7 +830,12 @@ public sealed record class AlterOperation : SqlOperation
 
             var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
             // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356).
-            var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name));
+            // A column a type's rebuild has already moved to its new type is left alone (G-389).
+            var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
+            // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389). The database's default has no cast either,
+            // so it is dropped before the move and the project's is set after it.
+            var textCast = retyped && altersType ? textCastColumns.GetValueOrDefault(newColumn.Name) : null;
+            var defaultSetAside = false;
             if (altersType && newTable.PartitionKeyElements.Any(key => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(key.Name, newColumn.Name)))
             {
                 statements.Add($"-- TODO: Column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} is in its partition key and {(retyped ? "changed its type" : "changed its collation")}. PostgreSQL cannot alter a column of a partition key; recreate the partitioned table.");
@@ -827,8 +847,14 @@ public sealed record class AlterOperation : SqlOperation
                 // The collation is stated whenever the project states one: without it, PostgreSQL gives the column its new type's default collation (G-356).
                 // A column the project states none for takes that default, which is what it asks for. A collation change alone keeps the type, so needs no USING.
                 var collate = string.IsNullOrWhiteSpace(newColumn.CollationName) ? string.Empty : " COLLATE " + CreateOperation.QuoteDottedName(newColumn.CollationName);
+                if (textCast is not null && !oldColumn.IsGenerated && !string.IsNullOrWhiteSpace(oldColumn.RawDefaultExpression))
+                {
+                    statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP DEFAULT;");
+                    defaultSetAside = true;
+                }
+
                 statements.Add(retyped
-                    ? $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {quotedColumn}::{newType};"
+                    ? $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {quotedColumn}::{(textCast is null ? string.Empty : textCast + "::")}{newType};"
                     : $"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate};");
             }
 
@@ -856,7 +882,14 @@ public sealed record class AlterOperation : SqlOperation
             // PostgreSQL's rendering ('x'::text) of an unchanged default does not become a SET DEFAULT (G-56, G-102).
             var newDefault = newColumn.IsGenerated ? null : newColumn.RawDefaultExpression;
             var (oldComparableDefault, newComparableDefault) = ColumnDefinition.GetComparableDefaultExpressions(oldColumn, newColumn);
-            if (string.IsNullOrWhiteSpace(newColumn.IdentityGeneration)
+            if (defaultSetAside)
+            {
+                if (!string.IsNullOrWhiteSpace(newDefault))
+                {
+                    statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} SET DEFAULT {newDefault};");
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(newColumn.IdentityGeneration)
                 && string.IsNullOrWhiteSpace(oldColumn.IdentityGeneration)
                 && !string.Equals(oldComparableDefault, newComparableDefault, StringComparison.Ordinal))
             {

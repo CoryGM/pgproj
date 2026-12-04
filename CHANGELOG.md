@@ -158,6 +158,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
   renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
   expression is still a change.
+- **A column moved from one enum type to another is published:** `publish` wrote `ALTER COLUMN ... TYPE feeling USING "c"::feeling`, and PostgreSQL has
+  no cast from one enum type to another, so the publish failed with `cannot cast type mood to feeling` and rolled back. The column now moves through its
+  text (`USING "c"::text::feeling`, `"c"::text[]::feeling[]` for an array), also when either side is a domain over an enum, and its default is dropped
+  before the move and set again after. It is still a type change behind `--allow-destructive`, and a row holding a label the new type lacks stops the
+  publish with nothing applied. A move from one range type to another (`int4range` to `int8range`, a multirange to another) failed the same way and is
+  fixed the same way. A column moved off an enum type that the same publish rebuilds (one that loses a label) now goes straight to its new type, so a row
+  holding the dropped label no longer stops the publish. A move between two composite types is not changed: it still fails, since through text the
+  fields would be matched by position ([enum types](docs/notes/enum-types.md#moving-a-column-to-another-enum-type)).
 - **A column moved to a type that only case or quoting sets apart is retyped:** a column's type was compared with letter case ignored, so moving it
   from `"Mood"` to `mood`, from `"S".m` to `s.m`, from `"Mood"[]` to `mood[]`, or from your own `"Text"` or `"Integer"` to the built-in `text` or
   `integer` showed no change in `diff`, and `publish` left the column on the old type (or, with `NOT NULL` added at the same time, made only that change).

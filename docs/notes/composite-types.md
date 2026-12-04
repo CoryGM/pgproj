@@ -60,6 +60,11 @@ and rename the new one.
 
 Removing a field that a view reads fails on the server.
 
+A column moved from one composite type to another (`home app.addr` to `home app.address`) is written as `USING "home"::app.address`, which PostgreSQL
+refuses (`cannot cast type app.addr to app.address`); the publish rolls back. pgproj does not move it through text, as it does a move between two enum or
+two range types ([enum types](enum-types.md#moving-a-column-to-another-enum-type)), because the fields would then be matched by position, not by name. Make
+that change by hand, with `USING ROW((home).street, (home).zip)::app.address`.
+
 ---
 
 [All notes](README.md) · [Commands](../commands.md) · [README](../../README.md)
