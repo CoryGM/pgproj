@@ -30,6 +30,29 @@ It is read back from `pg_publication` and compared by whether it is `FOR ALL TAB
 
 PostgreSQL does not allow a column list in a publication that also has `TABLES IN SCHEMA`.
 
+## Row filters
+
+PostgreSQL 15 and later accept only a simple expression in a table's `WHERE`, and `build` reports what the server would refuse at `publish` (error
+`0A000 invalid publication WHERE expression`; checked on 15 to 18, which agree). Each message names the publication, the table, and the element:
+
+| In the filter | Refused |
+| --- | --- |
+| a column of a user-defined type | an enum, a domain, a composite, an extension's type (`citext`), or an array of one, even in `IS NOT NULL` |
+| a cast | to such a type |
+| a function | any project function, immutable or not; an extension's function; a built-in that is not immutable (`now()`, `random()`, `nextval()`, ...); `current_date`, `current_timestamp` and the other value functions |
+| an operator | one the project defines (`OPERATOR(app.===)`) |
+| a collation | one the project defines, named with `COLLATE` or the collation of a column the filter reads |
+| a column | a system column (`ctid`, `xmin`, `xmax`, `cmin`, `cmax`, `tableoid`) |
+| other | a subquery, an aggregate (`count(*)`), a window function |
+
+A column of a user-defined type that the filter does not read is no problem. Built-in types, operators, collations (`COLLATE "C"`), and immutable built-in
+functions (`abs`, `lower`) are accepted.
+
+What the check cannot decide is left to the server, which still refuses it at `publish`: a built-in function that is stable and not in pgproj's list
+of known ones (`to_char(timestamptz, text)`, a cast of `timestamptz` to `date`), and a cast that PostgreSQL does through text (`n::text`). A function or
+type that is neither built in nor declared by the project (an extension's, or a typo) is a warning, and an error only when the project lists `schemas`
+that include its schema and declares no extension, as a missing function is.
+
 ## `ALTER PUBLICATION` in project SQL
 
 `pg_dump` writes a publication as an empty `CREATE PUBLICATION` and one `ADD TABLE` for each table, so these are applied to the publication of that name,

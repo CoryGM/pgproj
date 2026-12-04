@@ -297,6 +297,15 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   indexes, triggers, and policies of both, and the totals counted them twice; the entity relationship diagram could draw one table's foreign key from
   the other. Each table now lists only its own, and the diagram draws each foreign key from the table that has it. Schemas `app` and `"App"` were
   documented as one schema holding both schemas' tables; they are now two, listed in a fixed order.
+- **`build` refuses a publication row filter PostgreSQL would refuse:** `CREATE PUBLICATION p FOR TABLE app.t WHERE (st = 'on')`, with `st` an enum,
+  passed `build` and failed at `publish` with `0A000 invalid publication WHERE expression`. A row filter takes only built-in types, constants,
+  built-in operators and collations, and immutable built-in functions (PostgreSQL 15 to 18 agree), so `build` now reports, naming the publication, the
+  table, and the element: a column of a user-defined type (an enum, a domain, a composite, an extension's type, an array of one), a cast to one, a
+  user-defined function (an immutable one too), operator, or collation, a system column (`ctid`, `xmin`), a function that is not immutable (`now()`,
+  `random()`, `current_date`), a subquery, an aggregate, and a window function. `publish` refuses the project before it touches the database. A function
+  or type that is neither built in nor declared is reported like a missing function (a warning unless the project lists `schemas` and declares no extension). A stable
+  built-in outside the known ones (`to_char(timestamptz, text)`) and a cast through text (`n::text`) are still left to the server; the publications
+  note lists the limits.
 
 ### Documentation
 
