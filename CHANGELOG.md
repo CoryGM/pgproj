@@ -27,6 +27,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   into the statement after it. Statements now end where PostgreSQL ends them, and the end of a script or included file ends its last statement, as in
   psql; pgproj adds the `;` in the deployment script. `publish --comments-only` also sets a comment whose text holds `$pgproj_comments_only$`, which
   ended the `DO` block it runs in.
+- **Errors give the right position:** a syntax error in a tenant's deploy script, after a use of `:'tenant_schema'` or `:"tenant_schema"` on its line,
+  was reported at a column off by the difference in length between the variable and the stand-in schema's name. An error in `pgproj.json` gave the
+  JSON reader's position, a line counted from 0 and a column in bytes (`LineNumber: 2 | BytePositionInLine: 2`); it now reads `contains invalid JSON at
+  line 3, column 3: ...`, and a value of the wrong kind is named by its setting (`the value of 'excludeGrants' is not true or false.`) rather than by a
+  .NET type. And the error `diff`, `publish`, or `init` gives for an object it cannot parse quoted the wrong line when an emoji or another character
+  outside the Basic Multilingual Plane came before the error.
 - **Quoted names and strings no longer cause a rebuild on every publish:** when it read a database, pgproj put a unique or primary key constraint's
   `WITH (fillfactor=...)` inside a quoted column name holding a word such as ` DEFERRABLE` (`UNIQUE ("a DEFERRABLE")`), and qualified a trigger's
   function inside a string argument that looked like the call (`EXECUTE FUNCTION audit('EXECUTE FUNCTION x(')`), leaving the real call as it was.

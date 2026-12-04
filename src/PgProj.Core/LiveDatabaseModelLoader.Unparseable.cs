@@ -105,16 +105,19 @@ public sealed partial class LiveDatabaseModelLoader
             .ToString());
     }
 
-    /// <summary>The trimmed line of <paramref name="sql"/> holding libpg_query's 1-based character position, or null when there is none.</summary>
+    /// <summary>
+    /// The trimmed line of <paramref name="sql"/> holding libpg_query's 1-based character position, or null when there is none. The position counts Unicode
+    /// code points, so it is turned into a UTF-16 index first (G-381: a character outside the Basic Multilingual Plane is two of them).
+    /// </summary>
     private static string? LineAt(string sql, int? cursorPosition)
     {
-        if (cursorPosition is not { } position || position < 1 || position > sql.Length)
+        if (cursorPosition is not { } position || SqlTextPosition.IndexOfCharacter(sql, position) is not { } index || index >= sql.Length)
         {
             return null;
         }
 
-        var start = sql.LastIndexOf('\n', position - 1) + 1;
-        var end = sql.IndexOf('\n', position - 1);
+        var start = index == 0 ? 0 : sql.LastIndexOf('\n', index - 1) + 1;
+        var end = sql.IndexOf('\n', index);
         var line = sql[start..(end < 0 ? sql.Length : end)].Trim();
         return line.Length == 0 ? null : line;
     }

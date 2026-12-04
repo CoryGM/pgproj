@@ -258,6 +258,18 @@ public sealed class LiveSnapshotUnparseableTests
         StringAssert.Contains(exception.Message, "... and 2 more");
     }
 
+    [TestMethod]
+    [DataRow("-- 😀😀😀\nNOT VALID SQL;\n")]
+    [DataRow("-- 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\nNOT VALID SQL;\n")]
+    [DataRow("COMMENT ON TABLE t IS '😀😀😀😀😀😀😀😀';\nNOT VALID SQL;\n")]
+    public void TheLineQuotedIsTheOneTheErrorIsOnAfterCharactersOutsideTheBasicPlane(string content)
+    {
+        // G-381: the parser's position counts characters, and a character outside the Basic Multilingual Plane is two UTF-16 units; it was used as an index.
+        var unparseable = CreateLoader().FindUnparseableFiles([new ScaffoldedFile("x.sql", content)]).Single();
+
+        Assert.AreEqual("NOT VALID SQL;", unparseable.Line);
+    }
+
     private static DatabaseModel Load(IReadOnlyList<LiveTableSnapshot> tables, IReadOnlyList<LiveConstraintSnapshot> constraints)
     {
         LiveSchemaSnapshot[] schemas = [new("s")];

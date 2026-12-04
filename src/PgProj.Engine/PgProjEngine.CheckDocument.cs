@@ -111,7 +111,7 @@ public sealed partial class PgProjEngine
             && (scriptTenants.PreDeploy?.Files ?? []).Concat(scriptTenants.PostDeploy?.Files ?? []).FirstOrDefault(file => IsDocument(file.FilePath)) is { } tenantScript)
         {
             var file = tenantScript with { Text = request.Text ?? tenantScript.Text };
-            return Checked(DocumentCheckKind.DeployScript, file.FilePath, DeployScriptCheck.TenantScript(file, scriptTenants, new PgQueryParser(defaultSchema)));
+            return Checked(DocumentCheckKind.DeployScript, file.FilePath, DeployScriptCheck.TenantScript(file, new PgQueryParser(defaultSchema)));
         }
 
         return new DocumentCheckResult { Status = DocumentCheckStatus.NotInProject, DocumentPath = documentPath, Version = version, ElapsedMilliseconds = stopwatch.ElapsedMilliseconds };

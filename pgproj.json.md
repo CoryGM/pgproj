@@ -505,7 +505,9 @@ Use --project <path> to specify a pgproj.json file, or create one based on pgpro
 
 Each command prints `<Command> failed: <message>`, for:
 
-- **Invalid JSON**: `Project file '<path>' contains invalid JSON: <details>`
+- **Invalid JSON**: `Project file '<path>' contains invalid JSON at line <line>, column <column>: <details>`, the line counted from 1 and the column in
+  characters, where the JSON reader stopped (just past a value of the wrong kind, which the details name by its setting: `the value of 'excludeGrants' is
+  not true or false.`)
 - **Missing `name`**: `Project file '<path>' is missing required property 'name'.`
 - **Missing `version`**: `Project file '<path>' is missing required property 'version'.`
 - **Missing `source`**: `Project file '<path>' is missing required property 'source'.`

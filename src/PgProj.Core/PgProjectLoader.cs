@@ -23,15 +23,15 @@ public sealed class PgProjectLoader
             ?? throw new InvalidOperationException($"Unable to resolve the project directory for '{fullPath}'.");
 
         PgProjectConfiguration configuration;
+        var json = source.ReadAllText(fullPath);
         try
         {
-            var json = source.ReadAllText(fullPath);
             configuration = JsonSerializer.Deserialize<PgProjectConfiguration>(json, JsonSerializerOptions)
                 ?? new PgProjectConfiguration();
         }
         catch (JsonException exception)
         {
-            throw new PgProjectValidationException($"Project file '{fullPath}' contains invalid JSON: {exception.Message}", exception);
+            throw new PgProjectValidationException(InvalidJsonMessage(fullPath, json, exception), exception);
         }
 
         return Build(source, configuration, projectDirectory, fullPath);
@@ -434,6 +434,73 @@ public sealed class PgProjectLoader
         }
 
         return fullPath;
+    }
+
+    /// <summary>
+    /// The error for a <c>pgproj.json</c> the JSON reader refused (G-381): where, as the line counted from 1 and the column in characters (the reader counts
+    /// lines from 0 and columns in UTF-8 bytes), then what is wrong, without the reader's own position and path. A value of the wrong kind is named by its
+    /// setting and the kind it takes.
+    /// </summary>
+    internal static string InvalidJsonMessage(string fullPath, string json, JsonException exception)
+    {
+        var position = exception.LineNumber is { } line && exception.BytePositionInLine is { } bytes && CharacterColumn(json, line, bytes) is { } column
+            ? $" at line {line + 1}, column {column}"
+            : string.Empty;
+        return $"Project file '{fullPath}' contains invalid JSON{position}: {InvalidJsonReason(exception)}";
+    }
+
+    private static string InvalidJsonReason(JsonException exception)
+    {
+        var message = exception.Message;
+        var setting = exception.Path is { Length: > 2 } path && path.StartsWith("$.", StringComparison.Ordinal) ? path[2..] : null;
+        var conversion = System.Text.RegularExpressions.Regex.Match(message, @"^The JSON value could not be converted to (?<type>\S+)\.", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        if (conversion.Success)
+        {
+            var type = conversion.Groups["type"].Value;
+            var kind = type.Contains("[]", StringComparison.Ordinal) || type.Contains("List", StringComparison.Ordinal) || type.Contains("Enumerable", StringComparison.Ordinal) || type.Contains("Collection", StringComparison.Ordinal)
+                ? "a list"
+                : type.Contains("Dictionary", StringComparison.Ordinal) ? "an object"
+                : type.Contains("Boolean", StringComparison.Ordinal) ? "true or false"
+                : type.Contains("Int", StringComparison.Ordinal) || type.Contains("Decimal", StringComparison.Ordinal) || type.Contains("Double", StringComparison.Ordinal) ? "a number"
+                : type.Contains("String", StringComparison.Ordinal) ? "a string"
+                : "an object";
+            return setting is null ? $"the value is not {kind}." : $"the value of '{setting}' is not {kind}.";
+        }
+
+        if (message.StartsWith("Expected depth to be zero at the end of the JSON payload.", StringComparison.Ordinal))
+        {
+            return "the file ends before every object and list in it is closed.";
+        }
+
+        // The reader's own sentence, without the position and path it adds (" Path: $ | LineNumber: 2 | BytePositionInLine: 2.").
+        var suffix = message.IndexOf(" Path: ", StringComparison.Ordinal) is var pathAt && pathAt >= 0 ? pathAt : message.IndexOf(" LineNumber: ", StringComparison.Ordinal);
+        return (suffix >= 0 ? message[..suffix] : message).Trim();
+    }
+
+    /// <summary>The 1-based column, in characters (Unicode code points, as pgproj counts every column), of the UTF-8 byte offset <paramref name="bytePosition"/> in the 0-based line <paramref name="line"/>.</summary>
+    private static int? CharacterColumn(string json, long line, long bytePosition)
+    {
+        var start = 0;
+        for (var current = 0L; current < line; current++)
+        {
+            var next = json.IndexOf('\n', start);
+            if (next < 0)
+            {
+                return null;
+            }
+
+            start = next + 1;
+        }
+
+        var end = json.IndexOf('\n', start);
+        var lineBytes = System.Text.Encoding.UTF8.GetBytes(json[start..(end < 0 ? json.Length : end)]);
+        if (bytePosition > lineBytes.Length)
+        {
+            return null;
+        }
+
+        var before = System.Text.Encoding.UTF8.GetString(lineBytes, 0, (int)bytePosition);
+        return before.EnumerateRunes().Count() + 1;
     }
 
     private static JsonSerializerOptions JsonSerializerOptions { get; } = new()

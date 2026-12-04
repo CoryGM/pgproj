@@ -533,7 +533,8 @@ that must follow a shared change should run on every publish and do nothing when
 
 ### What `build` reports
 
-`build` checks a tenant's scripts with the stand-in's values (`:"tenant_schema"` as `"tenant"`), syntax included, and reports, naming the file:
+`build` checks a tenant's scripts, syntax included, with a stand-in of the same length for each variable (`:"tenant_schema"` as `"xxxxxxxxxxxxx"`), so an
+error is reported at its place in the file. It reports, naming the file:
 
 - a marker a script does not take: an unknown value, a tenant marker in the project's own script, or `when=changed` in a tenant's;
 - two markers in one file;
