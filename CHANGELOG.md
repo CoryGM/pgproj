@@ -40,6 +40,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `CREATE INDEX ` in the predicate of a new partition's index. And the check for the roles a pre-deploy script creates took a `--` or `/*` inside a
   string for a comment, missing a `CREATE ROLE` after it on the line, and read past the end of a nested block comment. These now read the SQL with
   PostgreSQL's own lexer.
+- **A policy for `current_user` is refused instead of being deployed to PUBLIC:** a row-level security policy written `TO current_user`, `TO
+  current_role` or `TO session_user` was deployed with no role, which PostgreSQL takes as `TO PUBLIC`, so it applied to every role, without a warning.
+  In a list such as `TO app_reader, current_user` the keyword was dropped, and where the database had the policy for a named role, `publish` replaced
+  it with one for every role. `build` now fails with an error on the word, `The policy own_rows on app.orders is for current_user, which names whoever
+  runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).`, and `diff` and `publish` stop before reading or
+  changing the database. Write the role's name, `TO app_user`.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

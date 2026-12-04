@@ -108,6 +108,33 @@ public sealed class PolicySemanticsTests
         Assert.IsFalse(string.IsNullOrWhiteSpace(policy.NormalizedWithCheckExpression));
     }
 
+    /// <summary>
+    /// G-361: a policy for <c>current_user</c>, <c>current_role</c> or <c>session_user</c>, alone or in a list, is an error of the model, placed in its file on
+    /// the word, and the model has no policy, so nothing can be deployed TO PUBLIC in its place.
+    /// </summary>
+    [TestMethod]
+    [DataRow("current_user")]
+    [DataRow("current_role")]
+    [DataRow("session_user")]
+    [DataRow("app_reader, current_user")]
+    public void APolicyForARoleThatDependsOnWhoRunsPublishIsAnErrorOfTheModel(string roles)
+    {
+        // Arrange
+        var parser = new PgQueryParser();
+        var policyFile = parser.Parse($"CREATE POLICY p ON public.items TO {roles} USING (true);") with { FilePath = "policies.sql" };
+
+        // Act
+        var model = new SemanticPipeline().Execute([parser.Parse(Prefix), policyFile]);
+
+        // Assert
+        Assert.IsTrue(model.HasErrors);
+        var error = model.Diagnostics.Single(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error);
+        StringAssert.Contains(error.Message, "name the role instead (TO role_name)");
+        var column = $"CREATE POLICY p ON public.items TO {roles}".Length - roles.Split(", ")[^1].Length + 1;
+        Assert.AreEqual(("policies.sql", 1, column), (error.Location?.FilePath, error.Location?.Line, error.Location?.Column));
+        Assert.IsEmpty(model.Policies);
+    }
+
     private static DatabaseModel BuildModel(string policySql)
     {
         var parser = new PgQueryParser();
