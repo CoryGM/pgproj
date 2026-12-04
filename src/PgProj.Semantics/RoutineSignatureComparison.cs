@@ -12,16 +12,19 @@ public static class RoutineSignatureComparison
 {
     /// <summary>
     /// One entry per parameter, in declared order: the order carries meaning (it is the call order), so it is kept. Each entry is
-    /// the mode, the name, the canonical type, and the canonical default.
+    /// the mode, the name, the canonical type, and the canonical default, or, with <paramref name="serverRenderedDefaults"/> (G-387), the default as the server
+    /// rendered it.
     /// </summary>
-    public static IReadOnlyList<string> Parameters(RoutineSignature? signature)
+    public static IReadOnlyList<string> Parameters(RoutineSignature? signature, bool serverRenderedDefaults = false)
         => signature is null
             ? []
-            : signature.Parameters.Select(static parameter =>
+            : signature.Parameters.Select(parameter =>
             {
                 var mode = string.IsNullOrWhiteSpace(parameter.Mode) ? "IN" : parameter.Mode.Trim().ToUpperInvariant();
                 var type = RoutineTypeNames.Canonicalize(parameter.DataType);
-                var defaultExpression = DefaultExpressionCanonicalizer.Canonicalize(parameter.DefaultExpression, parameter.DataType, 0);
+                var defaultExpression = serverRenderedDefaults
+                    ? parameter.ServerRenderedDefault
+                    : DefaultExpressionCanonicalizer.Canonicalize(parameter.DefaultExpression, parameter.DataType, 0);
                 return $"{mode} {parameter.Name ?? string.Empty} {type}{(defaultExpression is null ? string.Empty : " DEFAULT " + defaultExpression)}";
             }).ToArray();
 

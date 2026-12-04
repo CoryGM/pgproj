@@ -66,6 +66,7 @@ internal sealed class LiveComparison
         ApplyServerDefaultTablespace(projectModel, liveModel);
         await RenderProjectViewsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectRoutineBodiesAsync(connection, projectModel, liveModel, cancellationToken);
+        await RenderProjectRoutineParameterDefaultsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectPartitionBoundsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectPartitionKeysAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectDefaultsAsync(connection, projectModel, liveModel, cancellationToken);
@@ -207,6 +208,9 @@ internal sealed class LiveComparison
         // And an exclusion constraint's WHERE and element expressions (G-366).
         await new ServerExclusionConstraintRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
     }
+
+    public Task RenderProjectRoutineParameterDefaultsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
+        => new ServerRoutineParameterDefaultRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     public Task RenderProjectStatisticsExpressionsAsync(NpgsqlConnection connection, DatabaseModel projectModel, DatabaseModel liveModel, CancellationToken cancellationToken)
         => new ServerStatisticsExpressionRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);

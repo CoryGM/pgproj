@@ -1662,8 +1662,10 @@ public sealed class DiffEngine
     /// </summary>
     private static void AddRoutineSignatureDifferences(List<ModificationDetail> details, PgProj.Parser.RoutineSignature? oldSignature, PgProj.Parser.RoutineSignature? newSignature)
     {
-        var oldParameters = RoutineSignatureComparison.Parameters(oldSignature);
-        var newParameters = RoutineSignatureComparison.Parameters(newSignature);
+        // PostgreSQL's renderings of the defaults when both sides have them (G-387), else the canonical forms.
+        var rendered = oldSignature?.HasServerRenderedDefaults == true && newSignature?.HasServerRenderedDefaults == true;
+        var oldParameters = RoutineSignatureComparison.Parameters(oldSignature, rendered);
+        var newParameters = RoutineSignatureComparison.Parameters(newSignature, rendered);
         if (!oldParameters.SequenceEqual(newParameters, StringComparer.Ordinal))
         {
             AddOrUpdateDetail(details, "Signature.Parameters", oldParameters, newParameters);

@@ -24,6 +24,13 @@ public sealed record RoutineParameter(
     public string? DefaultExpressionAst { get; init; }
 
     /// <summary>
+    /// The default as PostgreSQL prints it (<c>to_tsvector('app.cfg'::regconfig, 'a'::text)</c>), or null when there is none or it was not rendered (G-387). Set
+    /// during <c>diff</c>/<c>publish</c> by <c>ServerRoutineParameterDefaultRenderer</c>, on both sides together, with <see cref="RoutineSignature.HasServerRenderedDefaults"/>.
+    /// Comparison only: <see cref="DefaultExpression"/> is what is deployed.
+    /// </summary>
+    public string? ServerRenderedDefault { get; init; }
+
+    /// <summary>
     /// An argument of the routine: not an <c>OUT</c> parameter and not a <c>RETURNS TABLE</c> column (mode <c>TABLE</c>, G-198), which are part of
     /// the result. Only arguments identify an overload and are written in <c>DROP</c>, <c>COMMENT</c>, <c>OWNER</c>, and <c>GRANT</c>.
     /// </summary>
@@ -67,6 +74,12 @@ public sealed record RoutineSetting(string Name, IReadOnlyList<string> Values, b
 public sealed record RoutineSignature
 {
     public IReadOnlyList<RoutineParameter> Parameters { get; init; } = [];
+
+    /// <summary>
+    /// Whether the server rendered every parameter default of this signature into <see cref="RoutineParameter.ServerRenderedDefault"/> (G-387). The
+    /// renderings are compared only when both sides have them; otherwise the defaults are compared in their canonical form.
+    /// </summary>
+    public bool HasServerRenderedDefaults { get; init; }
 
     public string? ReturnType { get; init; }
 

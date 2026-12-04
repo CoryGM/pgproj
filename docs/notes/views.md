@@ -67,6 +67,7 @@ compare PostgreSQL's rendering of the two.
 | A domain's own `CHECK` | the live domain, as a scratch `NOT VALID` constraint | added casts: `length(VALUE)` on a `varchar` domain is stored as `length((VALUE)::text)` |
 | A partition key written as an expression | a temporary copy of the live table | its own parentheses and casts: `((lower(name)))` is stored as `lower(name)`, `date_trunc('month', ts)` as `date_trunc('month'::text, ts)` |
 | An exclusion constraint's `WHERE` and element expressions | a temporary copy of the live table | typed literals, `IN` lists as `= ANY (ARRAY[...])`, `SIMILAR TO` as `~ similar_to_escape(...)`, `lower(code)` on a `char` column as `lower((code)::text)`, `-1.5` as `'-1.5'::numeric` |
+| A routine parameter's `DEFAULT` | a temporary function with the routine's arguments | casts and parentheses: `to_tsvector('app.cfg', 'a')` is stored as `to_tsvector('app.cfg'::regconfig, 'a'::text)` |
 | A publication's row filter | a scratch copy of the live table, in a scratch publication | each literal typed by its column: `flag = 'Y'` on a `char(1)` column is stored as `flag = 'Y'::bpchar`, a `date` as `'2024-01-01'::date` |
 | An extended statistics object's expressions | a temporary copy of the live table | `lower(code)` on a `char` column is stored as `lower((code)::text)`, `-1.5` as `'-1.5'::numeric` |
 
