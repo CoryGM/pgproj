@@ -156,6 +156,8 @@ public sealed class DependencyAnalyzer
             }
         }
 
+        AddCastUseEdges(models, graph);
+
         var cycles = graph.DetectCycles();
         var split = new Dictionary<string, List<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         while (cycles.Count > 0 && TryBreakViewCycle(graph, cycles[0], split))
@@ -170,6 +172,133 @@ public sealed class DependencyAnalyzer
 
         graph.SplitViews = split.ToDictionary(static pair => pair.Key, static pair => (IReadOnlyList<string>)pair.Value, PgProj.Parser.SqlIdentifiers.NameComparer);
         return graph;
+    }
+
+    /// <summary>
+    /// An object that casts to a type (<c>id::app.mood</c>) is created after every project cast to that type, and so after the cast's function, and dropped
+    /// before it (G-372): PostgreSQL looks the cast up when the object is created. Which cast an expression uses depends on the type of what is cast, which
+    /// pgproj does not infer, so the edge goes to every cast whose target is the type named, a project type or a built-in one (<c>::int</c>). The casts read are
+    /// those in a clause (<see cref="ClauseTrees"/>), a routine parameter's <c>DEFAULT</c>, and a view's, rule's or SQL routine's query. An edge that would close a
+    /// cycle is not added: the cast's own function may cast to its type too.
+    /// </summary>
+    private static void AddCastUseEdges(IReadOnlyList<DatabaseModel> models, DependencyGraph graph)
+    {
+        foreach (var model in models)
+        {
+            var castsByTarget = new Dictionary<string, List<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
+            foreach (var cast in model.Casts.Values.Where(cast => graph.Nodes.ContainsKey(cast.Key)))
+            {
+                if (CastTypeIdentity(model, null, cast.TargetType) is { } target)
+                {
+                    (castsByTarget.TryGetValue(target, out var keys) ? keys : castsByTarget[target] = []).Add(cast.Key);
+                }
+            }
+
+            if (castsByTarget.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var node in model.GetAllNodes())
+            {
+                if (node is CastDefinition || !graph.Nodes.ContainsKey(node.Key))
+                {
+                    continue;
+                }
+
+                var targets = CastTypesNamed(model, node)
+                    .Select(type => CastTypeIdentity(model, node.SchemaName, type))
+                    .OfType<string>()
+                    .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer);
+                foreach (var target in targets)
+                {
+                    if (!castsByTarget.TryGetValue(target, out var castKeys))
+                    {
+                        continue;
+                    }
+
+                    foreach (var castKey in castKeys.Where(castKey => !Reaches(graph, castKey, node.Key)))
+                    {
+                        graph.AddEdge(node.Key, castKey);
+                    }
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<string> CastTypesNamed(DatabaseModel model, ISemanticNode node)
+    {
+        var trees = ClauseTrees(node)
+            .Concat(node switch
+            {
+                FunctionDefinition function => ParameterDefaultTrees(function.Signature),
+                ProcedureDefinition procedure => ParameterDefaultTrees(procedure.Signature),
+                _ => [],
+            })
+            .Where(static tree => !string.IsNullOrWhiteSpace(tree))
+            .ToArray();
+        var named = trees.Length == 0
+            ? []
+            : node is PolicyDefinition ? ExpressionReferences.OfQueries(model, node.SchemaName, trees).Types : ExpressionReferences.Of(model, node.SchemaName, trees).Types;
+
+        // A query body's types are the ones QueryBodyBindingPass read from its tree: its casts, and a JSON_TABLE column's or a function's signature types,
+        // which only add an edge that is not needed.
+        var bodies = node switch
+        {
+            ViewDefinition view => view.ReferencedTypes,
+            FunctionDefinition function => function.ReferencedTypes,
+            ProcedureDefinition procedure => procedure.ReferencedTypes,
+            RuleDefinition rule => rule.ReferencedTypes,
+            _ => [],
+        };
+        return named.Concat(bodies);
+    }
+
+    private static IEnumerable<string?> ParameterDefaultTrees(PgProj.Parser.RoutineSignature? signature)
+        => signature?.Parameters.Select(static parameter => parameter.DefaultExpressionAst) ?? [];
+
+    /// <summary>A type as a cast is matched: the project type's key, found along the search path, or else the built-in type's comparison form (<c>int4</c>).</summary>
+    private static string? CastTypeIdentity(DatabaseModel model, string? schemaName, string? type)
+    {
+        if (string.IsNullOrWhiteSpace(type))
+        {
+            return null;
+        }
+
+        string? found = null;
+        AddAlongPath(model, schemaName, type.Trim(), (schema, name) =>
+        {
+            if (found is null && TryResolveTypeKey(model, schema, name, out var key))
+            {
+                found = key;
+            }
+
+            return found is not null;
+        });
+        return found ?? CastTypeNames.Canonicalize(type);
+    }
+
+    private static bool Reaches(DependencyGraph graph, string fromNodeId, string toNodeId)
+    {
+        var seen = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer) { fromNodeId };
+        var pending = new Stack<string>([fromNodeId]);
+        while (pending.Count > 0)
+        {
+            foreach (var dependency in graph.GetDependencies(pending.Pop()))
+            {
+                if (string.Equals(dependency.NodeId, toNodeId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (seen.Add(dependency.NodeId))
+                {
+                    pending.Push(dependency.NodeId);
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -388,6 +517,23 @@ public sealed class DependencyAnalyzer
                     }
                 }
 
+                break;
+
+            case CastDefinition cast:
+                // A cast has no schema of its own: an unqualified type (CREATE CAST (integer AS xint4), as init writes one) is found along the project's
+                // search path, as PostgreSQL finds it when the cast is created. Without the edge to its type, the edges to the cast from what casts to the
+                // type (AddCastUseEdges) could put the cast before the type it names: a base type's support functions name the type too (G-372).
+                foreach (var type in cast.ReferencedTypes)
+                {
+                    AddAlongPath(model, null, type, (schema, name) =>
+                    {
+                        var before = dependencyIds.Count;
+                        AddTypeDependency(model, schema, name, dependencyIds);
+                        return dependencyIds.Count > before;
+                    });
+                }
+
+                AddFunctionDependencies(model, null, cast.ReferencedFunctions, dependencyIds);
                 break;
 
             case OwnerDefinition owner:

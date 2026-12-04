@@ -66,6 +66,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **An object that uses a project cast is created after it:** pgproj never ordered a `CREATE CAST` against what uses it, so a fresh `publish` could create
+  a view, `CHECK`, index, column default, function body, policy, trigger condition or domain that casts with it (`id::app.mood` with
+  `CREATE CAST (int AS app.mood) ...`) before the cast existed, and fail. Whatever casts to a type is now created after every project cast to that type, and
+  so after the cast's function, and dropped before it.
 - **An object is created after the operators, types, collations and other objects its clauses use:** pgproj did not look inside several clauses when
   it ordered a publish: an operator or aggregate in a policy, a trigger's `WHEN` or a procedure body; an operator in a generated column, a partition key or
   an exclusion constraint's `WHERE`; a cast to a project type in a column default, a generated column, a partition key, or a domain's `CHECK` or

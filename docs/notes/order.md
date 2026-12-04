@@ -17,6 +17,8 @@ Beyond the order the project declares, an object is created after what PostgreSQ
 - a **policy, trigger `WHEN`, column default or generation expression, partition key, `CHECK`, exclusion constraint (its elements and `WHERE`), index
   expression, domain `CHECK` or `DEFAULT`, or statistics expression** after the functions and aggregates it calls, the types it casts to, the operators
   and collations it uses, and the text search configurations it names; a policy also after the tables and views its subqueries read;
+- an object that **casts to a type** (`id::app.mood`, `x::int`) in any of those clauses, a view, a rule, a SQL routine's body or a parameter's `DEFAULT`
+  after every project cast to that type, and so after the cast's function;
 - a **SQL procedure** after the tables, views, functions, aggregates, types and operators its body uses, as a SQL function is;
 - a **PL/pgSQL routine** after the types and tables its `DECLARE` section names (`v mytype`, `r tbl%ROWTYPE`, `c tbl.col%TYPE`);
   (What the rest of its body names is not a dependency: [PL/pgSQL bodies](plpgsql-bodies.md).)
