@@ -58,6 +58,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   column of the other table's row type, a function calling the other) made `build`, `diff`, and `publish` fail with a dependency cycle that does not
   exist. A real cycle among such names was reported for only one of them. And of two objects named alike that `publish` drops and creates again (two
   indexes `ix` and `"IX"` on a materialized view being changed), only one was created again: the other was lost with the view.
+- **A default that names a type whose name differs only in letter case no longer loses its dependency:** a column of `mood` whose default is
+  `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
+  The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
+  chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

@@ -536,7 +536,7 @@ public sealed class DependencyAnalyzer
             // A grant on one named object (or on columns of one table) comes after that object (G-65).
             var schemaName = grant.SchemaName ?? "public";
             bool Named(string? candidateSchema, string candidateName)
-                => string.Equals(candidateSchema ?? "public", schemaName, StringComparison.OrdinalIgnoreCase)
+                => string.Equals(candidateSchema ?? "public", schemaName, StringComparison.Ordinal)
                     && string.Equals(candidateName, objectName, StringComparison.Ordinal);
 
             if (objectKey.StartsWith("table:", StringComparison.OrdinalIgnoreCase))
@@ -1247,7 +1247,7 @@ public sealed class DependencyAnalyzer
         foreach (var sequence in model.Sequences.Values)
         {
             if (!string.IsNullOrWhiteSpace(sequence.OwnedByTable)
-                && string.Equals(sequence.OwnedByTable.Trim(), table.Key, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(sequence.OwnedByTable.Trim(), table.Key, StringComparison.Ordinal))
             {
                 dependencyIds.Add(sequence.Key);
             }

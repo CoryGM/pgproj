@@ -517,7 +517,7 @@ internal sealed class DeclarationPass
             .Concat(new[] { "stype", "mstype" }.Where(node.Options.ContainsKey).Select(option => node.Options[option]))
             .Select(WithoutArray)
             .Where(static type => !string.IsNullOrWhiteSpace(type))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return new AggregateDefinition(AggregateOptions.CreateKey(node.SchemaName, name, node.Arguments), name)
         {
@@ -529,7 +529,7 @@ internal sealed class DeclarationPass
             DirectArgumentCount = node.DirectArgumentCount,
             Options = node.Options,
             NormalizedOptions = AggregateOptions.Normalize(node.DirectArgumentCount, node.Options),
-            ReferencedFunctions = [.. AggregateOptions.FunctionOptions.Where(node.Options.ContainsKey).Select(option => node.Options[option]).Distinct(StringComparer.OrdinalIgnoreCase)],
+            ReferencedFunctions = [.. AggregateOptions.FunctionOptions.Where(node.Options.ContainsKey).Select(option => node.Options[option]).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)],
             ReferencedTypes = [.. types],
         };
     }
@@ -630,7 +630,7 @@ internal sealed class DeclarationPass
             Schemas = node.Schemas,
             Options = node.Options,
             NormalizedOptions = PublicationOptions.Normalize(node.Options),
-            ReferencedTables = [.. node.Tables.Select(static table => DatabaseModel.CreateKey(table.SchemaName, table.TableName)).Distinct(StringComparer.OrdinalIgnoreCase)],
+            ReferencedTables = [.. node.Tables.Select(static table => DatabaseModel.CreateKey(table.SchemaName, table.TableName)).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)],
         };
     }
 

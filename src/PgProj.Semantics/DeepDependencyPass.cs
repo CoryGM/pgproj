@@ -314,7 +314,7 @@ internal sealed class DeepDependencyPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static void AddDiagnostic(List<SemanticDiagnostic> diagnostics, string message, string source, SemanticLocation? location = null)

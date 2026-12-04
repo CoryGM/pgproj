@@ -361,7 +361,7 @@ internal sealed class DeepConstraintMappingPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static string ResolveKey<TNode>(

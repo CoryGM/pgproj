@@ -300,7 +300,7 @@ public static class GrantExpansion
         => target.StartsWith($"{kind}:{schemaName}.", StringComparison.Ordinal);
 
     private static bool SameSchema(string? candidate, string schemaName)
-        => string.Equals(candidate ?? DefaultSchema, schemaName, StringComparison.OrdinalIgnoreCase);
+        => string.Equals(candidate ?? DefaultSchema, schemaName, StringComparison.Ordinal);
 
     private static IEnumerable<string?> ArgumentTypes(PgProj.Parser.RoutineSignature? signature)
         => signature is null

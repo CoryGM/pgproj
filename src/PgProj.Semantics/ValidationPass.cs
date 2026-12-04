@@ -307,7 +307,7 @@ internal sealed class ValidationPass
     }
 
     private static bool MatchesReference(string? left, string? right)
-        => string.Equals(GetSimpleName(left), GetSimpleName(right), StringComparison.OrdinalIgnoreCase);
+        => string.Equals(GetSimpleName(left), GetSimpleName(right), StringComparison.Ordinal);
 
     private static string GetSimpleName(string? reference)
     {

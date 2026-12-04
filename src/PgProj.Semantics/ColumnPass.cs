@@ -224,7 +224,7 @@ internal sealed class ColumnPass
             var columnIndex = -1;
             for (var i = 0; i < table.Columns.Count; i++)
             {
-                if (string.Equals(table.Columns[i].Name, commentNode.ColumnName, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(table.Columns[i].Name, commentNode.ColumnName, StringComparison.Ordinal))
                 {
                     columnIndex = i;
                     break;

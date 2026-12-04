@@ -114,7 +114,7 @@ internal sealed class DeepIndexExpressionPass
         {
             if (parts.Count == 1)
             {
-                var column = _currentTable?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[0], StringComparison.OrdinalIgnoreCase));
+                var column = _currentTable?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[0], StringComparison.Ordinal));
                 if (column is not null)
                 {
                     visitor.Info.AddColumn(column.Key);
@@ -333,7 +333,7 @@ internal sealed class DeepIndexExpressionPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static string ResolveIndexDefinitionKey(IndexNode node)

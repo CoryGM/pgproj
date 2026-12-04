@@ -17,7 +17,7 @@ internal static class OperatorReferences
             return [];
         }
 
-        var keys = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var keys = new SortedSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var name in written)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -30,7 +30,7 @@ internal static class OperatorReferences
             {
                 if (string.Equals(candidate.OperatorName, operatorName, StringComparison.Ordinal)
                     && (schema is null
-                        ? model.SearchPathFor(contextSchema).Contains(candidate.SchemaName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                        ? model.SearchPathFor(contextSchema).Contains(candidate.SchemaName ?? string.Empty, PgProj.Parser.SqlIdentifiers.NameComparer)
                         : string.Equals(candidate.SchemaName, schema, StringComparison.Ordinal)))
                 {
                     keys.Add(candidate.Key);
@@ -43,5 +43,5 @@ internal static class OperatorReferences
 
     /// <summary>The keys already on an object together with newly found ones, without repeats.</summary>
     public static IReadOnlyList<string> Merge(IReadOnlyList<string> existing, IEnumerable<string> found)
-        => existing.Concat(found).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        => existing.Concat(found).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer).Order(PgProj.Parser.SqlIdentifiers.NameComparer).ToArray();
 }

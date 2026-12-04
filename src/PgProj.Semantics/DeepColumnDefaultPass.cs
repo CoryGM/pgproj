@@ -66,11 +66,16 @@ internal sealed class DeepColumnDefaultPass
                     AddDiagnostics(columnNode, columnDefinition, visitor.Info, diagnostics);
                 }
 
+                var updatedColumns = tableDefinition.Columns
+                    .Select(column => columnsByKey.TryGetValue(column.Key, out var updatedColumn) ? updatedColumn : column)
+                    .ToArray();
+
+                // A type a column's default names (DEFAULT 'a'::"Mood") must exist when the table is created: the table carries it, as it carries the
+                // column's own type, since the dependency graph reads a table's references and not its columns' (G-394).
                 tables[tableKey] = tableDefinition with
                 {
-                    Columns = tableDefinition.Columns
-                        .Select(column => columnsByKey.TryGetValue(column.Key, out var updatedColumn) ? updatedColumn : column)
-                        .ToArray(),
+                    Columns = updatedColumns,
+                    ReferencedTypes = Merge(tableDefinition.ReferencedTypes, updatedColumns.SelectMany(static column => column.ReferencedTypes)),
                 };
             }
         }
@@ -308,7 +313,7 @@ internal sealed class DeepColumnDefaultPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static string ResolveTableDefinitionKey(TableNode node)

@@ -164,7 +164,7 @@ internal sealed class ExpressionSemanticBindingPass
             var table = ResolveTable(context, model, parts[0]);
             if (table is not null)
             {
-                var column = table.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[1], StringComparison.OrdinalIgnoreCase));
+                var column = table.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[1], StringComparison.Ordinal));
                 if (column is not null)
                 {
                     return node with
@@ -192,7 +192,7 @@ internal sealed class ExpressionSemanticBindingPass
             var table = ResolveTable(context, model, $"{parts[0]}.{parts[1]}");
             if (table is not null)
             {
-                var column = table.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[2], StringComparison.OrdinalIgnoreCase));
+                var column = table.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[2], StringComparison.Ordinal));
                 if (column is not null)
                 {
                     return node with

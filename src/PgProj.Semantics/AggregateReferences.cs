@@ -33,7 +33,7 @@ public static class AggregateReferences
         var candidates = sameName.ToArray();
         foreach (var pathSchema in model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
         {
-            var found = candidates.Where(aggregate => string.Equals(aggregate.SchemaName, pathSchema, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var found = candidates.Where(aggregate => string.Equals(aggregate.SchemaName, pathSchema, StringComparison.Ordinal)).ToArray();
             if (found.Length > 0)
             {
                 return found;

@@ -785,7 +785,7 @@ internal sealed class SemanticDiffNormalizationPass
             var candidateName = (separator < 0 ? current : current[(separator + 1)..]).Trim('"');
             var next = domains.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, candidateName, StringComparison.Ordinal)
-                && string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.OrdinalIgnoreCase));
+                && string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal));
             if (next is null)
             {
                 return current;
@@ -1019,7 +1019,7 @@ internal sealed class SemanticDiffNormalizationPass
     private static string? PreserveOptionalIdentifier(string? id)
         => string.IsNullOrWhiteSpace(id) ? null : id.Trim();
 
-    /// <summary>An ordered identifier list (key column order carries meaning) with duplicates, ignoring case, removed.</summary>
+    /// <summary>An ordered identifier list (key column order carries meaning) with duplicates removed.</summary>
     private static IReadOnlyList<string> PreserveOrderedIdentifierList(IEnumerable<string> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -1027,7 +1027,7 @@ internal sealed class SemanticDiffNormalizationPass
         return items
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.Trim())
-            .DistinctBy(static value => value, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(static value => value, PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
     }
 

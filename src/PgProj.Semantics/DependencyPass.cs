@@ -229,7 +229,7 @@ internal sealed class DependencyPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static DependencyInfo CollectDependencyInfo(SqlNode node)

@@ -73,5 +73,5 @@ internal static class SemanticPlaces
         where TDefinition : ISemanticNode
         => definitions.TryGetValue(key, out var definition)
             ? definition.Location
-            : definitions.Values.FirstOrDefault(candidate => string.Equals(candidate.Key, key, StringComparison.OrdinalIgnoreCase))?.Location;
+            : definitions.Values.FirstOrDefault(candidate => string.Equals(candidate.Key, key, StringComparison.Ordinal))?.Location;
 }

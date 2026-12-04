@@ -825,7 +825,7 @@ internal sealed class SemanticBinder
         }
 
         column = _model.Tables.Values
-            .Where(candidate => string.Equals(candidate.SchemaName, qualifier, StringComparison.OrdinalIgnoreCase))
+            .Where(candidate => string.Equals(candidate.SchemaName, qualifier, StringComparison.Ordinal))
             .SelectMany(static candidate => candidate.Columns)
             .FirstOrDefault(candidate => string.Equals(candidate.Name, columnName, StringComparison.Ordinal));
 
