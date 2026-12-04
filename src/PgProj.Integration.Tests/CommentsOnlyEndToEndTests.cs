@@ -110,6 +110,37 @@ public sealed class CommentsOnlyEndToEndTests
         });
     }
 
+    /// <summary>
+    /// G-383: the warning of a skipped comment quotes the statement's head, shortened to 200 characters, inside a string literal of the <c>DO</c> block. Cut
+    /// through an emoji it left a lone surrogate in the SQL, which cannot be sent to the server, so the publish failed.
+    /// </summary>
+    [TestMethod]
+    public async Task ASkippedCommentWhoseHeadIsCutThroughAnEmojiStillPublishes()
+    {
+        var schema = new string('s', 60);
+        var table = new string('t', 60);
+        var column = new string('c', 54) + "\U0001F600"; // the head `COMMENT ON COLUMN "s"."t"."c...` is cut between the emoji's two halves
+        var databaseName = await CreateDatabaseAsync("g383");
+        var directory = CreateProjectDirectory("g383");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            await ExecuteAsync(connectionString, $"CREATE SCHEMA {schema}; CREATE TABLE {schema}.{table} (id bigint PRIMARY KEY);");
+            WriteSchema(directory, $"CREATE SCHEMA {schema};\nCREATE TABLE {schema}.{table} (id bigint PRIMARY KEY, \"{column}\" text);\nCOMMENT ON COLUMN {schema}.{table}.\"{column}\" IS 'Not in the database yet.';");
+            var project = ProjectFile(directory);
+
+            var run = await RunAsync("publish", "--project", project, "--target-connection", connectionString, "--comments-only", "--execute");
+
+            Assert.AreEqual(0, run.ExitCode, run.Output);
+            StringAssert.Contains(run.Output, "skipped a comment");
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(directory);
+        }
+    }
+
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = await CreateDatabaseAsync("g169");

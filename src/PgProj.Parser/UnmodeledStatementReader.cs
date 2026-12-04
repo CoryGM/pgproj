@@ -327,10 +327,7 @@ internal static class UnmodeledStatementReader
         var end = length <= 0 || location + length > sql.Length ? sql.Length : location + length;
         var start = SkipWhitespaceAndComments(sql, location, end);
         var text = SecretRedactor.Redact(CollapseWhitespace(sql[start..end]));
-        if (text.Length > SnippetLength)
-        {
-            text = string.Concat(text.AsSpan(0, SnippetLength).TrimEnd(), "...");
-        }
+        text = TextClipping.Shorten(text, SnippetLength, trimEnd: true);
 
         var (line, column) = SqlTextPosition.OfIndex(sql, start);
         var (endLine, endColumn) = SqlTextPosition.OfIndex(sql, TrimStatementEnd(sql, start, end));

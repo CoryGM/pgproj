@@ -400,13 +400,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     {
         const string Suffix = "_pgproj_new";
         var limit = 63 - Suffix.Length;
-        var clipped = name;
-        while (System.Text.Encoding.UTF8.GetByteCount(clipped) > limit)
-        {
-            clipped = clipped[..^1];
-        }
-
-        return clipped + Suffix;
+        return PgProj.Parser.TextClipping.TruncateToUtf8Bytes(name, limit) + Suffix;
     }
 
     private static string DropIndexConcurrently(string? schema, string name) => $"DROP INDEX CONCURRENTLY IF EXISTS {Qualify(schema, name)};";
@@ -419,7 +413,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     private static string FirstLine(string sql)
     {
         var line = sql.Split('\n')[0].Trim();
-        return line.Length > 80 ? line[..80] + "..." : line;
+        return PgProj.Parser.TextClipping.Shorten(line, 80);
     }
 
     private static string Display(string? schema, string name) => $"{schema ?? "public"}.{name}";

@@ -35,13 +35,7 @@ public sealed record class EnumSwapRenameOperation : SqlOperation
         ArgumentNullException.ThrowIfNull(typeName);
         ArgumentNullException.ThrowIfNull(suffix);
 
-        var name = typeName;
-        while (name.Length > 0 && Encoding.UTF8.GetByteCount(name) + Encoding.UTF8.GetByteCount(suffix) > 63)
-        {
-            name = name[..^1];
-        }
-
-        return name + suffix;
+        return PgProj.Parser.TextClipping.TruncateToUtf8Bytes(typeName, 63 - Encoding.UTF8.GetByteCount(suffix)) + suffix;
     }
 }
 

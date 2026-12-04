@@ -46,7 +46,7 @@ public sealed record class CommentStatementOperation : SqlOperation
     {
         var match = System.Text.RegularExpressions.Regex.Match(statement, @"^(.*?)\s+IS\s", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         var head = (match.Success ? match.Groups[1].Value : statement).Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
-        return head.Length > 200 ? head[..200] + "..." : head;
+        return PgProj.Parser.TextClipping.Shorten(head, 200);
     }
 
     private static string Quote(string text)

@@ -87,6 +87,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   table.
 - **A quoted mixed-case operator class is deployed quoted:** an index key or exclusion element naming `"My_Ops"` was written as `My_Ops`, which
   PostgreSQL folds to `my_ops`, and the publish failed. A plain class name is still written bare.
+- **Shortened text is no longer cut through the middle of an emoji:** text pgproj shortens to a fixed length (the statement quoted in a failed-publish
+  message, a long value in the `diff` change list, the snippet of a statement that is not modeled, the description of a `--concurrently` step) was cut
+  by UTF-16 code units, so a character outside the Basic Multilingual Plane at the cut was split in half. The cut now falls between characters. Where
+  it mattered most, `publish --comments-only` quotes the head of a skipped comment in the SQL it runs: with an emoji at the cut (a very long object
+  name) the publish failed with "Unable to translate Unicode character"; it now skips the comment with its warning. The temporary names of a rebuilt
+  index and of an enum type swapped in place, shortened to PostgreSQL's 63 bytes, no longer end in half an emoji either.
 
 ### Documentation
 
