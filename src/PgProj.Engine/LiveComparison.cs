@@ -80,6 +80,8 @@ internal sealed class LiveComparison
         await RenderProjectPublicationFiltersAsync(connection, projectModel, liveModel, cancellationToken);
         // A base type's LIKE, which the database stores as the values it copies (G-267).
         await ServerBaseTypeLikeResolver.ResolveAsync(connection, projectModel, cancellationToken);
+        // A collation copied FROM a built-in one, which the database stores as the settings it copies (G-397).
+        await ServerCollationSourceResolver.ResolveAsync(connection, projectModel, cancellationToken);
         return (liveModel, _diffEngine.Diff(liveModel, projectModel));
     }
 

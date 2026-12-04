@@ -1,12 +1,18 @@
 namespace PgProj.Parser;
 
 /// <summary>
-/// A <c>CREATE COLLATION name (PROVIDER = ..., LOCALE = ..., ...)</c> statement (G-148): a named way of ordering and comparing text, in a schema. Only the form with
-/// options is read; <c>CREATE COLLATION name FROM other</c> copies another collation's attributes and is reported as not modeled. <c>VERSION</c> is not read: it is the
+/// A <c>CREATE COLLATION name (PROVIDER = ..., LOCALE = ..., ...)</c> statement (G-148): a named way of ordering and comparing text, in a schema. Both forms are read:
+/// the one with options, and <c>CREATE COLLATION name FROM other</c> (G-397), which copies another collation's attributes and keeps only <see cref="FromName"/>. <c>VERSION</c> is not read: it is the
 /// version of the collation library the object was made against, which the server records itself and a project would never state.
 /// </summary>
 public sealed record CollationNode(string? Name, string? SchemaName) : SqlNode("Collation", Name, SchemaName)
 {
+    /// <summary>
+    /// The collation a <c>FROM</c> copy is made from, its name parts joined with dots, or null for a collation made with options (G-397). The options are then empty:
+    /// the settings are the source's, which the semantic model resolves from the project's own collations, or the server does for a built-in one.
+    /// </summary>
+    public string? FromName { get; init; }
+
     /// <summary>The provider in lower case: <c>libc</c> (PostgreSQL's default when none is written), <c>icu</c>, or <c>builtin</c> (PostgreSQL 17 and later).</summary>
     public string Provider { get; init; } = "libc";
 

@@ -498,6 +498,11 @@ public sealed class DependencyAnalyzer
                 AddCalledFunctionDependencies(model, type.SchemaName, type.DomainRawDefaultExpression, dependencyIds);
                 break;
 
+            case CollationDefinition { FromName: { } fromName } collation:
+                // A collation made FROM one of the project's is created after it (G-397); a built-in source adds nothing.
+                AddCollationDependencies(model, collation.SchemaName, [fromName], dependencyIds);
+                break;
+
             case GrantDefinition grant:
                 AddGrantedObjectDependencies(model, grant, dependencyIds);
                 break;

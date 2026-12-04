@@ -487,6 +487,7 @@ internal sealed class DeclarationPass
         {
             SchemaName = node.SchemaName,
             DeclarationNode = node,
+            FromName = node.FromName,
             Provider = node.Provider,
             Locale = node.Locale,
             LcCollate = node.LcCollate,

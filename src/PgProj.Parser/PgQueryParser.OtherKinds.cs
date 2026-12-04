@@ -201,14 +201,33 @@ public sealed partial class PgQueryParser
     /// <summary>
     /// A <c>CREATE COLLATION</c> statement (G-148), a <c>DefineStmt</c> of kind <c>OBJECT_COLLATION</c>: <c>defnames</c> is the name (a schema part first when one is written) and
     /// <c>definition</c> is a list of <c>DefElem</c> options (<c>provider</c> is a type name, the others strings). <c>LOCALE</c> sets both <c>LC_COLLATE</c> and <c>LC_CTYPE</c> of a
-    /// libc collation and is the locale of an ICU or builtin one. The <c>FROM</c> form has no options of its own and is not read (<see cref="IsCollationFromForm"/>).
+    /// libc collation and is the locale of an ICU or builtin one. The <c>FROM</c> form (<see cref="IsCollationFromForm"/>) has no options of its own: only the name it copies is read (G-397).
     /// </summary>
     private static CollationNode? TryCreateCollationNode(JsonElement element)
     {
         var nameParts = TryGetStringListFromDirectProperty(element, "defnames");
-        if (nameParts.Count == 0 || IsCollationFromForm(element))
+        if (nameParts.Count == 0)
         {
             return null;
+        }
+
+        if (IsCollationFromForm(element))
+        {
+            // CREATE COLLATION name FROM source: the source is a (possibly qualified) name, which the semantic model resolves (G-397).
+            var source = TryGetDirectProperty(element, "definition", out var fromDefinition)
+                ? fromDefinition.EnumerateArray()
+                    .Select(static item => TryGetDirectProperty(item, "DefElem", out var option) && string.Equals(TryGetDirectStringProperty(option, "defname"), "from", StringComparison.OrdinalIgnoreCase) ? option : (JsonElement?)null)
+                    .FirstOrDefault(static option => option is not null)
+                : null;
+            if (source is not { } fromOption || !TryGetDirectProperty(fromOption, "arg", out var fromArgument))
+            {
+                return null;
+            }
+
+            var fromName = ReadDefinitionValue(fromArgument);
+            return string.IsNullOrWhiteSpace(fromName)
+                ? null
+                : new CollationNode(nameParts[^1], nameParts.Count > 1 ? string.Join('.', nameParts.Take(nameParts.Count - 1)) : null) { FromName = fromName };
         }
 
         var options = new Dictionary<string, string>(StringComparer.Ordinal);

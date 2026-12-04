@@ -13,7 +13,6 @@ public sealed class UnmodeledStatementParsingTests
 {
     [TestMethod]
     [DataRow("CREATE CONVERSION c FOR 'LATIN1' TO 'UTF8' FROM iso8859_1_to_utf8;", "CREATE CONVERSION")] // a wrapper was the example until G-132 modeled it
-    [DataRow("CREATE COLLATION public.c FROM \"C\";", "CREATE COLLATION ... FROM")]
     [DataRow("CREATE ROLE r;", "CREATE ROLE")]
     [DataRow("ALTER STATISTICS public.st SET STATISTICS 100;", "ALTER STATISTICS")]
     [DataRow("CREATE TEXT SEARCH TEMPLATE public.ts (INIT = a, LEXIZE = b);", "CREATE TEXT SEARCH TEMPLATE")]

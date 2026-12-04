@@ -786,10 +786,16 @@ public sealed record class CreateOperation : SqlOperation
 
     /// <summary>
     /// <c>CREATE COLLATION</c> (G-148): the provider, then the locale (an ICU or builtin collation's) or <c>LC_COLLATE</c> and <c>LC_CTYPE</c> (a libc collation's), then
-    /// <c>DETERMINISTIC = false</c> and the rules when they are not the defaults.
+    /// <c>DETERMINISTIC = false</c> and the rules when they are not the defaults. A copy is <c>FROM source</c>.
     /// </summary>
     private static string GenerateCreateCollation(CollationDefinition collation)
     {
+        // A copy is written as it was (G-397): the server copies the source's settings, which a built-in source's the project may not know.
+        if (collation.FromName is { } fromName)
+        {
+            return AppendComment($"CREATE COLLATION {FormatCollationName(collation)} FROM {QuoteDottedName(fromName)};", CommentSqlHelper.GenerateObjectComment("COLLATION", collation.SchemaName, collation.Name, collation.Comment));
+        }
+
         var options = new List<string> { $"PROVIDER = {collation.Provider}" };
         // An ICU collation's locale may be empty (the root locale, how pg_dump writes it before PostgreSQL 16): PostgreSQL 14 and 15 refuse one that states no locale at all (G-298).
         if (!string.IsNullOrWhiteSpace(collation.Locale) || (collation.Locale is not null && !string.Equals(collation.Provider, "libc", StringComparison.OrdinalIgnoreCase)))

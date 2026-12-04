@@ -120,6 +120,34 @@ public sealed class CollationDeployTests
         Assert.IsTrue(dropAt >= 0 && dropAt < createAt && createAt < ownerAt, string.Join("\n", statements));
     }
 
+    [TestMethod]
+    public void ACopyIsWrittenAsFromItsSourceAndAfterIt()
+    {
+        var statements = Statements(Build("CREATE SCHEMA app;"), Build("CREATE SCHEMA app; CREATE COLLATION app.copy FROM app.ci; " + Collation + "CREATE COLLATION app.posix FROM \"POSIX\"; CREATE COLLATION app.c FROM pg_catalog.\"C\";"));
+
+        var sources = statements.Where(static s => s.StartsWith("CREATE COLLATION", StringComparison.Ordinal)).ToList();
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "CREATE COLLATION \"app\".\"ci\" (\n    PROVIDER = icu,\n    LOCALE = 'und-u-ks-level2',\n    DETERMINISTIC = false\n);",
+                "CREATE COLLATION \"app\".\"copy\" FROM \"app\".\"ci\";",
+                "CREATE COLLATION \"app\".\"posix\" FROM \"POSIX\";",
+                "CREATE COLLATION \"app\".\"c\" FROM \"pg_catalog\".\"C\";",
+            },
+            sources);
+        Assert.IsTrue(sources.FindIndex(static s => s.Contains("\"ci\" (", StringComparison.Ordinal)) < sources.FindIndex(static s => s.Contains("\"copy\" FROM", StringComparison.Ordinal)), string.Join("\n", sources));
+    }
+
+    [TestMethod]
+    public void ACopyIsDroppedBeforeItsSource()
+    {
+        var statements = Statements(Build("CREATE SCHEMA app; " + Collation + "CREATE COLLATION app.copy FROM app.ci;"), Build("CREATE SCHEMA app;"));
+
+        var copyAt = statements.FindIndex(static s => s.StartsWith("DROP COLLATION", StringComparison.Ordinal) && s.Contains("\"copy\"", StringComparison.Ordinal));
+        var sourceAt = statements.FindIndex(static s => s.StartsWith("DROP COLLATION", StringComparison.Ordinal) && s.Contains("\"ci\"", StringComparison.Ordinal));
+        Assert.IsTrue(copyAt >= 0 && copyAt < sourceAt, string.Join("\n", statements));
+    }
+
     private static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)
         => new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));
 

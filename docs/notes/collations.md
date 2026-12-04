@@ -4,6 +4,7 @@ Collations are modeled:
 
 ```sql
 CREATE COLLATION name (PROVIDER = ..., LOCALE = ..., ...);
+CREATE COLLATION name FROM other;
 ```
 
 A libc collation is written with `LOCALE`, or with `LC_COLLATE` and `LC_CTYPE`; an ICU collation with `LOCALE`, with `DETERMINISTIC = false` and, on
@@ -37,6 +38,26 @@ routine parameter's `DEFAULT` are read the same way.
   empty locale for a collation read that way; and `''` and `und` are the same locale to the comparison.
 - `VERSION` is not modeled: the server records it.
 
+## A collation made `FROM` another
+
+`CREATE COLLATION app.ci FROM "C"` copies the settings of an existing collation: a built-in one (`"C"`, `"POSIX"`, `pg_c_utf8`), one the operating
+system or ICU provides (`"en-US-x-icu"`), or one of the project's (`FROM app.src`, which may itself be a copy). It is deployed as written, after its source
+when that is the project's, whatever order the files are in.
+
+PostgreSQL does not keep the `FROM`: the new collation holds the source's provider, locale (or `LC_COLLATE` and `LC_CTYPE`), determinism, and rules, and so
+does the database `pgproj` reads, and `init` writes it with those settings. A copy is therefore compared by its source's settings, so it is the same as
+the settings written out (`FROM "C"` is `(PROVIDER = libc, LOCALE = 'C')`), in either direction, and `diff` and `publish` have nothing to do once it exists.
+
+- A source that is the project's gives its settings with no connection.
+- A source that is not (a built-in or operating-system collation) is read from the server `diff` or `publish` compares with: its row in `pg_collation`,
+  by `to_regcollation`, which reads and does not fail. A source the server does not have is left as written and shown as a change; the
+  server then refuses to create the copy, and says why.
+- Between two projects, with no server, a copy of a built-in collation is compared by the name it copies (`"C"` and `pg_catalog."C"` are one).
+- A new source is a change to the copy, which is a change to a collation: see [Changing one](#changing-one).
+- `FROM "default"` is an error, as PostgreSQL refuses to copy the database's default collation.
+- An unqualified source is found along the `searchPath`, as for a column's collation. As for any collation name, a project collation that shadows a
+  built-in's name and is written unqualified is taken to be the project's.
+
 ## Changing a column's collation
 
 A column whose collation changes is altered to its type with the new one, `ALTER TABLE ... ALTER COLUMN ... TYPE <type> COLLATE <collation>`; a column
@@ -62,7 +83,7 @@ A collation cannot be altered.
 
 - The collations PostgreSQL ships, the ones it imports from the operating system, and one an extension owns are left alone. When `schemas` is set, only
   the collations in one of those schemas are managed.
-- `CREATE COLLATION ... FROM` and the other `ALTER COLLATION` forms are warned about and ignored.
+- The `ALTER COLLATION` forms other than `OWNER TO` are warned about and ignored.
 
 ---
 

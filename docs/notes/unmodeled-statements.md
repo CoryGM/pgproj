@@ -20,7 +20,6 @@ Each warning names the statement as the first column says.
 | `IMPORT FOREIGN SCHEMA` | Foreign tables are modeled; a project states each one with `CREATE FOREIGN TABLE` ([foreign data](foreign-data.md#foreign-tables)). |
 | `CREATE OPERATOR CLASS`, `CREATE OPERATOR FAMILY`, `ALTER OPERATOR FAMILY`, `CREATE ACCESS METHOD`, `CREATE TRANSFORM`, `CREATE LANGUAGE`, `CREATE CONVERSION`, `CREATE TEXT SEARCH PARSER`, `CREATE TEXT SEARCH TEMPLATE`, `SECURITY LABEL` | Kinds of object pgproj does not model. An index or key may name an operator class; a routine may use any language that exists. |
 | `CREATE TYPE (shell type)` | A shell, `CREATE TYPE name;`, with no definition anywhere in the project: a base type is modeled with its shell and definition, and `build` reports a shell alone ([base types](base-types.md)). |
-| `CREATE COLLATION ... FROM` | Its attributes come from another collation, often the server's; a collation made with options is modeled ([collations](collations.md)). |
 | `ALTER SEQUENCE` | Except `OWNED BY`: state a sequence's options in `CREATE SEQUENCE`. |
 | `ALTER DOMAIN` | Except `ADD CONSTRAINT ... CHECK [NOT VALID]`: state the domain in `CREATE DOMAIN`. |
 | `ALTER VIEW`, `ALTER MATERIALIZED VIEW`, `ALTER INDEX`, and `ALTER TABLE` naming another kind | Except an owner, a view column's `SET`/`DROP DEFAULT`, and `ALTER INDEX ... ATTACH PARTITION`. An `ALTER TABLE` on a table, and an `ALTER FOREIGN TABLE`, is read per action ([`ALTER TABLE`](alter-table.md)). |

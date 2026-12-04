@@ -129,6 +129,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
   `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
   constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **`CREATE COLLATION ... FROM` is modeled:** `CREATE COLLATION app.ci FROM "C"` was left out of the project with a warning, so a later `publish` failed
+  on a column or index that used it. The copy is read, deployed as written after its source (a project collation, or a copy of one), and compared by the
+  settings PostgreSQL copies and stores: its provider, locale, determinism, and rules. A source the project does not declare (`"C"`, `"POSIX"`, an ICU
+  or operating-system collation, `pg_c_utf8`) is read from the server that `diff` and `publish` compare with, so `FROM "C"` is the same as
+  `(PROVIDER = libc, LOCALE = 'C')` and converges. `FROM "default"` is an error, as PostgreSQL refuses it.
 - **A partition key column with capital letters is published quoted:** `CREATE TABLE public.p ("Code" int) PARTITION BY LIST ("Code")` was published as
   `PARTITION BY LIST (Code)`, which PostgreSQL folds to lower case: `publish` failed with "column code does not exist", or partitioned the table by another column
   of that name. A key column is now written with the quotes its name needs (capitals, spaces, or a reserved word such as `"order"`), in a table's key and in

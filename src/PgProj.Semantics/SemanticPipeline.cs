@@ -26,6 +26,7 @@ public sealed class SemanticPipeline
     private readonly ProcedureIdentityPass _procedureIdentityPass = new();
     private readonly SemanticDiffNormalizationPass _semanticDiffNormalizationPass = new();
     private readonly DependencyPass _dependencyPass = new();
+    private readonly CollationSourcePass _collationSourcePass = new();
     private readonly SemanticBinder _semanticBinder = new();
     private readonly TypeResolutionPass _typeResolutionPass = new();
     private readonly FunctionSignatureValidationPass _functionSignatureValidationPass = new();
@@ -96,6 +97,7 @@ public sealed class SemanticPipeline
         model = _tableInheritancePass.Execute(model);
         model = _inheritedColumnDefaultPass.Execute(model);
         model = _constraintPass.Execute(model, trees);
+        model = _collationSourcePass.Execute(model);
         model = _dependencyPass.Execute(model, trees);
         model = _validationPass.Execute(model);
         model = _expressionMappingPass.Execute(model);

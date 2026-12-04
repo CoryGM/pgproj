@@ -6,6 +6,32 @@ namespace PgProj.Semantics;
 /// </summary>
 public static class CollationNames
 {
+    /// <summary>
+    /// The project's collation that a name resolves to (G-397): a qualified name exactly, an unqualified one along the search path its object resolves names on, then
+    /// in the object's own schema (the order <c>DependencyAnalyzer</c> finds it in). Null when the model declares none, as for a built-in collation.
+    /// </summary>
+    public static CollationDefinition? FindDeclared(string name, DatabaseModel model, string? objectSchema)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(model);
+
+        var parts = Parts(name);
+        if (parts.Count > 1)
+        {
+            return model.TryGetCollation(DatabaseModel.CreateKey(parts[^2], parts[^1]), out var qualified) ? qualified : null;
+        }
+
+        foreach (var schema in model.SearchPathFor(objectSchema).Append(objectSchema ?? "public"))
+        {
+            if (model.TryGetCollation(DatabaseModel.CreateKey(schema, parts[0]), out var found) && found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>A collation name without quotes or <c>pg_catalog.</c>, in lower case.</summary>
     public static string Plain(string name)
     {

@@ -2,7 +2,7 @@ namespace PgProj.Parser.Tests;
 
 /// <summary>
 /// G-148: <c>CREATE COLLATION</c> with options is read instead of being warned about and ignored (G-106): its schema and name, provider, locale (or <c>LC_COLLATE</c> and
-/// <c>LC_CTYPE</c>), determinism, and rules. <c>FROM</c> another collation is still reported as not modeled.
+/// <c>LC_CTYPE</c>), determinism, and rules. <c>FROM</c> another collation (G-397) is read with the name it copies.
 /// </summary>
 [TestClass]
 public sealed class CollationParsingTests
@@ -47,13 +47,26 @@ public sealed class CollationParsingTests
     }
 
     [TestMethod]
-    public void TheFromFormIsStillReportedAsNotModeled()
+    [DataRow("CREATE COLLATION c3 FROM \"C\";", "c3", "public", "C")]
+    [DataRow("CREATE COLLATION app.ci FROM \"POSIX\";", "ci", "app", "POSIX")]
+    [DataRow("CREATE COLLATION app.ci FROM pg_catalog.\"C\";", "ci", "app", "pg_catalog.C")]
+    [DataRow("CREATE COLLATION app.ci FROM app.\"Src\";", "ci", "app", "app.Src")]
+    [DataRow("CREATE COLLATION IF NOT EXISTS app.ci FROM src;", "ci", "app", "src")]
+    public void TheFromFormIsReadWithTheNameItCopies(string sql, string name, string schema, string from)
     {
-        var tree = new PgQueryParser().Parse("CREATE COLLATION c3 FROM \"C\";");
+        var tree = new PgQueryParser().Parse(sql);
+        var node = tree.Collations.Single();
 
-        Assert.IsEmpty(tree.Collations.ToArray());
-        Assert.AreEqual(1, tree.Diagnostics.Count);
-        StringAssert.Contains(tree.Diagnostics[0].Message, "CREATE COLLATION ... FROM");
+        Assert.AreEqual(0, tree.Diagnostics.Count, string.Join("; ", tree.Diagnostics.Select(static d => d.Message)));
+        Assert.AreEqual(name, node.Name);
+        Assert.AreEqual(schema, node.SchemaName);
+        Assert.AreEqual(from, node.FromName);
+    }
+
+    [TestMethod]
+    public void ACollationMadeWithOptionsHasNoSource()
+    {
+        Assert.IsNull(new PgQueryParser().Parse("CREATE COLLATION app.ci (locale = 'C');").Collations.Single().FromName);
     }
 
     [TestMethod]

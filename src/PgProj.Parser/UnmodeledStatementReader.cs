@@ -244,12 +244,7 @@ internal static class UnmodeledStatementReader
                 return new Finding($"DROP {ObjectKind(String(body, "removeType"))}", IgnoredScript);
             case "DefineStmt":
                 var defineKind = String(body, "kind");
-                // A collation made with options is modeled (G-148); one made FROM another has no attributes of its own to compare.
-                if (defineKind == "OBJECT_COLLATION" && PgQueryParser.IsCollationFromForm(body))
-                {
-                    return new Finding("CREATE COLLATION ... FROM", Ignored);
-                }
-
+                // A collation is modeled, made with options (G-148) or FROM another (G-397).
                 // A base type is modeled (G-267), and so is its shell when the project defines the type; BaseTypeApplier warns about a shell alone, which needs every file.
                 return defineKind is "OBJECT_TYPE" or "OBJECT_OPERATOR" or "OBJECT_AGGREGATE" or "OBJECT_COLLATION" or "OBJECT_TSDICTIONARY" or "OBJECT_TSCONFIGURATION" ? null : new Finding($"CREATE {ObjectKind(defineKind)}", Ignored);
             case "CommentStmt":

@@ -1915,6 +1915,19 @@ public sealed class DiffEngine
     {
         var details = new List<ModificationDetail>();
 
+        // A copy's settings are the source's (G-397). One whose source is not known (a built-in collation, between two projects, or one the server lacks) is compared by
+        // the name it copies; against a collation whose settings are known it differs, as it cannot be shown to be the same.
+        if ((oldCollation.FromName is not null && !oldCollation.IsFromResolved) || (newCollation.FromName is not null && !newCollation.IsFromResolved))
+        {
+            if (oldCollation.FromName is null || newCollation.FromName is null || !CollationNames.Same(oldCollation.FromName, _oldModel, oldCollation.SchemaName, newCollation.FromName, _newModel, newCollation.SchemaName))
+            {
+                AddOrUpdateDetail(details, nameof(CollationDefinition.FromName), oldCollation.FromName, newCollation.FromName);
+            }
+
+            AddValueDifference(details, nameof(CollationDefinition.Comment), oldCollation.Comment, newCollation.Comment, StringComparison.Ordinal);
+            return details;
+        }
+
         AddValueDifference(details, nameof(CollationDefinition.Provider), oldCollation.Provider, newCollation.Provider, StringComparison.OrdinalIgnoreCase);
         AddValueDifference(details, nameof(CollationDefinition.Locale), CollationLocales.Canonical(oldCollation.Provider, oldCollation.Locale), CollationLocales.Canonical(newCollation.Provider, newCollation.Locale), StringComparison.Ordinal);
         AddValueDifference(details, nameof(CollationDefinition.LcCollate), oldCollation.LcCollate, newCollation.LcCollate, StringComparison.Ordinal);

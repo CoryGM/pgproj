@@ -36,6 +36,7 @@ internal static class DiffPropertyLabels
         ["DomainCheckConstraints"] = "Checks",
         ["DomainCheckConstraintsValidated"] = "Checks validated",
         ["CollationName"] = "Collation",
+        ["FromName"] = "Copied from collation",
         ["IsNullable"] = "Nullable",
         ["IdentityGeneration"] = "Identity",
         ["ModifiedColumns"] = "Columns changed",

@@ -42,6 +42,22 @@ public sealed class CollationDependencyTests
         Assert.IsFalse(graph.GetDependencies("app.t").Any(static node => node.NodeId == "collation:app.ci"));
     }
 
+    [TestMethod]
+    public void ACopyDependsOnItsProjectSourceWhateverTheOrderOfTheFiles()
+    {
+        var graph = Analyze("CREATE COLLATION app.copy FROM app.ci; " + Collation);
+
+        Assert.IsTrue(graph.GetDependencies("collation:app.copy").Any(static node => node.NodeId == "collation:app.ci"), string.Join(", ", graph.Nodes.Keys));
+    }
+
+    [TestMethod]
+    public void ACopyOfABuiltInCollationAddsNoEdge()
+    {
+        var graph = Analyze("CREATE COLLATION app.copy FROM \"C\";");
+
+        Assert.AreEqual(0, graph.GetDependencies("collation:app.copy").Count());
+    }
+
     private static DependencyGraph Analyze(string sql)
         => new DependencyAnalyzer().Analyze(new SemanticPipeline().Execute([new PgQueryParser().Parse("CREATE SCHEMA app; " + sql)]));
 }
