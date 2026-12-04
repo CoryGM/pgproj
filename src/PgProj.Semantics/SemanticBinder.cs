@@ -149,6 +149,9 @@ internal sealed class SemanticBinder
             ResolveFunctionReferences(node);
         }
 
+        // A sequence named in nextval('q') or a regclass literal is looked up along the search path when the statement is created (G-386).
+        _diagnostics.AddRange(SequenceLiteralCheck.Check(model));
+
         var diagnostics = model.Diagnostics.Concat(_diagnostics).ToList();
 
         return model with

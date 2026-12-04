@@ -1395,25 +1395,6 @@ public sealed class DependencyAnalyzer
         }
     }
 
-    // A sequence is named by a string literal: nextval('s.seq'), or any 'name'::regclass (which is what PostgreSQL
-    // itself writes back, nextval('s.seq'::regclass)).
-    private static readonly System.Text.RegularExpressions.Regex SequenceCallRegex = new(
-        @"\b(?:nextval|currval|setval)\s*\(\s*'(?<name>(?:''|[^'])*)'",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    private const string RegTypes = "regclass|regtype|regprocedure|regproc|regoperator|regoper|regcollation|regdictionary";
-
-    // A name given to an object identifier type: 'name'::regclass (what PostgreSQL itself writes back), CAST('name' AS regclass), or regclass 'name' (G-373).
-    private static readonly System.Text.RegularExpressions.Regex[] RegLiteralRegexes =
-    [
-        new(@"'(?<name>(?:''|[^'])*)'\s*::\s*(?:pg_catalog\s*\.\s*)?(?<kind>" + RegTypes + @")\b",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
-        new(@"\bCAST\s*\(\s*'(?<name>(?:''|[^'])*)'\s+AS\s+(?:pg_catalog\s*\.\s*)?(?<kind>" + RegTypes + @")\s*\)",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
-        new(@"(?<![\w.])(?:pg_catalog\s*\.\s*)?(?<kind>" + RegTypes + @")\s+'(?<name>(?:''|[^'])*)'",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled),
-    ];
-
     /// <summary>
     /// A column default such as <c>DEFAULT nextval('s.ticket_seq')</c> needs that sequence to exist first, so the table
     /// depends on it (G-56). Before defaults were captured this never mattered; now that they are deployed, creating
@@ -1481,27 +1462,16 @@ public sealed class DependencyAnalyzer
     /// </summary>
     private static void AddSequencesNamedIn(DatabaseModel model, string? schemaName, string? text, ISet<string> dependencyIds)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        foreach (var sequence in ObjectNameLiterals.SequenceCalls(text))
         {
-            return;
+            AddAlongPath(model, schemaName, sequence, (schema, name) => AddSequence(model, schema, name, dependencyIds));
         }
 
-        foreach (System.Text.RegularExpressions.Match match in SequenceCallRegex.Matches(text))
+        foreach (var (kind, name) in ObjectNameLiterals.Identifiers(text))
         {
-            AddAlongPath(model, schemaName, LiteralName(match), (schema, name) => AddSequence(model, schema, name, dependencyIds));
-        }
-
-        foreach (var regex in RegLiteralRegexes)
-        {
-            foreach (System.Text.RegularExpressions.Match match in regex.Matches(text))
-            {
-                AddNamedByIdentifierLiteral(model, schemaName, match.Groups["kind"].Value.ToLowerInvariant(), LiteralName(match), dependencyIds);
-            }
+            AddNamedByIdentifierLiteral(model, schemaName, kind, name, dependencyIds);
         }
     }
-
-    private static string LiteralName(System.Text.RegularExpressions.Match match)
-        => match.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal).Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
 
     private static void AddNamedByIdentifierLiteral(DatabaseModel model, string? schemaName, string kind, string name, ISet<string> dependencyIds)
     {

@@ -66,6 +66,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **A sequence that is not on the search path is reported by `build`:** `DEFAULT nextval('q')`, where `q` is in a schema that is not on the project's
+  `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
+  rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now
+  "references missing sequence" (or "missing relation"): found as PostgreSQL finds it, a qualified name in its schema and an unqualified one on the search
+  path (not in the object's own schema), and reported as any missing reference is: a warning, or an error when the project lists its `schemas`, unless the
+  name is qualified to a schema outside them. A serial or identity column's own sequence is never reported. Writing `nextval('s.q')` or adding `s` to
+  `searchPath` fixes it.
 - **A trigger, event trigger, rule or policy that calls a function the project does not declare is reported by `build`:** a mistyped or forgotten trigger
   function (`EXECUTE FUNCTION missing_fn()`) passed `build` and the publish plan, and failed only when the script ran ("function ... does not exist"), which
   rolled the publish back. A trigger's function and `WHEN` condition, an event trigger's function, a rule's query and a policy's expressions are now held to

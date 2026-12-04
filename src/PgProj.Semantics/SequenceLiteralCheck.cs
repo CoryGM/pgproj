@@ -1,0 +1,156 @@
+namespace PgProj.Semantics;
+
+/// <summary>
+/// Reports a sequence named in a string literal that PostgreSQL cannot find (G-386). <c>nextval('q')</c>, <c>currval</c>, <c>setval</c> and a <c>'q'::regclass</c>
+/// literal are resolved when the statement holding them is created: a qualified name in its schema, an unqualified one in the first schema of the search path that has
+/// it (and nowhere else: the object's own schema is not looked in). A name that is not found is "references missing sequence" (or "relation", for a <c>::regclass</c>
+/// literal, which may name any relation), with the severity of any other missing reference (<see cref="SchemaScopeSeverity"/>): a warning without the project's
+/// <c>schemas</c>, an error with them unless the name is qualified to a schema outside them. A SQL routine's body is read, a PL/pgSQL body is not (PostgreSQL resolves it only
+/// when it runs). The text is read as the dependency graph reads it (<see cref="ObjectNameLiterals"/>), so what orders a publish and what is reported are one reading.
+/// </summary>
+internal static class SequenceLiteralCheck
+{
+    public static IEnumerable<SemanticDiagnostic> Check(DatabaseModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        foreach (var table in model.Tables.Values)
+        {
+            foreach (var column in table.Columns)
+            {
+                foreach (var diagnostic in CheckTexts(model, column, [column.RawDefaultExpression, column.GeneratedExpression], table.Location))
+                {
+                    yield return diagnostic;
+                }
+            }
+
+            foreach (var diagnostic in CheckTexts(model, table, table.PartitionKeyElements.Select(static element => element.RawExpression)))
+            {
+                yield return diagnostic;
+            }
+        }
+
+        foreach (var node in Owners(model))
+        {
+            foreach (var diagnostic in CheckTexts(model, node, TextsOf(node)))
+            {
+                yield return diagnostic;
+            }
+        }
+    }
+
+    private static IEnumerable<ISemanticNode> Owners(DatabaseModel model)
+        => model.Views.Values.Cast<ISemanticNode>()
+            .Concat(model.Indexes.Values)
+            .Concat(model.Constraints.Values)
+            .Concat(model.Types.Values)
+            .Concat(model.Triggers.Values)
+            .Concat(model.Policies.Values)
+            .Concat(model.Rules.Values)
+            .Concat(model.Statistics.Values)
+            .Concat(model.Functions.Values)
+            .Concat(model.Procedures.Values);
+
+    private static IEnumerable<string?> TextsOf(ISemanticNode node)
+        => node switch
+        {
+            ViewDefinition view => [view.RawBodyExpression],
+            IndexDefinition index => index.KeyElements.Select(static element => element.RawExpression).Append(index.RawPredicateExpression),
+            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.RawExclusionPredicateExpression, .. constraint.ExclusionElements.Select(static element => element.RawExpression)],
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => (string?)check.RawExpression).Append(type.DomainRawDefaultExpression),
+            TriggerDefinition trigger => [trigger.RawWhenCondition],
+            PolicyDefinition policy => [policy.RawUsingExpression, policy.RawWithCheckExpression],
+            RuleDefinition rule => [rule.RawDefinition],
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.RawExpression),
+            FunctionDefinition function => RoutineTexts(function.Signature, function.Language, function.RawBody),
+            ProcedureDefinition procedure => RoutineTexts(procedure.Signature, procedure.Language, procedure.RawBody),
+            _ => [],
+        };
+
+    // A parameter's default is resolved when the routine is created, whatever its language; the body only when it is SQL.
+    private static IEnumerable<string?> RoutineTexts(PgProj.Parser.RoutineSignature? signature, string? language, string? rawBody)
+    {
+        foreach (var parameter in signature?.Parameters ?? [])
+        {
+            yield return parameter.DefaultExpression;
+        }
+
+        if (string.Equals(language?.Trim(), "sql", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return rawBody;
+        }
+    }
+
+    private static IEnumerable<SemanticDiagnostic> CheckTexts(DatabaseModel model, ISemanticNode owner, IEnumerable<string?> texts, SemanticLocation? fallbackLocation = null)
+    {
+        var reported = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        foreach (var text in texts)
+        {
+            foreach (var name in ObjectNameLiterals.SequenceCalls(text))
+            {
+                if (reported.Add(name) && Missing(model, owner.SchemaName, name, sequencesOnly: true))
+                {
+                    yield return Report(model, owner, "sequence", name, fallbackLocation, lenientForExtensions: false);
+                }
+            }
+
+            foreach (var (kind, name) in ObjectNameLiterals.Identifiers(text))
+            {
+                // A '...'::regclass literal may name a table, a view or an index as well as a sequence; the other identifier types are not checked here.
+                if (kind == "regclass" && reported.Add(name) && Missing(model, owner.SchemaName, name, sequencesOnly: false))
+                {
+                    yield return Report(model, owner, "relation", name, fallbackLocation, lenientForExtensions: true);
+                }
+            }
+        }
+    }
+
+    private static SemanticDiagnostic Report(DatabaseModel model, ISemanticNode owner, string what, string name, SemanticLocation? fallbackLocation, bool lenientForExtensions)
+    {
+        var severity = SchemaScopeSeverity.ForReference(model, SchemaScopeSeverity.SchemaOfObjectReference(name));
+        if (lenientForExtensions)
+        {
+            // A relation an extension provides is not individually known, as a function it provides is not (BuiltInFunctions.MissingFunctionSeverity).
+            severity = SchemaScopeSeverity.Lenient(BuiltInFunctions.MissingFunctionSeverity(model), severity);
+        }
+
+        var message = $"{owner.Kind} '{owner.Key}' references missing {what} '{name}'.";
+        var location = owner.Location ?? fallbackLocation;
+        return severity == SemanticDiagnosticSeverity.Warning
+            ? SemanticDiagnostics.Warning(message, location, nameof(SequenceLiteralCheck))
+            : SemanticDiagnostics.Error(message, location, nameof(SequenceLiteralCheck));
+    }
+
+    private static bool Missing(DatabaseModel model, string? ownerSchema, string name, bool sequencesOnly)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        var parts = name.Split('.', StringSplitOptions.TrimEntries);
+        if (parts.Length > 1 && PostgreSqlSystemReferences.IsBuiltInSchema(parts[0]))
+        {
+            return false;
+        }
+
+        if (!sequencesOnly && parts.Length == 1 && PostgreSqlSystemReferences.IsBuiltInRelation(name))
+        {
+            return false;
+        }
+
+        var keys = parts.Length > 1
+            ? [name]
+            : model.SearchPathFor(ownerSchema).Select(schema => DatabaseModel.CreateKey(schema, name)).ToArray();
+        foreach (var key in keys)
+        {
+            if (model.TryGetSequence(key, out _)
+                || (!sequencesOnly && (model.TryGetTable(key, out _) || model.TryGetView(key, out _) || model.TryGetIndex(key, out _))))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
