@@ -81,6 +81,25 @@ public sealed class ConcurrentPublishPlanTests
     }
 
     [TestMethod]
+    public void TheIndexOfANewPartitionKeepsAPredicateThatHoldsTheStatementsWords()
+    {
+        // G-380: IF NOT EXISTS was put in with a Replace over the whole statement, which changed a string in the predicate too.
+        const string Partitioned = """
+            CREATE TABLE public.p (id integer NOT NULL, v text) PARTITION BY RANGE (id);
+            CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (100);
+
+            """;
+        var plan = Plan(Partitioned, Partitioned + "CREATE TABLE public.p2 PARTITION OF public.p FOR VALUES FROM (100) TO (200);\nCREATE INDEX p_v ON public.p (v) WHERE v <> 'CREATE INDEX ' AND v <> 'CREATE UNIQUE INDEX ';");
+
+        var transactional = TransactionalSql(plan);
+
+        StringAssert.Contains(transactional, "CREATE INDEX IF NOT EXISTS \"p2_v_idx\" ON \"public\".\"p2\" USING btree (\"v\") WHERE ");
+        Assert.DoesNotContain("IF NOT EXISTS '", transactional);
+        Assert.DoesNotContain("IF NOT EXISTS ::", transactional);
+        StringAssert.Contains(transactional.Split('\n').Single(static line => line.Contains("\"p2_v_idx\" ON", StringComparison.Ordinal)), "'CREATE INDEX '");
+    }
+
+    [TestMethod]
     public void AnIndexOnAPartitionedTableIsCreatedOnOnlyTheParentAndBuiltOnEachPartition()
     {
         const string Partitioned = """

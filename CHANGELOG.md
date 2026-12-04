@@ -27,6 +27,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   into the statement after it. Statements now end where PostgreSQL ends them, and the end of a script or included file ends its last statement, as in
   psql; pgproj adds the `;` in the deployment script. `publish --comments-only` also sets a comment whose text holds `$pgproj_comments_only$`, which
   ended the `DO` block it runs in.
+- **Quoted names and strings no longer cause a rebuild on every publish:** when it read a database, pgproj put a unique or primary key constraint's
+  `WITH (fillfactor=...)` inside a quoted column name holding a word such as ` DEFERRABLE` (`UNIQUE ("a DEFERRABLE")`), and qualified a trigger's
+  function inside a string argument that looked like the call (`EXECUTE FUNCTION audit('EXECUTE FUNCTION x(')`), leaving the real call as it was.
+  `diff` reported the constraint or trigger changed after every `publish`, which rebuilt it. `publish --concurrently` changed a string holding
+  `CREATE INDEX ` in the predicate of a new partition's index. And the check for the roles a pre-deploy script creates took a `--` or `/*` inside a
+  string for a comment, missing a `CREATE ROLE` after it on the line, and read past the end of a nested block comment. These now read the SQL with
+  PostgreSQL's own lexer.
 - **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
   thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
   column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused

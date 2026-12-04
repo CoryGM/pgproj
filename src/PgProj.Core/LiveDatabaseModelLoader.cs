@@ -2173,14 +2173,7 @@ public sealed partial class LiveDatabaseModelLoader
         var definition = trigger.TriggerDefinition.Trim().TrimEnd(';');
         var qualifiedFunction = QualifyIdentifier(trigger.FunctionSchema, trigger.FunctionName);
 
-        var match = ExecuteFunctionClauseRegex.Match(definition);
-        var rewritten = match.Success
-            ? string.Concat(
-                definition.AsSpan(0, match.Index),
-                match.Groups["prefix"].Value,
-                qualifiedFunction,
-                definition.AsSpan(match.Index + match.Length - 1))
-            : definition;
+        var rewritten = WithTriggerFunction(definition, qualifiedFunction);
 
         // A trigger that is not enabled in the default way says so with a statement of its own, which CREATE TRIGGER has no clause for (G-257).
         var statement = trigger.EnabledState is null
@@ -3250,13 +3243,42 @@ public sealed partial class LiveDatabaseModelLoader
         return $"CREATE CAST ({cast.SourceType} AS {cast.TargetType}) {method}{context};";
     }
 
-    private static readonly System.Text.RegularExpressions.Regex ExecuteFunctionClauseRegex = new(
-        @"(?<prefix>EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+)(?<name>(?:""[^""]*""|[^\s(""])+)\(",
-        System.Text.RegularExpressions.RegexOptions.RightToLeft | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    /// <summary>
+    /// A trigger's definition with the function its <c>EXECUTE FUNCTION</c> (or <c>PROCEDURE</c>) clause calls written as <paramref name="qualifiedFunction"/>.
+    /// The clause is the last <c>EXECUTE FUNCTION</c> among the definition's tokens (G-380: PostgreSQL's lexer, so not one inside a string argument or the
+    /// <c>WHEN</c> condition's strings); the name runs to its <c>(</c>. Unchanged when there is none.
+    /// </summary>
+    internal static string WithTriggerFunction(string definition, string qualifiedFunction)
+    {
+        if (SqlLexer.Tokens(definition) is not { } tokens)
+        {
+            return definition;
+        }
+
+        ReadOnlySpan<char> Text(int index) => definition.AsSpan(tokens[index].Start, tokens[index].End - tokens[index].Start);
+        for (var index = tokens.Count - 3; index >= 0; index--)
+        {
+            if (!SqlLexer.IsKeyword(Text(index), "EXECUTE") || !(SqlLexer.IsKeyword(Text(index + 1), "FUNCTION") || SqlLexer.IsKeyword(Text(index + 1), "PROCEDURE")))
+            {
+                continue;
+            }
+
+            for (var open = index + 3; open < tokens.Count; open++)
+            {
+                if (Text(open) is "(")
+                {
+                    return string.Concat(definition.AsSpan(0, tokens[index + 2].Start), qualifiedFunction, definition.AsSpan(tokens[open].Start));
+                }
+            }
+        }
+
+        return definition;
+    }
 
     /// <summary>
     /// A primary key's or unique constraint's definition with its index's storage parameters (G-195), which <c>pg_get_constraintdef</c> does not print. The
     /// <c>WITH (...)</c> goes where the grammar has it: after the columns and any <c>INCLUDE</c>, before <c>USING INDEX TABLESPACE</c> and <c>DEFERRABLE</c>.
+    /// Those words are found among the definition's tokens outside parentheses (G-380: PostgreSQL's lexer, so not inside a quoted column or tablespace name).
     /// </summary>
     internal static string WithIndexOptions(string definition, string? indexOptions)
     {
@@ -3265,12 +3287,32 @@ public sealed partial class LiveDatabaseModelLoader
             return definition;
         }
 
-        var position = new[] { " USING INDEX TABLESPACE ", " DEFERRABLE", " NOT DEFERRABLE", " INITIALLY " }
-            .Select(keyword => definition.IndexOf(keyword, StringComparison.Ordinal))
-            .Where(static index => index >= 0)
-            .DefaultIfEmpty(definition.Length)
-            .Min();
-        return definition[..position] + $" WITH ({indexOptions})" + definition[position..];
+        var tokens = SqlLexer.Tokens(definition) ?? [];
+        ReadOnlySpan<char> Text(int index) => index < tokens.Count ? definition.AsSpan(tokens[index].Start, tokens[index].End - tokens[index].Start) : default;
+        var depth = 0;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var token = Text(index);
+            if (token is "(")
+            {
+                depth++;
+            }
+            else if (token is ")")
+            {
+                depth--;
+            }
+            else if (depth == 0
+                && (SqlLexer.IsKeyword(token, "DEFERRABLE")
+                    || SqlLexer.IsKeyword(token, "INITIALLY")
+                    || (SqlLexer.IsKeyword(token, "USING") && SqlLexer.IsKeyword(Text(index + 1), "INDEX"))
+                    || (SqlLexer.IsKeyword(token, "NOT") && SqlLexer.IsKeyword(Text(index + 1), "DEFERRABLE"))))
+            {
+                var position = tokens[index].Start;
+                return definition[..position] + $"WITH ({indexOptions}) " + definition[position..];
+            }
+        }
+
+        return definition + $" WITH ({indexOptions})";
     }
 
     private static string QuoteIdentifier(string identifier)

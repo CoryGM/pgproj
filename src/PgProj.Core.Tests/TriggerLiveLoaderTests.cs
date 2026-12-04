@@ -62,6 +62,42 @@ public sealed class TriggerLiveLoaderTests
     }
 
     [TestMethod]
+    [DataRow("'EXECUTE FUNCTION x('")]
+    [DataRow("'EXECUTE FUNCTION x(', 'EXECUTE PROCEDURE y('")]
+    [DataRow("'it''s EXECUTE FUNCTION z('")]
+    public void AnArgumentThatLooksLikeTheCallIsLeftAsItIs(string arguments)
+    {
+        // G-380: the call was found with a regex from the end, which matched inside the string argument.
+        var trigger = new LiveTriggerSnapshot(
+            "public",
+            "orders",
+            "audit_trg",
+            $"CREATE TRIGGER audit_trg AFTER INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION audit({arguments})",
+            "app",
+            "audit");
+
+        var sql = LiveDatabaseModelLoader.BuildCreateTriggerStatement(trigger);
+
+        Assert.AreEqual($"CREATE TRIGGER audit_trg AFTER INSERT ON public.orders FOR EACH ROW EXECUTE FUNCTION app.audit({arguments});", sql);
+    }
+
+    [TestMethod]
+    public void AWhenConditionThatLooksLikeTheCallIsLeftAsItIs()
+    {
+        var trigger = new LiveTriggerSnapshot(
+            "public",
+            "orders",
+            "audit_trg",
+            "CREATE TRIGGER audit_trg AFTER UPDATE ON public.orders FOR EACH ROW WHEN ((new.note <> 'EXECUTE FUNCTION f(')) EXECUTE FUNCTION \"Audit\"()",
+            "app",
+            "Audit");
+
+        var sql = LiveDatabaseModelLoader.BuildCreateTriggerStatement(trigger);
+
+        Assert.AreEqual("CREATE TRIGGER audit_trg AFTER UPDATE ON public.orders FOR EACH ROW WHEN ((new.note <> 'EXECUTE FUNCTION f(')) EXECUTE FUNCTION app.\"Audit\"();", sql);
+    }
+
+    [TestMethod]
     public void WhenClauseIsPreserved()
     {
         var trigger = new LiveTriggerSnapshot(

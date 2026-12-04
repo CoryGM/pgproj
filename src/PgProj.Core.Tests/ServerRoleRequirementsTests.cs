@@ -168,6 +168,31 @@ public sealed class ServerRoleRequirementsTests
         Assert.AreEqual(1, ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "-- CREATE ROLE app_rw;\nSELECT 1;").Count);
     }
 
+    [TestMethod]
+    public void CommentMarksInsideAStringDoNotHideTheRestOfTheLine()
+    {
+        // G-380: comments were taken out with a regex that did not know strings, so the -- in 'a--b' took the CREATE ROLE after it away.
+        Assert.IsEmpty(ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "SELECT 'a--b'; CREATE ROLE app_rw NOLOGIN;"));
+        Assert.IsEmpty(ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "SELECT '/*'; CREATE ROLE app_rw NOLOGIN; SELECT '*/';"));
+        Assert.IsEmpty(ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "SELECT \"a--b\" FROM (SELECT 1 AS \"a--b\") s; CREATE ROLE app_rw NOLOGIN;"));
+    }
+
+    [TestMethod]
+    public void ACreateRoleInANestedBlockCommentIsACommentToo()
+    {
+        // G-380: PostgreSQL nests block comments, so the CREATE ROLE here is still commented out.
+        Assert.AreEqual(1, ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "/* old: /* kept */ CREATE ROLE app_rw NOLOGIN; */\nSELECT 1;").Count);
+    }
+
+    [TestMethod]
+    public void ACommentInsideADoBlockIsStillAComment()
+    {
+        // A function or DO body is checked too, and a comment in it does not create the role.
+        Assert.AreEqual(1, ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "DO $$ BEGIN -- CREATE ROLE app_rw\n NULL; END $$;\nCREATE ROLE other;").Count);
+        Assert.AreEqual(1, ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "DO $body$ BEGIN /* CREATE ROLE app_rw; */ NULL; END $body$;\nCREATE ROLE other;").Count);
+        Assert.IsEmpty(ServerRoleRequirements.FindMissing(Build(Project), BuiltIn, "DO $$ BEGIN RAISE NOTICE '--'; CREATE ROLE app_rw; END $$;"));
+    }
+
     private static DatabaseModel Build(string sql)
         => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
 }

@@ -264,8 +264,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             var name = GeneratedIndexNames.Choose(partition.Name, keyElements, index.IncludeColumns, candidate => takenNames.Contains((schema, candidate)));
             takenNames.Add((schema, name));
             var partitionIndex = index with { SchemaName = partition.SchemaName, TableName = partition.Name };
-            var create = CreateOperation.CreateIndexStatement(partitionIndex, name: name).Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", StringComparison.Ordinal)
-                .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ", StringComparison.Ordinal);
+            var create = WithIfNotExists(CreateOperation.CreateIndexStatement(partitionIndex, name: name));
             inTransaction.Add(new PreservedStatementOperation { NodeId = nodeId, NodeKind = ChangeNodeKind.Index, Statement = create });
             inTransaction.Add(new PreservedStatementOperation
             {
@@ -292,6 +291,23 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         }
 
         return (steps, inTransaction);
+    }
+
+    /// <summary>
+    /// The <c>CREATE [UNIQUE] INDEX</c> statement with <c>IF NOT EXISTS</c> after its first words, and only there (G-380: a string in the index's predicate
+    /// may hold the same words).
+    /// </summary>
+    private static string WithIfNotExists(string statement)
+    {
+        foreach (var head in (string[])["CREATE UNIQUE INDEX ", "CREATE INDEX "])
+        {
+            if (statement.StartsWith(head, StringComparison.Ordinal))
+            {
+                return head + "IF NOT EXISTS " + statement[head.Length..];
+            }
+        }
+
+        return statement;
     }
 
     /// <summary>The columns of a table that a change drops or gives another type or collation (G-356).</summary>

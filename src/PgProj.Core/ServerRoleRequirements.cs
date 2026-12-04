@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Npgsql;
+using PgProj.Parser;
 using PgProj.Semantics;
 
 namespace PgProj.Core;
@@ -102,8 +103,13 @@ public static partial class ServerRoleRequirements
     private static bool Mentions(string script, string role)
         => Regex.IsMatch(script, $@"(?<![\w$]){Regex.Escape(role)}(?![\w$])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// The script without its comments, found with PostgreSQL's lexer (G-380), so a <c>--</c> or <c>/*</c> in a string or quoted name is not taken for one and
+    /// a nested block comment ends where PostgreSQL ends it; a function's or <c>DO</c> block's body has its comments taken out too. A script the lexer cannot
+    /// read (which <c>build</c> reports) falls back to removing what looks like a comment.
+    /// </summary>
     private static string? StripComments(string? script)
-        => script is null ? null : BlockCommentRegex().Replace(LineCommentRegex().Replace(script, string.Empty), string.Empty);
+        => script is null ? null : SqlLexer.WithoutComments(script) ?? BlockCommentRegex().Replace(LineCommentRegex().Replace(script, string.Empty), string.Empty);
 
     [GeneratedRegex(@"\bCREATE\s+(ROLE|USER|GROUP)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CreateRoleRegex();
