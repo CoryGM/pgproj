@@ -98,6 +98,7 @@ enum PgProj.Engine.BuildStatus
   ProjectInvalid
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.CompareRequest
   PgProj.Core.IProjectFileSource Files
   PgProj.Core.ProjectSettings Settings
@@ -147,6 +148,7 @@ enum PgProj.Engine.CompareStatus
   ProjectInvalid
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.DatabaseEnd
   Int32 Port
   System.String Database
@@ -256,6 +258,7 @@ enum PgProj.Engine.DocumentStatus
   ProjectInvalid
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.EngineDiagnostic
   PgProj.Engine.EngineDiagnostic From(PgProj.Semantics.SemanticDiagnostic)
   PgProj.Engine.EngineSeverity Severity
@@ -365,6 +368,7 @@ enum PgProj.Engine.InitStatus
   Succeeded
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.InitTenantDifference
   Int32 Added
   Int32 Modified
@@ -496,6 +500,7 @@ enum PgProj.Engine.PublishStatus
   Refused
   ConnectionFailed
   ExecutionFailed
+  Locked
 sealed class PgProj.Engine.PublishStep
   System.String Description
   System.String Sql

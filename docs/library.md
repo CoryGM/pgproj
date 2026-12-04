@@ -68,8 +68,8 @@ foreach (var diagnostic in result.Diagnostics)
 project's files in parallel, up to one per processor, each on a thread of its own; the results are in the files' order, as a parse of one file after another
 gives them.
 
-A `BuildResult` has the `Status` (`Succeeded`, `Failed` when the model has errors, `ProjectNotFound`, `ProjectInvalid`, and for a database, below, `Refused`
-and `ConnectionFailed`), a `Message` when the project could not be read, the project's name and source folder, the `Documents` read (each path with its version,
+A `BuildResult` has the `Status` (`Succeeded`, `Failed` when the model has errors, `ProjectNotFound`, `ProjectInvalid`, and for a database, below, `Refused`,
+`ConnectionFailed`, and `Locked`), a `Message` when the project could not be read, the project's name and source folder, the `Documents` read (each path with its version,
 below), the `Diagnostics`, the counts by severity, and the `Model` (the semantic model, in memory; it is large and not a promised shape, so it is never in the
 JSON).
 
@@ -157,12 +157,13 @@ if (check.Status == DocumentCheckStatus.Succeeded)
 scaffolded in memory, as `pgproj init` would write it, and that is built in place of the project's files, so the model and the diagnostics describe the database
 and say whether what `init` writes builds. Nothing is written. The files are named `source:/...`, and `Source` says which database was read. A project, when the
 request names one, still supplies `schemas`, `searchPath`, and the `exclude*` settings; it is optional, and a project with tenants is `Refused`, as is a malformed
-connection string. A server that cannot be reached is `ConnectionFailed`. A build never connects to a target.
+connection string. A server that cannot be reached is `ConnectionFailed`; a read that waited out its lock timeout behind a table another session holds is `Locked`, its `Message` naming the
+table ([Reading the database](notes/locks.md#reading-the-database)). A build never connects to a target.
 
 ```csharp
 var fromDatabase = await new PgProjEngine().BuildAsync(new BuildRequest { SourceConnectionString = connectionString }, cancellationToken);
 
-if (fromDatabase.Status is BuildStatus.Refused or BuildStatus.ConnectionFailed)
+if (fromDatabase.Status is BuildStatus.Refused or BuildStatus.ConnectionFailed or BuildStatus.Locked)
 {
     Console.WriteLine($"{fromDatabase.Status}: {fromDatabase.Message}");
 }
@@ -198,7 +199,8 @@ else
 
 A `CompareResult` has the build part (as a `BuildResult` has it), then the change set (`Changes`: `Added`, `Removed`, `Modified`, each change with the
 properties that differ), the counts, the notes about PL/pgSQL bodies, the schemas a publish would leave behind, and for a project with tenants the tenants'
-side (`Tenants`). Its statuses add `Refused` (no target, a malformed connection string, the source being the target, ...) and `ConnectionFailed`.
+side (`Tenants`). Its statuses add `Refused` (no target, a malformed connection string, the source being the target, ...), `ConnectionFailed`, and `Locked` (a table another
+session held past `LockTimeout` while a database was read).
 `SourceConnectionString` makes a live database the desired state in place of the project's files, as `--source-connection` does.
 
 `AfterBuild` is a hook called once the project is built and before any database is touched, with the build part: the command line prints its header and
@@ -265,7 +267,7 @@ A `PublishResult` has the compare part (`Compare`), one `PublishPart` per transa
 `publish` prints it, the `Warnings` and `Refusals` (each a `PublishNotice` with a `Kind`, such as `Destructive`, `Superuser`, `LockRewrite`, or
 `MissingRole`, the objects it names as `Items`, and the `Text` the command line prints), and after `Execute`, `Execution`: the parts published, the part that
 failed, the failed statement with PostgreSQL's code, message, detail, and hint, and what was not started. Its statuses are `Planned`, `Published`, `Failed`,
-`ProjectNotFound`, `ProjectInvalid`, `Refused`, `ConnectionFailed`, and `ExecutionFailed`. `AfterPlan` is a hook called once the plan is made and before anything
+`ProjectNotFound`, `ProjectInvalid`, `Refused`, `ConnectionFailed`, `ExecutionFailed`, and `Locked` (nothing planned or run). `AfterPlan` is a hook called once the plan is made and before anything
 runs: the command line prints the script and the warnings there.
 
 ## Scaffolding and documenting
@@ -288,7 +290,8 @@ if (scaffold.Status == InitStatus.Succeeded)
 ```
 
 An `InitResult` has the SQL files (paths relative to `OutputDirectory`), the `pgproj.json` text, the tenant file and the report when asked for, the diagram,
-and what could not be read. `AfterScaffold` is a hook called with the result before the report is made: the command line writes the files there and returns
+and what could not be read. Its `Status` is `Succeeded`, `Refused`, `ConnectionFailed`, or `Locked` (a table another session held for longer than 2 seconds
+while the database was read; `DocumentAsync` with `SourceConnectionString` returns `DocumentStatus.Locked` the same way). `AfterScaffold` is a hook called with the result before the report is made: the command line writes the files there and returns
 where the diagram went, so the report can link to it. `Files` is where the new project is read back from once it is scaffolded (the new files are laid over it
 in memory) and says whether file names differ by case.
 

@@ -64,6 +64,10 @@ public sealed partial class PgProjEngine
         {
             return state.ToResult(CompareStatus.Refused, exception.Message);
         }
+        catch (LiveReadLockedException exception)
+        {
+            return state.ToResult(CompareStatus.Locked, exception.Message);
+        }
         catch (NpgsqlException exception) when (state.Connecting)
         {
             return state.ToResult(CompareStatus.ConnectionFailed, exception.Message);
@@ -76,7 +80,7 @@ public sealed partial class PgProjEngine
 
     private static async Task<CompareResult> RunCompareAsync(CompareRequest request, bool sourceMode, CompareState state, CancellationToken cancellationToken)
     {
-        var live = new LiveComparison { RenderingLockTimeout = request.LockTimeout?.Trim() ?? RenderingTransaction.DefaultLockTimeout };
+        var live = new LiveComparison { RenderingLockTimeout = request.LockTimeout?.Trim() ?? RenderingTransaction.DefaultLockTimeout, LockTimeoutOption = "--lock-timeout" };
         var progress = request.Progress;
         var opened = await OpenProjectAsync(
             request.Files,

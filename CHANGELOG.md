@@ -23,6 +23,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `DatabaseModel.CreateTriggerKey` and `CreatePolicyKey` make them, and `DatabaseModel.ShownKey` gives the name as before. The keys of
   `DatabaseModel.Triggers` and `DatabaseModel.Policies`, and `PublishItem.NodeId` of a trigger or a policy in a publish plan (its items, and its blocked
   and destructive items), carry the prefix too. What pgproj prints and `diff --format json` writes still name them `schema.table.name`.
+- **A new status, `Locked`, on every result of a call that reads a database** (`BuildStatus`, `CompareStatus`, `PublishStatus`, `InitStatus`, and
+  `DocumentStatus`): the read waited out its lock timeout behind a table another session holds, and nothing was built, compared, planned, scaffolded, or
+  documented; `Message` names the tables. Such a run used to end in an exception. A program that switches over a status should handle the new value
+  (`locked` in `ToJson`).
 
 ### Commands
 
@@ -189,6 +193,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   the lock. Each rule, policy, and trigger is now rendered in a transaction of its own, and every rendering waits at most 2 seconds for a lock; an object
   that waits longer is compared without the rendering, with a warning that names it (`renderingLockWaits` in `diff --format json`); once one has waited
   on a table, nothing else on it is waited for in that run. `diff --lock-timeout` sets the wait, and `publish --lock-timeout` now bounds it too.
+- **A table locked by another session no longer makes reading the database fail with "Exception while reading from stream":** while another session
+  held a table `ACCESS EXCLUSIVE` (a `LOCK TABLE`, a long `ALTER TABLE`), `diff`, `publish`, `init`, `document`, and a run with `--source-connection`
+  waited 30 seconds while they read the database, then failed with that message. Reading the database now waits for a lock as long as a rendering
+  does (`--lock-timeout` for `diff` and `publish`, 2 seconds otherwise), then stops with an error that names the table and says to run it again:
+  `Diff failed: the database could not be read, because another session holds a lock on public.orders (ACCESS EXCLUSIVE) that was not released within 2s.`
+  Nothing is compared, written, or changed, and no session is left waiting behind the lock. The exit code is `1`, and `diff --format json` and
+  `build --format json` write their document with the status `locked`.
 - **`--lock-timeout` takes only what PostgreSQL takes:** a unit in capitals (`5S`) or a wait past the server's limit (about 24 days) is refused before
   anything is read, rather than failing once the database was read.
 - **A trigger whose `WHEN` holds a row comparison converges:** `WHEN ((OLD.a, OLD.b) IS DISTINCT FROM (NEW.a, NEW.b))` (and `ROW(...)`, `IS NOT

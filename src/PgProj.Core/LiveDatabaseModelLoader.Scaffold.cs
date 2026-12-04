@@ -47,83 +47,77 @@ public sealed partial class LiveDatabaseModelLoader
             throw new InvalidOperationException("--schemas and --exclude-schemas cannot be used together.");
         }
 
-        // Read as LoadAsync reads, under the pinned path (G-93), so what init writes is what the live model reads back.
-        var previousSearchPath = await LiveReadSearchPath.PinAsync(connection, null, cancellationToken);
-        string? previousJit = null;
-        try
+        // Read as LoadAsync reads, under the pinned path (G-93) and lock timeout (G-399), so what init writes is what the live model reads back.
+        return await ReadPinnedAsync(connection, () => ScaffoldPinnedAsync(connection, options, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ScaffoldResult> ScaffoldPinnedAsync(NpgsqlConnection connection, ScaffoldOptions options, CancellationToken cancellationToken)
+    {
+        // Every schema the database has (the system ones are never returned), so a choice can be checked and what it leaves out can be named.
+        var allSchemaNames = (await ReadSchemasAsync(connection, [], cancellationToken)).Select(static schema => schema.SchemaName).ToArray();
+        var included = ChooseSchemas(allSchemaNames, options);
+        var excludedSchemas = allSchemaNames.Where(name => !included.Contains(name, StringComparer.Ordinal)).ToArray();
+
+        // Without a choice the whole database is read (an empty scope), including what belongs to no schema, as before; with one, the readers scope by schema.
+        IReadOnlyList<string> scope = options.IsScoped ? included : [];
+
+        var schemas = await ReadSchemasAsync(connection, scope, cancellationToken);
+        var types = await ReadTypesAsync(connection, scope, cancellationToken);
+        var (sequences, tables) = AttachIdentitySequences(
+            await ReadSequencesAsync(connection, scope, cancellationToken),
+            await ReadTablesAsync(connection, scope, cancellationToken));
+        var constraints = await ReadConstraintsAsync(connection, scope, cancellationToken);
+        // An INVALID index, left by a failed CREATE INDEX CONCURRENTLY, is left out as pg_dump leaves it out, and reported (G-271).
+        var allIndexes = await ReadIndexesAsync(connection, scope, cancellationToken);
+        var indexes = allIndexes.Where(static index => index.IsValid).ToArray();
+        var views = await ReadViewsAsync(connection, scope, cancellationToken);
+        var functions = await ReadFunctionsAsync(connection, scope, cancellationToken);
+        var triggers = await ReadTriggersAsync(connection, scope, cancellationToken);
+        var policies = await ReadPoliciesAsync(connection, scope, cancellationToken);
+        var eventTriggers = await ReadEventTriggersAsync(connection, scope, cancellationToken);
+        var casts = await ReadCastsAsync(connection, scope, cancellationToken);
+        var operators = await ReadOperatorsAsync(connection, scope, cancellationToken);
+        var rules = await ReadRulesAsync(connection, scope, cancellationToken);
+        var aggregates = await ReadAggregatesAsync(connection, scope, cancellationToken);
+        var collations = await ReadCollationsAsync(connection, scope, cancellationToken);
+        var statistics = await ReadStatisticsAsync(connection, scope, cancellationToken);
+        var textSearch = await ReadTextSearchAsync(connection, scope, cancellationToken);
+        var publications = await ReadPublicationsAsync(connection, scope, cancellationToken);
+        var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
+        var allGrants = WithoutServerDefaultRevokes(await ReadGrantsAsync(connection, scope, cancellationToken), connection.PostgreSqlVersion.Major);
+        var grants = FilterGrantsForScaffold(allGrants, options.ExcludeGrants, options.ExcludeRoleMemberships);
+
+        // Owners are always read, for the report (who owns what was modeled, and how many an option left out); they go into the files unless excluded.
+        var allOwners = BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
+        var owners = options.ExcludeOwners ? [] : allOwners;
+
+        var modeled = new List<ScaffoldedObject>();
+        var files = BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, modeled, options.CaseSensitivePaths, foreignData);
+
+        // A file pgproj cannot parse would give the new project a build that fails, or leave the object out (G-121): refuse instead.
+        var unparseable = FindUnparseableFiles(files);
+        if (unparseable.Count > 0)
         {
-            previousJit = await LiveReadJit.PinAsync(connection, cancellationToken);
-            // Every schema the database has (the system ones are never returned), so a choice can be checked and what it leaves out can be named.
-            var allSchemaNames = (await ReadSchemasAsync(connection, [], cancellationToken)).Select(static schema => schema.SchemaName).ToArray();
-            var included = ChooseSchemas(allSchemaNames, options);
-            var excludedSchemas = allSchemaNames.Where(name => !included.Contains(name, StringComparer.Ordinal)).ToArray();
-
-            // Without a choice the whole database is read (an empty scope), including what belongs to no schema, as before; with one, the readers scope by schema.
-            IReadOnlyList<string> scope = options.IsScoped ? included : [];
-
-            var schemas = await ReadSchemasAsync(connection, scope, cancellationToken);
-            var types = await ReadTypesAsync(connection, scope, cancellationToken);
-            var (sequences, tables) = AttachIdentitySequences(
-                await ReadSequencesAsync(connection, scope, cancellationToken),
-                await ReadTablesAsync(connection, scope, cancellationToken));
-            var constraints = await ReadConstraintsAsync(connection, scope, cancellationToken);
-            // An INVALID index, left by a failed CREATE INDEX CONCURRENTLY, is left out as pg_dump leaves it out, and reported (G-271).
-            var allIndexes = await ReadIndexesAsync(connection, scope, cancellationToken);
-            var indexes = allIndexes.Where(static index => index.IsValid).ToArray();
-            var views = await ReadViewsAsync(connection, scope, cancellationToken);
-            var functions = await ReadFunctionsAsync(connection, scope, cancellationToken);
-            var triggers = await ReadTriggersAsync(connection, scope, cancellationToken);
-            var policies = await ReadPoliciesAsync(connection, scope, cancellationToken);
-            var eventTriggers = await ReadEventTriggersAsync(connection, scope, cancellationToken);
-            var casts = await ReadCastsAsync(connection, scope, cancellationToken);
-            var operators = await ReadOperatorsAsync(connection, scope, cancellationToken);
-            var rules = await ReadRulesAsync(connection, scope, cancellationToken);
-            var aggregates = await ReadAggregatesAsync(connection, scope, cancellationToken);
-            var collations = await ReadCollationsAsync(connection, scope, cancellationToken);
-            var statistics = await ReadStatisticsAsync(connection, scope, cancellationToken);
-            var textSearch = await ReadTextSearchAsync(connection, scope, cancellationToken);
-            var publications = await ReadPublicationsAsync(connection, scope, cancellationToken);
-            var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
-            var allGrants = WithoutServerDefaultRevokes(await ReadGrantsAsync(connection, scope, cancellationToken), connection.PostgreSqlVersion.Major);
-            var grants = FilterGrantsForScaffold(allGrants, options.ExcludeGrants, options.ExcludeRoleMemberships);
-
-            // Owners are always read, for the report (who owns what was modeled, and how many an option left out); they go into the files unless excluded.
-            var allOwners = BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
-            var owners = options.ExcludeOwners ? [] : allOwners;
-
-            var modeled = new List<ScaffoldedObject>();
-            var files = BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, modeled, options.CaseSensitivePaths, foreignData);
-
-            // A file pgproj cannot parse would give the new project a build that fails, or leave the object out (G-121): refuse instead.
-            var unparseable = FindUnparseableFiles(files);
-            if (unparseable.Count > 0)
-            {
-                throw CreateUnparseableException("scaffolded", unparseable, []);
-            }
-
-            var unsupported = (await ReadUnsupportedObjectsAsync(connection, scope, cancellationToken))
-                .Concat(allIndexes.Where(static index => !index.IsValid).Select(static index => new UnsupportedObject(index.SchemaName, UnsupportedObject.InvalidIndex, index.IndexName)))
-                .Concat(tables.Where(static table => table.InternalTriggerStatesAreMixed).Select(static table => new UnsupportedObject(table.SchemaName, UnsupportedObject.MixedInternalTriggerStates, table.TableName)))
-                .ToArray();
-            var clusterWide = await ReadClusterWideObjectsAsync(connection, allOwners, allGrants, tables, cancellationToken);
-            return new ScaffoldResult(
-                files,
-                [.. schemas.Select(static schema => schema.SchemaName)],
-                modeled,
-                unsupported,
-                excludedSchemas,
-                clusterWide,
-                FindReferencesToExcludedSchemas(files, excludedSchemas),
-                options.ExcludeOwners ? allOwners.Count : 0,
-                options.ExcludeGrants ? allGrants.Count(static grant => !grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
-                options.ExcludeRoleMemberships ? allGrants.Count(static grant => grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
-                FindNeededSearchPath(files));
+            throw CreateUnparseableException("scaffolded", unparseable, []);
         }
-        finally
-        {
-            await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
-            await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
-        }
+
+        var unsupported = (await ReadUnsupportedObjectsAsync(connection, scope, cancellationToken))
+            .Concat(allIndexes.Where(static index => !index.IsValid).Select(static index => new UnsupportedObject(index.SchemaName, UnsupportedObject.InvalidIndex, index.IndexName)))
+            .Concat(tables.Where(static table => table.InternalTriggerStatesAreMixed).Select(static table => new UnsupportedObject(table.SchemaName, UnsupportedObject.MixedInternalTriggerStates, table.TableName)))
+            .ToArray();
+        var clusterWide = await ReadClusterWideObjectsAsync(connection, allOwners, allGrants, tables, cancellationToken);
+        return new ScaffoldResult(
+            files,
+            [.. schemas.Select(static schema => schema.SchemaName)],
+            modeled,
+            unsupported,
+            excludedSchemas,
+            clusterWide,
+            FindReferencesToExcludedSchemas(files, excludedSchemas),
+            options.ExcludeOwners ? allOwners.Count : 0,
+            options.ExcludeGrants ? allGrants.Count(static grant => !grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
+            options.ExcludeRoleMemberships ? allGrants.Count(static grant => grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
+            FindNeededSearchPath(files));
     }
 
     /// <summary>

@@ -54,7 +54,7 @@ public static class DiffCommand
 
                 A project with tenants ("tenants" in pgproj.json, a schema per tenant built from one template) is compared in parts: the shared schemas once, then each tenant's schema against the template. The tenants are grouped by the changes they need, shown once in the template's stand-in schema (the prefix); a tenant whose schema does not exist yet is counted, and tenants with nothing to change are named. A schema named as a tenant's that the tenant query or file no longer lists is left as it is, and a warning says to drop it by other means. --tenants a,b compares only those tenants. The closing counts add up every tenant. See docs/notes/tenants.md.
 
-                diff only reads, but to compare what PostgreSQL rewrites (a view's query, a default, a trigger's WHEN, a policy) it creates the project's version on the target in a transaction that is always rolled back. Some of that locks the table for a moment; --lock-timeout bounds the wait for each lock (2 seconds by default), and an object that waits longer is compared without the server's rendering.
+                diff only reads, but to compare what PostgreSQL rewrites (a view's query, a default, a trigger's WHEN, a policy) it creates the project's version on the target in a transaction that is always rolled back. Some of that locks the table for a moment; --lock-timeout bounds the wait for each lock (2 seconds by default), and an object that waits longer is compared without the server's rendering. Reading the database waits for a table another session holds locked (ACCESS EXCLUSIVE) no longer either: past --lock-timeout, diff stops with an error that names the table.
 
                 Exit codes: 0 when diff ran (whatever it found), 1 on an error (no connection, a project with errors). With --exit-code: 0 when there are no differences, 2 when there are, 1 on an error; warnings do not count as differences.
 
@@ -273,7 +273,8 @@ public static class DiffCommand
         Description = "Wait at most this long for each lock taken while the server renders the project's objects to compare them (5s, 500ms, 2min; 0 waits as long " +
             "as the server allows). Rendering a trigger, rule, or policy locks its table against every other query, and so does renaming a column (@renamed-from) " +
             "while views are rendered; an object whose lock is not granted in time is compared without the rendering, which can report a difference that is " +
-            "not there, and diff warns which. Default 2s.",
+            "not there, and diff warns which. It also bounds the read of the database: a table another session holds locked (ACCESS EXCLUSIVE) for longer " +
+            "stops diff with an error that names it. Default 2s.",
     };
 
     private static Option<string> CreateProjectOption()

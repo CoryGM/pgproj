@@ -25,6 +25,12 @@ public enum CompareStatus
 
     /// <summary>A database could not be connected to: <see cref="CompareResult.Message"/> is what the driver said.</summary>
     ConnectionFailed,
+
+    /// <summary>
+    /// Reading a database waited out the lock timeout (<see cref="CompareRequest.LockTimeout"/>) behind a table another session holds (G-399): nothing was
+    /// compared. <see cref="CompareResult.Message"/> names the tables; running it again once the lock is released, or with a longer timeout, can succeed.
+    /// </summary>
+    Locked,
 }
 
 

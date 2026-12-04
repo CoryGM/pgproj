@@ -88,6 +88,10 @@ public sealed partial class PgProjEngine
         {
             return EngineMasking.Build(new BuildResult { Status = BuildStatus.Refused, Message = exception.Message });
         }
+        catch (LiveReadLockedException exception)
+        {
+            return EngineMasking.Build(new BuildResult { Status = BuildStatus.Locked, Message = exception.Message });
+        }
         catch (Npgsql.NpgsqlException exception)
         {
             return EngineMasking.Build(new BuildResult { Status = BuildStatus.ConnectionFailed, Message = exception.Message });

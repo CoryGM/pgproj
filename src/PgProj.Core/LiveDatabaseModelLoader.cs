@@ -44,87 +44,135 @@ public sealed partial class LiveDatabaseModelLoader
         ArgumentNullException.ThrowIfNull(connection);
 
         var schemaFilter = scopeSchemas ?? [];
+        return await ReadPinnedAsync(connection, () => LoadPinnedAsync(connection, schemaFilter, excludeGrants, excludeRoleMemberships, excludeOwners, scopeExtensions, cancellationToken), cancellationToken);
+    }
+
+    private async Task<DatabaseModel> LoadPinnedAsync(
+        NpgsqlConnection connection,
+        IReadOnlyList<string> schemaFilter,
+        bool excludeGrants,
+        bool excludeRoleMemberships,
+        bool excludeOwners,
+        IReadOnlyCollection<string>? scopeExtensions,
+        CancellationToken cancellationToken)
+    {
+        var schemas = await ReadSchemasAsync(connection, schemaFilter, cancellationToken);
+        var types = await ReadTypesAsync(connection, schemaFilter, cancellationToken, scopeExtensions);
+        var (sequences, tables) = AttachIdentitySequences(
+            await ReadSequencesAsync(connection, schemaFilter, cancellationToken),
+            await ReadTablesAsync(connection, schemaFilter, cancellationToken));
+        var constraints = await ReadConstraintsAsync(connection, schemaFilter, cancellationToken);
+        var indexes = await ReadIndexesAsync(connection, schemaFilter, cancellationToken);
+        var views = await ReadViewsAsync(connection, schemaFilter, cancellationToken);
+        var functions = await ReadFunctionsAsync(connection, schemaFilter, cancellationToken);
+        var triggers = await ReadTriggersAsync(connection, schemaFilter, cancellationToken);
+        var policies = await ReadPoliciesAsync(connection, schemaFilter, cancellationToken);
+        var eventTriggers = await ReadEventTriggersAsync(connection, schemaFilter, cancellationToken);
+        var casts = await ReadCastsAsync(connection, schemaFilter, cancellationToken);
+        var operators = await ReadOperatorsAsync(connection, schemaFilter, cancellationToken);
+        var rules = await ReadRulesAsync(connection, schemaFilter, cancellationToken);
+        var aggregates = await ReadAggregatesAsync(connection, schemaFilter, cancellationToken);
+        var collations = await ReadCollationsAsync(connection, schemaFilter, cancellationToken);
+        var statistics = await ReadStatisticsAsync(connection, schemaFilter, cancellationToken);
+        var textSearch = await ReadTextSearchAsync(connection, schemaFilter, cancellationToken);
+        var publications = await ReadPublicationsAsync(connection, schemaFilter, cancellationToken);
+        var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
+        var grants = await ReadGrantsAsync(connection, schemaFilter, cancellationToken);
+
+        // The owner of every object read above, unless the project leaves owners out (G-146); it is the same read on both sides of a diff, as grants are.
+        var owners = excludeOwners
+            ? []
+            : BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
+
+        var snapshotSql = GenerateSnapshotSql(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData);
+        var model = BuildModelFromSnapshotSql(
+            snapshotSql,
+            excludeGrants,
+            excludeRoleMemberships,
+            () => BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData: foreignData),
+            excludeOwners);
+        if (excludeGrants)
+        {
+            model.UnmodeledPrivileges = ToUnmodeledPrivileges(grants);
+        }
+
+        // What depends on what, and who owns each view, so a view in the way of a column change can be dropped and recreated (G-103).
+        model.LiveDependencies = [.. await ReadDependenciesAsync(connection, cancellationToken), .. await ReadRoutineDependenciesAsync(connection, cancellationToken)];
+        model.LiveOwners = await ReadViewOwnersAsync(connection, cancellationToken);
+        model.Types = WithLiveExtensionFacts(model.Types, types);
+        model.UserMappings = WithUnreadableOptions(model.UserMappings, foreignData);
+        model.Views = ServerViewRenderer.WithOutputColumns(model.Views, await ReadViewOutputColumnsAsync(connection, cancellationToken));
+
+        ServerViewRenderer.AttachLiveRenderings(model, views);
+        ServerPartitionBoundRenderer.AttachLiveRenderings(model, tables);
+        ServerPartitionKeyRenderer.AttachLiveRenderings(model, tables);
+        ServerDefaultRenderer.AttachLiveRenderings(model, tables);
+        ServerGeneratedExpressionRenderer.AttachLiveRenderings(model, tables);
+        ServerIndexPredicateRenderer.AttachLiveRenderings(model, indexes);
+        AttachInvalidIndexes(model, indexes);
+        ServerCheckConstraintRenderer.AttachLiveRenderings(model, constraints);
+        ServerRuleRenderer.AttachLiveRenderings(model, rules);
+        ServerPolicyRenderer.AttachLiveRenderings(model, policies);
+        ServerTriggerConditionRenderer.AttachLiveRenderings(model);
+        ServerRoutineBodyRenderer.AttachLiveRenderings(model);
+
+        await using var roleCommand = new NpgsqlCommand("select current_user", connection);
+        model.ConnectedRole = (string?)await roleCommand.ExecuteScalarAsync(cancellationToken);
+
+        // A table in the database's default tablespace is stored with none of its own (G-153), so the project's explicit clause naming it is read as unset.
+        await using var tablespaceCommand = new NpgsqlCommand(
+            "select ts.spcname from pg_catalog.pg_database d inner join pg_catalog.pg_tablespace ts on ts.oid = d.dattablespace where d.datname = current_database()",
+            connection);
+        model.DefaultTablespaceName = (string?)await tablespaceCommand.ExecuteScalarAsync(cancellationToken);
+
+        await AttachKeyOperatorClassesAsync(connection, model, cancellationToken);
+        return model;
+    }
+
+    /// <summary>
+    /// How long the read waits for a lock (G-399; <see cref="LiveReadLockTimeout"/>): a duration PostgreSQL's <c>lock_timeout</c> takes. The same as a rendering's
+    /// by default, <see cref="RenderingTransaction.DefaultLockTimeout"/>.
+    /// </summary>
+    public string LockTimeout { get; set; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>The option that sets <see cref="LockTimeout"/> in the command that reads (<c>--lock-timeout</c>), for the error; null when it has none.</summary>
+    public string? LockTimeoutOption { get; set; }
+
+    /// <summary>
+    /// Runs <paramref name="read"/> with the session's <c>search_path</c> (G-93), <c>jit</c> (G-328), and <c>lock_timeout</c> (G-399) pinned for the read, and puts
+    /// them back afterwards. A lock not granted within <see cref="LockTimeout"/> stops the read with <see cref="LiveReadLockedException"/>, naming the tables. When the
+    /// read failed in a transaction, which an error aborts, the settings cannot be put back here: the caller's rollback puts them back, and trying would hide the error.
+    /// </summary>
+    private async Task<T> ReadPinnedAsync<T>(NpgsqlConnection connection, Func<Task<T>> read, CancellationToken cancellationToken)
+    {
         var previousSearchPath = await LiveReadSearchPath.PinAsync(connection, null, cancellationToken);
         string? previousJit = null;
+        string? previousLockTimeout = null;
+        var completed = false;
         try
         {
             previousJit = await LiveReadJit.PinAsync(connection, cancellationToken);
-            var schemas = await ReadSchemasAsync(connection, schemaFilter, cancellationToken);
-            var types = await ReadTypesAsync(connection, schemaFilter, cancellationToken, scopeExtensions);
-            var (sequences, tables) = AttachIdentitySequences(
-                await ReadSequencesAsync(connection, schemaFilter, cancellationToken),
-                await ReadTablesAsync(connection, schemaFilter, cancellationToken));
-            var constraints = await ReadConstraintsAsync(connection, schemaFilter, cancellationToken);
-            var indexes = await ReadIndexesAsync(connection, schemaFilter, cancellationToken);
-            var views = await ReadViewsAsync(connection, schemaFilter, cancellationToken);
-            var functions = await ReadFunctionsAsync(connection, schemaFilter, cancellationToken);
-            var triggers = await ReadTriggersAsync(connection, schemaFilter, cancellationToken);
-            var policies = await ReadPoliciesAsync(connection, schemaFilter, cancellationToken);
-            var eventTriggers = await ReadEventTriggersAsync(connection, schemaFilter, cancellationToken);
-            var casts = await ReadCastsAsync(connection, schemaFilter, cancellationToken);
-            var operators = await ReadOperatorsAsync(connection, schemaFilter, cancellationToken);
-            var rules = await ReadRulesAsync(connection, schemaFilter, cancellationToken);
-            var aggregates = await ReadAggregatesAsync(connection, schemaFilter, cancellationToken);
-            var collations = await ReadCollationsAsync(connection, schemaFilter, cancellationToken);
-            var statistics = await ReadStatisticsAsync(connection, schemaFilter, cancellationToken);
-            var textSearch = await ReadTextSearchAsync(connection, schemaFilter, cancellationToken);
-            var publications = await ReadPublicationsAsync(connection, schemaFilter, cancellationToken);
-            var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
-            var grants = await ReadGrantsAsync(connection, schemaFilter, cancellationToken);
-
-            // The owner of every object read above, unless the project leaves owners out (G-146); it is the same read on both sides of a diff, as grants are.
-            var owners = excludeOwners
-                ? []
-                : BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
-
-            var snapshotSql = GenerateSnapshotSql(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData);
-            var model = BuildModelFromSnapshotSql(
-                snapshotSql,
-                excludeGrants,
-                excludeRoleMemberships,
-                () => BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData: foreignData),
-                excludeOwners);
-            if (excludeGrants)
-            {
-                model.UnmodeledPrivileges = ToUnmodeledPrivileges(grants);
-            }
-
-            // What depends on what, and who owns each view, so a view in the way of a column change can be dropped and recreated (G-103).
-            model.LiveDependencies = [.. await ReadDependenciesAsync(connection, cancellationToken), .. await ReadRoutineDependenciesAsync(connection, cancellationToken)];
-            model.LiveOwners = await ReadViewOwnersAsync(connection, cancellationToken);
-            model.Types = WithLiveExtensionFacts(model.Types, types);
-            model.UserMappings = WithUnreadableOptions(model.UserMappings, foreignData);
-            model.Views = ServerViewRenderer.WithOutputColumns(model.Views, await ReadViewOutputColumnsAsync(connection, cancellationToken));
-
-            ServerViewRenderer.AttachLiveRenderings(model, views);
-            ServerPartitionBoundRenderer.AttachLiveRenderings(model, tables);
-            ServerPartitionKeyRenderer.AttachLiveRenderings(model, tables);
-            ServerDefaultRenderer.AttachLiveRenderings(model, tables);
-            ServerGeneratedExpressionRenderer.AttachLiveRenderings(model, tables);
-            ServerIndexPredicateRenderer.AttachLiveRenderings(model, indexes);
-            AttachInvalidIndexes(model, indexes);
-            ServerCheckConstraintRenderer.AttachLiveRenderings(model, constraints);
-            ServerRuleRenderer.AttachLiveRenderings(model, rules);
-            ServerPolicyRenderer.AttachLiveRenderings(model, policies);
-            ServerTriggerConditionRenderer.AttachLiveRenderings(model);
-            ServerRoutineBodyRenderer.AttachLiveRenderings(model);
-
-            await using var roleCommand = new NpgsqlCommand("select current_user", connection);
-            model.ConnectedRole = (string?)await roleCommand.ExecuteScalarAsync(cancellationToken);
-
-            // A table in the database's default tablespace is stored with none of its own (G-153), so the project's explicit clause naming it is read as unset.
-            await using var tablespaceCommand = new NpgsqlCommand(
-                "select ts.spcname from pg_catalog.pg_database d inner join pg_catalog.pg_tablespace ts on ts.oid = d.dattablespace where d.datname = current_database()",
-                connection);
-            model.DefaultTablespaceName = (string?)await tablespaceCommand.ExecuteScalarAsync(cancellationToken);
-
-            await AttachKeyOperatorClassesAsync(connection, model, cancellationToken);
-            return model;
+            previousLockTimeout = await LiveReadLockTimeout.PinAsync(connection, LockTimeout, cancellationToken);
+            var result = await read();
+            completed = true;
+            return result;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            throw await LiveReadLockedException.CreateAsync(connection, LockTimeout.Trim(), LockTimeoutOption, exception, CancellationToken.None);
         }
         finally
         {
-            await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
-            await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
+            try
+            {
+                await LiveReadLockTimeout.RestoreAsync(connection, previousLockTimeout, CancellationToken.None);
+                await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
+                await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
+            }
+            catch (PostgresException exception) when (!completed && exception.SqlState == PostgresErrorCodes.InFailedSqlTransaction)
+            {
+                // The read's own error is the one to report.
+            }
         }
     }
 

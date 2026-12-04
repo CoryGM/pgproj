@@ -176,7 +176,7 @@ public sealed partial class LibraryExamplesTests
 
         var fromDatabase = await new PgProjEngine().BuildAsync(new BuildRequest { SourceConnectionString = connectionString }, cancellationToken);
 
-        if (fromDatabase.Status is BuildStatus.Refused or BuildStatus.ConnectionFailed)
+        if (fromDatabase.Status is BuildStatus.Refused or BuildStatus.ConnectionFailed or BuildStatus.Locked)
         {
             Console.WriteLine($"{fromDatabase.Status}: {fromDatabase.Message}");
         }

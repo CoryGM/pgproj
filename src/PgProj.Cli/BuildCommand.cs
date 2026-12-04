@@ -115,7 +115,7 @@ public static class BuildCommand
                     return ReportProjectNotFound(log, parseResult.GetValue(projectOption) ?? "pgproj.json");
                 }
 
-                if (result.Status is BuildStatus.ProjectInvalid or BuildStatus.Refused or BuildStatus.ConnectionFailed)
+                if (result.Status is BuildStatus.ProjectInvalid or BuildStatus.Refused or BuildStatus.ConnectionFailed or BuildStatus.Locked)
                 {
                     log.Error($"Build failed: {result.Message}");
                     return 1;

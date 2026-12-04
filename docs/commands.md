@@ -54,7 +54,7 @@ case-sensitive.
 
 Options:
 
-- `--source-connection <connection-string>` - the database to read (the source). Without it, the `PGPROJ_SOURCE_CONNECTION` environment variable is used; one of the two is required.
+- `--source-connection <connection-string>` - the database to read (the source). Without it, the `PGPROJ_SOURCE_CONNECTION` environment variable is used; one of the two is required. A table another session holds `ACCESS EXCLUSIVE` for more than 2 seconds stops `init` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
 - `--project <path>` - where to write `pgproj.json` (default `pgproj.json`).
 - `--output <directory>`, `-o <directory>` - where to write the SQL files, relative to `--project`'s folder unless absolute (default
   `./sql`). It is created if it does not exist.
@@ -169,7 +169,7 @@ Options:
 - `--dump-model <file>` - write the model pgproj built as indented JSON, to see how it read the project.
 - `--format text|json` - `text` (the default) is the header and the problems above. `json` writes the result as one JSON document on standard output, for an
   editor or CI: the start of the document `diff --format json` writes (`schemaVersion`, `status`, which is `succeeded`, `failed`, `projectNotFound`, or
-  `projectInvalid`, and with `--source-connection` also `refused` or `connectionFailed`, `project`, `documents` with their versions, `diagnostics`, each with its
+  `projectInvalid`, and with `--source-connection` also `refused`, `connectionFailed`, or `locked` (a table another session holds, [Reading the database](notes/locks.md#reading-the-database)), `project`, `documents` with their versions, `diagnostics`, each with its
   `file`, `line`, `column`, `endLine`, and `endColumn` when known, `counts` by severity, and with `--source-connection` the `source` database). Everything else, the
   header and the problems' text included, goes to standard error. The exit code is the same.
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override `excludeGrants`, `excludeRoleMemberships`, or
@@ -214,7 +214,7 @@ Options:
   `line`, `column`, `endLine`, and `endColumn` when known; the end is just past the last character) and `counts`, then `added`, `removed`, and `modified` (each change with its
   `property`, named as in the text, `old`, and `new`), `bodyNotes`, `undroppedSchemas`, `renderingLockWaits` (objects compared without the server's rendering, because their table stayed locked), and `summary` counts; `source` and `target` with `--source-connection`, and the tenant blocks for a project with
   tenants). Everything else goes to standard error. When nothing could be compared (the project has errors, the run is refused, a database cannot be
-  reached), the document has that `status` (`failed`, `refused`, `projectNotFound`, `connectionFailed`, ...), a `message`, and what was read, without the
+  reached or read for a table another session holds), the document has that `status` (`failed`, `refused`, `projectNotFound`, `connectionFailed`, `locked`, ...), a `message`, and what was read, without the
   comparison's part, and the exit code is `1`.
 - `--exit-code` - exit with `2` when there are differences (an added, removed, or modified object) and `0` when there are none, for a CI
   drift check; an error is still `1`, and warnings are not differences. Without it, `diff` exits `0` whether or not it finds differences.
@@ -224,7 +224,9 @@ Options:
   (`5s`, `500ms`, `2min`; `0` waits as long as the server allows; `2s` when not given). `diff` changes nothing, but rendering a trigger, rule, or policy
   locks its table against every other query for that moment, as does a column the project renames while views are rendered
   ([Locks `diff` takes](notes/locks.md#locks-diff-takes)); an object whose lock is not granted in time is compared without the rendering, which can
-  report a difference that is not there, and `diff` warns which (`renderingLockWaits` in `--format json`).
+  report a difference that is not there, and `diff` warns which (`renderingLockWaits` in `--format json`). It also bounds the read of the database:
+  a table another session holds `ACCESS EXCLUSIVE` for longer stops `diff` with an error that names it
+  ([Reading the database](notes/locks.md#reading-the-database)).
 - `--tenants <identifiers>` - for a project with tenants, compare only these tenants (`--tenants acme,globex`; identifiers, not schema names). Such a
   project is compared in parts: the shared schemas once, then each tenant's schema against the template, the tenants grouped by the changes they need
   ([Schema-per-tenant databases](notes/tenants.md#comparing-diff)).
@@ -317,8 +319,8 @@ Options:
   `publish` warns.
 - `--lock-timeout <duration>` - wait at most this long for each lock (`5s`, `500ms`, `2min`): past it, the script is rolled back and the
   statement that was waiting is named. Off unless given; a printed or written script starts with `SET lock_timeout`. It also bounds the wait
-  for each lock taken while the server renders the project's objects to compare them, before anything is written, as `diff --lock-timeout`
-  does (`2s` when not given).
+  for each lock taken while the server renders the project's objects to compare them, and while `publish` reads the database, before anything
+  is written, as `diff --lock-timeout` does (`2s` when not given).
 - `--concurrently` - after the transaction commits, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
   (a partitioned table's on each partition, then attached), swap in a changed index built under a temporary name, build a new unique key
   (or a primary key on columns already `NOT NULL`) as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK`,
@@ -392,7 +394,8 @@ Options:
 - `--project <path>` - the project to document (default `pgproj.json`); not read with `--source-connection`.
 - `--source-connection [<connection-string>]` - document a live database instead (the source). Given with no value, it reads the
   `PGPROJ_SOURCE_CONNECTION` environment variable, then `sourceConnectionString` from `pgproj.json`; the variable and the file alone never make
-  `document` read a database. Grants, role memberships, and owners are not read.
+  `document` read a database. Grants, role memberships, and owners are not read. A table another session holds `ACCESS EXCLUSIVE` for more than 2
+  seconds stops `document` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
 - `--format <list>` - any of `html`, `markdown` (or `md`), and `json`, as a comma-separated list or the option repeated (default `html`
   and `json`).
 - `--output <directory>` - where to write `database-documentation.html`, `.md`, and `.json`, relative to the folder of `pgproj.json` (to

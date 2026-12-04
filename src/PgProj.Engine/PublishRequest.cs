@@ -65,8 +65,9 @@ public sealed record PublishRequest
 
     /// <summary>
     /// How long each statement may wait for a lock: <c>5s</c>, <c>500ms</c>, <c>2min</c> (<c>--lock-timeout</c>, G-270). Null waits as long as the server allows. It also
-    /// bounds the wait of the server's rendering of each project object before anything is written (G-358), which waits
-    /// <see cref="PgProj.Core.RenderingTransaction.DefaultLockTimeout"/> when this is null.
+    /// bounds the wait of the server's rendering of each project object before anything is written (G-358), and of the read of the database, which stops with
+    /// <see cref="PublishStatus.Locked"/>, its message naming the table (G-399); both wait <see cref="PgProj.Core.RenderingTransaction.DefaultLockTimeout"/>
+    /// when this is null.
     /// </summary>
     public string? LockTimeout { get; init; }
 

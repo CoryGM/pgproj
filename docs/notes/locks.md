@@ -58,6 +58,29 @@ given. An object whose lock is not granted in time is compared without the serve
 out the timeout on a table (a trigger, rule, or policy on it, a renamed column of it, or a temporary copy of it), nothing else on that table is waited for
 in the same run, and a view that waited it out is not tried again.
 
+### Reading the database
+
+Before it renders anything, `diff` reads the database's catalog, and so do `publish`, `init`, `document`, and a run with `--source-connection` (which
+reads the source). The catalog itself takes no lock on what it describes, but the server functions that print a definition do: a column's default
+or a check (`pg_get_expr`), an index (`pg_get_indexdef`), a view (`pg_get_viewdef`), a constraint, trigger, rule, policy, partition key or bound,
+extended statistics, and a function with a SQL-standard body (`BEGIN ATOMIC`, `RETURN`) each take `ACCESS SHARE` on their table for the moment they
+are read. That lets every query through, but it waits while another session holds the table `ACCESS EXCLUSIVE` (a `LOCK TABLE`, an `ALTER TABLE`
+in a long transaction), or queues behind one waiting for it.
+
+The read waits for such a lock as long as a rendering does: `--lock-timeout` for `diff` and `publish`, 2 seconds when it is not given and for `init`
+and `document`, which have no such option. Past it, the run stops before anything is compared, written, or changed, and the error names the table:
+
+```
+Diff failed: the database could not be read, because another session holds a lock on public.orders (ACCESS EXCLUSIVE) that was not released within 2s. Run it again once the lock is released, or with a longer --lock-timeout.
+```
+
+The exit code is `1`. `diff --format json` and `build --format json` write their document with the status `locked` and that message, and a program
+that calls the library gets the status `Locked` ([Using pgproj as a library](../library.md)).
+
+Unlike a rendering, a definition that cannot be read is not left out with a warning: the table would be missing from what was read, and `publish`
+would try to create it again. Each statement of the read runs on its own, so the read holds no lock between statements, and none is left held or
+waited for once it stops (with `--source-connection`, the source is read in one read-only transaction, and its locks are held until the read ends).
+
 ## `--concurrently`
 
 `publish --execute --concurrently` takes the slow part of new indexes and constraints on tables that already exist out of the transaction. The transaction runs first and commits; then each of these statements runs on its own, one at a time:

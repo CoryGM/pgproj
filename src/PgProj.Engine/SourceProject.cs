@@ -124,10 +124,20 @@ internal sealed class SourceProject
 
         stopwatch.Restart();
         var includeSchemas = original is { Schemas.Count: > 0 } ? original.Schemas.Select(SqlIdentifiers.QuoteName).ToArray() : null;
-        var scaffold = await live.Loader.ScaffoldAsync(
-            connection,
-            cancellationToken,
-            new ScaffoldOptions(includeSchemas, null, excludeGrants, excludeRoleMemberships, excludeOwners, CaseSensitivePaths: false));
+        ScaffoldResult scaffold;
+        try
+        {
+            scaffold = await live.Loader.ScaffoldAsync(
+                connection,
+                cancellationToken,
+                new ScaffoldOptions(includeSchemas, null, excludeGrants, excludeRoleMemberships, excludeOwners, CaseSensitivePaths: false));
+        }
+        catch (LiveReadLockedException locked) when (locked.TablesUnknown)
+        {
+            // The lock timeout aborted the snapshot's transaction, so the locked tables are looked up once it is rolled back (G-399).
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw await LiveReadLockedException.CreateAsync(connection, locked.LockTimeout, locked.LockTimeoutOption, locked.InnerException, CancellationToken.None);
+        }
         progress?.Report(new EngineEvent(EngineEventKind.SourceRead, null, stopwatch.ElapsedMilliseconds, $"Read the source and grouped it into {scaffold.Files.Count} file(s) in {stopwatch.ElapsedMilliseconds} ms."));
 
         var files = new OverlayFileSource(originalFiles, caseSensitive: false);

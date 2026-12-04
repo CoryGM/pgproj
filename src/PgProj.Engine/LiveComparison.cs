@@ -23,10 +23,21 @@ internal sealed class LiveComparison
     }
 
     /// <summary>
-    /// How long each rendering of a project object waits for a lock before that object is compared without it (G-358): the request's <c>--lock-timeout</c>, or
-    /// <see cref="RenderingTransaction.DefaultLockTimeout"/>.
+    /// How long each rendering of a project object waits for a lock before that object is compared without it (G-358), and how long the read of the database
+    /// waits for one before it stops (G-399): the request's <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.
     /// </summary>
-    public string RenderingLockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+    public string RenderingLockTimeout
+    {
+        get => _liveDatabaseModelLoader.LockTimeout;
+        init => _liveDatabaseModelLoader.LockTimeout = value;
+    }
+
+    /// <summary>The option that sets <see cref="RenderingLockTimeout"/>, which the error of a read that waited it out names (G-399); null for a command without one.</summary>
+    public string? LockTimeoutOption
+    {
+        get => _liveDatabaseModelLoader.LockTimeoutOption;
+        init => _liveDatabaseModelLoader.LockTimeoutOption = value;
+    }
 
     /// <summary>The renderings of this run that gave up for a lock (G-358), for its warning; every comparison of the run adds to it.</summary>
     public RenderingLockWaits LockWaits { get; } = new();

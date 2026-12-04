@@ -52,7 +52,10 @@ Copilot must preserve:
 - --force (`init`'s overwrite-safety opt-in)
 - --name (`init`'s generated-project-name override)
 - --allow-destructive (`publish`'s destructive-change opt-in, G-35)
-- --lock-timeout <duration> (`publish`: wait at most this long for each lock; past it the script is rolled back and the waiting statement named; off unless given; a printed or written script starts with `SET lock_timeout`; the duration is validated (`5s`, `500ms`, `2min`, milliseconds) — G-270, scoped by the user 2026-10-13. Also: before anything runs, `publish` warns about each change that rewrites, scans, or blocks writes to a table that already exists)
+- --lock-timeout <duration> (`publish`: wait at most this long for each lock; past it the script is rolled back and the waiting statement named; off unless given; a printed or written script starts with `SET lock_timeout`; the duration is validated (`5s`, `500ms`, `2min`, milliseconds) — G-270, scoped by the user 2026-10-13. Also: before anything runs, `publish` warns about each change that rewrites, scans, or blocks writes to a table that already exists; `diff` too, G-358: bounds each lock wait while the server renders the project's objects for comparison, 2s by default, an object that waits longer
+  compared without the server's rendering; since G-399 it also bounds the read of the database for `diff` and `publish`, 2s when not given: a read that waits
+  past it ends with the result status `Locked` (`BuildStatus`, `CompareStatus`, `PublishStatus`, `InitStatus`, `DocumentStatus`; `locked` in the JSON), its
+  message naming the table; `init`, `document`, and `build --source-connection` have no option and wait 2s)
 - --concurrently (`publish`: after the transaction commits, one statement at a time, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
   (a partitioned table: `ON ONLY` the parent in the transaction, then each partition's built and attached), swap in a changed plain index built under `<name>_pgproj_new`,
   build a new unique key or a primary key on columns already `NOT NULL` as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK` added

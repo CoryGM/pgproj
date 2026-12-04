@@ -53,6 +53,19 @@ public sealed class PublishCheckOptionsTests
     }
 
     [TestMethod]
+    public void TheLockTimeoutHelpSaysItBoundsTheReadOfTheDatabaseToo()
+    {
+        // G-399.
+        var diffCommand = DiffCommand.Create(new CliContext());
+        var diff = diffCommand.Options.Single(static option => option.Name == "--lock-timeout");
+        var publish = PublishCommand.Create(new CliContext()).Options.Single(static option => option.Name == "--lock-timeout");
+
+        StringAssert.Contains(diff.Description, "It also bounds the read of the database");
+        StringAssert.Contains(diffCommand.Description, "diff stops with an error that names the table");
+        StringAssert.Contains(publish.Description, "while it reads the database");
+    }
+
+    [TestMethod]
     public void PublishTakesTheOptionAndItsHelpSaysWhatItDoes()
     {
         var command = PublishCommand.Create(new CliContext());

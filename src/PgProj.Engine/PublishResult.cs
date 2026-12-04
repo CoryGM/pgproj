@@ -34,6 +34,12 @@ public enum PublishStatus
     /// committed; the failing transaction was rolled back.
     /// </summary>
     ExecutionFailed,
+
+    /// <summary>
+    /// Reading a database waited out the lock timeout (<see cref="PublishRequest.LockTimeout"/>) behind a table another session holds (G-399): nothing was
+    /// planned or run. <see cref="PublishResult.Message"/> names the tables; running it again once the lock is released, or with a longer timeout, can succeed.
+    /// </summary>
+    Locked,
 }
 
 /// <summary>What a warning or a refusal is about (G-309c).</summary>

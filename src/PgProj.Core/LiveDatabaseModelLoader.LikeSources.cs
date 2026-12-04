@@ -27,11 +27,8 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         var schemaFilter = wanted.Select(static table => table.Schema).Distinct(StringComparer.Ordinal).ToArray();
-        var previousSearchPath = await LiveReadSearchPath.PinAsync(connection, null, cancellationToken);
-        string? previousJit = null;
-        try
+        return await ReadPinnedAsync(connection, async () =>
         {
-            previousJit = await LiveReadJit.PinAsync(connection, cancellationToken);
             var (_, tables) = AttachIdentitySequences(
                 await ReadSequencesAsync(connection, schemaFilter, cancellationToken),
                 await ReadTablesAsync(connection, schemaFilter, cancellationToken));
@@ -40,18 +37,13 @@ public sealed partial class LiveDatabaseModelLoader
             var sourceTables = tables.Where(table => Wanted(table.SchemaName, table.TableName)).ToArray();
             if (sourceTables.Length == 0)
             {
-                return null;
+                return (SqlSyntaxTree?)null;
             }
 
             var constraints = (await ReadConstraintsAsync(connection, schemaFilter, cancellationToken)).Where(constraint => Wanted(constraint.SchemaName, constraint.TableName)).ToArray();
             var indexes = (await ReadIndexesAsync(connection, schemaFilter, cancellationToken)).Where(index => Wanted(index.SchemaName, index.TableName)).ToArray();
             var statistics = (await ReadStatisticsAsync(connection, schemaFilter, cancellationToken)).Where(item => Wanted(item.TableSchemaName, item.TableName)).ToArray();
             return _parser.Parse(GenerateSnapshotSql([], sourceTables, constraints, indexes, statistics: statistics));
-        }
-        finally
-        {
-            await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
-            await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
-        }
+        }, cancellationToken);
     }
 }

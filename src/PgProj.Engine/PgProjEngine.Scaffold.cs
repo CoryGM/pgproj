@@ -57,6 +57,10 @@ public sealed partial class PgProjEngine
         {
             return failed with { Status = InitStatus.Refused, Message = exception.Message };
         }
+        catch (LiveReadLockedException exception)
+        {
+            return failed with { Status = InitStatus.Locked, Message = exception.Message };
+        }
         catch (NpgsqlException exception) when (connecting)
         {
             return failed with { Status = InitStatus.ConnectionFailed, Message = exception.Message };

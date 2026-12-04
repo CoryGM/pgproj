@@ -70,6 +70,10 @@ public sealed partial class PgProjEngine
         {
             return Stopped(state, PublishStatus.Refused, CompareStatus.Refused, exception.Message);
         }
+        catch (LiveReadLockedException exception)
+        {
+            return Stopped(state, PublishStatus.Locked, CompareStatus.Locked, exception.Message);
+        }
         catch (NpgsqlException exception) when (state.Connecting)
         {
             return Stopped(state, PublishStatus.ConnectionFailed, CompareStatus.ConnectionFailed, exception.Message);
@@ -121,7 +125,7 @@ public sealed partial class PgProjEngine
 
     private static async Task<PublishResult> RunPublishAsync(PublishRequest request, CompareState state, CancellationToken cancellationToken)
     {
-        var live = new LiveComparison { RenderingLockTimeout = request.LockTimeout?.Trim() ?? RenderingTransaction.DefaultLockTimeout };
+        var live = new LiveComparison { RenderingLockTimeout = request.LockTimeout?.Trim() ?? RenderingTransaction.DefaultLockTimeout, LockTimeoutOption = "--lock-timeout" };
         var progress = request.Progress;
         var executing = request.Mode == PublishMode.Execute;
         var commentsOnly = request.CommentsOnly;
