@@ -13,7 +13,8 @@ it, and recreates them from the project after it, with a comment in the script s
   indexes and extended statistics. Each one the project keeps is dropped first and created again after the view, with its comment and owner; a
   comment on a rule is not modeled, so it is not put back. The same holds for a view dropped and created again because its own columns change (below).
 - **A generated column in the way is refused**, since PostgreSQL 16 can't change one in place: remove it in one publish, make the change, and add it back
-  in the next.
+  in the next. That holds when the generated column changes type in the same publish too; one whose expression changes, or that the publish drops, is
+  out of the way ([generated columns](generated-columns.md)).
 
 ## A column's default
 

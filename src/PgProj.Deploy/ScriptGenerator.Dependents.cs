@@ -56,6 +56,8 @@ public sealed partial class ScriptGenerator
                 ? already.Concat(columns).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer)
                 : columns;
         }
+        // The columns each table's alter drops or drops and adds again (a changed generated expression): a generated column among them is out of the way.
+        var removedColumns = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var modified in modifiedChanges)
         {
             if (modified.OldNode is TableDefinition oldTable && modified.NewNode is TableDefinition newTable
@@ -64,6 +66,7 @@ public sealed partial class ScriptGenerator
                 changedColumns[modified.NodeId] = changedColumns.TryGetValue(modified.NodeId, out var swappedHere)
                     ? swappedHere.Concat(columns).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer)
                     : columns;
+                removedColumns[modified.NodeId] = ColumnsDroppedOrRegenerated(oldTable, newTable);
             }
         }
 
@@ -110,10 +113,12 @@ public sealed partial class ScriptGenerator
             if (changedColumns.TryGetValue(dependency.ReferencedKey, out var columns)
                 && (dependency.ReferencedColumn is null || columns.Contains(dependency.ReferencedColumn)))
             {
-                // A generated column the same alter drops or regenerates is out of the way already.
+                // A generated column the same alter drops or regenerates is out of the way already. One it only retypes is not (G-401): it is still there when
+                // its column changes, and PostgreSQL refuses that change (0A000) as it does when the generated column keeps its type.
                 if (dependency.DependentKind == "generated column"
                     && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.Ordinal)
-                    && columns.Contains(dependency.DependentKey[(dependency.ReferencedKey.Length + 1)..]))
+                    && removedColumns.TryGetValue(dependency.ReferencedKey, out var removed)
+                    && removed.Contains(dependency.DependentKey[(dependency.ReferencedKey.Length + 1)..]))
                 {
                     continue;
                 }
@@ -166,8 +171,17 @@ public sealed partial class ScriptGenerator
     /// PostgreSQL refuses while a view uses the column. Matches the statements <see cref="AlterOperation"/> emits, including explicit renames.
     /// </summary>
     public static IReadOnlySet<string> ColumnsChangedUnderDependents(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string>? recollatedColumns = null)
+        => ColumnChanges(oldTable, newTable, recollatedColumns ?? ColumnCollationChanges.Empty).Changed;
+
+    /// <summary>
+    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, or drops and adds again (a changed generated expression):
+    /// a generated column among them is gone when its columns change, so it is not in their way. One only retyped is still there, and is (G-401).
+    /// </summary>
+    private static IReadOnlySet<string> ColumnsDroppedOrRegenerated(TableDefinition oldTable, TableDefinition newTable)
+        => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).Removed;
+
+    private static (IReadOnlySet<string> Changed, IReadOnlySet<string> Removed) ColumnChanges(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
     {
-        recollatedColumns ??= ColumnCollationChanges.Empty;
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
         var newColumns = newTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
         var counterparts = new Dictionary<string, ColumnDefinition>(PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -186,17 +200,24 @@ public sealed partial class ScriptGenerator
         }
 
         var changed = new HashSet<string>(StringComparer.Ordinal);
+        var removed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var oldColumn in oldTable.Columns)
         {
             if (!counterparts.TryGetValue(oldColumn.Name, out var newColumn))
             {
                 changed.Add(oldColumn.Name);
+                removed.Add(oldColumn.Name);
                 continue;
             }
 
             var (oldGenerated, newGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(oldColumn, newColumn);
             var expressionChanged = oldColumn.IsGenerated && newColumn.IsGenerated
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
+            if (expressionChanged)
+            {
+                removed.Add(oldColumn.Name);
+            }
+
             if (expressionChanged
                 || recollatedColumns.Contains(newColumn.Name)
                 || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal))
@@ -205,7 +226,7 @@ public sealed partial class ScriptGenerator
             }
         }
 
-        return changed;
+        return (changed, removed);
     }
 
     /// <summary>The script\'s refusal for a dependent the project doesn\'t have, which publish reports and will not run (G-103).</summary>

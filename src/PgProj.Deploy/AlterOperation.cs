@@ -746,6 +746,29 @@ public sealed record class AlterOperation : SqlOperation
             }
         }
 
+        // A generated column whose expression changes is dropped here, with the dropped columns, and added again in its place below (G-71): a column it uses
+        // may change type below, which PostgreSQL refuses while the generated column is there (0A000, found with G-401).
+        foreach (var newColumn in newTable.Columns)
+        {
+            if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
+            {
+                continue;
+            }
+
+            var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
+            if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before || !newColumn.IsGenerated)
+            {
+                continue;
+            }
+
+            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, newColumn);
+            if (!string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != newColumn.IsVirtual)
+            {
+                // A renamed column has its new name by now.
+                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(renamed ? newColumn.Name : before.Name)};");
+            }
+        }
+
         foreach (var newColumn in newTable.Columns)
         {
             if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
@@ -804,7 +827,7 @@ public sealed record class AlterOperation : SqlOperation
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
             if (expressionChanged)
             {
-                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};");
+                // Dropped above, with the dropped columns; added again here.
                 statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(newColumn)};");
                     if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
                     {

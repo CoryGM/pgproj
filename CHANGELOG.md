@@ -158,6 +158,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
   renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
   expression is still a change.
+- **A column a generated column uses is refused before anything runs when both change type:** PostgreSQL cannot change the type of a column a
+  generated column uses. `publish` refused that before running anything when only the column changed type, but when the generated column changed type
+  too (`n integer` to `n bigint` under `g integer` to `g bigint GENERATED ALWAYS AS (n * 2) STORED`) it went ahead and failed on the server with
+  `cannot alter type of a column used by a generated column`, nothing applied. It is now refused the same way, naming the generated column. A
+  generated column whose expression changes in the same publish was meant to be out of the way, since it is dropped and added again, but it was dropped
+  after the column it uses was retyped, so that publish failed on the server too; it is now dropped first and added again after
+  ([generated columns](docs/notes/generated-columns.md)).
 - **A column moved from one composite type to another is published:** `publish` wrote `ALTER COLUMN ... TYPE address USING "home"::address`, and
   PostgreSQL has no cast between two composite types, so the publish failed and rolled back. The value is now rebuilt by field name, as a composite
   type's rebuild does: `USING CASE WHEN "home"::text IS NULL THEN NULL ELSE ROW(("home")."zip", ("home")."street", NULL)::text::address END`, each of
