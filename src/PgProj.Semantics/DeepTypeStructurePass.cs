@@ -104,6 +104,7 @@ internal sealed class DeepTypeStructurePass
             DomainBaseTypeArrayDimensions = domainNode.BaseTypeArrayDimensions,
             DomainIntervalFields = domainNode.BaseTypeIntervalFields,
             DomainRawDefaultExpression = domainNode.RawDefaultExpression,
+            DomainDefaultExpressionAst = domainNode.DefaultExpressionAst,
             DomainIsNotNull = domainNode.IsNotNull,
             DomainCollationName = domainNode.CollationName,
             DomainCheckConstraints = AssignCheckConstraintNames(domainNode.Name ?? typeDefinition.Name, checkConstraints),

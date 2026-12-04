@@ -66,6 +66,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **An object is created after the operators, types, collations and other objects its clauses use:** pgproj did not look inside several clauses when
+  it ordered a publish: an operator or aggregate in a policy, a trigger's `WHEN` or a procedure body; an operator in a generated column, a partition key or
+  an exclusion constraint's `WHERE`; a cast to a project type in a column default, a generated column, a partition key, or a domain's `CHECK` or
+  `DEFAULT`; a collation in an exclusion constraint's `WHERE`, a partition key expression or a domain's `DEFAULT`; and a text search configuration in a
+  `CHECK`, a domain's `CHECK` or `DEFAULT`, a statistics expression, a rule's `WHERE` or a partition key. A fresh `publish` could create the object
+  first and fail, and removing both could drop the used object first. These clauses are now read, so the object is created after what it uses and
+  dropped before it. Others that were ordered only because of the order pgproj creates kinds in (a `CHECK`, index, policy or trigger `WHEN` that casts to
+  a type; a policy that reads another table in a subquery; a procedure's tables, types and functions) now have their dependency too.
 - **Grants on an aggregate come after it, and come back when it is recreated:** `GRANT ... ON FUNCTION app.ag(int)` and `REVOKE ALL ON FUNCTION
   app.ag(int) FROM PUBLIC` on an aggregate were tied to no object, so a fresh `publish` wrote them before `CREATE AGGREGATE` and failed, and an aggregate
   dropped and created again (a changed `INITCOND`, say) did not get them back: every role could run it again. They are now written after the aggregate and

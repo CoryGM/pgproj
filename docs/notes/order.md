@@ -14,6 +14,10 @@ Beyond the order the project declares, an object is created after what PostgreSQ
   PostgreSQL resolves: the sequence of `nextval('s')` (an unqualified name is found along the `searchPath`), the table, view or sequence of
   `'t'::regclass`, the type of `::regtype`, every function (or aggregate) of the name in `::regproc` and `::regprocedure`, the operators of
   `::regoperator`, the collation of `::regcollation`, the dictionary of `::regdictionary` (also written `CAST('t' AS regclass)` or `regclass 't'`);
+- a **policy, trigger `WHEN`, column default or generation expression, partition key, `CHECK`, exclusion constraint (its elements and `WHERE`), index
+  expression, domain `CHECK` or `DEFAULT`, or statistics expression** after the functions and aggregates it calls, the types it casts to, the operators
+  and collations it uses, and the text search configurations it names; a policy also after the tables and views its subqueries read;
+- a **SQL procedure** after the tables, views, functions, aggregates, types and operators its body uses, as a SQL function is;
 - a **PL/pgSQL routine** after the types and tables its `DECLARE` section names (`v mytype`, `r tbl%ROWTYPE`, `c tbl.col%TYPE`);
   (What the rest of its body names is not a dependency: [PL/pgSQL bodies](plpgsql-bodies.md).)
 - a **partitioned table** after the project functions its `PARTITION BY` expressions call;

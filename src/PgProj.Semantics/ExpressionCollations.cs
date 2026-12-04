@@ -32,18 +32,21 @@ public static class ExpressionCollations
         {
             IndexDefinition { DeclarationNode: { } index } => index.KeyElements.Select(static key => key.ExpressionAst).Append(index.PredicateAst),
             ConstraintDefinition { DeclarationNode: { } constraint } => constraint.ExclusionElements.Select(static element => element.ExpressionAst)
-                .Append(constraint.CheckExpressionAst),
+                .Append(constraint.CheckExpressionAst)
+                .Append(constraint.ExclusionPredicateAst),
             TableDefinition table => table.Columns
                 .Select(static column => column.DeclarationNode)
                 .OfType<ColumnNode>()
                 .SelectMany(static column => new[] { column.DefaultExpressionAst, column.GeneratedExpressionAst })
-                .Concat(table.DeclarationNode is TableNode declared ? declared.InheritedColumnDefaults.Select(static inherited => inherited.ExpressionAst) : []),
+                .Concat(table.DeclarationNode is TableNode declared ? declared.InheritedColumnDefaults.Select(static inherited => inherited.ExpressionAst) : [])
+                // A partition key written as an expression (G-371); a plain column's COLLATE is read where it is declared.
+                .Concat(table.PartitionKeyElements.Select(static element => element.ExpressionAst)),
             ViewDefinition { DeclarationNode: ViewNode view } => [view.QueryAst],
             RuleDefinition { DeclarationNode: RuleNode rule } => [rule.QueryAst],
             // A parameter's DEFAULT is resolved when the routine is created too (G-370).
             FunctionDefinition { DeclarationNode: FunctionNode function } => ParameterDefaults(function.Signature).Append(function.BodyAst),
             ProcedureDefinition { DeclarationNode: ProcedureNode procedure } => ParameterDefaults(procedure.Signature).Append(procedure.BodyAst),
-            TypeDefinition type => type.DomainCheckConstraints.Select(static check => check.ExpressionAst),
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => check.ExpressionAst).Append(type.DomainDefaultExpressionAst),
             PolicyDefinition { DeclarationNode: PolicyNode policy } => [policy.UsingExpressionAst, policy.WithCheckExpressionAst],
             TriggerDefinition { DeclarationNode: TriggerNode trigger } => [trigger.WhenConditionAst],
             StatisticsDefinition { DeclarationNode: StatisticsNode statistics } => statistics.Elements.Select(static element => element.ExpressionAst),

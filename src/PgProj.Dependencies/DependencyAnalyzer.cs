@@ -304,6 +304,12 @@ public sealed class DependencyAnalyzer
                 break;
 
             case ProcedureDefinition procedure:
+                // A SQL-language body's tables, calls, casts, and operators are read from its tree by QueryBodyBindingPass, as a function's are; PostgreSQL resolves
+                // them when the procedure is created (G-371).
+                AddTableDependencies(model, procedure.SchemaName, procedure.ReferencedTables, dependencyIds);
+                AddTypeDependencies(model, procedure.SchemaName, procedure.ReferencedTypes, dependencyIds);
+                AddFunctionDependencies(model, procedure.SchemaName, procedure.ReferencedFunctions, dependencyIds);
+                AddOperatorDependencies(model, procedure.ReferencedOperators, dependencyIds);
                 AddBodySequenceDependencies(model, procedure.SchemaName, procedure.Language, procedure.RawBody, dependencyIds);
                 AddDeclaredVariableDependencies(model, procedure.SchemaName, procedure.Language, procedure.RawBody, dependencyIds);
                 AddCalledProcedureDependencies(model, procedure, dependencyIds);
@@ -397,6 +403,7 @@ public sealed class DependencyAnalyzer
                 break;
         }
 
+        AddClauseDependencies(model, semanticNode, dependencyIds);
         AddTextSearchConfigurationDependencies(model, semanticNode, dependencyIds);
         AddExpressionSequenceDependencies(model, semanticNode, dependencyIds);
         AddDefaultPrivilegeDependencies(model, semanticNode, dependencyIds);
@@ -945,9 +952,14 @@ public sealed class DependencyAnalyzer
 
         IEnumerable<string?> texts = node switch
         {
-            TableDefinition table => table.Columns.SelectMany(static column => new[] { column.RawDefaultExpression, column.GeneratedExpression }),
+            TableDefinition table => table.Columns.SelectMany(static column => new[] { column.RawDefaultExpression, column.GeneratedExpression })
+                .Concat(table.PartitionKeyElements.Select(static element => element.RawExpression)),
             IndexDefinition index => index.KeyElements.Select(static element => element.RawExpression).Append(index.RawPredicateExpression),
-            ConstraintDefinition constraint => [constraint.CheckExpressionNode?.Text, constraint.RawExclusionPredicateExpression],
+            // The CHECK's text is RawCheckExpression; CheckExpressionNode carries no text (G-371).
+            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.RawExclusionPredicateExpression, .. constraint.ExclusionElements.Select(static element => element.RawExpression)],
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => (string?)check.RawExpression).Append(type.DomainRawDefaultExpression),
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.RawExpression),
+            RuleDefinition rule => [rule.RawDefinition],
             ViewDefinition view => [view.RawBodyExpression],
             FunctionDefinition function => ParameterDefaults(function.Signature).Append(function.RawBody),
             ProcedureDefinition procedure => ParameterDefaults(procedure.Signature).Append(procedure.RawBody),
@@ -969,6 +981,72 @@ public sealed class DependencyAnalyzer
             }
         }
     }
+
+    /// <summary>
+    /// What PostgreSQL resolves in an object's clauses when the object is created is created before it and dropped after it (G-371): the functions and aggregates
+    /// they call, the types they cast to, and the operators they use, read from pg_query's trees of a column's default and generation expression, a partition key,
+    /// an index's expressions and predicate, a <c>CHECK</c>, an exclusion constraint's elements and <c>WHERE</c>, a domain's checks and default, a policy's
+    /// expressions (and the tables and views their subqueries read), a trigger's <c>WHEN</c>, and a statistics object's expressions. A query body (a view, a rule,
+    /// a SQL routine) is read by <c>QueryBodyBindingPass</c> instead. An unqualified type or relation is found along the search path.
+    /// </summary>
+    private static void AddClauseDependencies(DatabaseModel model, ISemanticNode node, ISet<string> dependencyIds)
+    {
+        var trees = ClauseTrees(node).Where(static tree => !string.IsNullOrWhiteSpace(tree)).ToArray();
+        if (trees.Length == 0)
+        {
+            return;
+        }
+
+        var schemaName = node.SchemaName;
+
+        // A policy's expression may hold a subquery, and PostgreSQL resolves what it names, the relations it reads too, when the policy is created.
+        var names = node is PolicyDefinition ? ExpressionReferences.OfQueries(model, schemaName, trees) : ExpressionReferences.Of(model, schemaName, trees);
+        AddFunctionDependencies(model, schemaName, names.Functions, dependencyIds);
+        AddOperatorDependencies(model, names.OperatorKeys, dependencyIds);
+        foreach (var type in names.Types)
+        {
+            AddAlongPath(model, schemaName, type, (schema, name) =>
+            {
+                var before = dependencyIds.Count;
+                AddTypeDependency(model, schema, name, dependencyIds);
+                return dependencyIds.Count > before;
+            });
+        }
+
+        foreach (var relation in names.Relations)
+        {
+            AddAlongPath(model, schemaName, relation, (schema, name) =>
+            {
+                if (TryResolveKey<TableDefinition>(name, schema, model.TryGetTable, out var key) || TryResolveKey<ViewDefinition>(name, schema, model.TryGetView, out key))
+                {
+                    dependencyIds.Add(key);
+                    return true;
+                }
+
+                return false;
+            });
+        }
+    }
+
+    private static IEnumerable<string?> ClauseTrees(ISemanticNode node)
+        => node switch
+        {
+            TableDefinition table => table.Columns
+                .Select(static column => column.DeclarationNode)
+                .OfType<PgProj.Parser.ColumnNode>()
+                .SelectMany(static column => new[] { column.DefaultExpressionAst, column.GeneratedExpressionAst })
+                .Concat(table.DeclarationNode is PgProj.Parser.TableNode declared ? declared.InheritedColumnDefaults.Select(static inherited => inherited.ExpressionAst) : [])
+                .Concat(table.PartitionKeyElements.Select(static element => element.ExpressionAst)),
+            IndexDefinition { DeclarationNode: { } index } => index.KeyElements.Select(static key => key.ExpressionAst).Append(index.PredicateAst),
+            ConstraintDefinition { DeclarationNode: { } constraint } => constraint.ExclusionElements.Select(static element => element.ExpressionAst)
+                .Append(constraint.CheckExpressionAst)
+                .Append(constraint.ExclusionPredicateAst),
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => check.ExpressionAst).Append(type.DomainDefaultExpressionAst),
+            PolicyDefinition { DeclarationNode: PgProj.Parser.PolicyNode policy } => [policy.UsingExpressionAst, policy.WithCheckExpressionAst],
+            TriggerDefinition { DeclarationNode: PgProj.Parser.TriggerNode trigger } => [trigger.WhenConditionAst],
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.ExpressionAst),
+            _ => [],
+        };
 
     /// <summary>
     /// A routine parameter's <c>DEFAULT</c> is resolved when the routine is created, whatever its language, so what it names comes first and is dropped
@@ -1230,10 +1308,15 @@ public sealed class DependencyAnalyzer
         IEnumerable<string?> texts = node switch
         {
             IndexDefinition index => index.KeyElements.Select(static element => element.RawExpression).Append(index.RawPredicateExpression),
-            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.CheckExpressionNode?.Text, constraint.RawExclusionPredicateExpression],
+            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.RawExclusionPredicateExpression, .. constraint.ExclusionElements.Select(static element => element.RawExpression)],
             ViewDefinition view => [view.RawBodyExpression],
             TriggerDefinition trigger => [trigger.RawWhenCondition],
             PolicyDefinition policy => [policy.RawUsingExpression, policy.RawWithCheckExpression],
+            // A domain's checks (its default is read with the domain), a statistics object's expressions, a rule's condition and actions, a partition key (G-371).
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => (string?)check.RawExpression),
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.RawExpression),
+            RuleDefinition rule => [rule.RawDefinition],
+            TableDefinition table => table.PartitionKeyElements.Select(static element => element.RawExpression),
             _ => [],
         };
 

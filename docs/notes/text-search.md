@@ -12,8 +12,9 @@ ALTER TEXT SEARCH DICTIONARY name (option = value, option);   -- an option writt
 ## Order
 
 They are deployed in order, whatever order the files are in: dictionaries, then the configurations that map them, then whatever names a configuration by
-a string (`to_tsvector('app.my_cfg', body)`, `'app.my_cfg'::regconfig`) in an index, a default or generated column, a `CHECK`, a view, a routine body,
-a trigger condition, or a policy. That last link is found by looking for a string literal equal to the name of a configuration the project declares.
+a string (`to_tsvector('app.my_cfg', body)`, `'app.my_cfg'::regconfig`) in an index, a default or generated column, a partition key, a `CHECK` or
+exclusion constraint, a domain's `CHECK` or `DEFAULT`, a statistics expression, a view, a rule, a routine body or parameter default, a trigger condition,
+or a policy. That last link is found by looking for a string literal equal to the name of a configuration the project declares.
 
 ## Comparing and changing
 

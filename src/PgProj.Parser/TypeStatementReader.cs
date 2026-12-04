@@ -312,6 +312,7 @@ internal static class TypeStatementReader
 
         var typeDetails = ColumnTypeDetailsReader.Read(element);
         string? rawDefaultExpression = null;
+        string? defaultExpressionAst = null;
         var isNotNull = false;
         var checkConstraints = new List<DomainCheckConstraintNode>();
 
@@ -331,6 +332,7 @@ internal static class TypeStatementReader
                 switch (ReadDirectString(constraint, "contype"))
                 {
                     case "CONSTR_DEFAULT":
+                        defaultExpressionAst = constraint.TryGetProperty("raw_expr", out var defaultTree) ? defaultTree.GetRawText() : null;
                         rawDefaultExpression = (location >= 0 ? ConstraintIndexTextReader.TryReadDefaultExpression(statementSql, location) : null)
                             ?? (constraint.TryGetProperty("raw_expr", out var defaultExprElement) ? PgQueryParser.ReadExpressionText(statementSql, statementOffset, defaultExprElement) : null);
                         break;
@@ -359,6 +361,7 @@ internal static class TypeStatementReader
             BaseTypeArrayDimensions = typeDetails.ArrayDimensions,
             BaseTypeIntervalFields = typeDetails.IntervalFields,
             RawDefaultExpression = rawDefaultExpression,
+            DefaultExpressionAst = defaultExpressionAst,
             IsNotNull = isNotNull,
             CheckConstraints = checkConstraints,
             CollationName = ReadCollationName(element),

@@ -21,13 +21,13 @@ too.
 
 ## What uses an operator
 
-What uses an operator (a view, a column default, a `CHECK`, an index predicate or key expression, a domain `CHECK`, a `BEGIN ATOMIC` or `RETURN` routine
-body) is created after it, whatever order the files are in. When the operator has to be dropped and created again, the objects PostgreSQL records as
+What uses an operator (a view, a column default or generation expression, a partition key, a `CHECK`, an exclusion constraint's elements or `WHERE`, an
+index predicate or key expression, a domain `CHECK` or `DEFAULT`, a policy, a trigger `WHEN`, a statistics expression, a SQL function's or procedure's
+body, a routine parameter's `DEFAULT`) is created after it, whatever order the files are in. When the operator has to be dropped and created again, the objects PostgreSQL records as
 using it are taken off first and put back after: a default and a domain `CHECK` are detached and reattached, and a view, an index, and a `CHECK` are
 dropped and recreated.
 
-Not ordered after it yet: a policy, a trigger `WHEN`, a generated column, an exclusion constraint, and a `PL/pgSQL` or string body that use an operator.
-On a new database, put such an operator in a `predeploy` script.
+A `PL/pgSQL` body is not read for operators: PostgreSQL does not check it when the routine is created.
 
 ## Not the project's, and not modeled
 

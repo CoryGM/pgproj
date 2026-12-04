@@ -13,6 +13,20 @@ public sealed record PartitionKeyElementNode(string? Name, string? RawExpression
     /// <summary>The key column's operator class (<c>text_pattern_ops</c>), its name parts joined with dots, or null (G-240). An expression's is part of its <see cref="RawExpression"/>.</summary>
     public string? OperatorClassName { get; init; }
 
+    private readonly PlaceSlot<string> _expressionAst = PlaceSlot<string>.Empty;
+
+    /// <summary>
+    /// pg_query's tree for <see cref="RawExpression"/>, so what the expression names (a function, a cast's type, an operator, a collation) can be read from it
+    /// (G-371): PostgreSQL resolves a partition key when the table is created. Null for a plain column. Never part of the element's equality (the key is
+    /// compared by its text), and not in <c>--dump-model</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExpressionAst
+    {
+        get => _expressionAst.Value;
+        init => _expressionAst = new PlaceSlot<string>(value);
+    }
+
     /// <summary>The element as SQL: the column or expression, then <c>COLLATE</c> and the operator class when it states them (G-240). <paramref name="quoteName"/> quotes a collation or operator class name.</summary>
     public string ToSql(Func<string, string>? quoteName = null)
     {

@@ -260,12 +260,12 @@ public sealed partial class PgQueryParser
                 continue;
             }
 
-            if (TryGetDirectProperty(partitionElem, "expr", out _) && TryGetDirectInt32Property(partitionElem, "location", out var location))
+            if (TryGetDirectProperty(partitionElem, "expr", out var keyExpression) && TryGetDirectInt32Property(partitionElem, "location", out var location))
             {
                 var text = TableStorageTextReader.ReadOptions(statementSql, [location - statementOffset]).SingleOrDefault();
                 if (text is not null)
                 {
-                    keyElements.Add(new PartitionKeyElementNode(null, text));
+                    keyElements.Add(new PartitionKeyElementNode(null, text) { ExpressionAst = keyExpression.GetRawText() });
                 }
             }
         }

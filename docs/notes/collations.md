@@ -20,8 +20,8 @@ and for a partition key's and an exclusion constraint element's `COLLATE` (`PART
 `EXCLUDE USING btree (n COLLATE app.ci WITH =)`). Each of those is created after the collation and dropped before it. An
 unqualified name (`COLLATE ci`) is found along the project's `searchPath`, as PostgreSQL finds it.
 
-A few places are not read for collations yet, so a project collation named only there is not ordered: an exclusion constraint's `WHERE`, a partition key written as an expression (`PARTITION BY RANGE ((lower(n COLLATE app.ci)))`), and a domain's `DEFAULT`. Create such a
-collation in an earlier deployment.
+An exclusion constraint's `WHERE`, a partition key written as an expression (`PARTITION BY RANGE ((lower(n COLLATE app.ci)))`), a domain's `DEFAULT`, and a
+routine parameter's `DEFAULT` are read the same way.
 
 - What a column, domain, index key, exclusion element, partition key or composite field names is compared as PostgreSQL resolves the name: exactly,
   so `app."CI"` and `app.ci` are two collations, and an unqualified name is the collation the `searchPath` finds (for a tenant template's schema, its
