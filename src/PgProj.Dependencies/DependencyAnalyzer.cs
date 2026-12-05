@@ -1155,16 +1155,53 @@ public sealed class DependencyAnalyzer
 
         foreach (var text in texts.Where(static text => !string.IsNullOrWhiteSpace(text)))
         {
-            foreach (var configuration in model.TextSearchConfigurations.Values)
+            foreach (var literal in ObjectNameLiterals.StringLiterals(text))
             {
-                var qualified = DatabaseModel.CreateKey(configuration.SchemaName, configuration.Name);
-                if (text!.Contains($"'{qualified}'", StringComparison.OrdinalIgnoreCase)
-                    || text.Contains($"'{configuration.Name}'", StringComparison.OrdinalIgnoreCase))
-                {
-                    dependencyIds.Add(configuration.Key);
-                }
+                AddConfigurationNamedBy(model, node.SchemaName, literal, dependencyIds);
             }
         }
+    }
+
+    /// <summary>
+    /// A string literal read as PostgreSQL reads a <c>regconfig</c>: a possibly qualified identifier, an unquoted part folded to lower case and a quoted part kept as written
+    /// (<c>'public."Cfg"'</c> is <c>public.Cfg</c>, <c>'public.Cfg'</c> is <c>public.cfg</c>), matched exactly (G-410). A name without a schema is found along the search path,
+    /// and in the object's own schema too, which only fixes an order.
+    /// </summary>
+    private static void AddConfigurationNamedBy(DatabaseModel model, string? schemaName, string literal, ISet<string> dependencyIds)
+    {
+        var parts = PgProj.Parser.SqlIdentifiers.SplitQualifiedName(literal);
+        switch (parts.Count)
+        {
+            case 2:
+                TryAddConfiguration(model, parts[0], parts[1], dependencyIds);
+                break;
+            case 1:
+                foreach (var pathSchema in model.SearchPathFor(schemaName))
+                {
+                    if (TryAddConfiguration(model, pathSchema, parts[0], dependencyIds))
+                    {
+                        break;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(schemaName))
+                {
+                    TryAddConfiguration(model, schemaName, parts[0], dependencyIds);
+                }
+
+                break;
+        }
+    }
+
+    private static bool TryAddConfiguration(DatabaseModel model, string? schemaName, string name, ISet<string> dependencyIds)
+    {
+        if (!model.TextSearchConfigurations.TryGetValue(DatabaseModel.CreateTextSearchConfigurationKey(schemaName, name), out var configuration))
+        {
+            return false;
+        }
+
+        dependencyIds.Add(configuration.Key);
+        return true;
     }
 
     /// <summary>

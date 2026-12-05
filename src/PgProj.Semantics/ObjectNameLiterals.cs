@@ -57,6 +57,26 @@ public static class ObjectNameLiterals
         }
     }
 
+    /// <summary>
+    /// The contents of every string literal in <paramref name="text"/>, with <c>''</c> read as <c>'</c> and nothing else changed (G-410). A name a literal holds is then read
+    /// with <see cref="PgProj.Parser.SqlIdentifiers.SplitQualifiedName"/>, which is how PostgreSQL reads a <c>regconfig</c> literal: an unquoted part folds to lower case and a
+    /// quoted part keeps its case.
+    /// </summary>
+    public static IEnumerable<string> StringLiterals(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            yield break;
+        }
+
+        foreach (Match match in StringLiteralRegex.Matches(text))
+        {
+            yield return match.Groups["text"].Value.Replace("''", "'", StringComparison.Ordinal);
+        }
+    }
+
+    private static readonly Regex StringLiteralRegex = new(@"'(?<text>(?:''|[^'])*)'", RegexOptions.Compiled);
+
     private static string LiteralName(Match match)
         => match.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal).Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
 }

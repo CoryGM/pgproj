@@ -81,6 +81,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   failed with "type does not exist". When a base type is dropped, a function named like one of its support functions in another case (`"MYTYPE_IN"`
   against `mytype_in`) was not dropped even though the project removed it, and every later `diff` reported it again. And with `schemas: ["app"]`, a
   missing object in `"App"` was an error, not the warning given for a schema outside the list.
+- **A text search configuration named in a quoted literal is created before what uses it:** `to_tsvector('public."Cfg"', body)` (with or without
+  `::regconfig`) in a column default, a generated column, an index, or a view gave no dependency on the configuration `"Cfg"`, so the table or index could be
+  created first and `publish` failed with "text search configuration does not exist". The literal is now read as PostgreSQL reads it: an unquoted part folds
+  to lower case (`'public.Cfg'` is `public.cfg`), a quoted part keeps its case, and the name is matched exactly, so a configuration whose name differs only in
+  letter case is no longer tied by mistake. A name without a schema is found along the `searchPath`. (Writing the name in lower case without quotes, or
+  creating the configuration in a pre-deploy script, was the workaround.)
 - **A sequence that is not on the search path is reported by `build`:** `DEFAULT nextval('q')`, where `q` is in a schema that is not on the project's
   `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
   rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now

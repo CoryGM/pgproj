@@ -132,6 +132,46 @@ public sealed class TextSearchEndToEndTests
         }
     }
 
+    /// <summary>
+    /// G-410: a configuration whose name has an upper-case letter, named in a quoted literal (with and without <c>::regconfig</c>, in a column default and an index), is created
+    /// before the objects that use it though the file declares them first, and the project converges.
+    /// </summary>
+    [TestMethod]
+    public async Task AConfigurationNamedInAQuotedLiteralIsCreatedBeforeItsUsers()
+    {
+        var databaseName = await CreateDatabaseAsync("g410");
+        var projectDirectory = CreateProjectDirectory("g410");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            WriteSchema(projectDirectory, """
+                CREATE INDEX docs_fts ON docs USING gin (to_tsvector('public."Cfg"'::regconfig, body));
+                CREATE TABLE docs (
+                    id int PRIMARY KEY,
+                    body text,
+                    doc tsvector DEFAULT to_tsvector('public."Cfg"', 'x'),
+                    lower_doc tsvector GENERATED ALWAYS AS (to_tsvector('public.Cfg', body)) STORED);
+                CREATE VIEW docs_v AS SELECT to_tsvector('"Cfg"', body) AS d FROM docs;
+                CREATE TEXT SEARCH CONFIGURATION cfg (COPY = pg_catalog.simple);
+                CREATE TEXT SEARCH CONFIGURATION "Cfg" (COPY = pg_catalog.simple);
+                """);
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
+            Assert.AreEqual("2", await ScalarTextAsync(connectionString, "SELECT count(*) FROM pg_ts_config WHERE oid >= 16384;"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+
+            var second = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
+            Assert.AreEqual(0, second.ExitCode, second.Output);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
+
     [TestMethod]
     public async Task AProjectThatListsSchemasOnlyManagesTheTextSearchObjectsInThem()
     {
