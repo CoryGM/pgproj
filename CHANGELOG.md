@@ -30,6 +30,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A child table's own generated column over a plain parent column is read back on PostgreSQL 14 and 15:** those versions let a child make a column generated (`b int GENERATED ALWAYS AS (a * 2) STORED ... INHERITS (parent)`) when the parent's column is plain. `pgproj` read such a column as if it only repeated a parent's expression, so `init` scaffolded it as a plain column, and a project that stated it showed `Generated: 'False' -> 'True'` on every `diff`. It is now read, compared, and scaffolded as the child's own. A child that inherits a generated parent column is unchanged.
 - **`init` keeps an index created `ON ONLY` a partitioned table:** such an index is `INVALID` until every partition's index is attached, which is normal, but `init` left it out as if a failed `CREATE INDEX CONCURRENTLY` had left it, and a `diff` of the new project then reported it as removed. `init` now keeps it, `diff` and `publish` take it for finished, and the warning about an index left out says it is about an index of a plain table.
 - **`publish --execute` runs every deploy script `build` accepts:** it runs the script one statement at a time, and three valid pre- or post-deploy
   scripts were cut in the wrong place, so a fragment reached the server and the publish rolled back: a block comment holding another (PostgreSQL nests
