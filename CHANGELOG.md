@@ -23,12 +23,25 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `DatabaseModel.CreateTriggerKey` and `CreatePolicyKey` make them, and `DatabaseModel.ShownKey` gives the name as before. The keys of
   `DatabaseModel.Triggers` and `DatabaseModel.Policies`, and `PublishItem.NodeId` of a trigger or a policy in a publish plan (its items, and its blocked
   and destructive items), carry the prefix too. What pgproj prints and `diff --format json` writes still name them `schema.table.name`.
+- **A name with a dot or a double quote in it, or white space at either end, is quoted in a key:** `ChangeRecord.NodeId`, `ISemanticNode.Key`,
+  `PublishItem.NodeId`, and the `id` that `diff --format json` writes give table `c` of schema `a.b` as `"a.b".c`, table `b.c` of schema `a` as
+  `a."b.c"`, and table ` t` as `public." t"` (they were `a.b.c` for the first two, and `public.t` for the third, as for table `t`). A part is quoted
+  with `SqlIdentifiers.Quote`; every other name, mixed case and inner spaces included (`Sales.Orders`, `public.my table`), keeps the key it had.
+  `SqlIdentifiers.KeyPart`, `JoinKey`, `SplitKey`, and `TrySplitLastKeyPart` build and split such keys.
 - **A new status, `Locked`, on every result of a call that reads a database** (`BuildStatus`, `CompareStatus`, `PublishStatus`, `InitStatus`, and
   `DocumentStatus`): the read waited out its lock timeout behind a table another session holds, and nothing was built, compared, planned, scaffolded, or
   documented; `Message` names the tables. Such a run used to end in an exception. A program that switches over a status should handle the new value
   (`locked` in `ToJson`).
 
 ### Commands
+
+- **Names with dots or with spaces at either end are told apart:** `pgproj` joined an object's names with dots and trimmed them, so `"a.b".c` (table
+  `c` in schema `a.b`) and `a."b.c"` (table `b.c` in schema `a`) were one object, as were two constraints or indexes named that way, and `" t"` was
+  `t`: one of the two was lost or compared with the other, and renaming a table from `"t "` to `t` was no change at all. An index on a
+  table named `"x.y"` warned of a missing table, and `INHERIT` of a parent in schema `"a.b"` named the wrong table. Each is now its own object:
+  the rename is a drop and a create that `publish` refuses without `--allow-destructive`, and such a project deploys, reads back with no change, and
+  goes through `init`. `diff` and `--format json` show the odd name in double quotes (`"a.b".c`, `public." t"`); every other name is shown as before.
+  A routine or a type with a dot in its name is still not supported. See [Identifiers](docs/notes/identifiers.md).
 
 - **A child table's own generated column over a plain parent column is read back on PostgreSQL 14 and 15:** those versions let a child make a column generated (`b int GENERATED ALWAYS AS (a * 2) STORED ... INHERITS (parent)`) when the parent's column is plain. `pgproj` read such a column as if it only repeated a parent's expression, so `init` scaffolded it as a plain column, and a project that stated it showed `Generated: 'False' -> 'True'` on every `diff`. It is now read, compared, and scaffolded as the child's own. A child that inherits a generated parent column is unchanged.
 - **An index written `CREATE INDEX ... ON ONLY` a partitioned table is published `ON ONLY`:** `publish` left the `ONLY` out, so PostgreSQL built

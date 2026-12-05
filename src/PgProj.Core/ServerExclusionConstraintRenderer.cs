@@ -180,7 +180,7 @@ public sealed class ServerExclusionConstraintRenderer
 
     private static string Literal(string value) => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 
-    private static string QuoteDottedName(string name) => string.Join('.', name.Split('.').Select(SqlIdentifiers.Quote));
+    private static string QuoteDottedName(string name) => string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(name).Select(SqlIdentifiers.Quote));
 
     private static Dictionary<string, ConstraintDefinition> WithRenderings(IReadOnlyDictionary<string, ConstraintDefinition> constraints, Dictionary<string, Rendering> renderings)
     {

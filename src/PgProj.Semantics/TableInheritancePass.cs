@@ -65,7 +65,7 @@ internal sealed class TableInheritancePass
                     ? Merge(declared, column)
                     : column with
                     {
-                        Key = DatabaseModel.CreateKey(child.SchemaName, $"{child.Name}.{column.Name}"),
+                        Key = DatabaseModel.CreateColumnKey(child.SchemaName, child.Name, column.Name),
                         SchemaName = child.SchemaName,
                         TableName = child.Name,
                         // A NOT NULL ... NO INHERIT is the parent's own: the child's column is nullable (G-253).

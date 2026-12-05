@@ -20,7 +20,7 @@ public static class AggregateReferences
         var trimmed = reference.Trim();
         var nameEnd = trimmed.IndexOf('(', StringComparison.Ordinal);
         trimmed = nameEnd < 0 ? trimmed : trimmed[..nameEnd];
-        var dot = trimmed.LastIndexOf('.');
+        var dot = PgProj.Parser.SqlIdentifiers.LastSeparator(trimmed);
         var schema = dot < 0 ? null : trimmed[..dot].Trim('"');
         var name = (dot < 0 ? trimmed : trimmed[(dot + 1)..]).Trim('"');
 

@@ -102,13 +102,14 @@ public sealed class ServerGeneratedExpressionRenderer
         }
 
         var snapshotsByTable = snapshots
-            .GroupBy(static snapshot => $"{snapshot.SchemaName}.{snapshot.TableName}", PgProj.Parser.SqlIdentifiers.NameComparer)
+            .GroupBy(static snapshot => DatabaseModel.CreateKey(snapshot.SchemaName, snapshot.TableName), PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToDictionary(static group => group.Key, static group => group.First(), PgProj.Parser.SqlIdentifiers.NameComparer);
 
         liveModel.Tables = WithRenderings(liveModel.Tables, column =>
         {
             if (!column.IsGenerated
-                || !snapshotsByTable.TryGetValue($"{column.SchemaName ?? "public"}.{column.TableName}", out var snapshot))
+                || column.TableName is not { Length: > 0 } tableName
+                || !snapshotsByTable.TryGetValue(DatabaseModel.CreateKey(column.SchemaName ?? "public", tableName), out var snapshot))
             {
                 return null;
             }

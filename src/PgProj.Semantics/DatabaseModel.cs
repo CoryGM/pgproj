@@ -229,20 +229,20 @@ public sealed record DatabaseModel
         }
 
         if (!string.IsNullOrWhiteSpace(schemaName)
-            && Views.TryGetValue(NormalizeKey(CreateKey(schemaName, trimmed)), out var scoped)
+            && Views.TryGetValue(NormalizeKey(QualifyKey(schemaName, trimmed)), out var scoped)
             && scoped.IsMaterialized)
         {
             return scoped;
         }
 
-        if (trimmed.Contains('.', StringComparison.Ordinal))
+        if (PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
         {
             return null;
         }
 
         foreach (var pathSchema in SearchPathFor(schemaName))
         {
-            if (Views.TryGetValue(NormalizeKey(CreateKey(pathSchema, trimmed)), out var onPath) && onPath.IsMaterialized)
+            if (Views.TryGetValue(NormalizeKey(QualifyKey(pathSchema, trimmed)), out var onPath) && onPath.IsMaterialized)
             {
                 return onPath;
             }
@@ -268,19 +268,19 @@ public sealed record DatabaseModel
             return exact;
         }
 
-        if (!string.IsNullOrWhiteSpace(schemaName) && Sequences.TryGetValue(NormalizeKey(CreateKey(schemaName, trimmed)), out var scoped))
+        if (!string.IsNullOrWhiteSpace(schemaName) && Sequences.TryGetValue(NormalizeKey(QualifyKey(schemaName, trimmed)), out var scoped))
         {
             return scoped;
         }
 
-        if (trimmed.Contains('.', StringComparison.Ordinal))
+        if (PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
         {
             return null;
         }
 
         foreach (var pathSchema in SearchPathFor(schemaName))
         {
-            if (Sequences.TryGetValue(NormalizeKey(CreateKey(pathSchema, trimmed)), out var onPath))
+            if (Sequences.TryGetValue(NormalizeKey(QualifyKey(pathSchema, trimmed)), out var onPath))
             {
                 return onPath;
             }
@@ -461,13 +461,37 @@ public sealed record DatabaseModel
         }
     }
 
+    /// <summary>
+    /// The key of a schema's object: <c>schema.name</c>, or the name alone without a schema. Each name is written by <see cref="PgProj.Parser.SqlIdentifiers.KeyPart"/>
+    /// (G-376): as it is, unless it has a dot or a double quote, or starts or ends with white space, when it is quoted, so <c>"a.b".c</c> and <c>a."b.c"</c>, or
+    /// <c>" t"</c> and <c>t</c>, have keys of their own. Names are not trimmed: PostgreSQL keeps a quoted name's spaces. <paramref name="name"/> is one name;
+    /// a name with more parts already in key form is joined with <see cref="QualifyKey"/>.
+    /// </summary>
     public static string CreateKey(string? schemaName, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return string.IsNullOrWhiteSpace(schemaName)
-            ? name.Trim()
-            : $"{schemaName.Trim()}.{name.Trim()}";
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return string.IsNullOrEmpty(schemaName)
+            ? PgProj.Parser.SqlIdentifiers.KeyPart(name)
+            : $"{PgProj.Parser.SqlIdentifiers.KeyPart(schemaName)}.{PgProj.Parser.SqlIdentifiers.KeyPart(name)}";
     }
+
+    /// <summary>
+    /// A schema joined to text already in key form (G-376): a reference as the parser writes it (<c>t</c>, <c>t.c</c>, <c>"a.b".c</c>), or the tail of a key.
+    /// The schema is written by <see cref="PgProj.Parser.SqlIdentifiers.KeyPart"/>; the tail is not quoted again.
+    /// </summary>
+    public static string QualifyKey(string? schemaName, string keyTail)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(keyTail);
+        return string.IsNullOrEmpty(schemaName) ? keyTail : $"{PgProj.Parser.SqlIdentifiers.KeyPart(schemaName)}.{keyTail}";
+    }
+
+    /// <summary>The key of a table's column (or a view's): <c>schema.table.column</c>, each name written by <see cref="PgProj.Parser.SqlIdentifiers.KeyPart"/> (G-376).</summary>
+    public static string CreateColumnKey(string? schemaName, string? tableName, string columnName)
+        => string.IsNullOrEmpty(tableName) ? CreateKey(schemaName, columnName) : $"{CreateKey(schemaName, tableName)}.{PgProj.Parser.SqlIdentifiers.KeyPart(columnName)}";
+
+    /// <summary>A table's name joined to one of its parts' (a column's), as a reference names it: <c>table.column</c>, each written by <see cref="PgProj.Parser.SqlIdentifiers.KeyPart"/>.</summary>
+    public static string CreateTableQualifiedName(string? tableName, string name)
+        => string.IsNullOrEmpty(tableName) ? PgProj.Parser.SqlIdentifiers.KeyPart(name) : PgProj.Parser.SqlIdentifiers.JoinKey(tableName, name);
 
     /// <summary>
     /// Builds an overload-safe identity key for a function or procedure. PostgreSQL identifies
@@ -591,10 +615,10 @@ public sealed record DatabaseModel
     /// </summary>
     public static string CreateTriggerKey(string? schemaName, string? tableName, string triggerName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(triggerName);
-        return TriggerKeyPrefix + (string.IsNullOrWhiteSpace(tableName)
+        ArgumentException.ThrowIfNullOrEmpty(triggerName);
+        return TriggerKeyPrefix + (string.IsNullOrEmpty(tableName)
             ? CreateKey(schemaName, triggerName)
-            : $"{CreateKey(schemaName, tableName)}.{triggerName.Trim()}");
+            : $"{CreateKey(schemaName, tableName)}.{PgProj.Parser.SqlIdentifiers.KeyPart(triggerName)}");
     }
 
     /// <summary>
@@ -606,13 +630,13 @@ public sealed record DatabaseModel
     /// </summary>
     public static string CreateConstraintKey(string? schemaName, string? tableName, string? constraintName)
     {
-        var name = !string.IsNullOrWhiteSpace(constraintName)
+        var name = !string.IsNullOrEmpty(constraintName)
             ? constraintName
-            : string.IsNullOrWhiteSpace(tableName) ? "unknown_constraint" : $"{tableName.Trim()}_constraint";
+            : string.IsNullOrEmpty(tableName) ? "unknown_constraint" : $"{tableName}_constraint";
 
-        return string.IsNullOrWhiteSpace(tableName)
+        return string.IsNullOrEmpty(tableName)
             ? CreateKey(schemaName, name)
-            : $"{CreateKey(schemaName, tableName)}.{name.Trim()}";
+            : $"{CreateKey(schemaName, tableName)}.{PgProj.Parser.SqlIdentifiers.KeyPart(name)}";
     }
 
     /// <summary>
@@ -624,10 +648,10 @@ public sealed record DatabaseModel
     /// </summary>
     public static string CreatePolicyKey(string? schemaName, string? tableName, string policyName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(policyName);
-        return PolicyKeyPrefix + (string.IsNullOrWhiteSpace(tableName)
+        ArgumentException.ThrowIfNullOrEmpty(policyName);
+        return PolicyKeyPrefix + (string.IsNullOrEmpty(tableName)
             ? CreateKey(schemaName, policyName)
-            : $"{CreateKey(schemaName, tableName)}.{policyName.Trim()}");
+            : $"{CreateKey(schemaName, tableName)}.{PgProj.Parser.SqlIdentifiers.KeyPart(policyName)}");
     }
 
     /// <summary>
@@ -636,8 +660,8 @@ public sealed record DatabaseModel
     /// </summary>
     public static string CreateEventTriggerKey(string eventTriggerName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(eventTriggerName);
-        return $"event trigger:{eventTriggerName.Trim()}";
+        ArgumentException.ThrowIfNullOrEmpty(eventTriggerName);
+        return $"event trigger:{PgProj.Parser.SqlIdentifiers.KeyPart(eventTriggerName)}";
     }
 
     private static string NormalizeKey(string key)

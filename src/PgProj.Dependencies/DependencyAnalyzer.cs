@@ -666,7 +666,7 @@ public sealed class DependencyAnalyzer
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(function);
 
-        var name = $"{function.SchemaName ?? "public"}.{function.Name}";
+        var name = PgProj.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name);
         return model.Types.Values.Where(type => type.BaseTypeOptions?.Functions.Values.Contains(name, StringComparer.Ordinal) == true);
     }
 
@@ -1104,7 +1104,8 @@ public sealed class DependencyAnalyzer
                 continue;
             }
 
-            if (name.Contains('.', StringComparison.Ordinal))
+            // A collation's name as the parser writes it, a name with a dot in it quoted (G-376).
+            if (PgProj.Parser.SqlIdentifiers.FirstSeparator(name) >= 0)
             {
                 AddCollation(name);
                 continue;
@@ -1112,13 +1113,13 @@ public sealed class DependencyAnalyzer
 
             foreach (var pathSchema in model.SearchPathFor(schemaName))
             {
-                if (AddCollation(DatabaseModel.CreateKey(pathSchema, name)))
+                if (AddCollation(DatabaseModel.QualifyKey(pathSchema, name)))
                 {
                     break;
                 }
             }
 
-            AddCollation(DatabaseModel.CreateKey(schemaName, name));
+            AddCollation(DatabaseModel.QualifyKey(schemaName, name));
         }
 
         bool AddCollation(string key)
@@ -1625,9 +1626,10 @@ public sealed class DependencyAnalyzer
             case "regproc" or "regprocedure":
                 AddAlongPath(model, schemaName, name, (schema, routine) =>
                 {
-                    var qualified = schema is null ? routine : DatabaseModel.CreateKey(schema, routine);
-                    var dot = qualified.LastIndexOf('.');
-                    var (routineSchema, routineName) = dot < 0 ? ((string?)null, qualified) : (qualified[..dot], qualified[(dot + 1)..]);
+                    var qualified = schema is null ? routine : DatabaseModel.QualifyKey(schema, routine);
+                    var (routineSchema, routineName) = PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(qualified, out var qualifier, out var last)
+                        ? (PgProj.Parser.SqlIdentifiers.Unquote(qualifier), last)
+                        : ((string?)null, last);
                     var found = false;
                     foreach (var function in model.Functions.Values.Where(function => string.Equals(function.Name, routineName, StringComparison.Ordinal)
                         && string.Equals(function.SchemaName ?? "public", routineSchema ?? "public", StringComparison.Ordinal)))
@@ -1767,7 +1769,7 @@ public sealed class DependencyAnalyzer
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var scopedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(scopedReference, out node) && node is not null)
             {
                 key = node.Key;

@@ -83,9 +83,9 @@ public static class RuleKeys
     /// <summary>The key <c>rule:schema.relation.name</c>; the prefix keeps a rule apart from a trigger or a policy of the same name on the same relation.</summary>
     public static string Create(string? schemaName, string? tableName, string ruleName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(ruleName);
-        return "rule:" + (string.IsNullOrWhiteSpace(tableName)
+        ArgumentException.ThrowIfNullOrEmpty(ruleName);
+        return "rule:" + (string.IsNullOrEmpty(tableName)
             ? DatabaseModel.CreateKey(schemaName, ruleName)
-            : $"{DatabaseModel.CreateKey(schemaName, tableName)}.{ruleName.Trim()}");
+            : $"{DatabaseModel.CreateKey(schemaName, tableName)}.{PgProj.Parser.SqlIdentifiers.KeyPart(ruleName)}");
     }
 }

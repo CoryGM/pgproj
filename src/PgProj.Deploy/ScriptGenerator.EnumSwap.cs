@@ -228,9 +228,10 @@ public sealed partial class ScriptGenerator
 
     private static bool Uses(TypeSwap swap, string? schema, string? table, IReadOnlyList<string> referencedColumns)
     {
-        var key = schema is null ? table : $"{schema}.{table}";
+        // The table's key, and each column's name as the last part of its key, a name with a dot in it quoted there (G-376).
+        var key = string.IsNullOrEmpty(table) ? null : schema is null ? PgProj.Parser.SqlIdentifiers.KeyPart(table) : DatabaseModel.CreateKey(schema, table);
         return key is not null
             && swap.ColumnsByTable.TryGetValue(key, out var columns)
-            && referencedColumns.Any(reference => columns.Contains(reference) || columns.Contains(reference[(reference.LastIndexOf('.') + 1)..]));
+            && referencedColumns.Any(reference => columns.Contains(reference) || (PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(reference, out _, out var name) ? columns.Contains(name) : columns.Contains(reference)));
     }
 }

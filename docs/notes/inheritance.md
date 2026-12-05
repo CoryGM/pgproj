@@ -4,7 +4,7 @@ Table inheritance: `CREATE TABLE child (...) INHERITS (parent [, ...])` is deplo
 
 The parents are compared as a set; the order they are named in is not a difference. A parent added is `ALTER TABLE child INHERIT parent`, after the child is given the parent's columns (with `ADD COLUMN`); a parent removed is `ALTER TABLE child NO INHERIT parent`, after which the columns the child no longer states are dropped, which `publish --execute` treats as destructive. A column added to, dropped from, or changed on a parent is changed on the parent alone: PostgreSQL carries it to every child, so the child gets no statement of its own. A chain of parents (a grandchild) is followed.
 
-A `CHECK` constraint reaches the children as PostgreSQL gives it, and is the parent's (only a child's own constraints are its). `CHECK (...) NO INHERIT` keeps a check on the table alone: it is deployed, read back, and compared, and a change to it drops and adds the constraint. A parent named with a dot in its schema or table name is not supported. A partition (`PARTITION OF`) is not inheritance here; see [Storage, partitioning, and comments](storage-partitioning-and-comments.md).
+A `CHECK` constraint reaches the children as PostgreSQL gives it, and is the parent's (only a child's own constraints are its). `CHECK (...) NO INHERIT` keeps a check on the table alone: it is deployed, read back, and compared, and a change to it drops and adds the constraint. A parent may be named with a dot in its schema or table name (`INHERITS ("a.b".c)`). A partition (`PARTITION OF`) is not inheritance here; see [Storage, partitioning, and comments](storage-partitioning-and-comments.md).
 
 ---
 

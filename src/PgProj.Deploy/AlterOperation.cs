@@ -1201,8 +1201,8 @@ public sealed record class AlterOperation : SqlOperation
             return persistence ?? $"-- No changes to the options of identity sequence '{sequence.Key}'.";
         }
 
-        var table = sequence.OwnedByTable!.Split('.', 2);
-        var qualifiedTable = table.Length == 2 ? FormatQualifiedName(table[0], table[1]) : FormatQualifiedName(sequence.SchemaName, sequence.OwnedByTable!);
+        var table = PgProj.Parser.SqlIdentifiers.SplitKey(sequence.OwnedByTable);
+        var qualifiedTable = table.Count == 2 ? FormatQualifiedName(table[0], table[1]) : FormatQualifiedName(sequence.SchemaName, table.Count == 1 ? table[0] : sequence.OwnedByTable!);
         var alterColumn = $"ALTER TABLE {qualifiedTable} ALTER COLUMN {QuoteIdentifier(sequence.OwnedByColumn!)} {string.Join(" ", clauses)};";
         return persistence is null ? alterColumn : alterColumn + "\n" + persistence;
     }

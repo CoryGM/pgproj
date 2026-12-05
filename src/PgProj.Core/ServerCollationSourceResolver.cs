@@ -101,7 +101,7 @@ public static class ServerCollationSourceResolver
         try
         {
             await using var command = new NpgsqlCommand(SourceSql, connection);
-            command.Parameters.AddWithValue("name", string.Join('.', name.Split('.').Select(SqlIdentifiers.Quote)));
+            command.Parameters.AddWithValue("name", string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(name).Select(SqlIdentifiers.Quote)));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
             {

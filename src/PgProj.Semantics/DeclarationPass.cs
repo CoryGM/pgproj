@@ -1042,11 +1042,11 @@ internal sealed class DeclarationPass
 
         if (options is not null && options.TryGetValue("owned_by", out var ownedBy) && !string.IsNullOrWhiteSpace(ownedBy))
         {
-            var separatorIndex = ownedBy.LastIndexOf('.');
-            if (separatorIndex >= 0)
+            // The table as the parser wrote it, a name with a dot in it quoted (G-376), and the column's own name.
+            if (PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(ownedBy, out var table, out var column))
             {
-                ownedByTable = ownedBy[..separatorIndex];
-                ownedByColumn = ownedBy[(separatorIndex + 1)..];
+                ownedByTable = table;
+                ownedByColumn = column;
             }
         }
 

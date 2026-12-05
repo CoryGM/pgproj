@@ -455,7 +455,7 @@ public sealed partial class LiveDatabaseModelLoader
             if (type.IsBaseType)
             {
                 builder.Append("CREATE TYPE ").Append(QualifyIdentifier(type.SchemaName, type.TypeName)).AppendLine(";");
-                foreach (var function in functions.Where(function => type.SupportFunctions.Contains($"{function.SchemaName}.{function.FunctionName}({function.IdentityArguments})", StringComparer.Ordinal)))
+                foreach (var function in functions.Where(function => type.SupportFunctions.Contains($"{ObjectKeyName(function.SchemaName, function.FunctionName)}({function.IdentityArguments})", StringComparer.Ordinal)))
                 {
                     AppendFunction(builder, function, relativePath);
                     supportFunctionsWritten.Add(function);
@@ -466,7 +466,7 @@ public sealed partial class LiveDatabaseModelLoader
             pathByOwnerKey[OwnerKey("type", type.SchemaName, type.TypeName, string.Empty)] = relativePath;
             pathByOwnerKey[OwnerKey("domain", type.SchemaName, type.TypeName, string.Empty)] = relativePath;
             // Its privileges are written beside it (G-337).
-            pathByObjectKey[$"type:{type.SchemaName}.{type.TypeName}()"] = relativePath;
+            pathByObjectKey[$"type:{ObjectKeyName(type.SchemaName, type.TypeName)}()"] = relativePath;
             Record(type.SchemaName, string.Equals(type.TypeKind, "domain", StringComparison.OrdinalIgnoreCase) ? "Domain" : "Type", type.TypeName, relativePath);
             if (!string.IsNullOrEmpty(type.Comment))
             {
@@ -483,7 +483,7 @@ public sealed partial class LiveDatabaseModelLoader
         {
             var relativePath = MakeUniquePath($"Schema/{SanitizeSegment(sequence.SchemaName)}/Sequence/{SanitizeSegment(sequence.SequenceName)}.sql", usedPaths);
             GetOrCreateFile(relativePath).AppendLine(BuildCreateSequenceStatement(sequence));
-            pathByObjectKey[$"sequence:{sequence.SchemaName}.{sequence.SequenceName}()"] = relativePath;
+            pathByObjectKey[$"sequence:{ObjectKeyName(sequence.SchemaName, sequence.SequenceName)}()"] = relativePath;
             pathByOwnerKey[OwnerKey("sequence", sequence.SchemaName, sequence.SequenceName, string.Empty)] = relativePath;
             Record(sequence.SchemaName, "Sequence", sequence.SequenceName, relativePath);
         }
@@ -493,14 +493,14 @@ public sealed partial class LiveDatabaseModelLoader
             // A foreign table (G-133) in a folder of its own, with what belongs to it as for a table.
             var relativePath = MakeUniquePath($"Schema/{SanitizeSegment(table.SchemaName)}/{(table.ForeignServer is null ? "Table" : "ForeignTable")}/{SanitizeSegment(table.TableName)}.sql", usedPaths);
             GetOrCreateFile(relativePath).AppendLine(BuildCreateTableStatement(table, scaffold: true));
-            pathByObjectKey[$"table:{table.SchemaName}.{table.TableName}()"] = relativePath;
+            pathByObjectKey[$"table:{ObjectKeyName(table.SchemaName, table.TableName)}()"] = relativePath;
             pathByOwnerKey[OwnerKey("table", table.SchemaName, table.TableName, string.Empty)] = relativePath;
             Record(table.SchemaName, table.ForeignServer is null ? "Table" : "Foreign table", table.TableName, relativePath);
         }
 
         foreach (var constraint in constraints.OrderBy(static constraint => constraint.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static constraint => constraint.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static constraint => constraint.ConstraintName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{constraint.SchemaName}.{constraint.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(constraint.SchemaName, constraint.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -526,7 +526,7 @@ public sealed partial class LiveDatabaseModelLoader
 
         foreach (var index in indexes.OrderBy(static index => index.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static index => index.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static index => index.IndexName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{index.SchemaName}.{index.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(index.SchemaName, index.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -548,7 +548,7 @@ public sealed partial class LiveDatabaseModelLoader
         {
             foreach (var trigger in orderedTriggers)
             {
-                var key = $"table:{trigger.SchemaName}.{trigger.TableName}()";
+                var key = $"table:{ObjectKeyName(trigger.SchemaName, trigger.TableName)}()";
                 if (!pathByObjectKey.TryGetValue(key, out var relationPath) || viewKeys.Contains(key) != onViews)
                 {
                     continue;
@@ -569,7 +569,7 @@ public sealed partial class LiveDatabaseModelLoader
         // The disabled internal (foreign-key) triggers of a table (G-261), after its own triggers.
         foreach (var table in tables.Where(static table => table.InternalTriggerState is not null))
         {
-            if (pathByObjectKey.TryGetValue($"table:{table.SchemaName}.{table.TableName}()", out var internalTriggerPath))
+            if (pathByObjectKey.TryGetValue($"table:{ObjectKeyName(table.SchemaName, table.TableName)}()", out var internalTriggerPath))
             {
                 GetOrCreateFile(internalTriggerPath).Append(InternalTriggerStatements(table, triggers));
             }
@@ -577,7 +577,7 @@ public sealed partial class LiveDatabaseModelLoader
 
         foreach (var policy in policies.OrderBy(static policy => policy.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static policy => policy.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static policy => policy.PolicyName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{policy.SchemaName}.{policy.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(policy.SchemaName, policy.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -643,9 +643,9 @@ public sealed partial class LiveDatabaseModelLoader
 
             // A view and a table cannot share a name in the same schema (PostgreSQL treats both as relations), so
             // this is safe to add alongside the table lookup above without a collision risk in practice.
-            if (pathByObjectKey.TryAdd($"table:{view.SchemaName}.{view.ViewName}()", relativePath))
+            if (pathByObjectKey.TryAdd($"table:{ObjectKeyName(view.SchemaName, view.ViewName)}()", relativePath))
             {
-                viewKeys.Add($"table:{view.SchemaName}.{view.ViewName}()");
+                viewKeys.Add($"table:{ObjectKeyName(view.SchemaName, view.ViewName)}()");
             }
 
             pathByOwnerKey[OwnerKey(view.IsMaterialized ? "materialized view" : "view", view.SchemaName, view.ViewName, string.Empty)] = relativePath;
@@ -657,15 +657,15 @@ public sealed partial class LiveDatabaseModelLoader
         // A materialized view owns indexes too: they go in its file, after the view (G-171). The indexes of tables were written above.
         var materializedViews = views
             .Where(static view => view.IsMaterialized)
-            .Select(static view => $"{view.SchemaName}.{view.ViewName}")
+            .Select(static view => ObjectKeyName(view.SchemaName, view.ViewName))
             .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var index in indexes
-            .Where(index => materializedViews.Contains($"{index.SchemaName}.{index.TableName}"))
+            .Where(index => materializedViews.Contains(ObjectKeyName(index.SchemaName, index.TableName)))
             .OrderBy(static index => index.SchemaName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static index => index.TableName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static index => index.IndexName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{index.SchemaName}.{index.TableName}()", out var viewPath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(index.SchemaName, index.TableName)}()", out var viewPath))
             {
                 continue;
             }
@@ -683,7 +683,7 @@ public sealed partial class LiveDatabaseModelLoader
         // A rule is on a table or a view: it goes in that relation's file, after the relation (G-128).
         foreach (var rule in (rules ?? []).OrderBy(static rule => rule.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static rule => rule.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static rule => rule.RuleName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{rule.SchemaName}.{rule.TableName}()", out var relationPath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(rule.SchemaName, rule.TableName)}()", out var relationPath))
             {
                 continue;
             }
@@ -722,7 +722,7 @@ public sealed partial class LiveDatabaseModelLoader
         // Extended statistics are about one table: they go in that table's file, after the table (G-150).
         foreach (var item in (statistics ?? []).OrderBy(static item => item.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.Name, StringComparer.Ordinal))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{item.TableSchemaName}.{item.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(item.TableSchemaName, item.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -760,7 +760,7 @@ public sealed partial class LiveDatabaseModelLoader
             GetOrCreateFile(relativePath).AppendLine(BuildCreateAggregateStatement(aggregate));
             pathByOwnerKey.TryAdd(OwnerKey("aggregate", aggregate.SchemaName, aggregate.Name, string.Empty), relativePath);
             // A grant and a revoke name an aggregate as a function (G-400): they are written beside it, as a function's are beside its own.
-            pathByObjectKey[$"function:{aggregate.SchemaName}.{aggregate.Name}({aggregate.Arguments})"] = relativePath;
+            pathByObjectKey[$"function:{ObjectKeyName(aggregate.SchemaName, aggregate.Name)}({aggregate.Arguments})"] = relativePath;
             Record(aggregate.SchemaName, "Aggregate", $"{aggregate.Name}({aggregate.Arguments})", relativePath);
         }
 
@@ -818,7 +818,7 @@ public sealed partial class LiveDatabaseModelLoader
             }
 
             var keyKind = function.IsProcedure ? "procedure" : "function";
-            pathByObjectKey[$"{keyKind}:{function.SchemaName}.{function.FunctionName}({function.IdentityArguments})"] = relativePath;
+            pathByObjectKey[$"{keyKind}:{ObjectKeyName(function.SchemaName, function.FunctionName)}({function.IdentityArguments})"] = relativePath;
             pathByOwnerKey[OwnerKey(keyKind, function.SchemaName, function.FunctionName, function.IdentityArguments ?? string.Empty)] = relativePath;
             Record(function.SchemaName, function.IsProcedure ? "Procedure" : "Function", $"{function.FunctionName}({function.IdentityArguments})", relativePath);
         }

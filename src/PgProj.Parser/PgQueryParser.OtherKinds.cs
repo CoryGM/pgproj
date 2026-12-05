@@ -107,13 +107,13 @@ public sealed partial class PgQueryParser
         if (TryGetDirectProperty(argument, "TypeName", out var typeName))
         {
             var parts = TryGetStringListFromDirectProperty(typeName, "names");
-            return parts.Count == 0 ? null : string.Join('.', parts);
+            return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
         }
 
         if (TryGetDirectProperty(argument, "List", out var list))
         {
             var parts = TryGetStringListFromDirectProperty(list, "items");
-            return parts.Count == 0 ? null : string.Join('.', parts);
+            return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
         }
 
         return null;
@@ -418,7 +418,7 @@ public sealed partial class PgQueryParser
 
         if (TryGetDirectProperty(argument, "List", out var list))
         {
-            return string.Join('.', TryGetStringListFromDirectProperty(list, "items"));
+            return SqlIdentifiers.JoinKey(TryGetStringListFromDirectProperty(list, "items"));
         }
 
         if (TryGetDirectProperty(argument, "String", out var text))
@@ -600,7 +600,7 @@ public sealed partial class PgQueryParser
     /// <summary>A pg_query <c>TypeName</c> as text: its name parts joined by dots (<c>pg_catalog.int4</c>, <c>public.mytype</c>), and <c>[]</c> for each array bound.</summary>
     private static string RenderCastTypeName(JsonElement typeName)
     {
-        var name = string.Join('.', TryGetStringListFromDirectProperty(typeName, "names"));
+        var name = SqlIdentifiers.JoinKey(TryGetStringListFromDirectProperty(typeName, "names"));
         var bounds = TryGetDirectProperty(typeName, "arrayBounds", out var arrayBounds) && arrayBounds.ValueKind == JsonValueKind.Array
             ? arrayBounds.GetArrayLength()
             : 0;

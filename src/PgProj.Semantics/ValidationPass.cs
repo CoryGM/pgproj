@@ -302,8 +302,9 @@ internal sealed class ValidationPass
 
     private static bool HasColumn(TableDefinition table, string reference)
     {
+        // A key column list holds bare names (a name may have a dot in it, G-376); a reference holds the name as a key writes it.
         var columnName = GetSimpleName(reference);
-        return table.Columns.Any(column => string.Equals(column.Name, columnName, StringComparison.Ordinal));
+        return table.Columns.Any(column => string.Equals(column.Name, reference, StringComparison.Ordinal) || string.Equals(column.Name, columnName, StringComparison.Ordinal));
     }
 
     private static bool MatchesReference(string? left, string? right)
@@ -316,16 +317,16 @@ internal sealed class ValidationPass
             return string.Empty;
         }
 
-        var trimmed = reference.Trim();
-        var separatorIndex = trimmed.LastIndexOf('.');
-        return separatorIndex >= 0 ? trimmed[(separatorIndex + 1)..] : trimmed;
+        // The last name, without the quotes a key gives a name with a dot in it (G-376).
+        PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(reference.Trim(), out _, out var name);
+        return name;
     }
 
     private static string FormatReference(string? schemaName, string? name)
         => string.IsNullOrWhiteSpace(name)
             ? "<unknown>"
             : string.IsNullOrWhiteSpace(schemaName)
-                ? name.Trim()
+                ? PgProj.Parser.SqlIdentifiers.KeyPart(name)
                 : DatabaseModel.CreateKey(schemaName, name);
 
     private static void AddDiagnostic(List<SemanticDiagnostic> diagnostics, string message, string source, SemanticDiagnosticSeverity severity = SemanticDiagnosticSeverity.Error, SemanticLocation? location = null)

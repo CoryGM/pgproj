@@ -34,7 +34,7 @@ internal static class DefaultConstraintNamer
     {
         ArgumentNullException.ThrowIfNull(constraint);
 
-        table = constraint.TableName?.Trim() ?? string.Empty;
+        table = constraint.TableName ?? string.Empty;
         addition = null;
         label = string.Empty;
 

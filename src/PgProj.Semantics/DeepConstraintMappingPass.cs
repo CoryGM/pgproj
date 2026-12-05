@@ -155,7 +155,7 @@ internal sealed class DeepConstraintMappingPass
         var referencedTables = definition.ReferencedTables;
         if (!string.IsNullOrWhiteSpace(referencedTableName))
         {
-            referencedTables = Merge(referencedTables, [ResolveTableKey(referencedSchemaName, referencedTableName)]);
+            referencedTables = Merge(referencedTables, [ResolveTableKey(referencedSchemaName, PgProj.Parser.SqlIdentifiers.KeyPart(referencedTableName))]);
         }
 
         var referencedColumns = node.ForeignKeyReferencedColumns.Count > 0
@@ -316,7 +316,7 @@ internal sealed class DeepConstraintMappingPass
                 return column.Key;
             }
 
-            var tableQualifiedName = column.TableName is null ? column.Name : $"{column.TableName}.{column.Name}";
+            var tableQualifiedName = DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name);
             if (string.Equals(tableQualifiedName, reference, StringComparison.Ordinal))
             {
                 return column.Key;
@@ -325,7 +325,7 @@ internal sealed class DeepConstraintMappingPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(schemaName, reference);
+            var scopedReference = DatabaseModel.QualifyKey(schemaName, reference);
             foreach (var column in _model.Tables.Values.SelectMany(static table => table.Columns))
             {
                 if (string.Equals(column.Key, scopedReference, StringComparison.Ordinal))
@@ -383,7 +383,7 @@ internal sealed class DeepConstraintMappingPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var scopedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(scopedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -391,7 +391,7 @@ internal sealed class DeepConstraintMappingPass
 
             // Unresolved: keep the schema qualifier in the placeholder (rather than the bare name) so a
             // diagnostic reporting this reference as missing can still tell which schema it named (G-83).
-            if (trimmedReference.Contains('.', StringComparison.Ordinal))
+            if (PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) >= 0)
             {
                 return trimmedReference;
             }

@@ -122,13 +122,8 @@ internal sealed class SemanticCyclePass
             return null;
         }
 
-        var separatorIndex = reference.LastIndexOf('.');
-        if (separatorIndex < 0)
-        {
-            return null;
-        }
-
-        return reference[..separatorIndex];
+        // The owning table is the key without its last part; a name with a dot in it is quoted in a key (G-376).
+        return PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(reference, out var owner, out _) ? owner : null;
     }
 
     private static void VisitNode(

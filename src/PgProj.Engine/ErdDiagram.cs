@@ -127,6 +127,12 @@ public static partial class ErdDiagram
 
     private static (string? Schema, string Table) SplitReferenced(ConstraintDefinition constraint)
     {
+        // The referenced table's name is a bare name when its schema is known, which a dot in it does not split (G-376).
+        if (constraint.ForeignKeyReferencedSchemaName is not null)
+        {
+            return (constraint.ForeignKeyReferencedSchemaName, constraint.ForeignKeyReferencedTable!);
+        }
+
         var referenced = constraint.ForeignKeyReferencedTable!.Replace("\"", string.Empty, StringComparison.Ordinal);
         var dot = referenced.LastIndexOf('.');
         return dot < 0

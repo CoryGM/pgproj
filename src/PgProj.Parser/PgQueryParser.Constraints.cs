@@ -457,7 +457,7 @@ public sealed partial class PgQueryParser
         {
             if (nodes[i] is ConstraintNode constraint && IsKey(constraint))
             {
-                var tableKey = $"{constraint.SchemaName}.{constraint.TableName}";
+                var tableKey = SqlIdentifiers.JoinKey(constraint.SchemaName ?? string.Empty, constraint.TableName!);
                 if (!keyIndexesByTable.TryGetValue(tableKey, out var indexes))
                 {
                     indexes = [];
@@ -639,7 +639,7 @@ public sealed partial class PgQueryParser
             }
         }
 
-        return string.Join(".", parts);
+        return SqlIdentifiers.JoinKey(parts);
     }
 
     private static string? TryGetConstraintType(JsonElement element)

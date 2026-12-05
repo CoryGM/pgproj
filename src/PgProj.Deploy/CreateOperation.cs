@@ -720,7 +720,7 @@ public sealed record class CreateOperation : SqlOperation
         var tagClause = eventTrigger.Tags.Count == 0
             ? string.Empty
             : $"\n    WHEN TAG IN ({string.Join(", ", eventTrigger.Tags.Select(QuoteStringLiteral))})";
-        var function = string.Join('.', eventTrigger.FunctionName.Split('.').Select(QuoteIdentifier));
+        var function = string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(eventTrigger.FunctionName).Select(QuoteIdentifier));
         var sql = $"CREATE EVENT TRIGGER {QuoteIdentifier(eventTrigger.Name)}\n    ON {eventTrigger.EventName}{tagClause}\n    EXECUTE FUNCTION {function}();";
 
         return eventTrigger.EnabledMode.ToUpperInvariant() switch
@@ -1055,7 +1055,8 @@ public sealed record class CreateOperation : SqlOperation
             : $"{option} = OPERATOR({QuoteDottedName(operatorName[..dot])}.{operatorName[(dot + 1)..]})");
     }
 
-    internal static string QuoteDottedName(string name) => string.Join('.', name.Split('.').Select(QuoteIdentifier));
+    /// <summary>A dotted name, each part quoted; a part a key quotes because it has a dot in it (G-376) is one part.</summary>
+    internal static string QuoteDottedName(string name) => string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(name).Select(QuoteIdentifier));
 
     /// <summary>An operator's name as SQL: its schema quoted, its symbols not.</summary>
     internal static string FormatOperatorName(OperatorDefinition definition)
@@ -1087,7 +1088,7 @@ public sealed record class CreateOperation : SqlOperation
         }
         else
         {
-            var function = string.Join('.', cast.FunctionName.Split('.').Select(QuoteIdentifier));
+            var function = string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(cast.FunctionName).Select(QuoteIdentifier));
             method = $"WITH FUNCTION {function}({string.Join(", ", cast.FunctionArguments.Select(argument => FormatCastType(argument, cast.WrittenTypes)))})";
         }
 
@@ -1290,8 +1291,10 @@ public sealed record class CreateOperation : SqlOperation
     /// <summary>A table's key (<c>schema.name</c>, as <see cref="DatabaseModel.CreateKey"/> makes it) as a quoted qualified name (G-194).</summary>
     internal static string FormatTableKey(string key)
     {
-        var dot = key.IndexOf('.', StringComparison.Ordinal);
-        return dot < 0 ? QuoteIdentifier(key) : FormatQualifiedName(key[..dot], key[(dot + 1)..]);
+        // A key quotes a name with a dot in it (G-376): it is split at the first dot outside quotes.
+        return PgProj.Parser.SqlIdentifiers.TrySplitFirstKeyPart(key, out var schema, out var rest)
+            ? FormatQualifiedName(schema, PgProj.Parser.SqlIdentifiers.Unquote(rest))
+            : QuoteIdentifier(schema);
     }
 
     /// <summary>A composite field's type, with its <c>COLLATE</c> when it states one (G-192), as <c>CREATE TYPE</c> and <c>ALTER TYPE ... ATTRIBUTE</c> write it.</summary>
@@ -1406,7 +1409,7 @@ public sealed record class CreateOperation : SqlOperation
         if (!string.IsNullOrWhiteSpace(element.OperatorClassName))
         {
             // A quoted mixed-case class ("My_Ops") is written quoted, or PostgreSQL folds it (G-354); a plain one stays bare, as it always was.
-            opclassClause = $" {string.Join('.', element.OperatorClassName.Split('.').Select(SqlIdentifiers.QuoteName))}";
+            opclassClause = $" {string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(element.OperatorClassName).Select(SqlIdentifiers.QuoteName))}";
             if (element.OperatorClassOptions.Count > 0)
             {
                 opclassClause += $" ({string.Join(", ", element.OperatorClassOptions)})";

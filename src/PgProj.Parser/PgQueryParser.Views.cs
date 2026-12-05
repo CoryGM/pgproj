@@ -52,7 +52,7 @@ public sealed partial class PgQueryParser
 
         if (TryGetDirectProperty(arg, "TypeName", out var typeName) && TryGetDirectProperty(typeName, "names", out var names) && names.ValueKind == JsonValueKind.Array)
         {
-            return string.Join('.', names.EnumerateArray().Select(static part => part.TryGetProperty("String", out var s) ? TryGetDirectStringProperty(s, "sval") : null).OfType<string>());
+            return SqlIdentifiers.JoinKey(names.EnumerateArray().Select(static part => part.TryGetProperty("String", out var s) ? TryGetDirectStringProperty(s, "sval") : null).OfType<string>());
         }
 
         return null;

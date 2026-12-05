@@ -248,12 +248,12 @@ internal sealed class DependencyPass
 
         var trimmedReference = reference.Trim();
 
-        if (string.IsNullOrWhiteSpace(schemaName) || trimmedReference.Contains('.', StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(schemaName) || PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) >= 0)
         {
             return trimmedReference;
         }
 
-        return DatabaseModel.CreateKey(schemaName, trimmedReference);
+        return DatabaseModel.QualifyKey(schemaName, trimmedReference);
     }
 
     private static string ResolveTableDefinitionKey(TableNode node)

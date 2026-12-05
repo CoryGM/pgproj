@@ -211,6 +211,11 @@ Frequent, high-cost failure modes specific to this codebase.
   `ISemanticNode.Key` across every kind, and two kinds with the same key shape would merge. An aggregate is the exception on purpose: it is keyed as a routine,
   because PostgreSQL gives an aggregate and a function one namespace.
 - **A definition's `Name` is the bare name** (`mysum`), never `schema.name`; the schema is `SchemaName`.
+- **Build a key from names with `SqlIdentifiers.KeyPart`/`JoinKey`, and split one with `SplitKey`/`TrySplitLastKeyPart`** (or `DatabaseModel.CreateKey`,
+  `CreateColumnKey`, `QualifyKey`), never with `$"{a}.{b}"`, `Split('.')`, or `LastIndexOf('.')` (G-376). A key part is the name as it is, except that a
+  name with a `.` or a `"` in it, or white space at either end, is quoted (`"a.b".c`, `public." t"`); every other name, mixed case and inner spaces
+  included, is written bare, so its key is what it always was. Never trim a name: `" t"` and `t` are two objects. `CreateKey` quotes the name it is
+  given, so a tail already in key form (`table.constraint`, a reference) goes through `QualifyKey` instead.
 - **A comparison-only form is added beside the written one**, never replacing it: the statement text deploys, the normalized form compares. A live object
   carries the rendering it was read with (`Server*Rendering`) and the project's is rendered by the server when both exist.
 - **A drop and a create under one `NodeId` is not destructive**: `OperationBatch` decides that with the set of recreated `NodeId`s; a new kind that is dropped

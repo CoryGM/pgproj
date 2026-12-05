@@ -115,10 +115,10 @@ public sealed record class OperationBatch
             .Select(static create => create.Node switch
             {
                 TypeDefinition => $"type:{create.NodeId}",
-                FunctionDefinition function => $"function:{DatabaseModel.CreateKey(function.SchemaName, GrantExpansion.RoutineObjectName(function))}",
-                ProcedureDefinition procedure => $"procedure:{DatabaseModel.CreateKey(procedure.SchemaName, GrantExpansion.RoutineObjectName(procedure))}",
+                FunctionDefinition function => $"function:{DatabaseModel.QualifyKey(function.SchemaName, GrantExpansion.RoutineObjectName(function))}",
+                ProcedureDefinition procedure => $"procedure:{DatabaseModel.QualifyKey(procedure.SchemaName, GrantExpansion.RoutineObjectName(procedure))}",
                 // An aggregate is granted as a function (G-369).
-                AggregateDefinition aggregate => $"function:{DatabaseModel.CreateKey(aggregate.SchemaName, GrantExpansion.RoutineObjectName(aggregate))}",
+                AggregateDefinition aggregate => $"function:{DatabaseModel.QualifyKey(aggregate.SchemaName, GrantExpansion.RoutineObjectName(aggregate))}",
                 _ => null,
             })
             .OfType<string>()

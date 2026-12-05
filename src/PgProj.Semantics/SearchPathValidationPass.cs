@@ -174,7 +174,7 @@ internal sealed class SearchPathValidationPass
 
         private void CheckColumn(ColumnNode column)
         {
-            var owner = $"Column '{DatabaseModel.CreateKey(column.SchemaName, $"{column.TableName}.{column.Name}")}'";
+            var owner = $"Column '{DatabaseModel.CreateColumnKey(column.SchemaName, column.TableName, column.Name)}'";
             var statement = _place;
             _place = SemanticLocation.Of(_file, column.TypeRange) ?? SemanticLocation.Of(_file, column.Range) ?? statement;
             CheckName(owner, column.DataType, Kind.Type);

@@ -155,7 +155,7 @@ public sealed class ServerPartitionKeyRenderer
         return rendering?.Trim();
     }
 
-    private static string QuoteDottedName(string name) => string.Join('.', name.Split('.').Select(SqlIdentifiers.Quote));
+    private static string QuoteDottedName(string name) => string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(name).Select(SqlIdentifiers.Quote));
 
     private static Dictionary<string, TableDefinition> WithRenderings(
         IReadOnlyDictionary<string, TableDefinition> tables,

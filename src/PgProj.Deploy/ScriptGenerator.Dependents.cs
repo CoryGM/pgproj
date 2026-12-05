@@ -292,7 +292,7 @@ public sealed partial class ScriptGenerator
     /// <summary>True when <paramref name="node"/> is one of the functions <paramref name="baseType"/> names (G-267): its input, output, or another support function.</summary>
     internal static bool IsOwnSupportFunction(ISemanticNode node, TypeDefinition baseType)
         => node is FunctionDefinition function
-            && baseType.BaseTypeOptions?.Functions.Values.Contains($"{function.SchemaName ?? "public"}.{function.Name}", StringComparer.Ordinal) == true;
+            && baseType.BaseTypeOptions?.Functions.Values.Contains(PgProj.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name), StringComparer.Ordinal) == true;
 
     /// <summary>
     /// A domain whose collation changed (G-196): PostgreSQL has no <c>ALTER DOMAIN ... COLLATE</c>, so it is dropped and created again. Read from the diff's
@@ -414,13 +414,13 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static bool TryDetachAndReattach(string key, string kind, string reason, DependencyGraph graph, List<SqlOperation> detaches, List<SqlOperation> reattaches)
     {
-        var separator = key.LastIndexOf('.');
-        if (separator <= 0 || !graph.IsTargetNode(key[..separator]) || !graph.Nodes.TryGetValue(key[..separator], out var owner))
+        // The column's or the constraint's name is the key's last part, quoted there when it has a dot in it (G-376).
+        if (!PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(key, out var ownerKey, out var name)
+            || ownerKey.Length == 0 || !graph.IsTargetNode(ownerKey) || !graph.Nodes.TryGetValue(ownerKey, out var owner))
         {
             return false;
         }
 
-        var name = key[(separator + 1)..];
         if (kind == "default" && owner.SemanticNode is TableDefinition table)
         {
             var qualified = QuoteQualified(table.SchemaName, table.Name);

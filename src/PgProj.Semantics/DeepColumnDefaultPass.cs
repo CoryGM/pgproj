@@ -212,7 +212,7 @@ internal sealed class DeepColumnDefaultPass
 
         var validQualifiers = new[]
         {
-            _currentTable.Name,
+            PgProj.Parser.SqlIdentifiers.KeyPart(_currentTable.Name),
             _currentTable.Key,
             DatabaseModel.CreateKey(_currentTable.SchemaName, _currentTable.Name),
         };
@@ -248,7 +248,7 @@ internal sealed class DeepColumnDefaultPass
             return true;
         }
 
-        if (normalizedTableName.Contains('.', StringComparison.Ordinal))
+        if (PgProj.Parser.SqlIdentifiers.FirstSeparator(normalizedTableName) >= 0)
         {
             tableKey = normalizedTableName;
             return _model.Tables.ContainsKey(tableKey);
@@ -256,7 +256,7 @@ internal sealed class DeepColumnDefaultPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            tableKey = DatabaseModel.CreateKey(schemaName, normalizedTableName);
+            tableKey = DatabaseModel.QualifyKey(schemaName, normalizedTableName);
             if (_model.Tables.ContainsKey(tableKey))
             {
                 return true;
@@ -265,7 +265,7 @@ internal sealed class DeepColumnDefaultPass
 
         foreach (var table in _model.Tables.Values)
         {
-            if (string.Equals(table.Name, normalizedTableName, StringComparison.Ordinal))
+            if (string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(table.Name), normalizedTableName, StringComparison.Ordinal))
             {
                 tableKey = table.Key;
                 return true;
@@ -295,7 +295,7 @@ internal sealed class DeepColumnDefaultPass
             return found.Key;
         }
 
-        if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.CreateKey(schemaName, reference)) is { } scoped)
+        if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.QualifyKey(schemaName, reference)) is { } scoped)
         {
             return scoped.Key;
         }
@@ -322,8 +322,7 @@ internal sealed class DeepColumnDefaultPass
     private static string ResolveColumnDefinitionKey(string? schemaName, string? tableName, string? columnName)
     {
         var resolvedColumnName = columnName ?? "unknown_column";
-        var qualifiedColumnName = tableName is null ? resolvedColumnName : $"{tableName}.{resolvedColumnName}";
-        return DatabaseModel.CreateKey(schemaName, qualifiedColumnName);
+        return DatabaseModel.CreateColumnKey(schemaName, tableName, resolvedColumnName);
     }
 
     private static string ResolveKey<TNode>(
@@ -345,7 +344,7 @@ internal sealed class DeepColumnDefaultPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var schemaQualifiedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var schemaQualifiedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(schemaQualifiedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -356,11 +355,11 @@ internal sealed class DeepColumnDefaultPass
     }
 
     private static string FormatReference(string? schemaName, string reference)
-        => reference.Contains('.', StringComparison.Ordinal)
+        => PgProj.Parser.SqlIdentifiers.FirstSeparator(reference) >= 0
             ? reference
             : string.IsNullOrWhiteSpace(schemaName)
                 ? reference
-                : DatabaseModel.CreateKey(schemaName, reference);
+                : DatabaseModel.QualifyKey(schemaName, reference);
 
     private delegate bool TryGetNode<TNode>(string key, out TNode? node)
         where TNode : class, ISemanticNode;

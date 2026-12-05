@@ -42,9 +42,9 @@ internal sealed class DeepIndexExpressionPass
                     continue;
                 }
 
-                _currentTable = TryResolveTableDefinition(indexNode.SchemaName, indexNode.TableName);
+                _currentTable = TryResolveTableDefinition(indexNode.SchemaName, AsReference(indexNode.TableName));
                 // The columns of a materialized view are its query's output columns, which are not modeled, so none can be checked (G-171).
-                _ownerIsMaterializedView = _currentTable is null && _model.FindMaterializedView(indexNode.SchemaName, indexNode.TableName) is not null;
+                _ownerIsMaterializedView = _currentTable is null && _model.FindMaterializedView(indexNode.SchemaName, AsReference(indexNode.TableName)) is not null;
                 _qualifiedColumnErrors.Clear();
                 _operatorUses.Clear();
 
@@ -176,13 +176,13 @@ internal sealed class DeepIndexExpressionPass
 
     private void AddDiagnostics(IndexNode node, ICollection<SemanticDiagnostic> diagnostics)
     {
-        if (!PostgreSqlSystemReferences.IsBuiltInRelation(FormatReference(node.SchemaName, node.TableName ?? "<null>"))
-            && !TryResolveTableKey(node.SchemaName, node.TableName, out _)
-            && _model.FindMaterializedView(node.SchemaName, node.TableName) is null)
+        if (!PostgreSqlSystemReferences.IsBuiltInRelation(FormatReference(node.SchemaName, AsReference(node.TableName) ?? "<null>"))
+            && !TryResolveTableKey(node.SchemaName, AsReference(node.TableName), out _)
+            && _model.FindMaterializedView(node.SchemaName, AsReference(node.TableName)) is null)
         {
             AddDiagnostic(
                 diagnostics,
-                $"Index '{ResolveIndexDefinitionKey(node)}' references missing table '{FormatReference(node.SchemaName, node.TableName ?? "<null>")}'.",
+                $"Index '{ResolveIndexDefinitionKey(node)}' references missing table '{FormatReference(node.SchemaName, AsReference(node.TableName) ?? "<null>")}'.",
                 nameof(DeepIndexExpressionPass),
                 SchemaScopeSeverity.ForReference(_model, node.SchemaName));
         }
@@ -213,7 +213,7 @@ internal sealed class DeepIndexExpressionPass
 
         var validQualifiers = new[]
         {
-            _currentTable.Name,
+            PgProj.Parser.SqlIdentifiers.KeyPart(_currentTable.Name),
             _currentTable.Key,
             DatabaseModel.CreateKey(_currentTable.SchemaName, _currentTable.Name),
         };
@@ -232,6 +232,9 @@ internal sealed class DeepIndexExpressionPass
         columnReference = column.Key;
         return true;
     }
+
+    /// <summary>An index's table name as a reference is written (G-376): a name with a dot in it is quoted, so it is not read as schema and table.</summary>
+    private static string? AsReference(string? tableName) => string.IsNullOrEmpty(tableName) ? tableName : PgProj.Parser.SqlIdentifiers.KeyPart(tableName);
 
     private TableDefinition? TryResolveTableDefinition(string? schemaName, string? tableName)
         => TryResolveTableKey(schemaName, tableName, out var tableKey) && _model.Tables.TryGetValue(tableKey, out var table)
@@ -254,7 +257,7 @@ internal sealed class DeepIndexExpressionPass
             return true;
         }
 
-        if (normalizedTableName.Contains('.', StringComparison.Ordinal))
+        if (PgProj.Parser.SqlIdentifiers.FirstSeparator(normalizedTableName) >= 0)
         {
             tableKey = normalizedTableName;
             return _model.Tables.ContainsKey(tableKey);
@@ -262,7 +265,7 @@ internal sealed class DeepIndexExpressionPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            tableKey = DatabaseModel.CreateKey(schemaName, normalizedTableName);
+            tableKey = DatabaseModel.QualifyKey(schemaName, normalizedTableName);
             if (_model.Tables.ContainsKey(tableKey))
             {
                 return true;
@@ -271,7 +274,7 @@ internal sealed class DeepIndexExpressionPass
 
         foreach (var table in _model.Tables.Values)
         {
-            if (string.Equals(table.Name, normalizedTableName, StringComparison.Ordinal))
+            if (string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(table.Name), normalizedTableName, StringComparison.Ordinal))
             {
                 tableKey = table.Key;
                 return true;
@@ -298,11 +301,19 @@ internal sealed class DeepIndexExpressionPass
         // Searching every table first bound it to another table's column of the same name, and build refused the index.
         if (_currentTable is not null)
         {
-            var columnName = reference.Contains('.', StringComparison.Ordinal) && reference.StartsWith(_currentTable.Name + ".", StringComparison.Ordinal)
-                ? reference[(_currentTable.Name.Length + 1)..]
+            // The table's name and the column's are written as a key writes them, a name with a dot in it quoted (G-376); a column a key element
+            // names is its bare name, which is matched as it is.
+            var qualifier = PgProj.Parser.SqlIdentifiers.KeyPart(_currentTable.Name) + ".";
+            var columnName = PgProj.Parser.SqlIdentifiers.FirstSeparator(reference) >= 0 && reference.StartsWith(qualifier, StringComparison.Ordinal)
+                ? reference[qualifier.Length..]
                 : reference;
-            if (!columnName.Contains('.', StringComparison.Ordinal)
-                && _currentTable.Columns.FirstOrDefault(column => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(column.Name, columnName)) is { } own)
+            if (_currentTable.Columns.FirstOrDefault(column => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(column.Name, reference)) is { } bare)
+            {
+                return bare.Key;
+            }
+
+            if (PgProj.Parser.SqlIdentifiers.FirstSeparator(columnName) < 0
+                && _currentTable.Columns.FirstOrDefault(column => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(column.Name), columnName)) is { } own)
             {
                 return own.Key;
             }
@@ -315,7 +326,7 @@ internal sealed class DeepIndexExpressionPass
             return found.Key;
         }
 
-        if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.CreateKey(schemaName, reference)) is { } scoped)
+        if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.QualifyKey(schemaName, reference)) is { } scoped)
         {
             return scoped.Key;
         }
@@ -361,7 +372,7 @@ internal sealed class DeepIndexExpressionPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var schemaQualifiedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var schemaQualifiedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(schemaQualifiedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -372,11 +383,11 @@ internal sealed class DeepIndexExpressionPass
     }
 
     private static string FormatReference(string? schemaName, string reference)
-        => reference.Contains('.', StringComparison.Ordinal)
+        => PgProj.Parser.SqlIdentifiers.FirstSeparator(reference) >= 0
             ? reference
             : string.IsNullOrWhiteSpace(schemaName)
                 ? reference
-                : DatabaseModel.CreateKey(schemaName, reference);
+                : DatabaseModel.QualifyKey(schemaName, reference);
 
     private delegate bool TryGetNode<TNode>(string key, out TNode? node)
         where TNode : class, ISemanticNode;

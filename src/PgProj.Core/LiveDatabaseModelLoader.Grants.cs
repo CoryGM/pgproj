@@ -277,7 +277,7 @@ public sealed partial class LiveDatabaseModelLoader
                 // The key is the one a routine's file is registered under (its identity arguments), so the grant is written beside it, an aggregate included (G-400).
                 grants.Add(new LiveGrantSnapshot(
                     schemaName,
-                    $"{keyKind}:{schemaName}.{entry.Name}({entry.IdentityArguments ?? entry.Arguments})",
+                    $"{keyKind}:{ObjectKeyName(schemaName, entry.Name)}({entry.IdentityArguments ?? entry.Arguments})",
                     grantee,
                     $"GRANT {NormalizePrivilegeArray(remaining, fullSet)} ON {target} TO {RenderGrantee(grantee)}{grantOption}"));
             }
@@ -355,7 +355,7 @@ public sealed partial class LiveDatabaseModelLoader
         var grants = new List<LiveGrantSnapshot>();
         foreach (var ((schemaName, typeName), (isDomain, grantees)) in granteesByType)
         {
-            var objectKey = $"type:{schemaName}.{typeName}()";
+            var objectKey = $"type:{ObjectKeyName(schemaName, typeName)}()";
             var target = $"{(isDomain ? "DOMAIN" : "TYPE")} {RenderIdentifier(schemaName)}.{RenderIdentifier(typeName)}";
             if (!grantees.Any(static grantee => grantee.Grantee == "PUBLIC"))
             {
@@ -412,7 +412,7 @@ public sealed partial class LiveDatabaseModelLoader
             var keyword = reader.GetBoolean(2) ? "PROCEDURE" : "FUNCTION";
             grants.Add(new LiveGrantSnapshot(
                 schemaName,
-                $"{keyword.ToLowerInvariant()}:{schemaName}.{name}({reader.GetString(4)})",
+                $"{keyword.ToLowerInvariant()}:{ObjectKeyName(schemaName, name)}({reader.GetString(4)})",
                 "PUBLIC",
                 $"REVOKE ALL ON {keyword} {RenderIdentifier(schemaName)}.{RenderIdentifier(name)}({reader.GetString(3)}) FROM PUBLIC"));
         }
@@ -504,7 +504,7 @@ public sealed partial class LiveDatabaseModelLoader
         return columnsByGrant
             .Select(static item => new LiveGrantSnapshot(
                 item.Key.SchemaName,
-                $"table:{item.Key.SchemaName}.{item.Key.TableName}",
+                $"table:{ObjectKeyName(item.Key.SchemaName, item.Key.TableName)}",
                 item.Key.Grantee,
                 $"GRANT {item.Key.Privilege} ({string.Join(", ", item.Value.Select(RenderIdentifier))}) ON TABLE {RenderIdentifier(item.Key.SchemaName)}.{RenderIdentifier(item.Key.TableName)} TO {RenderGrantee(item.Key.Grantee)}{(item.Key.GrantOption ? WithGrantOption : string.Empty)}"))
             .ToArray();

@@ -322,7 +322,7 @@ public static partial class AlterTableColumnApplier
     }
 
     private static string Key(string? schemaName, string tableName)
-        => $"{(string.IsNullOrWhiteSpace(schemaName) ? DefaultSchema : schemaName.Trim())}.{tableName.Trim()}";
+        => SqlIdentifiers.JoinKey(string.IsNullOrEmpty(schemaName) ? DefaultSchema : schemaName, tableName);
 
     private static string Describe(string? schemaName, string? tableName)
         => string.IsNullOrWhiteSpace(schemaName) ? tableName ?? string.Empty : $"{schemaName}.{tableName}";

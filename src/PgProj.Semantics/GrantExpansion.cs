@@ -200,8 +200,8 @@ public static class GrantExpansion
 
             // A schema's own grant names the schema; any other object's target is "kind:schema.name".
             var rest = atom.Target[(separator + 1)..];
-            var dot = rest.IndexOf('.', StringComparison.Ordinal);
-            var schema = kind == "schemas" ? null : dot < 0 ? null : rest[..dot];
+            // The schema is the target's first name, quoted there when it has a dot in it (G-376).
+            var schema = kind == "schemas" ? null : PgProj.Parser.SqlIdentifiers.TrySplitFirstKeyPart(rest, out var first, out _) ? first : null;
             return given.Contains((kind, null, atom.Grantee, atom.Privilege, atom.WithGrantOption))
                 || (schema is not null && given.Contains((kind, schema, atom.Grantee, atom.Privilege, atom.WithGrantOption)));
         };
@@ -313,10 +313,10 @@ public static class GrantExpansion
             .Concat(model.Views.Values.Select(static view => ObjectTarget("table", view.SchemaName, view.Name)));
 
     private static string ObjectTarget(string kind, string? schemaName, string name)
-        => $"{kind}:{schemaName ?? DefaultSchema}.{name}";
+        => $"{kind}:{DatabaseModel.CreateKey(schemaName ?? DefaultSchema, name)}";
 
     private static bool InSchema(string target, string kind, string schemaName)
-        => target.StartsWith($"{kind}:{schemaName}.", StringComparison.Ordinal);
+        => target.StartsWith($"{kind}:{PgProj.Parser.SqlIdentifiers.KeyPart(schemaName)}.", StringComparison.Ordinal);
 
     private static bool SameSchema(string? candidate, string schemaName)
         => string.Equals(candidate ?? DefaultSchema, schemaName, StringComparison.Ordinal);

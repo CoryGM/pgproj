@@ -2002,7 +2002,14 @@ public sealed partial class LiveDatabaseModelLoader
             .ToArray();
     }
 
-    private static string ViewCycleKey(string schemaName, string viewName) => $"{schemaName}.{viewName}";
+    private static string ViewCycleKey(string schemaName, string viewName) => ObjectKeyName(schemaName, viewName);
+
+    /// <summary>
+    /// A schema's object named as a key names it (G-376), for the read's own lookups (a grant's object, the file an object is written to): a name with a dot
+    /// or a double quote in it, or a space at either end, quoted, so <c>"a.b".c</c> and <c>a."b.c"</c> are two objects.
+    /// </summary>
+    private static string ObjectKeyName(string? schemaName, string name)
+        => $"{SqlIdentifiers.KeyPart(schemaName ?? string.Empty)}.{SqlIdentifiers.KeyPart(name)}";
 
     /// <summary>The first view by name of each cycle among the views (strongly connected components of more than one view), found with Tarjan's algorithm.</summary>
     private static List<string> FindViewCycleBreakers(IReadOnlySet<string> nodes, Dictionary<string, List<string>> edges)
@@ -2739,7 +2746,7 @@ public sealed partial class LiveDatabaseModelLoader
                 var tokens = mappings
                     .Where(mapping => mapping.Schema == schema && mapping.Config == name)
                     .GroupBy(static mapping => mapping.Token, StringComparer.Ordinal)
-                    .Select(static group => new LiveTextSearchMapping(group.Key, [.. group.Select(static mapping => $"{mapping.DictionarySchema}.{mapping.Dictionary}")]))
+                    .Select(static group => new LiveTextSearchMapping(group.Key, [.. group.Select(static mapping => ObjectKeyName(mapping.DictionarySchema, mapping.Dictionary))]))
                     .ToArray();
                 configurations.Add(new LiveTextSearchConfigurationSnapshot(schema, name, reader.GetString(2), reader.GetString(3), tokens, reader.IsDBNull(4) ? null : reader.GetString(4)));
             }
@@ -2773,7 +2780,7 @@ public sealed partial class LiveDatabaseModelLoader
             yield return $"CREATE TEXT SEARCH CONFIGURATION {name} (PARSER = {Name(configuration.ParserSchemaName, configuration.ParserName)});";
             foreach (var mapping in configuration.Mappings.OrderBy(static item => item.Token, StringComparer.Ordinal))
             {
-                var dictionaries = string.Join(", ", mapping.Dictionaries.Select(static dictionary => string.Join('.', dictionary.Split('.', 2).Select(Quote))));
+                var dictionaries = string.Join(", ", mapping.Dictionaries.Select(static dictionary => string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(dictionary).Select(Quote))));
                 yield return $"ALTER TEXT SEARCH CONFIGURATION {name} ADD MAPPING FOR {Quote(mapping.Token)} WITH {dictionaries};";
             }
 

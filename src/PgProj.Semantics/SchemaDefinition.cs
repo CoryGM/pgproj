@@ -65,7 +65,8 @@ public static class SchemaKeys
     /// <summary>The key of the definition for <paramref name="schemaName"/>. It is not <c>schema:name</c>, which names the operation that creates the schema.</summary>
     public static string Create(string schemaName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
-        return $"schema-comment:{schemaName.Trim()}";
+        ArgumentException.ThrowIfNullOrEmpty(schemaName);
+        // The name as a key writes it (G-376): " s" is not s.
+        return $"schema-comment:{PgProj.Parser.SqlIdentifiers.KeyPart(schemaName)}";
     }
 }

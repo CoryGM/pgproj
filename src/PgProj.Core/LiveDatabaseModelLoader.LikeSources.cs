@@ -17,8 +17,8 @@ public sealed partial class LiveDatabaseModelLoader
         ArgumentNullException.ThrowIfNull(tableKeys);
 
         var wanted = tableKeys
-            .Select(static key => key.Split('.', 2))
-            .Where(static parts => parts.Length == 2)
+            .Select(static key => SqlIdentifiers.SplitKey(key))
+            .Where(static parts => parts.Count == 2)
             .Select(static parts => (Schema: parts[0], Name: parts[1]))
             .ToHashSet();
         if (wanted.Count == 0)

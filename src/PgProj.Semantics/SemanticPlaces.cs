@@ -66,7 +66,7 @@ internal static class SemanticPlaces
         }
 
         return PgProj.Parser.SqlIdentifiers.NameComparer.Equals(type, reference)
-            || PgProj.Parser.SqlIdentifiers.NameComparer.Equals(type, reference[(reference.LastIndexOf('.') + 1)..]);
+            || PgProj.Parser.SqlIdentifiers.NameComparer.Equals(type, reference[(PgProj.Parser.SqlIdentifiers.LastSeparator(reference) + 1)..]);
     }
 
     private static SemanticLocation? Find<TDefinition>(IReadOnlyDictionary<string, TDefinition> definitions, string key)

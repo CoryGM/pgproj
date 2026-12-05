@@ -374,7 +374,7 @@ internal sealed class SemanticBinder
 
         var comparer = PgProj.Parser.SqlIdentifiers.NameComparer;
         var schema = constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName;
-        return comparer.Equals(reference, constraint.ForeignKeyReferencedTable)
+        return comparer.Equals(reference, PgProj.Parser.SqlIdentifiers.KeyPart(constraint.ForeignKeyReferencedTable))
             || (!string.IsNullOrWhiteSpace(schema) && comparer.Equals(reference, DatabaseModel.CreateKey(schema, constraint.ForeignKeyReferencedTable)));
     }
 
@@ -392,7 +392,7 @@ internal sealed class SemanticBinder
 
             var trimmedReference = reference.Trim();
             // An unqualified name is the owning table's column first (G-229).
-            var resolvedNode = _currentOwningTable is not null && !trimmedReference.Contains('.', StringComparison.Ordinal)
+            var resolvedNode = _currentOwningTable is not null && PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) < 0
                 ? ResolveColumn(owner.SchemaName, trimmedReference)
                 : BindColumn(trimmedReference) ?? ResolveColumn(owner.SchemaName, trimmedReference);
             if (resolvedNode is not null)
@@ -559,7 +559,7 @@ internal sealed class SemanticBinder
         }
 
         return !string.IsNullOrWhiteSpace(schemaName)
-            && _model.TryGetView(DatabaseModel.CreateKey(schemaName, reference), out view)
+            && _model.TryGetView(DatabaseModel.QualifyKey(schemaName, reference), out view)
             && view is not null;
     }
 
@@ -620,7 +620,8 @@ internal sealed class SemanticBinder
 
     private static string GetSimpleName(string typeReference)
     {
-        var separatorIndex = typeReference.IndexOf('.');
+        // A schema with a dot in its name is quoted in a reference (G-376): the schema ends at the first dot outside quotes.
+        var separatorIndex = PgProj.Parser.SqlIdentifiers.FirstSeparator(typeReference);
         return separatorIndex <= 0 || separatorIndex >= typeReference.Length - 1
             ? typeReference
             : typeReference[(separatorIndex + 1)..].Trim();
@@ -674,7 +675,7 @@ internal sealed class SemanticBinder
 
     private void BindIndex(IndexDefinition index, TableDefinition? owningTable, IReadOnlyList<ColumnDefinition> boundColumns)
     {
-        if (owningTable is null && _model.FindMaterializedView(index.SchemaName, index.TableName) is not null)
+        if (owningTable is null && !string.IsNullOrEmpty(index.TableName) && _model.FindMaterializedView(index.SchemaName, PgProj.Parser.SqlIdentifiers.KeyPart(index.TableName)) is not null)
         {
             // An index on a materialized view (G-171): its columns are the view's output columns, which are not modeled as columns.
             return;
@@ -756,13 +757,13 @@ internal sealed class SemanticBinder
         }
 
         if (!string.IsNullOrWhiteSpace(schemaName)
-            && _model.TryGetTable(DatabaseModel.CreateKey(schemaName, trimmedReference), out var scopedMatch)
+            && _model.TryGetTable(DatabaseModel.QualifyKey(schemaName, trimmedReference), out var scopedMatch)
             && scopedMatch is not null)
         {
             return scopedMatch;
         }
 
-        return _model.Tables.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, trimmedReference, StringComparison.Ordinal));
+        return _model.Tables.Values.FirstOrDefault(candidate => string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(candidate.Name), trimmedReference, StringComparison.Ordinal));
     }
 
     private ColumnDefinition? ResolveColumn(string? schemaName, string rawName)
@@ -776,8 +777,8 @@ internal sealed class SemanticBinder
 
         // An unqualified name in an index, constraint, or other object on a table is that table's column (G-229). The symbol table, looked at first, could
         // return another table's column of the same name, and build then refused a valid index.
-        if (_currentOwningTable is not null && !trimmedReference.Contains('.', StringComparison.Ordinal)
-            && _currentOwningTable.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, trimmedReference, StringComparison.Ordinal)) is { } ownColumn)
+        if (_currentOwningTable is not null && PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) < 0
+            && _currentOwningTable.Columns.FirstOrDefault(candidate => string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(candidate.Name), trimmedReference, StringComparison.Ordinal)) is { } ownColumn)
         {
             return ownColumn;
         }
@@ -794,7 +795,7 @@ internal sealed class SemanticBinder
 
         if (_currentOwningTable is not null)
         {
-            var owningMatch = _currentOwningTable.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, trimmedReference, StringComparison.Ordinal));
+            var owningMatch = _currentOwningTable.Columns.FirstOrDefault(candidate => string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(candidate.Name), trimmedReference, StringComparison.Ordinal));
             if (owningMatch is not null)
             {
                 return owningMatch;
@@ -803,7 +804,7 @@ internal sealed class SemanticBinder
 
         return _model.Tables.Values
             .SelectMany(static table => table.Columns)
-            .FirstOrDefault(candidate => string.Equals(candidate.Name, trimmedReference, StringComparison.Ordinal));
+            .FirstOrDefault(candidate => string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(candidate.Name), trimmedReference, StringComparison.Ordinal));
     }
 
     private TypeDefinition? ResolveType(string? schemaName, string rawName)
@@ -820,13 +821,13 @@ internal sealed class SemanticBinder
         }
 
         if (!string.IsNullOrWhiteSpace(schemaName)
-            && _model.TryGetType(DatabaseModel.CreateKey(schemaName, trimmedReference), out var scopedMatch)
+            && _model.TryGetType(DatabaseModel.QualifyKey(schemaName, trimmedReference), out var scopedMatch)
             && scopedMatch is not null)
         {
             return scopedMatch;
         }
 
-        return _model.Types.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, trimmedReference, StringComparison.Ordinal));
+        return _model.Types.Values.FirstOrDefault(candidate => string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(candidate.Name), trimmedReference, StringComparison.Ordinal));
     }
 
     // A schema-qualified reference (public.bump) used to match nothing here, because the fallback compared the bare declared
@@ -834,21 +835,23 @@ internal sealed class SemanticBinder
     private FunctionDefinition? ResolveFunction(string? schemaName, string rawName)
         => FunctionReferences.Resolve(_model, schemaName, rawName);
 
+    // The owning table's name is a bare name; it is looked for as a reference writes it, a name with a dot in it quoted (G-376).
     private TableDefinition? ResolveOwningTable(string? schemaName, string? tableName)
-        => string.IsNullOrWhiteSpace(tableName) ? null : ResolveTable(schemaName, tableName);
+        => string.IsNullOrEmpty(tableName) ? null : ResolveTable(schemaName, PgProj.Parser.SqlIdentifiers.KeyPart(tableName));
 
     private bool TryResolveQualifiedColumn(string? schemaName, string rawName, out ColumnDefinition? column)
     {
         column = null;
 
-        var separatorIndex = rawName.LastIndexOf('.');
+        // The last dot outside quotes: a name with a dot in it is quoted in a reference (G-376).
+        var separatorIndex = PgProj.Parser.SqlIdentifiers.LastSeparator(rawName);
         if (separatorIndex <= 0 || separatorIndex >= rawName.Length - 1)
         {
             return false;
         }
 
         var qualifier = rawName[..separatorIndex].Trim();
-        var columnName = rawName[(separatorIndex + 1)..].Trim();
+        var columnName = PgProj.Parser.SqlIdentifiers.Unquote(rawName[(separatorIndex + 1)..].Trim());
 
         var table = ResolveTable(schemaName, qualifier);
         if (table is not null)
@@ -861,7 +864,7 @@ internal sealed class SemanticBinder
         }
 
         column = _model.Tables.Values
-            .Where(candidate => string.Equals(candidate.SchemaName, qualifier, StringComparison.Ordinal))
+            .Where(candidate => string.Equals(candidate.SchemaName, PgProj.Parser.SqlIdentifiers.Unquote(qualifier), StringComparison.Ordinal))
             .SelectMany(static candidate => candidate.Columns)
             .FirstOrDefault(candidate => string.Equals(candidate.Name, columnName, StringComparison.Ordinal));
 
@@ -887,10 +890,10 @@ internal sealed class SemanticBinder
             yield break;
         }
 
-        yield return constraint.ForeignKeyReferencedTable;
+        yield return PgProj.Parser.SqlIdentifiers.KeyPart(constraint.ForeignKeyReferencedTable);
         if (!string.IsNullOrWhiteSpace(constraint.ForeignKeyReferencedSchemaName))
         {
-            yield return $"{constraint.ForeignKeyReferencedSchemaName}.{constraint.ForeignKeyReferencedTable}";
+            yield return DatabaseModel.CreateKey(constraint.ForeignKeyReferencedSchemaName, constraint.ForeignKeyReferencedTable);
         }
     }
 
@@ -1081,16 +1084,16 @@ internal sealed class SymbolTable
         foreach (var table in model.Tables.Values)
         {
             Register(_tables, table.Key, table);
-            Register(_tables, table.Name, table);
+            Register(_tables, PgProj.Parser.SqlIdentifiers.KeyPart(table.Name), table);
 
             foreach (var column in table.Columns)
             {
                 Register(_columns, column.Key, column);
-                Register(_columns, column.Name, column);
+                Register(_columns, PgProj.Parser.SqlIdentifiers.KeyPart(column.Name), column);
 
                 if (!string.IsNullOrWhiteSpace(column.TableName))
                 {
-                    Register(_columns, $"{column.TableName}.{column.Name}", column);
+                    Register(_columns, DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name), column);
                 }
             }
         }
@@ -1098,13 +1101,13 @@ internal sealed class SymbolTable
         foreach (var function in model.Functions.Values)
         {
             Register(_functions, function.Key, function);
-            Register(_functions, function.Name, function);
+            Register(_functions, PgProj.Parser.SqlIdentifiers.KeyPart(function.Name), function);
         }
 
         foreach (var type in model.Types.Values)
         {
             Register(_types, type.Key, type);
-            Register(_types, type.Name, type);
+            Register(_types, PgProj.Parser.SqlIdentifiers.KeyPart(type.Name), type);
         }
     }
 
@@ -1122,7 +1125,7 @@ internal sealed class SymbolTable
 
         if (!string.IsNullOrWhiteSpace(owner.SchemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(owner.SchemaName, reference);
+            var scopedReference = DatabaseModel.QualifyKey(owner.SchemaName, reference);
             if (tryGet(scopedReference, out node) && node is not null)
             {
                 return true;

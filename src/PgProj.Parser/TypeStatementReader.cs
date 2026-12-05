@@ -58,7 +58,7 @@ internal static class TypeStatementReader
             if (column.TryGetProperty("typeName", out var typeNameElement))
             {
                 var typeParts = ReadNameParts(typeNameElement, "names");
-                baseType = typeParts.Count == 0 ? null : string.Join('.', typeParts);
+                baseType = typeParts.Count == 0 ? null : SqlIdentifiers.JoinKey(typeParts);
             }
 
             var details = ColumnTypeDetailsReader.Read(column);
@@ -208,7 +208,7 @@ internal static class TypeStatementReader
             {
                 var parts = ReadNameParts(typeName, "names");
                 var details = ColumnTypeDetailsReader.ReadTypeName(typeName);
-                return parts.Count == 0 ? null : new CompositeFieldTypeNode("subtype", string.Join('.', parts), details.Modifiers, details.ArrayDimensions, details.IntervalFields);
+                return parts.Count == 0 ? null : new CompositeFieldTypeNode("subtype", SqlIdentifiers.JoinKey(parts), details.Modifiers, details.ArrayDimensions, details.IntervalFields);
             }
         }
 
@@ -307,7 +307,7 @@ internal static class TypeStatementReader
         if (element.TryGetProperty("typeName", out var typeNameElement))
         {
             var typeParts = ReadNameParts(typeNameElement, "names");
-            baseType = typeParts.Count == 0 ? null : string.Join('.', typeParts);
+            baseType = typeParts.Count == 0 ? null : SqlIdentifiers.JoinKey(typeParts);
         }
 
         var typeDetails = ColumnTypeDetailsReader.Read(element);
@@ -486,7 +486,7 @@ internal static class TypeStatementReader
         }
 
         var parts = ReadNameParts(clause, "collname");
-        return parts.Count == 0 ? null : string.Join('.', parts);
+        return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
     }
 
     private static List<string> ReadNameParts(JsonElement element, string propertyName)

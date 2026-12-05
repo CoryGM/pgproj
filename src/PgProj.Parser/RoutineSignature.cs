@@ -64,7 +64,7 @@ public sealed record RoutineSetting(string Name, IReadOnlyList<string> Values, b
 
     // A custom setting's name is dotted (myapp.tenant); each part is a name of its own.
     private string RenderName()
-        => string.Join(".", Name.Split('.').Select(SqlIdentifiers.QuotePlain));
+        => string.Join(".", SqlIdentifiers.SplitKey(Name).Select(SqlIdentifiers.QuotePlain));
 }
 
 /// <summary>
@@ -151,7 +151,7 @@ public sealed record RoutineSignature
 
     /// <summary>The <c>SUPPORT</c> clause to deploy: as written, or built from <see cref="SupportFunction"/>.</summary>
     public string? RenderSupportClause()
-        => WrittenSupportClause ?? (SupportFunction is null ? null : "SUPPORT " + string.Join(".", SupportFunction.Split('.').Select(SqlIdentifiers.QuoteName)));
+        => WrittenSupportClause ?? (SupportFunction is null ? null : "SUPPORT " + string.Join(".", SqlIdentifiers.SplitKey(SupportFunction).Select(SqlIdentifiers.QuoteName)));
 
     /// <summary>The <c>TRANSFORM</c> clause to deploy: as written, or built from <see cref="TransformTypes"/>.</summary>
     public string? RenderTransformClause()

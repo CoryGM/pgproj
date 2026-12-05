@@ -141,7 +141,7 @@ internal static class GrantDeclarations
                 }
 
                 var routineName = GrantExpansion.RoutineObjectName(target.Name, target.ArgumentTypes ?? []);
-                return CreateDefinition(target.SchemaName, $"{node.ObjectKind}:{DatabaseModel.CreateKey(target.SchemaName, routineName)}", routineName, "PUBLIC", [AllPrivileges], columns: [], withGrantOption: false, forRole: null, revokesDefault: true)
+                return CreateDefinition(target.SchemaName, $"{node.ObjectKind}:{DatabaseModel.QualifyKey(target.SchemaName, routineName)}", routineName, "PUBLIC", [AllPrivileges], columns: [], withGrantOption: false, forRole: null, revokesDefault: true)
                     with { ObjectArgumentTypes = target.ArgumentTypes ?? [] };
             })
             .ToList();
@@ -247,7 +247,7 @@ internal static class GrantDeclarations
                 default:
                     // function or procedure
                     objectName = GrantExpansion.RoutineObjectName(target.Name, target.ArgumentTypes ?? []);
-                    objectKey = $"{node.ObjectKind}:{DatabaseModel.CreateKey(schemaName, objectName)}";
+                    objectKey = $"{node.ObjectKind}:{DatabaseModel.QualifyKey(schemaName, objectName)}";
                     break;
             }
 
@@ -393,7 +393,7 @@ internal static class GrantDeclarations
         }
 
         return new GrantDefinition(
-            DatabaseModel.CreateKey(schemaName, $"{name}:{string.Join(":", keyParts)}"),
+            DatabaseModel.QualifyKey(schemaName, $"{name}:{string.Join(":", keyParts)}"),
             name,
             schemaName,
             objectKey,

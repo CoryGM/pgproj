@@ -64,7 +64,7 @@ public sealed partial class PgQueryParser
                 }
 
                 var function = option.TryGetProperty("arg", out var argument) && argument.TryGetProperty("List", out var list) && list.TryGetProperty("items", out var items)
-                    ? string.Join('.', items.EnumerateArray().Select(static part => part.TryGetProperty("String", out var value) && value.TryGetProperty("sval", out var text) ? text.GetString() : null).OfType<string>())
+                    ? SqlIdentifiers.JoinKey(items.EnumerateArray().Select(static part => part.TryGetProperty("String", out var value) && value.TryGetProperty("sval", out var text) ? text.GetString() : null).OfType<string>())
                     : null;
                 if (optionName == "handler")
                 {

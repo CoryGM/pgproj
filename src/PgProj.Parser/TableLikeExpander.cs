@@ -331,12 +331,12 @@ public static class TableLikeExpander
             var elements = statistics.Elements.Where(static element => element.Name is not null).Concat(statistics.Elements.Where(static element => element.Name is null)).ToArray();
             var addition = DefaultConstraintNamer.BuildAddition([.. elements.Select(static element => element.Name ?? "expr")]);
             var name = DefaultConstraintNamer.MakeObjectName(tableName, addition, "stat");
-            for (var pass = 1; catalog.StatisticsNames(schema).Contains(name) || chosenNames.Contains($"stat:{schema}.{name}"); pass++)
+            for (var pass = 1; catalog.StatisticsNames(schema).Contains(name) || chosenNames.Contains("stat:" + SqlIdentifiers.JoinKey(schema, name)); pass++)
             {
                 name = DefaultConstraintNamer.MakeObjectName(tableName, addition, "stat" + pass.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
 
-            chosenNames.Add($"stat:{schema}.{name}");
+            chosenNames.Add("stat:" + SqlIdentifiers.JoinKey(schema, name));
             yield return statistics with
             {
                 Name = name,
@@ -404,12 +404,12 @@ public static class TableLikeExpander
     private static string ChooseRelationName(string tableName, string? addition, string label, string schema, Catalog catalog, HashSet<string> chosenNames)
     {
         var name = DefaultConstraintNamer.MakeObjectName(tableName, addition, label);
-        for (var pass = 1; catalog.RelationNames(schema).Contains(name) || chosenNames.Contains($"rel:{schema}.{name}"); pass++)
+        for (var pass = 1; catalog.RelationNames(schema).Contains(name) || chosenNames.Contains("rel:" + SqlIdentifiers.JoinKey(schema, name)); pass++)
         {
             name = DefaultConstraintNamer.MakeObjectName(tableName, addition, label + pass.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        chosenNames.Add($"rel:{schema}.{name}");
+        chosenNames.Add("rel:" + SqlIdentifiers.JoinKey(schema, name));
         return name;
     }
 
@@ -549,9 +549,9 @@ public static class TableLikeExpander
         return builder.ToString();
     }
 
-    private static string Schema(string? schemaName) => string.IsNullOrWhiteSpace(schemaName) ? DefaultSchema : schemaName.Trim();
+    private static string Schema(string? schemaName) => string.IsNullOrEmpty(schemaName) ? DefaultSchema : schemaName;
 
-    private static string Key(string? schemaName, string name) => $"{Schema(schemaName)}.{name.Trim()}";
+    private static string Key(string? schemaName, string name) => SqlIdentifiers.JoinKey(Schema(schemaName), name);
 
     private static string TableKey(TableNode table) => Key(table.SchemaName, table.Name ?? "unknown_table");
 

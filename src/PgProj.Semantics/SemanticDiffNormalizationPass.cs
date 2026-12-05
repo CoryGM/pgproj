@@ -35,7 +35,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static void NormalizeSequenceOwners(DatabaseModel model)
     {
-        if (model.Sequences is not IDictionary<string, SequenceDefinition> sequences || !sequences.Values.Any(static sequence => sequence.OwnedByTable is { Length: > 0 } table && !table.Contains('.', StringComparison.Ordinal)))
+        if (model.Sequences is not IDictionary<string, SequenceDefinition> sequences || !sequences.Values.Any(static sequence => sequence.OwnedByTable is { Length: > 0 } table && PgProj.Parser.SqlIdentifiers.FirstSeparator(table) < 0))
         {
             return;
         }
@@ -44,13 +44,13 @@ internal sealed class SemanticDiffNormalizationPass
         {
             // A tenant's sequence finds its table along the tenant's own path (G-290).
             var path = model.SearchPathFor(sequence.SchemaName) is { Count: > 0 } ownPath ? ownPath : [PgProj.Parser.DefaultSchema.Name];
-            if (sequence.OwnedByTable is not { Length: > 0 } table || table.Contains('.', StringComparison.Ordinal))
+            if (sequence.OwnedByTable is not { Length: > 0 } table || PgProj.Parser.SqlIdentifiers.FirstSeparator(table) >= 0)
             {
                 return sequence;
             }
 
-            var schema = path.FirstOrDefault(candidate => model.Tables.ContainsKey(DatabaseModel.CreateKey(candidate, table))) ?? path[0];
-            return sequence with { ResolvedOwnedByTable = schema + "." + table };
+            var schema = path.FirstOrDefault(candidate => model.Tables.ContainsKey(DatabaseModel.QualifyKey(candidate, table))) ?? path[0];
+            return sequence with { ResolvedOwnedByTable = DatabaseModel.QualifyKey(schema, table) };
         }).ToArray();
 
         ReplaceDefinitions(sequences, resolved, keepSourceOrder: true);
@@ -1078,24 +1078,23 @@ internal sealed class SemanticDiffNormalizationPass
     }
 
     // A name is compared exactly, as PostgreSQL compares names (G-206): pg_query has already folded an unquoted one, and PostgreSQL keeps the
-    // case of a quoted one, so a name is trimmed and otherwise left as it arrived (G-70).
+    // case of a quoted one (G-70), and its spaces, so a name is left as it arrived; " t" is not t (G-376).
     private static string PreserveIdentifier(string id)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        return id.Trim();
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        return id;
     }
 
     private static string? PreserveOptionalIdentifier(string? id)
-        => string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        => string.IsNullOrEmpty(id) ? null : id;
 
-    /// <summary>An ordered identifier list (key column order carries meaning) with duplicates removed.</summary>
+    /// <summary>An ordered identifier list (key column order carries meaning) with duplicates removed; each name exactly as it arrived (G-376).</summary>
     private static IReadOnlyList<string> PreserveOrderedIdentifierList(IEnumerable<string> items)
     {
         ArgumentNullException.ThrowIfNull(items);
 
         return items
-            .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Select(static value => value.Trim())
+            .Where(static value => !string.IsNullOrEmpty(value))
             .DistinctBy(static value => value, PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
     }
@@ -1107,11 +1106,17 @@ internal sealed class SemanticDiffNormalizationPass
             .ThenBy(static value => value, StringComparer.Ordinal)
             .ToArray();
 
+    /// <summary>
+    /// A key or a dotted reference in the form it is compared in: split at each dot outside quotes, each part trimmed of the spaces around it, empty parts
+    /// dropped. A part quoted in a key (a name with a dot or a double quote, or a space at either end, G-376) keeps its quotes and what is inside them.
+    /// </summary>
     private static string CanonicalizeIdentifier(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        var segments = id.Split('.', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var segments = PgProj.Parser.SqlIdentifiers.SplitKeyWritten(id)
+            .Select(static segment => segment.Trim())
+            .Where(static segment => segment.Length > 0);
         return string.Join('.', segments.Select(CanonicalizeIdentifierSegment));
     }
 
