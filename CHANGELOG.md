@@ -74,6 +74,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   losing or reordering a label while columns use them (or `addr` and `"Addr"` both retyping a field), the script renamed one type twice, created the
   other while it still existed, and never moved the other's columns, so `publish --execute` failed and rolled back. Each type is now rebuilt under its
   own columns. (Publishing the two changes one after the other was the workaround.)
+- **Multirange types, a base type's support functions, and the `schemas` setting tell names that differ only in letter case apart:** a column of
+  `fr_multirange` was tied to the range type `"FR"` as well as `fr` when both exist, so its table could be created before its range type and `publish`
+  failed with "type does not exist". When a base type is dropped, a function named like one of its support functions in another case (`"MYTYPE_IN"`
+  against `mytype_in`) was not dropped even though the project removed it, and every later `diff` reported it again. And with `schemas: ["app"]`, a
+  missing object in `"App"` was an error, not the warning given for a schema outside the list.
 - **A sequence that is not on the search path is reported by `build`:** `DEFAULT nextval('q')`, where `q` is in a schema that is not on the project's
   `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
   rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now

@@ -46,6 +46,29 @@ public sealed class CaseDistinctDependencyTests
         CollectionAssert.AreEqual(new[] { "public.T" }, dependencies);
     }
 
+    [TestMethod]
+    [DataRow("fr_multirange", "public.fr")]
+    [DataRow("\"FR_multirange\"", "public.FR")]
+    public void AColumnOfAMultirangeDependsOnItsOwnRangeTypeOnly(string multirange, string range)
+    {
+        // The table is declared before the range types, so the order comes from the dependency alone (G-409).
+        var graph = Analyze($"CREATE TABLE t (x {multirange}); CREATE TYPE fr AS RANGE (subtype = float8); CREATE TYPE \"FR\" AS RANGE (subtype = float8);");
+
+        var dependencies = graph.GetDependencies("public.t").Select(static node => node.NodeId).ToList();
+
+        CollectionAssert.AreEqual(new[] { range }, dependencies);
+    }
+
+    [TestMethod]
+    public void AColumnOfAQuotedMultirangeNameDependsOnItsRangeTypeOnly()
+    {
+        var graph = Analyze("CREATE TABLE t (x \"Many Spans\"); CREATE TYPE r2 AS RANGE (subtype = int4, multirange_type_name = \"many spans\"); CREATE TYPE r AS RANGE (subtype = int4, multirange_type_name = \"Many Spans\");");
+
+        var dependencies = graph.GetDependencies("public.t").Select(static node => node.NodeId).ToList();
+
+        CollectionAssert.AreEqual(new[] { "public.r" }, dependencies);
+    }
+
     private static DependencyGraph Analyze(string sql) => new DependencyAnalyzer().Analyze(Build(sql));
 
     private static DatabaseModel Build(string sql) => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);

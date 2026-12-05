@@ -28,8 +28,11 @@ public sealed class MultirangeTypesTests
     }
 
     [TestMethod]
-    [DataRow("s.many spans", "s", true)]
-    [DataRow("many spans", "s", true)]
+    [DataRow("s.Many Spans", "s", true)]
+    [DataRow("Many Spans", "s", true)]
+    [DataRow("s.many spans", "s", false)]
+    [DataRow("many spans", "s", false)]
+    [DataRow("FR_multirange", null, false)]
     [DataRow("public.floatmulti", null, true)]
     [DataRow("floatmulti", "public", true)]
     [DataRow("fr_multirange", null, true)]
@@ -45,6 +48,17 @@ public sealed class MultirangeTypesTests
             """);
 
         Assert.AreEqual(found, MultirangeTypes.FindRange(model, schema, reference) is not null);
+    }
+
+    [TestMethod]
+    public void RangeTypesThatDifferOnlyInCaseHaveMultirangesOfTheirOwn()
+    {
+        var model = Build("CREATE TYPE fr AS RANGE (subtype = float8); CREATE TYPE \"FR\" AS RANGE (subtype = float8);");
+
+        Assert.AreEqual("fr", MultirangeTypes.FindRange(model, null, "fr_multirange")?.Name);
+        Assert.AreEqual("FR", MultirangeTypes.FindRange(model, null, "FR_multirange")?.Name);
+        Assert.AreEqual("FR", MultirangeTypes.FindRange(model, "public", "public.FR_multirange")?.Name);
+        Assert.IsNull(MultirangeTypes.FindRange(model, null, "Fr_multirange"), "a third spelling is neither range's multirange");
     }
 
     [TestMethod]

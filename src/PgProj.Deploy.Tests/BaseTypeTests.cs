@@ -147,6 +147,21 @@ public sealed class BaseTypeTests
     }
 
     [TestMethod]
+    public void AFunctionWhoseNameDiffersOnlyInCaseFromASupportFunctionIsStillDropped()
+    {
+        // G-409: "XINT4IN"(cstring) is not xint4in(cstring), which the type's DROP ... CASCADE takes with it; it is dropped on its own.
+        const string Twin = "CREATE FUNCTION public.\"XINT4IN\"(cstring) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;\n";
+
+        var statements = Statements(Build(PgDumpForm + Twin), DatabaseModel.Empty, out _);
+
+        CollectionAssert.AreEquivalent(
+            new[] { "DROP FUNCTION \"public\".\"XINT4IN\"(cstring);", "DROP FUNCTION \"public\".\"xint4recv\"(internal);" },
+            statements.Where(static statement => statement.StartsWith("DROP FUNCTION", StringComparison.Ordinal)).ToArray(),
+            string.Join("\n", statements));
+        Assert.IsTrue(statements.Any(static statement => statement.EndsWith("DROP TYPE \"public\".\"xint4\" CASCADE;", StringComparison.Ordinal)), string.Join("\n", statements));
+    }
+
+    [TestMethod]
     public void AShellTypeAloneIsAWarningAndLeavesNothing()
     {
         var model = Build("CREATE TYPE public.sh;");

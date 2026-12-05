@@ -33,9 +33,9 @@ public static class MultirangeTypes
             var parts = PgProj.Parser.SqlIdentifiers.SplitQualifiedName(range.MultirangeTypeName);
             var name = parts.Count > 0 ? parts[^1] : RangeTypeOptionsDefinition.DefaultMultirangeName(type.Name ?? string.Empty);
             var schema = parts.Count > 1 ? parts[^2] : type.SchemaName ?? "public";
-            if (string.Equals(referenceParts[^1], name, StringComparison.OrdinalIgnoreCase)
-                && (string.Equals(referenceSchema, schema, StringComparison.OrdinalIgnoreCase)
-                    || (referenceParts.Length == 1 && string.Equals(schema, "public", StringComparison.OrdinalIgnoreCase))))
+            if (PgProj.Parser.SqlIdentifiers.NameComparer.Equals(referenceParts[^1], name)
+                && (PgProj.Parser.SqlIdentifiers.NameComparer.Equals(referenceSchema, schema)
+                    || (referenceParts.Length == 1 && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(schema, "public"))))
             {
                 return type;
             }
