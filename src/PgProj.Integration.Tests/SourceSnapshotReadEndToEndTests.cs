@@ -41,16 +41,18 @@ public sealed class SourceSnapshotReadEndToEndTests
             // So a change to it goes through at once, not after the whole read.
             await ExecuteAsync(source, "SET lock_timeout = '5s'; ALTER TABLE public.a ADD COLUMN extra int;");
             Assert.AreEqual("1", await ScalarTextAsync(source, "SELECT count(*) FROM pg_catalog.pg_attribute WHERE attrelid = 'public.a'::regclass AND attname = 'extra'"));
-        });
+        },
+        // The change committed while the read went on is detected (G-413): the lock was not the only thing the ALTER TABLE did.
+        finish: AssertTheSourceChangedAsync);
     }
 
     [TestMethod]
-    public async Task AChangeCommittedOnTheSourceDuringTheReadIsNotHalfSeen()
+    public async Task AChangeCommittedOnTheSourceDuringTheReadIsReportedNotHalfSeen()
     {
         await WhileTheSourceReadWaitsAsync("g404c", async (source, _) =>
         {
             // A column and a policy that uses it, in one transaction. The table was read before it, the policies are read after: a read that saw the policy and
-            // not the column would describe a state the source was never in. The read sees neither.
+            // not the column would describe a state the source was never in. The read sees neither (the snapshot), and the run says the source changed (G-413).
             await ExecuteAsync(
                 source,
                 """
@@ -61,7 +63,8 @@ public sealed class SourceSnapshotReadEndToEndTests
                 COMMIT;
                 """);
             Assert.AreEqual("1", await ScalarTextAsync(source, "SELECT count(*) FROM pg_catalog.pg_policy WHERE polname = 'a_x'"));
-        });
+        },
+        finish: AssertTheSourceChangedAsync);
     }
 
     [TestMethod]
@@ -131,6 +134,191 @@ public sealed class SourceSnapshotReadEndToEndTests
         }
     }
 
+    [TestMethod]
+    public async Task AViewAlteredAndATableAddedDuringTheReadIsReportedAsTheSourceChanging()
+    {
+        await WhileTheSourceReadWaitsAsync(
+            "g413v",
+            async (source, _) =>
+            {
+                await ExecuteAsync(source, "SET lock_timeout = '5s'; CREATE OR REPLACE VIEW public.v AS SELECT id, n, n + 1 AS next FROM public.a; CREATE TABLE public.added (id int);");
+            },
+            finish: AssertTheSourceChangedAsync);
+    }
+
+    [TestMethod]
+    public async Task AViewDroppedDuringTheReadIsReportedAsTheSourceChanging()
+    {
+        await WhileTheSourceReadWaitsAsync(
+            "g413d",
+            async (source, _) =>
+            {
+                await ExecuteAsync(source, "SET lock_timeout = '5s'; DROP VIEW public.v;");
+            },
+            finish: AssertTheSourceChangedAsync);
+    }
+
+    [TestMethod]
+    public async Task AnObjectDroppedWhileALaterStepPrintsItIsReportedAsTheSourceChanging()
+    {
+        // The policy is read after the wait, in a step of its own: its table is dropped before then, so printing its qualification (pg_get_expr) reads a catalog
+        // that no longer has the table. Whatever the server or the read does then (an empty text, an error), the run says the source changed.
+        await WhileTheSourceReadWaitsAsync(
+            "g413p",
+            async (source, _) =>
+            {
+                await ExecuteAsync(source, "SET lock_timeout = '5s'; DROP TABLE public.pol;");
+            },
+            finish: AssertTheSourceChangedAsync,
+            schema: Schema + "CREATE TABLE public.pol (id int); ALTER TABLE public.pol ENABLE ROW LEVEL SECURITY; CREATE POLICY pol_p ON public.pol USING (id > 0);");
+    }
+
+    [TestMethod]
+    public async Task AnalyzeAndVacuumDuringTheReadAreNotAChange()
+    {
+        // The source is quiet as far as its definitions go: statistics, page counts, and frozen rows change in place, with no new row version. (Not public.late: the test holds it.)
+        await WhileTheSourceReadWaitsAsync("g413q", async (source, _) =>
+        {
+            await ExecuteAsync(source, "INSERT INTO public.a (id) SELECT g FROM generate_series(1, 500) g");
+            await ExecuteAsync(source, "ANALYZE public.a");
+            await ExecuteAsync(source, "VACUUM public.a");
+            await ExecuteAsync(source, "VACUUM (FREEZE, ANALYZE) public.a");
+            await ExecuteAsync(source, "VACUUM pg_catalog.pg_class");
+            await ExecuteAsync(source, "VACUUM pg_catalog.pg_attribute");
+        });
+    }
+
+    [TestMethod]
+    public async Task FreezingTheCatalogsAndAnalyzingEverythingIsNotAChange()
+    {
+        // VACUUM (FREEZE) freezes the catalogs' rows and ANALYZE updates their statistics; neither gives a row a new xmin. The exporting transaction is open
+        // throughout, and must not pin a buffer an aggressive VACUUM needs (it would wait for it: BufferPin), which the statement bound below catches.
+        var databaseName = await CreateDatabaseAsync("g413f");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            await ExecuteAsync(connectionString, Schema);
+            await ExecuteAsync(connectionString, "INSERT INTO public.a (id) SELECT g FROM generate_series(1, 2000) g");
+            var cancellationToken = TestContext.CancellationToken;
+            await using var exporter = await OpenAsync(connectionString);
+            await using var reader = await OpenAsync(connectionString);
+            await using var snapshot = await PgProj.Core.LiveReadSnapshot.ExportAsync(exporter, cancellationToken);
+
+            foreach (var statement in new[]
+            {
+                "ANALYZE",
+                "VACUUM",
+                "VACUUM (FREEZE, ANALYZE)",
+                "VACUUM (FREEZE) pg_catalog.pg_class",
+                "VACUUM (FREEZE) pg_catalog.pg_attribute",
+                "VACUUM (FREEZE) pg_catalog.pg_proc",
+                "VACUUM (FREEZE) pg_catalog.pg_type",
+                "VACUUM (FREEZE) pg_catalog.pg_constraint",
+                "VACUUM (FREEZE) pg_catalog.pg_trigger",
+                "VACUUM (FREEZE) pg_catalog.pg_depend",
+                "VACUUM (FREEZE) pg_catalog.pg_index",
+            })
+            {
+                var running = ExecuteAsync(connectionString, statement);
+                await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(10), cancellationToken));
+                if (!running.IsCompleted)
+                {
+                    var waiting = await ScalarTextAsync(connectionString, "SELECT coalesce(string_agg(wait_event_type || '/' || wait_event || ': ' || left(query, 40), ', '), '') FROM pg_catalog.pg_stat_activity WHERE datname = current_database() AND wait_event IS NOT NULL AND state = 'active'");
+                    Assert.Fail($"{statement} did not finish in 10 s; waiting: {waiting}");
+                }
+
+                await running;
+            }
+
+            await snapshot.VerifyUnchangedAsync(reader, cancellationToken);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+        }
+    }
+
+    [TestMethod]
+    public async Task ATemporaryTableAnotherSessionMakesDuringTheReadIsNotAChange()
+    {
+        await WhileTheSourceReadWaitsAsync("g413t", async (source, _) =>
+        {
+            await using var session = new NpgsqlConnection(source);
+            await session.OpenAsync(TestContext.CancellationToken);
+            await using var command = new NpgsqlCommand("CREATE TEMP TABLE scratch (id int PRIMARY KEY, note text); CREATE TEMP VIEW scratch_v AS SELECT id FROM scratch; DROP TABLE scratch CASCADE;", session);
+            await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        });
+    }
+
+    [TestMethod]
+    public async Task BuildAndPublishFromASourceThatChangedDuringTheReadFailAsTheCompareDoes()
+    {
+        var changeIt = async (string source, int _) => await ExecuteAsync(source, "SET lock_timeout = '5s'; ALTER TABLE public.a ADD COLUMN extra int;");
+
+        await WhileTheSourceReadWaitsAsync(
+            "g413b",
+            (source, _, _) => new PgProjEngine().BuildAsync(new BuildRequest { SourceConnectionString = source }, TestContext.CancellationToken),
+            changeIt,
+            async build =>
+            {
+                var result = await build;
+                Assert.AreEqual(BuildStatus.ConnectionFailed, result.Status, result.Message);
+                Assert.AreEqual(PgProj.Core.SourceChangedException.Describe(), result.Message);
+            });
+
+        await WhileTheSourceReadWaitsAsync(
+            "g413u",
+            (source, target, lockTimeout) => new PgProjEngine().PublishAsync(
+                new PublishRequest { SourceConnectionString = source, TargetConnectionString = target, LockTimeout = lockTimeout, Mode = PublishMode.Execute },
+                TestContext.CancellationToken),
+            changeIt,
+            async publish =>
+            {
+                var result = await publish;
+                Assert.AreEqual(PublishStatus.ConnectionFailed, result.Status, result.Message);
+                Assert.AreEqual(PgProj.Core.SourceChangedException.Describe(), result.Message);
+            });
+    }
+
+    [TestMethod]
+    public async Task AReadThatFailedWhileTheCatalogsChangedIsExplainedAndOneThatFailedOnAQuietSourceIsNot()
+    {
+        var databaseName = await CreateDatabaseAsync("g413e");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            await ExecuteAsync(connectionString, Schema);
+            var cancellationToken = TestContext.CancellationToken;
+            await using var exporter = await OpenAsync(connectionString);
+            await using var reader = await OpenAsync(connectionString);
+            await using var snapshot = await PgProj.Core.LiveReadSnapshot.ExportAsync(exporter, cancellationToken);
+            var failure = new InvalidOperationException("could not open relation with OID 16385");
+
+            // Quiet: the failure is not the source's change, so it is not explained as one, and the check passes.
+            Assert.IsNull(await snapshot.ExplainAsync(reader, failure, cancellationToken));
+            await snapshot.VerifyUnchangedAsync(reader, cancellationToken);
+
+            await ExecuteAsync(connectionString, "CREATE TABLE public.changed (id int)");
+
+            var explained = await snapshot.ExplainAsync(reader, failure, cancellationToken);
+            Assert.IsNotNull(explained);
+            Assert.AreSame(failure, explained.InnerException);
+            CollectionAssert.Contains(explained.ChangedCatalogs.ToArray(), "pg_class");
+            await Assert.ThrowsExactlyAsync<PgProj.Core.SourceChangedException>(() => snapshot.VerifyUnchangedAsync(reader, cancellationToken));
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+        }
+    }
+
+    private static async Task AssertTheSourceChangedAsync(Task<CompareResult> comparison)
+    {
+        var result = await comparison;
+        Assert.AreEqual(CompareStatus.ConnectionFailed, result.Status, result.Message);
+        Assert.AreEqual(PgProj.Core.SourceChangedException.Describe(), result.Message);
+    }
+
     private static async Task<NpgsqlConnection> OpenAsync(string connectionString)
     {
         var connection = new NpgsqlConnection(connectionString);
@@ -176,22 +364,46 @@ public sealed class SourceSnapshotReadEndToEndTests
     /// session's process id. Then it releases the lock and checks how the comparison ended: by default, that it found nothing to do (the read describes the
     /// source as it was when it started), otherwise with <paramref name="finish"/>. Either way no session of the read is left busy or in a transaction.
     /// </summary>
-    private async Task WhileTheSourceReadWaitsAsync(
+    private Task WhileTheSourceReadWaitsAsync(
         string prefix,
         Func<string, int, Task> during,
         CancellationToken? cancellationToken = null,
         Func<Task<CompareResult>, Task>? finish = null,
-        string lockTimeout = "60s")
+        string lockTimeout = "60s",
+        string? schema = null)
+        => WhileTheSourceReadWaitsAsync(
+            prefix,
+            (source, target, timeout) => new PgProjEngine().CompareAsync(
+                new CompareRequest
+                {
+                    ProjectFilePath = Path.Combine(Path.GetTempPath(), $"pgproj-{prefix}-none", "pgproj.json"),
+                    SourceConnectionString = source,
+                    TargetConnectionString = target,
+                    LockTimeout = timeout,
+                },
+                cancellationToken ?? TestContext.CancellationToken),
+            during,
+            finish ?? FoundNothingAsync,
+            lockTimeout,
+            schema);
+
+    /// <summary>The same for any run <paramref name="start"/> begins (compare, publish, build): <paramref name="finish"/> checks how it ended.</summary>
+    private async Task WhileTheSourceReadWaitsAsync<TResult>(
+        string prefix,
+        Func<string, string, string, Task<TResult>> start,
+        Func<string, int, Task> during,
+        Func<Task<TResult>, Task> finish,
+        string lockTimeout = "60s",
+        string? schema = null)
     {
         var sourceName = await CreateDatabaseAsync(prefix + "_src");
         var targetName = await CreateDatabaseAsync(prefix + "_tgt");
-        var directory = Path.Combine(Path.GetTempPath(), $"pgproj-{prefix}-{Guid.NewGuid():N}");
         try
         {
             var source = ConnectionStringFor(sourceName);
             var target = ConnectionStringFor(targetName);
-            await ExecuteAsync(source, Schema);
-            await ExecuteAsync(target, Schema);
+            await ExecuteAsync(source, schema ?? Schema);
+            await ExecuteAsync(target, schema ?? Schema);
 
             await using var holder = new NpgsqlConnection(source);
             await holder.OpenAsync(TestContext.CancellationToken);
@@ -200,17 +412,9 @@ public sealed class SourceSnapshotReadEndToEndTests
                 await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
             }
 
-            var comparison = new PgProjEngine().CompareAsync(
-                new CompareRequest
-                {
-                    ProjectFilePath = Path.Combine(directory, "none", "pgproj.json"),
-                    SourceConnectionString = source,
-                    TargetConnectionString = target,
-                    LockTimeout = lockTimeout,
-                },
-                cancellationToken ?? TestContext.CancellationToken);
+            var run = start(source, target, lockTimeout);
 
-            var readerPid = await WaitForTheReadToWaitAsync(source, holder.ProcessID, comparison);
+            var readerPid = await WaitForTheReadToWaitAsync(source, holder.ProcessID, run);
             try
             {
                 await during(source, readerPid);
@@ -221,7 +425,7 @@ public sealed class SourceSnapshotReadEndToEndTests
                 await release.ExecuteNonQueryAsync(TestContext.CancellationToken);
             }
 
-            await (finish ?? FoundNothingAsync)(comparison.WaitAsync(RunBound, TestContext.CancellationToken));
+            await finish(run.WaitAsync(RunBound, TestContext.CancellationToken));
 
             // Nothing of the read is left: no session of it runs a statement, waits, or holds a transaction open (the exporting one included).
             Assert.AreEqual(
@@ -233,7 +437,6 @@ public sealed class SourceSnapshotReadEndToEndTests
         {
             await DropDatabaseAsync(sourceName);
             await DropDatabaseAsync(targetName);
-            TryDeleteDirectory(directory);
         }
     }
 
@@ -247,15 +450,15 @@ public sealed class SourceSnapshotReadEndToEndTests
     }
 
     /// <summary>The process id of the session that waits for a lock on the source, other than <paramref name="holderPid"/>, once there is one.</summary>
-    private static async Task<int> WaitForTheReadToWaitAsync(string source, int holderPid, Task<CompareResult> comparison)
+    private static async Task<int> WaitForTheReadToWaitAsync(string source, int holderPid, Task comparison)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (DateTime.UtcNow < deadline)
         {
             if (comparison.IsCompleted)
             {
-                var finished = await comparison;
-                Assert.Fail($"The comparison ended before it waited for the lock on public.late: {finished.Status} {finished.Message}");
+                await comparison;
+                Assert.Fail("The run ended before it waited for the lock on public.late.");
             }
 
             var pid = await ScalarTextAsync(

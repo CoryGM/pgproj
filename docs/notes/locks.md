@@ -86,9 +86,39 @@ exports a snapshot (`pg_export_snapshot()`) in a read-only transaction that take
 connection string, reads each kind of object (the tables, the constraints, the views, the triggers, ...) in a short read-only transaction that imports
 it. A lock the read takes lasts as long as reading that kind of object, well under a second on a database of 2,000 tables, not the whole read, so an
 `ALTER TABLE` on the source waits for one step at most. A change committed on the source during the read is not seen: the read describes the source as it
-was when it began. As with `pg_dump`, an object dropped or altered on the source in the middle of the read can still trouble it, since the functions that
-print a definition read the catalog as it is now: the read can fail with the server's error (`could not open relation with OID ...`), or describe that
-object as it now is. Run it again. Each short transaction waits at most the lock timeout, as above.
+was when it began. Each short transaction waits at most the lock timeout, as above.
+
+### A source that changes while it is read
+
+The snapshot does not reach everything. The functions that print a definition (`pg_get_viewdef`, `pg_get_triggerdef`, `pg_get_ruledef`,
+`pg_get_indexdef`, ...) read the catalog as it is now, not as the snapshot sees it, so a view, trigger, rule, or table dropped or altered on the source in the
+middle of the read could leave a mix of two states, or fail the read with the server's error (`could not open relation with OID ...`, `cache lookup failed ...`).
+`pg_dump` has the same limit and does not notice it. pgproj does: as the snapshot is exported it takes a fingerprint of the catalogs the read describes
+(`pg_namespace`, `pg_class`, `pg_attribute`, `pg_attrdef`, `pg_constraint`, `pg_index`, `pg_inherits`, `pg_partitioned_table`, `pg_sequence`, `pg_trigger`,
+`pg_rewrite`, `pg_policy`, `pg_proc`, `pg_type`, `pg_enum`, `pg_range`, `pg_statistic_ext`, `pg_publication` with its tables and schemas, `pg_collation`,
+`pg_operator`, `pg_cast`, `pg_aggregate`, `pg_event_trigger`, `pg_default_acl`, `pg_ts_config`, `pg_ts_dict`, the foreign-data catalogs, `pg_extension` and
+what belongs to an extension: for each, how many rows it has and the sum of the `xmin` of its rows, which any committed change moves), and takes it again
+with a statement of its own when the read is over. If they differ, the run stops, before anything is compared, written, or changed:
+
+```
+Diff failed: the source database changed while it was read, so what was read could mix two states of it. Run it again.
+```
+
+A read that failed with a server error while the fingerprints differ is reported with the same message (the server's error is kept inside it), and one
+that failed with the catalogs unchanged is reported as it is. The status is `ConnectionFailed` (`connectionFailed` in the JSON: the source could not be
+read) for `build`, `diff`, and `publish`, in the command line and in the library, and the exit code is `1`; there is no status of its own. The check costs
+two statements of about 20 ms each on a database of 2,000 tables and 10,000 relations, against a read of about 4 seconds.
+
+What it does not do:
+
+- **It is conservative.** Any committed change to those catalogs counts, also one the snapshot would have read consistently and one that changes no
+  definition: a `GRANT` or `REVOKE` (they rewrite the object's row), and `TRUNCATE`, `VACUUM FULL`, `CLUSTER`, and `REINDEX` (they give a table or index a new
+  file). Run it again; on a source that is being migrated, wait for the migration. `ANALYZE`, `VACUUM` (`FREEZE` too), autovacuum, and the temporary tables
+  other sessions make and drop change none of it.
+- **It cannot see what it does not fingerprint:** comments, dependencies other than an extension's members, statistics, a sequence's value, and cluster-wide
+  objects (roles, tablespaces), none of which the read prints with a function that reads the catalog as it is now.
+- **It compares two moments, not the way between them:** an object dropped and made again is a change (a new row), but a change made and undone inside one
+  transaction, or never committed, is not.
 
 ## `--concurrently`
 

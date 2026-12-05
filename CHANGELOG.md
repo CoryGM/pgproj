@@ -46,6 +46,15 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   consistent state, a snapshot one connection exports, but each kind of object is now read in a short transaction of its own on a second connection, so a
   lock lasts that step only (well under a second on a database of 2,000 tables). The read opens two connections to the source instead of one. See
   [Reading the database](docs/notes/locks.md#reading-the-database).
+- **A source database that changes while it is read is detected:** `diff`, `publish`, and `build` with `--source-connection` (and the library's requests with
+  a `SourceConnectionString`) read the source as of one moment, but the server functions that print a view, a trigger, a rule, or an index read it as it is
+  now, so an object dropped or altered on the source in the middle of the read could be described as it now is beside the rest as it was, or fail the read with
+  an obscure server error (`could not open relation with OID ...`). `pgproj` now compares a fingerprint of the source's schema when the read begins with one
+  when it ends, and a source that changed stops the run with "the source database changed while it was read, so what was read could mix two states of it. Run
+  it again." (status `ConnectionFailed`, exit code `1`; nothing is compared, written, or changed). A read that failed with a server error while the source
+  changed says the same. `ANALYZE`, `VACUUM`, autovacuum, and other sessions' temporary tables are not a change; a `GRANT`, `TRUNCATE`, `VACUUM FULL`, `CLUSTER`,
+  or `REINDEX` on the source during the read is (run it again). The check takes about 20 ms twice, on a read of several seconds. See
+  [A source that changes while it is read](docs/notes/locks.md#a-source-that-changes-while-it-is-read).
 - **`publish --execute` runs every deploy script `build` accepts:** it runs the script one statement at a time, and three valid pre- or post-deploy
   scripts were cut in the wrong place, so a fragment reached the server and the publish rolled back: a block comment holding another (PostgreSQL nests
   them), a dollar-quoted body whose tag has a non-ASCII letter (`$é$`), and a script or `:r`-included file whose last statement had no `;`, which ran

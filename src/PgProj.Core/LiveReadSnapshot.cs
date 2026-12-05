@@ -18,11 +18,18 @@ public sealed class LiveReadSnapshot : IAsyncDisposable
     private readonly NpgsqlTransaction _exporting;
     private bool _disposed;
 
-    private LiveReadSnapshot(NpgsqlTransaction exporting, string id)
+    private LiveReadSnapshot(NpgsqlTransaction exporting, string id, IReadOnlyList<string> fingerprint)
     {
         _exporting = exporting;
         Id = id;
+        Fingerprint = fingerprint;
     }
+
+    /// <summary>
+    /// The fingerprint of the catalogs the read describes (<see cref="LiveReadFingerprint"/>) in the state the snapshot holds (G-413), taken in the exporting
+    /// transaction right after the export. <see cref="VerifyUnchangedAsync"/> compares it with the catalogs as they are when the read is over.
+    /// </summary>
+    internal IReadOnlyList<string> Fingerprint { get; }
 
     /// <summary>The exported snapshot's identifier, as <c>SET TRANSACTION SNAPSHOT</c> takes it.</summary>
     public string Id { get; }
@@ -32,7 +39,7 @@ public sealed class LiveReadSnapshot : IAsyncDisposable
 
     /// <summary>
     /// Opens a <c>REPEATABLE READ</c>, <c>READ ONLY</c> transaction on <paramref name="exporter"/> and exports its snapshot. <paramref name="exporter"/> is used for
-    /// nothing else until this is disposed, which rolls the transaction back.
+    /// nothing else (it also takes the catalogs' fingerprint, G-413) until this is disposed, which rolls the transaction back.
     /// </summary>
     public static async Task<LiveReadSnapshot> ExportAsync(NpgsqlConnection exporter, CancellationToken cancellationToken)
     {
@@ -44,7 +51,18 @@ public sealed class LiveReadSnapshot : IAsyncDisposable
             await using var command = new NpgsqlCommand("SET TRANSACTION READ ONLY; SELECT pg_catalog.pg_export_snapshot();", exporter, transaction);
             var id = (string?)await command.ExecuteScalarAsync(cancellationToken)
                 ?? throw new InvalidOperationException("pg_export_snapshot() returned no snapshot.");
-            return new LiveReadSnapshot(transaction, id);
+
+            // The catalogs as the snapshot holds them (G-413), read in this transaction, which sees nothing newer.
+            var fingerprint = await LiveReadFingerprint.TakeAsync(exporter, cancellationToken);
+
+            // The fingerprint's finished query would stay open as the transaction's last portal, still pinning the catalog pages it scanned last for as long as the
+            // transaction lasts, which makes an aggressive VACUUM (an anti-wraparound autovacuum, VACUUM FREEZE) wait for it (BufferPin). Any later statement ends it.
+            await using (var release = new NpgsqlCommand("SELECT 1", exporter, transaction))
+            {
+                await release.ExecuteScalarAsync(cancellationToken);
+            }
+
+            return new LiveReadSnapshot(transaction, id, fingerprint);
         }
         catch
         {
@@ -90,6 +108,48 @@ public sealed class LiveReadSnapshot : IAsyncDisposable
         finally
         {
             await transaction.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Checks that the source did not change while it was read (G-413): takes the fingerprint of its catalogs again on <paramref name="connection"/> with a
+    /// statement of its own, outside any snapshot transaction (the read's connection, once the read is over, not in a transaction), and compares it with the one the
+    /// snapshot was exported with. A server function that prints a definition reads the catalog as it is now, not as the snapshot sees it, so a change committed
+    /// in between can leave the read a mix of two states.
+    /// </summary>
+    /// <exception cref="SourceChangedException">The catalogs differ.</exception>
+    public async Task VerifyUnchangedAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var changed = LiveReadFingerprint.Differences(Fingerprint, await LiveReadFingerprint.TakeAsync(connection, cancellationToken));
+        if (changed.Count > 0)
+        {
+            throw new SourceChangedException(changed, null);
+        }
+    }
+
+    /// <summary>
+    /// For a read that failed with <paramref name="failure"/>: the same check as <see cref="VerifyUnchangedAsync"/>, returning a <see cref="SourceChangedException"/>
+    /// (with the failure inside it) when the catalogs changed, since a server error such as <c>could not open relation with OID</c> or <c>cache lookup failed</c> is then
+    /// the change's doing, and null when they did not (or cannot be looked at, the connection having broken), so the failure is reported as it is.
+    /// </summary>
+    public async Task<SourceChangedException?> ExplainAsync(NpgsqlConnection connection, Exception failure, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(failure);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        try
+        {
+            var changed = LiveReadFingerprint.Differences(Fingerprint, await LiveReadFingerprint.TakeAsync(connection, cancellationToken));
+            return changed.Count > 0 ? new SourceChangedException(changed, failure) : null;
+        }
+        catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
+        {
+            // The connection broke or is not usable: the read's own error is the one to report.
+            return null;
         }
     }
 

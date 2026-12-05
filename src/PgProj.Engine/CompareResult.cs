@@ -23,7 +23,7 @@ public enum CompareStatus
     /// <summary>The request cannot be run as it stands (no target connection string, a bad one, the source being the target, <c>--tenants</c> on a project without tenants, a tenant query that returns bad rows): <see cref="CompareResult.Message"/> says why.</summary>
     Refused,
 
-    /// <summary>A database could not be connected to: <see cref="CompareResult.Message"/> is what the driver said.</summary>
+    /// <summary>A database could not be connected to: <see cref="CompareResult.Message"/> is what the driver said. Also a source database (<see cref="CompareRequest.SourceConnectionString"/>) that changed while it was read (G-413): the message says to run it again.</summary>
     ConnectionFailed,
 
     /// <summary>

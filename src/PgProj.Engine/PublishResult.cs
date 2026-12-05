@@ -26,7 +26,7 @@ public enum PublishStatus
     /// </summary>
     Refused,
 
-    /// <summary>A database could not be connected to: <see cref="PublishResult.Message"/> is what the driver said.</summary>
+    /// <summary>A database could not be connected to: <see cref="PublishResult.Message"/> is what the driver said. Also a source database (<see cref="PublishRequest.SourceConnectionString"/>) that changed while it was read (G-413): the message says to run it again.</summary>
     ConnectionFailed,
 
     /// <summary>

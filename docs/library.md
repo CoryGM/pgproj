@@ -157,7 +157,7 @@ if (check.Status == DocumentCheckStatus.Succeeded)
 transactions, and scaffolded in memory, as `pgproj init` would write it, and that is built in place of the project's files, so the model and the diagnostics describe the database
 and say whether what `init` writes builds. Nothing is written. The files are named `source:/...`, and `Source` says which database was read. A project, when the
 request names one, still supplies `schemas`, `searchPath`, and the `exclude*` settings; it is optional, and a project with tenants is `Refused`, as is a malformed
-connection string. A server that cannot be reached is `ConnectionFailed`; a read that waited out its lock timeout behind a table another session holds is `Locked`, its `Message` naming the
+connection string. A server that cannot be reached is `ConnectionFailed`, and so is a source that changed while it was read (its `Message` says to run it again, [Reading the database](notes/locks.md#a-source-that-changes-while-it-is-read)); a read that waited out its lock timeout behind a table another session holds is `Locked`, its `Message` naming the
 table ([Reading the database](notes/locks.md#reading-the-database)). A build never connects to a target.
 
 ```csharp

@@ -490,7 +490,8 @@ pgproj about --target-connection "Host=localhost;Database=app;Username=postgres"
 [workflow 3](../README.md#3-promote-one-database-to-another) and the full guide, [Promoting between environments](notes/promoting-environments.md). The rules, in short:
 
 - **The target is the only database changed.** The source is read in one consistent snapshot, in short read-only transactions that hold no
-  lock for the whole read ([Reading the database](notes/locks.md#reading-the-database)), and must not be the target (the same host, port, and database, or the same server
+  lock for the whole read ([Reading the database](notes/locks.md#reading-the-database)); a source that changes while it is read fails the run with exit code `1` and "the source
+  database changed while it was read ... Run it again" ([details](notes/locks.md#a-source-that-changes-while-it-is-read)), and it must not be the target (the same host, port, and database, or the same server
   reached under another name, is refused). Every check `publish` makes runs against the target.
 - **The direction is stated**: the first line of output is `Source A -> Target B`. `diff` marks `+` for the source only, `-` for the target only, `~` for both with a difference;
   what only the target has is dropped by `publish`, which needs `--allow-destructive`. `--format json` names both databases.

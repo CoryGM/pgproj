@@ -92,6 +92,11 @@ public sealed partial class PgProjEngine
         {
             return EngineMasking.Build(new BuildResult { Status = BuildStatus.Locked, Message = exception.Message });
         }
+        catch (SourceChangedException exception)
+        {
+            // A source that changed while it was read (G-413) ends as a failed read does: the source database could not be read.
+            return EngineMasking.Build(new BuildResult { Status = BuildStatus.ConnectionFailed, Message = exception.Message });
+        }
         catch (Npgsql.NpgsqlException exception)
         {
             return EngineMasking.Build(new BuildResult { Status = BuildStatus.ConnectionFailed, Message = exception.Message });

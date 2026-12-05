@@ -123,11 +123,30 @@ internal sealed class SourceProject
         await using (var snapshot = await LiveReadSnapshot.ExportAsync(connection, cancellationToken))
         await using (var reader = await LiveComparison.OpenConnectionAsync(sourceConnectionString, cancellationToken))
         {
-            scaffold = await live.Loader.ScaffoldAsync(
-                reader,
-                cancellationToken,
-                new ScaffoldOptions(includeSchemas, null, excludeGrants, excludeRoleMemberships, excludeOwners, CaseSensitivePaths: false),
-                snapshot);
+            try
+            {
+                scaffold = await live.Loader.ScaffoldAsync(
+                    reader,
+                    cancellationToken,
+                    new ScaffoldOptions(includeSchemas, null, excludeGrants, excludeRoleMemberships, excludeOwners, CaseSensitivePaths: false),
+                    snapshot);
+
+                // The functions that print a definition read the catalog as it is now, not as the snapshot sees it (G-413): if the source's catalogs are not what the
+                // snapshot held, what was read can mix two states.
+                await snapshot.VerifyUnchangedAsync(reader, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not (OperationCanceledException or LiveReadLockedException or SourceChangedException))
+            {
+                // A read that failed because an object it was printing was dropped or altered (could not open relation with OID, cache lookup failed, a definition
+                // that came back empty) is reported as the change; a failure with the catalogs unchanged is a real one and is reported as it is.
+                var changed = await snapshot.ExplainAsync(reader, exception, cancellationToken);
+                if (changed is null)
+                {
+                    throw;
+                }
+
+                throw changed;
+            }
         }
 
         progress?.Report(new EngineEvent(EngineEventKind.SourceRead, null, stopwatch.ElapsedMilliseconds, $"Read the source and grouped it into {scaffold.Files.Count} file(s) in {stopwatch.ElapsedMilliseconds} ms."));

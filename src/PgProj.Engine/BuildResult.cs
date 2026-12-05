@@ -27,7 +27,7 @@ public enum BuildStatus
     /// </summary>
     Refused,
 
-    /// <summary>The source database (<see cref="BuildRequest.SourceConnectionString"/>) could not be reached (G-318): <see cref="BuildResult.Message"/> is the driver's error.</summary>
+    /// <summary>The source database (<see cref="BuildRequest.SourceConnectionString"/>) could not be reached (G-318): <see cref="BuildResult.Message"/> is the driver's error. Also a source that changed while it was read (G-413): the message says to run it again.</summary>
     ConnectionFailed,
 
     /// <summary>

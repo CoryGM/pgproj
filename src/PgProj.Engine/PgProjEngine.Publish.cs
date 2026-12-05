@@ -74,6 +74,11 @@ public sealed partial class PgProjEngine
         {
             return Stopped(state, PublishStatus.Locked, CompareStatus.Locked, exception.Message);
         }
+        catch (SourceChangedException exception)
+        {
+            // A source that changed while it was read (G-413) ends as a failed read does: the source database could not be read.
+            return Stopped(state, PublishStatus.ConnectionFailed, CompareStatus.ConnectionFailed, exception.Message);
+        }
         catch (NpgsqlException exception) when (state.Connecting)
         {
             return Stopped(state, PublishStatus.ConnectionFailed, CompareStatus.ConnectionFailed, exception.Message);
