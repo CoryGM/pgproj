@@ -178,8 +178,10 @@ internal sealed class SemanticGraphPass
         {
             foreach (var sequence in model.Sequences.Values)
             {
-                if (!string.IsNullOrWhiteSpace(sequence.OwnedByTable)
-                    && string.Equals(sequence.OwnedByTable.Trim(), tableNode.Key, StringComparison.Ordinal))
+                // An owner written without its schema is the table the search path finds (ResolvedOwnedByTable, G-283); the keys compare exactly (G-411).
+                var owner = sequence.ResolvedOwnedByTable ?? sequence.OwnedByTable;
+                if (!string.IsNullOrWhiteSpace(owner)
+                    && string.Equals(owner.Trim(), tableNode.Key, StringComparison.Ordinal))
                 {
                     yield return sequence.Key;
                 }

@@ -87,6 +87,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   to lower case (`'public.Cfg'` is `public.cfg`), a quoted part keeps its case, and the name is matched exactly, so a configuration whose name differs only in
   letter case is no longer tied by mistake. A name without a schema is found along the `searchPath`. (Writing the name in lower case without quotes, or
   creating the configuration in a pre-deploy script, was the workaround.)
+- **A sequence `OWNED BY` a column written without its schema is tied to its table:** `ALTER SEQUENCE s OWNED BY t.id` or `OWNED BY "T".id` did not make the
+  sequence part of its table's order (only `OWNED BY public."T".id` did), so pgproj's ordering did not know the sequence belongs to the table. No failed
+  `publish` was found from this. The owner is now the table the `searchPath` finds, whichever way it is written, and the names compare exactly, so `t`
+  and `"T"` are told apart. (Writing the owner with its schema was the workaround.)
 - **A sequence that is not on the search path is reported by `build`:** `DEFAULT nextval('q')`, where `q` is in a schema that is not on the project's
   `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
   rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now
