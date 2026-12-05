@@ -80,4 +80,19 @@ public sealed class ConstraintSemanticsTests
 
     private static DatabaseModel BuildModel(string sql)
         => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
+
+    [TestMethod]
+    public void AnExclusionWheresComparisonFormIsOneForEverySpellingAndAnotherForAnotherPredicate()
+    {
+        // G-366: parentheses, spacing, and the ::text PostgreSQL gives a string constant are not in the comparison form.
+        static string? Form(string where)
+            => new SemanticPipeline().Execute([new PgQueryParser().Parse($"CREATE TABLE public.t (id int, s text, CONSTRAINT t_ex EXCLUDE USING btree (id WITH =) WHERE ({where}));")])
+                .Constraints.Values.Single(static c => c.Name == "t_ex").NormalizedExclusionPredicateExpression;
+
+        Assert.IsNotNull(Form("s = 'live'"));
+        Assert.AreEqual(Form("(s = 'live')"), Form("s = 'live'::text"));
+        Assert.AreEqual(Form("id>0"), Form("(id > 0)"));
+        Assert.AreNotEqual(Form("s = 'live'"), Form("s = 'Live'"));
+        Assert.AreNotEqual(Form("id > 0"), Form("id >= 0"));
+    }
 }

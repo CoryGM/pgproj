@@ -58,7 +58,7 @@ internal static class TypeStatementReader
             if (column.TryGetProperty("typeName", out var typeNameElement))
             {
                 var typeParts = ReadNameParts(typeNameElement, "names");
-                baseType = typeParts.Count == 0 ? null : string.Join('.', typeParts);
+                baseType = typeParts.Count == 0 ? null : SqlIdentifiers.JoinKey(typeParts);
             }
 
             var details = ColumnTypeDetailsReader.Read(column);
@@ -208,7 +208,7 @@ internal static class TypeStatementReader
             {
                 var parts = ReadNameParts(typeName, "names");
                 var details = ColumnTypeDetailsReader.ReadTypeName(typeName);
-                return parts.Count == 0 ? null : new CompositeFieldTypeNode("subtype", string.Join('.', parts), details.Modifiers, details.ArrayDimensions, details.IntervalFields);
+                return parts.Count == 0 ? null : new CompositeFieldTypeNode("subtype", SqlIdentifiers.JoinKey(parts), details.Modifiers, details.ArrayDimensions, details.IntervalFields);
             }
         }
 
@@ -307,11 +307,12 @@ internal static class TypeStatementReader
         if (element.TryGetProperty("typeName", out var typeNameElement))
         {
             var typeParts = ReadNameParts(typeNameElement, "names");
-            baseType = typeParts.Count == 0 ? null : string.Join('.', typeParts);
+            baseType = typeParts.Count == 0 ? null : SqlIdentifiers.JoinKey(typeParts);
         }
 
         var typeDetails = ColumnTypeDetailsReader.Read(element);
         string? rawDefaultExpression = null;
+        string? defaultExpressionAst = null;
         var isNotNull = false;
         var checkConstraints = new List<DomainCheckConstraintNode>();
 
@@ -331,6 +332,7 @@ internal static class TypeStatementReader
                 switch (ReadDirectString(constraint, "contype"))
                 {
                     case "CONSTR_DEFAULT":
+                        defaultExpressionAst = constraint.TryGetProperty("raw_expr", out var defaultTree) ? defaultTree.GetRawText() : null;
                         rawDefaultExpression = (location >= 0 ? ConstraintIndexTextReader.TryReadDefaultExpression(statementSql, location) : null)
                             ?? (constraint.TryGetProperty("raw_expr", out var defaultExprElement) ? PgQueryParser.ReadExpressionText(statementSql, statementOffset, defaultExprElement) : null);
                         break;
@@ -359,6 +361,7 @@ internal static class TypeStatementReader
             BaseTypeArrayDimensions = typeDetails.ArrayDimensions,
             BaseTypeIntervalFields = typeDetails.IntervalFields,
             RawDefaultExpression = rawDefaultExpression,
+            DefaultExpressionAst = defaultExpressionAst,
             IsNotNull = isNotNull,
             CheckConstraints = checkConstraints,
             CollationName = ReadCollationName(element),
@@ -483,7 +486,7 @@ internal static class TypeStatementReader
         }
 
         var parts = ReadNameParts(clause, "collname");
-        return parts.Count == 0 ? null : string.Join('.', parts);
+        return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
     }
 
     private static List<string> ReadNameParts(JsonElement element, string propertyName)

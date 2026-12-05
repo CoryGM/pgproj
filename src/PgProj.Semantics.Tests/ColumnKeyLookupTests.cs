@@ -13,8 +13,8 @@ public sealed class ColumnKeyLookupTests
     [TestMethod]
     public void TheLookupFindsWhatAScanOfEveryColumnFinds()
     {
-        // Arrange: a quoted table named "s.t" whose column's table-qualified name (s.t.c) is the key of s.t's column, declared first, and the
-        // other way round for "u.v"; the same column name in several tables; a table with no schema written.
+        // Arrange: a quoted table named "s.t" whose column's table-qualified name ("s.t".c, quoted since G-376) looks like the key of s.t's column, declared
+        // first, and the other way round for "u.v"; the same column name in several tables; a table with no schema written.
         var model = Build(
             """
             CREATE SCHEMA s;
@@ -28,8 +28,8 @@ public sealed class ColumnKeyLookupTests
             """);
         var lookup = new ColumnKeyLookup(model);
         var columns = model.Tables.Values.SelectMany(static table => table.Columns).ToArray();
-        var references = columns.SelectMany(static column => new[] { column.Key, $"{column.TableName}.{column.Name}", column.Name })
-            .Concat(["s.t.c", "u.v.c", "public.plain.Mixed", "plain.mixed", "missing", "s.missing.c"])
+        var references = columns.SelectMany(static column => new[] { column.Key, $"{column.TableName}.{column.Name}", DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name), column.Name })
+            .Concat(["s.t.c", "u.v.c", "\"s.t\".c", "public.plain.Mixed", "plain.mixed", "missing", "s.missing.c"])
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
@@ -38,9 +38,9 @@ public sealed class ColumnKeyLookupTests
             // Act
             var found = lookup.Find(reference);
 
-            // Assert: the scan the passes made before.
+            // Assert: the scan the passes made before, with a table-qualified name written as a key writes it (G-376).
             var scanned = columns.FirstOrDefault(column => string.Equals(column.Key, reference, StringComparison.Ordinal)
-                || string.Equals(column.TableName is null ? column.Name : $"{column.TableName}.{column.Name}", reference, StringComparison.Ordinal));
+                || string.Equals(DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name), reference, StringComparison.Ordinal));
             Assert.AreSame(scanned, found, reference);
             Assert.AreSame(columns.FirstOrDefault(column => string.Equals(column.Key, reference, StringComparison.Ordinal)), lookup.FindByKey(reference), reference);
         }

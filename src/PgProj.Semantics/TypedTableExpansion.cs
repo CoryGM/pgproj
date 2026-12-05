@@ -24,7 +24,7 @@ internal static class TypedTableExpansion
         var composites = trees
             .SelectMany(static tree => tree.Nodes.OfType<TypeNode>())
             .Where(static type => string.Equals(type.Form, "composite", StringComparison.OrdinalIgnoreCase) && type.Name is not null)
-            .GroupBy(static type => DatabaseModel.CreateKey(type.SchemaName, type.Name!), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(static type => DatabaseModel.CreateKey(type.SchemaName, type.Name!), PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToDictionary(static group => group.Key, static group => group.First(), PgProj.Parser.SqlIdentifiers.NameComparer);
 
         var problems = new List<(string Message, SemanticLocation? Location)>();

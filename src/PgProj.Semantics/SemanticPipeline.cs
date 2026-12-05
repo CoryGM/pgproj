@@ -9,6 +9,8 @@ public sealed class SemanticPipeline
     private readonly PartitionColumnInheritancePass _partitionColumnInheritancePass = new();
     private readonly TableInheritancePass _tableInheritancePass = new();
     private readonly ForeignTableCheckPass _foreignTableCheckPass = new();
+    private readonly PublicationRowFilterCheckPass _publicationRowFilterCheckPass = new();
+    private readonly PublicationReplicaIdentityCheckPass _publicationReplicaIdentityCheckPass = new();
     private readonly InheritedColumnDefaultPass _inheritedColumnDefaultPass = new();
     private readonly ConstraintPass _constraintPass = new();
     private readonly ExpressionMappingPass _expressionMappingPass = new();
@@ -26,6 +28,7 @@ public sealed class SemanticPipeline
     private readonly ProcedureIdentityPass _procedureIdentityPass = new();
     private readonly SemanticDiffNormalizationPass _semanticDiffNormalizationPass = new();
     private readonly DependencyPass _dependencyPass = new();
+    private readonly CollationSourcePass _collationSourcePass = new();
     private readonly SemanticBinder _semanticBinder = new();
     private readonly TypeResolutionPass _typeResolutionPass = new();
     private readonly FunctionSignatureValidationPass _functionSignatureValidationPass = new();
@@ -96,6 +99,7 @@ public sealed class SemanticPipeline
         model = _tableInheritancePass.Execute(model);
         model = _inheritedColumnDefaultPass.Execute(model);
         model = _constraintPass.Execute(model, trees);
+        model = _collationSourcePass.Execute(model);
         model = _dependencyPass.Execute(model, trees);
         model = _validationPass.Execute(model);
         model = _expressionMappingPass.Execute(model);
@@ -117,6 +121,10 @@ public sealed class SemanticPipeline
         _functionSignatureValidationPass.Execute(model);
         // What PostgreSQL refuses on a foreign table (G-133), reported here.
         _foreignTableCheckPass.Execute(model);
+        // What PostgreSQL refuses in a publication's row filter (G-398), reported here.
+        _publicationRowFilterCheckPass.Execute(model);
+        // A row filter on a column outside the replica identity (G-402), reported here.
+        _publicationReplicaIdentityCheckPass.Execute(model);
         _semanticCyclePass.Execute(model);
         _semanticGraphPass.Execute(model);
         _semanticCycleExplanationPass.Execute(model);

@@ -77,6 +77,11 @@ public sealed partial class PgQueryParser
             return RenderNullTest(nullTest);
         }
 
+        if (RenderOtherExpression(element) is { } other)
+        {
+            return other;
+        }
+
         if (TryGetDirectProperty(element, "SubLink", out _))
         {
             return element.GetRawText();
@@ -117,65 +122,6 @@ public sealed partial class PgQueryParser
             : string.Join(' ', nestedValues);
     }
 
-    private static string RenderAExpr(JsonElement aExpr)
-    {
-        var opName = TryGetQualifiedNameFromDirectProperty(aExpr, "name") ?? string.Empty;
-        var kind = TryGetDirectStringProperty(aExpr, "kind") ?? string.Empty;
-        var hasLeft = TryGetDirectProperty(aExpr, "lexpr", out var lexpr);
-        var hasRight = TryGetDirectProperty(aExpr, "rexpr", out var rexpr);
-
-        if ((string.Equals(kind, "AEXPR_BETWEEN", StringComparison.Ordinal)
-                || string.Equals(kind, "AEXPR_NOT_BETWEEN", StringComparison.Ordinal))
-            && hasLeft && hasRight && rexpr.ValueKind == JsonValueKind.Array)
-        {
-            var bounds = rexpr.EnumerateArray().Select(RenderSqlFragment).ToArray();
-            if (bounds.Length == 2)
-            {
-                var notText = kind.Contains("NOT", StringComparison.Ordinal) ? "NOT " : string.Empty;
-                return $"{RenderSqlFragment(lexpr)} {notText}BETWEEN {bounds[0]} AND {bounds[1]}";
-            }
-        }
-
-        if (hasLeft && hasRight)
-        {
-            return $"{RenderSqlFragment(lexpr)} {opName} {RenderSqlFragment(rexpr)}";
-        }
-
-        if (hasRight)
-        {
-            return $"{opName} {RenderSqlFragment(rexpr)}";
-        }
-
-        if (hasLeft)
-        {
-            return $"{RenderSqlFragment(lexpr)} {opName}";
-        }
-
-        return opName;
-    }
-
-    private static string RenderBoolExpr(JsonElement boolExpr)
-    {
-        var boolOp = TryGetDirectStringProperty(boolExpr, "boolop") ?? string.Empty;
-        if (!TryGetDirectProperty(boolExpr, "args", out var args) || args.ValueKind != JsonValueKind.Array)
-        {
-            return string.Empty;
-        }
-
-        var rendered = args.EnumerateArray()
-            .Select(RenderSqlFragment)
-            .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .ToArray();
-
-        return boolOp switch
-        {
-            "AND_EXPR" => string.Join(" AND ", rendered),
-            "OR_EXPR" => string.Join(" OR ", rendered),
-            "NOT_EXPR" => rendered.Length > 0 ? $"NOT {rendered[0]}" : "NOT",
-            _ => string.Join(' ', rendered),
-        };
-    }
-
     private static string RenderAConst(JsonElement aConst)
     {
         if (TryGetDirectProperty(aConst, "isnull", out _))
@@ -200,6 +146,11 @@ public sealed partial class PgQueryParser
             return TryGetDirectProperty(boolval, "boolval", out var innerBool) && innerBool.ValueKind == JsonValueKind.True
                 ? "true"
                 : "false";
+        }
+
+        if (TryGetDirectProperty(aConst, "bsval", out var bsval) && TryGetDirectStringProperty(bsval, "bsval") is { Length: > 1 } bits)
+        {
+            return $"{char.ToUpperInvariant(bits[0])}'{bits[1..]}'";
         }
 
         if (TryGetDirectProperty(aConst, "sval", out var sval))
@@ -241,35 +192,6 @@ public sealed partial class PgQueryParser
         }
 
         return parts.Count == 0 ? null : string.Join('.', parts);
-    }
-
-    private static string RenderTypeCast(JsonElement typeCast)
-    {
-        var argText = TryGetDirectProperty(typeCast, "arg", out var arg) ? RenderSqlFragment(arg) : string.Empty;
-        var typeText = TryGetDirectProperty(typeCast, "typeName", out var typeName)
-            ? RenderQuotedName(typeName, "names", SqlIdentifiers.QuotePlain)
-            : null;
-
-        return string.IsNullOrEmpty(typeText) ? argText : $"{argText}::{typeText}";
-    }
-
-    private static string RenderFuncCall(JsonElement funcCall)
-    {
-        var name = RenderQuotedName(funcCall, "funcname", SqlIdentifiers.QuotePlain) ?? string.Empty;
-        var args = TryGetDirectProperty(funcCall, "args", out var argsElement) && argsElement.ValueKind == JsonValueKind.Array
-            ? string.Join(", ", argsElement.EnumerateArray().Select(RenderSqlFragment))
-            : string.Empty;
-
-        return $"{name}({args})";
-    }
-
-    private static string RenderNullTest(JsonElement nullTest)
-    {
-        var argText = TryGetDirectProperty(nullTest, "arg", out var arg) ? RenderSqlFragment(arg) : string.Empty;
-        var testType = TryGetDirectStringProperty(nullTest, "nulltesttype") ?? "IS_NULL";
-        return string.Equals(testType, "IS_NOT_NULL", StringComparison.Ordinal)
-            ? $"{argText} IS NOT NULL"
-            : $"{argText} IS NULL";
     }
 
     private static string? TryRenderDirectSqlProperty(JsonElement element, string propertyName)

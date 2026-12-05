@@ -27,8 +27,14 @@ public enum BuildStatus
     /// </summary>
     Refused,
 
-    /// <summary>The source database (<see cref="BuildRequest.SourceConnectionString"/>) could not be reached (G-318): <see cref="BuildResult.Message"/> is the driver's error.</summary>
+    /// <summary>The source database (<see cref="BuildRequest.SourceConnectionString"/>) could not be reached (G-318): <see cref="BuildResult.Message"/> is the driver's error. Also a source that changed while it was read (G-413): the message says to run it again.</summary>
     ConnectionFailed,
+
+    /// <summary>
+    /// Reading the source database (<see cref="BuildRequest.SourceConnectionString"/>) waited out its lock timeout behind a table another session holds
+    /// (G-399): nothing was built. <see cref="BuildResult.Message"/> names the tables; running it again once the lock is released can succeed.
+    /// </summary>
+    Locked,
 }
 
 /// <summary>

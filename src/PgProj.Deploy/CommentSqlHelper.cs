@@ -78,8 +78,10 @@ internal static class CommentSqlHelper
 
     private static string FormatPartitionName(string key)
     {
-        var dot = key.IndexOf('.', StringComparison.Ordinal);
-        return dot < 0 ? FormatQualifiedName(null, key) : FormatQualifiedName(key[..dot], key[(dot + 1)..]);
+        // A key quotes a name with a dot in it (G-376): it is split at the first dot outside quotes.
+        return PgProj.Parser.SqlIdentifiers.TrySplitFirstKeyPart(key, out var schema, out var rest)
+            ? FormatQualifiedName(schema, PgProj.Parser.SqlIdentifiers.Unquote(rest))
+            : FormatQualifiedName(null, schema);
     }
 
     /// <summary><c>ALTER TABLE t { ENABLE | DISABLE | ENABLE REPLICA | ENABLE ALWAYS } RULE name</c> (G-257).</summary>

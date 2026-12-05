@@ -16,6 +16,21 @@ public sealed record RoutineParameter(
     public string? WrittenDataType { get; init; }
 
     /// <summary>
+    /// pg_query's tree for <see cref="DefaultExpression"/>, so what the default names (a function, a cast's type, an operator, a collation) can be read
+    /// from it (G-370): PostgreSQL resolves a parameter's default when the routine is created. Null when there is no default. Not compared, and not in
+    /// <c>--dump-model</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DefaultExpressionAst { get; init; }
+
+    /// <summary>
+    /// The default as PostgreSQL prints it (<c>to_tsvector('app.cfg'::regconfig, 'a'::text)</c>), or null when there is none or it was not rendered (G-387). Set
+    /// during <c>diff</c>/<c>publish</c> by <c>ServerRoutineParameterDefaultRenderer</c>, on both sides together, with <see cref="RoutineSignature.HasServerRenderedDefaults"/>.
+    /// Comparison only: <see cref="DefaultExpression"/> is what is deployed.
+    /// </summary>
+    public string? ServerRenderedDefault { get; init; }
+
+    /// <summary>
     /// An argument of the routine: not an <c>OUT</c> parameter and not a <c>RETURNS TABLE</c> column (mode <c>TABLE</c>, G-198), which are part of
     /// the result. Only arguments identify an overload and are written in <c>DROP</c>, <c>COMMENT</c>, <c>OWNER</c>, and <c>GRANT</c>.
     /// </summary>
@@ -49,7 +64,7 @@ public sealed record RoutineSetting(string Name, IReadOnlyList<string> Values, b
 
     // A custom setting's name is dotted (myapp.tenant); each part is a name of its own.
     private string RenderName()
-        => string.Join(".", Name.Split('.').Select(SqlIdentifiers.QuotePlain));
+        => string.Join(".", SqlIdentifiers.SplitKey(Name).Select(SqlIdentifiers.QuotePlain));
 }
 
 /// <summary>
@@ -59,6 +74,12 @@ public sealed record RoutineSetting(string Name, IReadOnlyList<string> Values, b
 public sealed record RoutineSignature
 {
     public IReadOnlyList<RoutineParameter> Parameters { get; init; } = [];
+
+    /// <summary>
+    /// Whether the server rendered every parameter default of this signature into <see cref="RoutineParameter.ServerRenderedDefault"/> (G-387). The
+    /// renderings are compared only when both sides have them; otherwise the defaults are compared in their canonical form.
+    /// </summary>
+    public bool HasServerRenderedDefaults { get; init; }
 
     public string? ReturnType { get; init; }
 
@@ -130,7 +151,7 @@ public sealed record RoutineSignature
 
     /// <summary>The <c>SUPPORT</c> clause to deploy: as written, or built from <see cref="SupportFunction"/>.</summary>
     public string? RenderSupportClause()
-        => WrittenSupportClause ?? (SupportFunction is null ? null : "SUPPORT " + string.Join(".", SupportFunction.Split('.').Select(SqlIdentifiers.QuoteName)));
+        => WrittenSupportClause ?? (SupportFunction is null ? null : "SUPPORT " + string.Join(".", SqlIdentifiers.SplitKey(SupportFunction).Select(SqlIdentifiers.QuoteName)));
 
     /// <summary>The <c>TRANSFORM</c> clause to deploy: as written, or built from <see cref="TransformTypes"/>.</summary>
     public string? RenderTransformClause()

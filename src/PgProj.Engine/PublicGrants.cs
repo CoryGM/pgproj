@@ -196,7 +196,7 @@ internal static class PublicGrants
 
         if (objectKey.StartsWith("all functions in schema:", StringComparison.Ordinal))
         {
-            return live.Functions.Values.Any(function => InSchema(function.SchemaName));
+            return live.Functions.Values.Any(function => InSchema(function.SchemaName)) || live.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName));
         }
 
         if (grant.ObjectName is null)
@@ -211,7 +211,9 @@ internal static class PublicGrants
             _ when objectKey.StartsWith("sequence:", StringComparison.Ordinal) => live.Sequences.ContainsKey(Key()),
             _ when objectKey.StartsWith("type:", StringComparison.Ordinal) => live.Types.ContainsKey(Key()),
             _ when objectKey.StartsWith("function:", StringComparison.Ordinal)
-                => live.Functions.Values.Any(function => InSchema(function.SchemaName) && GrantExpansion.RoutineObjectName(function) == grant.ObjectName),
+                // An aggregate is granted as a function (G-400).
+                => live.Functions.Values.Any(function => InSchema(function.SchemaName) && GrantExpansion.RoutineObjectName(function) == grant.ObjectName)
+                   || live.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName) && GrantExpansion.RoutineObjectName(aggregate) == grant.ObjectName),
             _ when objectKey.StartsWith("procedure:", StringComparison.Ordinal)
                 => live.Procedures.Values.Any(procedure => InSchema(procedure.SchemaName) && GrantExpansion.RoutineObjectName(procedure) == grant.ObjectName),
             _ => false,

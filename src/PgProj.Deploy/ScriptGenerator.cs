@@ -30,14 +30,18 @@ public sealed partial class ScriptGenerator
                     && (change.OldNode is not TypeDefinition oldType || AlterOperation.ExtensionAlterStatements(oldType, newType).Count == 0)))
             .ToArray();
         var removedChanges = changes.Removed.Where(static change => !IsColumnChange(change.Node)).ToArray();
+        // The columns whose collation changed, from the column changes, for the table's alter to write (G-356).
+        var recollatedColumns = ColumnCollationChanges.ByTable(changes.Modified);
+        // The kinds of the types each side's columns are of, for the moves PostgreSQL has no cast for, which go through text (G-389).
+        var textCasts = ColumnTextCasts.From(changes, graph);
 
         // A collation that something uses cannot be dropped to be created again (PostgreSQL refuses), so a change to one in use is not carried out (G-148).
         var changedCollationsInUse = FindChangedObjectsInUse(modifiedChanges, graph);
 
         // An enum type that loses or reorders a label under table columns is rebuilt under them instead (G-191); what else uses one keeps it refused.
         // typeSwaps holds the composite types rebuilt the same way too (G-119), below.
-        var swapRefusals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var typeSwaps = FindEnumSwaps(changedCollationsInUse, modifiedChanges, graph, swapRefusals);
+        var swapRefusals = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var typeSwaps = FindEnumSwaps(changedCollationsInUse, modifiedChanges, graph, swapRefusals, textCasts);
         foreach (var (key, users) in changedCollationsInUse)
         {
             if (!typeSwaps.ContainsKey(key))
@@ -48,13 +52,24 @@ public sealed partial class ScriptGenerator
 
         // A composite type that retypes a field under table columns is rebuilt under them the same way (G-119); one that cannot be is refused, naming why.
         var compositeRefusals = new List<SqlOperation>();
-        var compositeSwaps = FindCompositeSwaps(modifiedChanges, graph, compositeRefusals);
+        var compositeSwaps = FindCompositeSwaps(modifiedChanges, graph, compositeRefusals, textCasts);
         operations.AddRange(compositeRefusals);
-        var refusedComposites = compositeRefusals.Select(static operation => operation.NodeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var refusedComposites = compositeRefusals.Select(static operation => operation.NodeId).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var (key, swap) in compositeSwaps)
         {
             typeSwaps[key] = swap;
         }
+
+        // The columns an enum's rebuild moves straight to the new type the project gives them (G-389), and those a rebuild drops (G-393), by table: the table's
+        // alter leaves their type alone, and does not drop them again.
+        var swappedColumns = typeSwaps.Values
+            .SelectMany(static swap => swap.Columns)
+            .Where(static column => column.MovedToType is not null || column.Dropped)
+            .GroupBy(static column => DatabaseModel.CreateKey(column.SchemaName, column.TableName), PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ToDictionary(
+                static group => group.Key,
+                static group => (IReadOnlySet<string>)group.Select(static column => column.ColumnName).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer),
+                PgProj.Parser.SqlIdentifiers.NameComparer);
 
         modifiedChanges = modifiedChanges
             .Where(change => (!changedCollationsInUse.ContainsKey(change.NodeId) || typeSwaps.ContainsKey(change.NodeId)) && !refusedComposites.Contains(change.NodeId))
@@ -73,7 +88,7 @@ public sealed partial class ScriptGenerator
         // A base type the script drops, to remove it or to create it again, is dropped with CASCADE, which takes its support functions with it (G-267): they are not
         // dropped on their own, and those of a type created again are created again before it.
         var cascadedFunctions = FindCascadedSupportFunctions(removedChanges, modifiedChanges, graph);
-        var supportReasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var supportReasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var rebuilt in modifiedChanges.Where(static change => change.NewNode is TypeDefinition { IsBaseType: true } && IsDropAndRecreateObject(change)))
         {
             foreach (var node in graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && IsOwnSupportFunction(node.SemanticNode, (TypeDefinition)rebuilt.NewNode)))
@@ -101,8 +116,8 @@ public sealed partial class ScriptGenerator
             .Where(change => change.NewNode is FunctionDefinition or ProcedureDefinition or OperatorDefinition or AggregateDefinition && IsDropAndRecreate(change, replaceInPlace))
             .Select(static change => change.NodeId)
             .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable));
-        var forcedRebuilds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, recollatedColumns, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable));
+        var forcedRebuilds = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var detaches = new List<SqlOperation>();
         var reattaches = new List<SqlOperation>();
         foreach (var (key, reason) in rebuilds.Reasons)
@@ -149,36 +164,11 @@ public sealed partial class ScriptGenerator
             }
         }
 
-        // A materialized view is dropped to be changed, and its indexes go with it, so each one the project keeps is dropped explicitly first and created
-        // again after the view (G-171); left alone, the next publish would have to add them.
-        var indexReasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var viewChange in modifiedChanges.Where(change => change.NewNode is ViewDefinition { IsMaterialized: true } && !IsCommentOnlyChange<ViewDefinition>(change, nameof(ViewDefinition.Comment))))
-        {
-            foreach (var dependent in graph.GetDependents(viewChange.NodeId))
-            {
-                if (dependent.SemanticNode is not IndexDefinition index
-                    || !graph.IsTargetNode(dependent.NodeId)
-                    || addedByNodeId.ContainsKey(dependent.NodeId)
-                    || removedByNodeId.ContainsKey(dependent.NodeId)
-                    || !forcedRebuilds.Add(dependent.NodeId))
-                {
-                    continue;
-                }
-
-                indexReasons[dependent.NodeId] = $"its materialized view {viewChange.NodeId} is dropped and created again";
-                if (!modifiedByNodeId.ContainsKey(dependent.NodeId))
-                {
-                    modifiedByNodeId[dependent.NodeId] = new ModifiedChange
-                    {
-                        NodeId = dependent.NodeId,
-                        NodeKind = ChangeRecord.MapKind(index),
-                        OldNode = index,
-                        NewNode = index,
-                        Details = [],
-                    };
-                }
-            }
-        }
+        // A view dropped to be created again takes its triggers and rules with it, and a materialized view its indexes and extended statistics, so each one the
+        // project keeps is dropped explicitly first and created again after the view (G-171, G-367): a materialized view changed, a view whose columns change
+        // (G-104), and one rebuilt around a change (G-103) alike; left alone, the next publish would have to add them.
+        var indexReasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var viewDependentEdges = AddRebuiltViewDependents(graph, modifiedChanges, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
 
         // A check or an index with a predicate or expression on a swapped column compares it with the old type's labels, so it is dropped before the swap
         // and created again after (G-191); a plain index or key moves with the column.
@@ -208,7 +198,7 @@ public sealed partial class ScriptGenerator
 
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
         // for one), so the order drops it first and creates it after the routine anyway.
-        if (droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines))
+        if ((droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines)) || viewDependentEdges)
         {
             orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         }
@@ -257,12 +247,22 @@ public sealed partial class ScriptGenerator
                 }
             }
         }
+
+        // A primary key, unique constraint, or unique index dropped to be created again cannot be dropped while a foreign key references it (PostgreSQL refuses,
+        // 2BP01): each foreign key the project keeps on it is dropped first and added again after it, as the project writes it (G-368). One the project removes
+        // is dropped before it anyway, since the live model's foreign key depends on it.
+        if (AddReferencingForeignKeyRebuilds(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons,
+                key => forcedRebuilds.Contains(key.NodeId) || IsDropAndRecreate(key, replaceInPlace)))
+        {
+            orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
+        }
+
         bool Recreates(ModifiedChange change) => forcedRebuilds.Contains(change.NodeId) || typeSwaps.ContainsKey(change.NodeId) || supportReasons.ContainsKey(change.NodeId) || IsDropAndRecreate(change, replaceInPlace);
         string? DropReason(string nodeId)
-            => forcedRebuilds.Contains(nodeId) ? $"{nodeId} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
+            => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
         string? CreateReason(string nodeId)
-            => forcedRebuilds.Contains(nodeId) ? $"{nodeId} is recreated; it was dropped above because {RebuildReason(nodeId)}."
-                : supportReasons.TryGetValue(nodeId, out var supportReason) ? $"{nodeId} is recreated: {supportReason}." : null;
+            => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is recreated; it was dropped above because {RebuildReason(nodeId)}."
+                : supportReasons.TryGetValue(nodeId, out var supportReason) ? $"{DatabaseModel.ShownKey(nodeId)} is recreated: {supportReason}." : null;
         string RebuildReason(string nodeId) => rebuilds.Reasons.TryGetValue(nodeId, out var reason) ? reason : indexReasons[nodeId];
 
         // Defaults and domain CHECKs are detached before anything is dropped and put back once everything has been created (G-105).
@@ -368,7 +368,7 @@ public sealed partial class ScriptGenerator
                 }
                 else
                 {
-                    AddModifiedOperations(operations, modified, replaceInPlace);
+                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
                 }
             }
         }
@@ -403,7 +403,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            AddModifiedOperations(operations, modified, replaceInPlace);
+            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
         }
 
         AddUnorderedOperations(operations, removedChanges.Where(change => !cascadedFunctions.Contains(change.NodeId)), orderedNodeIdSet, static removedChange => new DropOperation
@@ -420,8 +420,30 @@ public sealed partial class ScriptGenerator
 
         return new OperationBatch
         {
-            Operations = AppendInternalTriggerStates(DeferSequenceOwnership(BreakViewCycles(operations, graph)), changes, graph),
+            Operations = MarkSchemaElements(AppendInternalTriggerStates(DeferSequenceOwnership(BreakViewCycles(operations, graph)), changes, graph), graph),
         };
+    }
+
+    /// <summary>
+    /// Marks each statement that creates or changes an object written as an element of <c>CREATE SCHEMA s</c> (G-415), so it runs with <c>s</c> first on the
+    /// search path, where <c>build</c> resolved the names it writes; a drop names its object in full and is left alone.
+    /// </summary>
+    private static List<SqlOperation> MarkSchemaElements(List<SqlOperation> operations, DependencyGraph graph)
+    {
+        for (var index = 0; index < operations.Count; index++)
+        {
+            var operation = operations[index];
+            if (operation is not DropOperation
+                && operation.SchemaElementOf is null
+                && graph.IsTargetNode(operation.NodeId)
+                && graph.Nodes.TryGetValue(operation.NodeId, out var node)
+                && SchemaElementSearchPath.SchemaOf(node.SemanticNode) is { } schema)
+            {
+                operations[index] = operation with { SchemaElementOf = schema };
+            }
+        }
+
+        return operations;
     }
 
     /// <summary>
@@ -436,8 +458,35 @@ public sealed partial class ScriptGenerator
             .Concat(changes.Modified
                 .Where(static modified => modified.NewNode is TableDefinition && modified.Details.Any(static detail => detail.PropertyName == nameof(TableDefinition.InternalTriggerState)))
                 .Select(static modified => (modified.NodeId, modified.NodeKind, Table: (TableDefinition)modified.NewNode)))
-            .ToArray();
-        if (tables.Length == 0)
+            .ToList();
+
+        // A foreign key created again (around its key, G-368, or for a change of its own) comes with new internal triggers, enabled, on both of its tables: a table
+        // whose internal triggers the project keeps disabled gets its state written again.
+        foreach (var foreignKey in operations.OfType<CreateOperation>().Select(static create => create.Node).Where(IsForeignKey).Cast<ConstraintDefinition>())
+        {
+            foreach (var (schemaName, tableName) in new[]
+            {
+                (foreignKey.SchemaName, foreignKey.TableName),
+                (foreignKey.ForeignKeyReferencedSchemaName ?? foreignKey.SchemaName, foreignKey.ForeignKeyReferencedTable),
+            })
+            {
+                if (string.IsNullOrWhiteSpace(tableName))
+                {
+                    continue;
+                }
+
+                var tableKey = DatabaseModel.CreateKey(schemaName, tableName);
+                if (graph.IsTargetNode(tableKey)
+                    && graph.Nodes.TryGetValue(tableKey, out var tableNode)
+                    && tableNode.SemanticNode is TableDefinition { InternalTriggerState: "DISABLE" } table
+                    && !tables.Any(entry => string.Equals(entry.NodeId, tableKey, StringComparison.Ordinal)))
+                {
+                    tables.Add((tableKey, ChangeRecord.MapKind(table), table));
+                }
+            }
+        }
+
+        if (tables.Count == 0)
         {
             return operations;
         }
@@ -478,7 +527,8 @@ public sealed partial class ScriptGenerator
         {
             TableDefinition or ViewDefinition => "table",
             SequenceDefinition => "sequence",
-            FunctionDefinition => "function",
+            // An aggregate is granted as a function (G-400).
+            FunctionDefinition or AggregateDefinition => "function",
             ProcedureDefinition => "procedure",
             TypeDefinition type when !SqlOperation.IsExtension(type) => "type",
             _ => null,
@@ -500,13 +550,13 @@ public sealed partial class ScriptGenerator
             .Where(static operation => operation.NodeKind is not (ChangeNodeKind.Grant or ChangeNodeKind.Owner))
             .Select(static operation => operation.NodeId)
             .Concat(operations.OfType<EnumSwapRenameOperation>().Select(static operation => operation.NodeId))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         if (dropped.Count == 0)
         {
             return operations;
         }
 
-        var regranted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var regranted = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var result = new List<SqlOperation>(operations.Count);
         foreach (var operation in operations)
         {
@@ -620,7 +670,7 @@ public sealed partial class ScriptGenerator
     private static HashSet<string> FindDeferredRemovals(DependencyGraph graph, IEnumerable<string> removedIds, IReadOnlySet<string> orderedNodeIds)
     {
         var removed = removedIds.Where(orderedNodeIds.Contains).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var deferred = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var deferred = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var pending = new Queue<string>();
 
         foreach (var removedId in removed)
@@ -765,7 +815,13 @@ public sealed partial class ScriptGenerator
     /// modified grant is redeployed as REVOKE-then-GRANT (see <see cref="AddModifiedGrantOperations"/>).
     /// All other kinds keep the existing alter path.
     /// </summary>
-    private static void AddModifiedOperations(ICollection<SqlOperation> operations, ModifiedChange modified, IReadOnlySet<string> replaceInPlace)
+    private static void AddModifiedOperations(
+        ICollection<SqlOperation> operations,
+        ModifiedChange modified,
+        IReadOnlySet<string> replaceInPlace,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
+        ColumnTextCasts textCasts,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> swappedColumns)
     {
         if (replaceInPlace.Contains(modified.NodeId))
         {
@@ -818,11 +874,30 @@ public sealed partial class ScriptGenerator
             return;
         }
 
+        var compositeMoves = modified.NewNode is TableDefinition movedTable && modified.OldNode is TableDefinition fromTable
+            ? textCasts.CompositeMovesOf(fromTable, movedTable)
+            : CompositeColumnMove.Empty;
+        // A move from one composite type to another that pgproj cannot rebuild by field name is refused before anything runs, saying why (G-395).
+        foreach (var (column, move) in compositeMoves.Where(static pair => pair.Value.Problem is not null).OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            operations.Add(new BlockedOperation
+            {
+                NodeId = modified.NodeId,
+                NodeKind = modified.NodeKind,
+                Message = $"The column {modified.NodeId}.{column} moves from the composite type {move.OldTypeName} to {move.NewTypeName}, which pgproj rebuilds by field name; "
+                    + $"it cannot here: {move.Problem}. Change the column by hand (ALTER TABLE ... ALTER COLUMN ... TYPE ... USING ...), or keep its type.",
+            });
+        }
+
         operations.Add(new AlterOperation
         {
             NodeId = modified.NodeId,
             NodeKind = modified.NodeKind,
             Change = modified,
+            RecollatedColumns = modified.NewNode is TableDefinition table ? ColumnCollationChanges.Of(recollatedColumns, table) : ColumnCollationChanges.Empty,
+            TextCastColumns = modified.NewNode is TableDefinition newTable && modified.OldNode is TableDefinition oldTable ? textCasts.Of(oldTable, newTable) : ColumnTextCasts.Empty,
+            SwappedColumns = modified.NewNode is TableDefinition swappedTable ? ColumnCollationChanges.Of(swappedColumns, swappedTable) : ColumnCollationChanges.Empty,
+            CompositeMoveColumns = compositeMoves,
         });
     }
 
@@ -877,9 +952,7 @@ public sealed partial class ScriptGenerator
         var columnRenames = modified.OldNode is ViewDefinition { IsMaterialized: false } renamedOld && modified.NewNode is ViewDefinition { IsMaterialized: false } renamedNew
             ? ViewColumnRenames.Plan(renamedOld.ServerOutputColumns, renamedNew.ServerOutputColumns) ?? []
             : [];
-        var requiresDropAndCreate = modified.OldNode is not ViewDefinition { IsMaterialized: false } oldView
-            || modified.NewNode is not ViewDefinition { IsMaterialized: false } newView
-            || (columnRenames.Count == 0 && !oldView.OutputColumnNames.SequenceEqual(newView.OutputColumnNames, StringComparer.Ordinal));
+        var requiresDropAndCreate = RequiresViewDropAndCreate(modified, columnRenames);
 
         if (requiresDropAndCreate)
         {
@@ -902,6 +975,31 @@ public sealed partial class ScriptGenerator
             PreviousColumnDefaults = requiresDropAndCreate ? null : RenamedColumnComments((modified.OldNode as ViewDefinition)?.ColumnDefaults, columnRenames),
             ViewColumnRenames = requiresDropAndCreate ? [] : columnRenames,
         });
+    }
+
+    /// <summary>
+    /// True when a modified view that is not altered in place is dropped and created again rather than replaced (G-104): a materialized view, or a view whose
+    /// output columns change in a way <c>CREATE OR REPLACE VIEW</c> cannot make and that are not only renamed (<paramref name="columnRenames"/>, G-276).
+    /// </summary>
+    private static bool RequiresViewDropAndCreate(ModifiedChange modified, IReadOnlyList<(string From, string To)> columnRenames)
+        => modified.OldNode is not ViewDefinition { IsMaterialized: false } oldView
+            || modified.NewNode is not ViewDefinition { IsMaterialized: false } newView
+            || (columnRenames.Count == 0 && !oldView.OutputColumnNames.SequenceEqual(newView.OutputColumnNames, StringComparer.Ordinal));
+
+    /// <summary>True when a modified view is dropped and created again by its own change (G-104, G-171): see <see cref="AddModifiedViewOperations"/>.</summary>
+    private static bool IsViewDroppedByItsChange(ModifiedChange modified)
+    {
+        if (modified.NewNode is ViewDefinition { IsMaterialized: true })
+        {
+            return !IsChangeOnlyTo<ViewDefinition>(modified, nameof(ViewDefinition.Comment), nameof(ViewDefinition.ColumnComments), nameof(ViewDefinition.StorageOptions), nameof(ViewDefinition.TablespaceName), nameof(ViewDefinition.AccessMethod));
+        }
+
+        if (modified.OldNode is not ViewDefinition { IsMaterialized: false } oldView || modified.NewNode is not ViewDefinition { IsMaterialized: false } newView)
+        {
+            return modified.NewNode is ViewDefinition;
+        }
+
+        return RequiresViewDropAndCreate(modified, ViewColumnRenames.Plan(oldView.ServerOutputColumns, newView.ServerOutputColumns) ?? []);
     }
 
     /// <summary>A view's column comments under the names its columns are renamed to (G-276), since a rename keeps the comment.</summary>
@@ -982,14 +1080,14 @@ public sealed partial class ScriptGenerator
         var dropped = changes
             .Where(change => (IsScriptedObject(change.NodeKind) && !HasCompatibleRoutineSignature(change)) || IsDropAndRecreateObject(change))
             .Select(static change => change.NodeId)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return changes
             .Where(change => IsScriptedObject(change.NodeKind)
                 && HasCompatibleRoutineSignature(change)
                 && (!orderedNodeIds.Contains(change.NodeId) || !graph.GetDependencies(change.NodeId).Any(dependency => dropped.Contains(dependency.NodeId))))
             .Select(static change => change.NodeId)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
     }
 
     /// <summary>
@@ -1126,8 +1224,8 @@ public sealed partial class ScriptGenerator
             && oldType.DomainBaseTypeModifiers.SequenceEqual(newType.DomainBaseTypeModifiers, StringComparer.Ordinal)
             && oldType.DomainBaseTypeArrayDimensions == newType.DomainBaseTypeArrayDimensions
             && string.Equals(oldType.DomainIntervalFields, newType.DomainIntervalFields, StringComparison.OrdinalIgnoreCase)
-            // There is no ALTER DOMAIN ... COLLATE (G-196).
-            && CollationNames.Same(oldType.DomainCollationName, newType.DomainCollationName);
+            // There is no ALTER DOMAIN ... COLLATE (G-196). Whether it changed is the diff's finding, which resolves the names in their models (G-355).
+            && !IsDomainCollationChange(modified);
     }
 
     /// <summary>

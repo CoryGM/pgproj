@@ -166,7 +166,7 @@ internal static class TextSearchSqlBuilder
 
     private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
-    private static string QuoteDotted(string name) => string.Join('.', name.Split('.').Select(Quote));
+    private static string QuoteDotted(string name) => string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(name).Select(Quote));
 
     private static string Literal(string value) => $"'{value.Replace("'", "''", StringComparison.Ordinal)}'";
 }

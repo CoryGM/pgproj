@@ -28,6 +28,10 @@ public sealed class LockWarningsTests
     [DataRow(Table + "ALTER TABLE public.t ADD CONSTRAINT t_a_ck CHECK (a > 0);", "ADD CONSTRAINT t_a_ck CHECK scans the whole table")]
     [DataRow(Table + "CREATE TABLE public.r (id int PRIMARY KEY); ALTER TABLE public.t ADD CONSTRAINT t_a_fk FOREIGN KEY (a) REFERENCES public.r;", "ADD CONSTRAINT t_a_fk FOREIGN KEY scans the whole table")]
     [DataRow(Table + "ALTER TABLE public.t ADD CONSTRAINT t_a_uq UNIQUE (a);", "ADD CONSTRAINT t_a_uq builds an index")]
+    // G-356: a collation change keeps the type, and the rows.
+    [DataRow("CREATE TABLE public.t (id int PRIMARY KEY, a int, v varchar(10), n numeric(8, 2), s text COLLATE \"C\");", "ALTER COLUMN s TYPE ... COLLATE rebuilds the indexes on the column")]
+    [DataRow("CREATE TABLE public.t (id int PRIMARY KEY, a int, v varchar(20) COLLATE \"C\", n numeric(8, 2), s text);", "ALTER COLUMN v TYPE ... COLLATE rebuilds the indexes on the column")]
+    [DataRow("CREATE TABLE public.t (id int PRIMARY KEY, a int, v varchar(10), n numeric(8, 2),\n-- @renamed-from: s\nr text COLLATE \"C\");", "ALTER COLUMN r TYPE ... COLLATE rebuilds the indexes on the column")]
     public void AChangeThatRewritesScansOrBlocksIsNamed(string projectSql, string expected)
     {
         var warnings = Find(Table, projectSql);
@@ -50,6 +54,18 @@ public sealed class LockWarningsTests
         Assert.IsEmpty(Find(Table, projectSql), LockWarnings.Describe(Find(Table, projectSql)));
     }
 
+    /// <summary>G-392: an enum's rebuild rewrites the tables of the columns of the type, not one whose column's default is all that names it.</summary>
+    [TestMethod]
+    public void AnEnumRebuildNamesTheColumnsItMovesAndNotOneWhoseDefaultNamesTheEnum()
+    {
+        const string tables = " CREATE TABLE public.t (id int, m public.mood); CREATE TABLE public.u (id int, note text DEFAULT 'sad'::public.mood);";
+
+        var warnings = Find("CREATE TYPE public.mood AS ENUM ('happy', 'sad', 'meh');" + tables, "CREATE TYPE public.mood AS ENUM ('happy', 'sad');" + tables);
+
+        StringAssert.Contains(LockWarnings.Describe(warnings), "public.t: ALTER COLUMN m TYPE (enum public.mood rebuilt)");
+        Assert.DoesNotContain("public.u", LockWarnings.Describe(warnings));
+    }
+
     [TestMethod]
     public void ANewTableIsNotNamedForItsIndexesAndConstraints()
     {
@@ -65,6 +81,23 @@ public sealed class LockWarningsTests
 
         StringAssert.Contains(LockWarnings.Describe(Find(Table + function, Table + function + "ALTER TABLE public.t ADD COLUMN b int DEFAULT public.next_code();")), "a default calling next_code(), which is volatile");
         Assert.IsEmpty(Find(Table + function, Table + function + "ALTER TABLE public.t ADD COLUMN b int DEFAULT public.fixed_code();"));
+    }
+
+    [TestMethod]
+    public void AnIndexOnOnlyAPartitionedTableIsNotNamed()
+    {
+        // G-412: it is made on the parent alone and builds nothing.
+        const string partitioned = "CREATE TABLE public.p (a int) PARTITION BY RANGE (a); CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);";
+
+        Assert.IsEmpty(Find(partitioned, partitioned + "CREATE INDEX p_a ON ONLY public.p (a);"));
+        StringAssert.Contains(LockWarnings.Describe(Find(partitioned, partitioned + "CREATE INDEX p_a ON public.p (a);")), "public.p: CREATE INDEX p_a blocks writes");
+    }
+
+    [TestMethod]
+    public void AnIndexOnOnlyAPlainTableIsStillNamed()
+    {
+        // ONLY changes nothing on a table that is not partitioned: the index is built.
+        StringAssert.Contains(LockWarnings.Describe(Find(Table, Table + "CREATE INDEX t_a ON ONLY public.t (a);")), "public.t: CREATE INDEX t_a blocks writes");
     }
 
     private static IReadOnlyList<LockWarning> Find(string liveSql, string projectSql)

@@ -14,6 +14,12 @@ public enum InitStatus
 
     /// <summary>The database could not be connected to: <see cref="InitResult.Message"/> is the driver's reason.</summary>
     ConnectionFailed,
+
+    /// <summary>
+    /// Reading the database waited out its lock timeout behind a table another session holds (G-399): nothing was scaffolded. <see cref="InitResult.Message"/>
+    /// names the tables; running it again once the lock is released can succeed.
+    /// </summary>
+    Locked,
 }
 
 /// <summary>A line the shell shows after it has written the files, in order: information, or a warning.</summary>

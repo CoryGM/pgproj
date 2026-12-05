@@ -33,9 +33,11 @@ internal static class TypeNameAliases
     };
 
     /// <summary>
-    /// The catalog name of <paramref name="name"/> (without modifiers) when it is an alias, which is a keyword and so matched without regard to
-    /// case; any other name is returned as it is, since PostgreSQL compares a type's name exactly (<c>"Mood"</c> is not <c>mood</c>, G-206).
+    /// The catalog name of <paramref name="name"/> (without modifiers) when it is an alias; any other name is returned as it is, since PostgreSQL compares a
+    /// type's name exactly (<c>"Mood"</c> is not <c>mood</c>, G-206). An alias is a keyword, which the parser has already folded to lower case, so it is matched
+    /// exactly too: a name that reaches the model with a capital (<c>"Integer"</c>, <c>"Boolean"</c>) was quoted, and is a type of that name, never the built-in
+    /// (G-362).
     /// </summary>
     public static string Canonical(string name)
-        => All.TryGetValue(name.ToLowerInvariant(), out var catalogName) ? catalogName : name;
+        => All.TryGetValue(name, out var catalogName) ? catalogName : name;
 }

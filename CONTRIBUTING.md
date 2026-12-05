@@ -152,7 +152,7 @@ Documentation must:
 
 ## 8. Code Style
 
-- Current C# conventions (the projects target .NET 10), matching the code around the change
+- Current C# conventions (the projects target .NET 10 and 11, built with the .NET 11 SDK), matching the code around the change
 - Use `var` when type is obvious
 - Prefer expression-bodied members when clear
 - Avoid excessive LINQ chaining

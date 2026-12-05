@@ -34,7 +34,7 @@ public sealed class RoutineDependentDropTests
         new("check", "s.c.c_code_check", "s.next_code(int4)", null, "routine"),
         new("index", "s.c_code_idx", "s.next_code(int4)", null, "routine"),
         new("view", "s.v", "s.next_code(int4)", null, "routine"),
-        new("policy", "s.c.p", "s.next_code(int4)", null, "routine"),
+        new("policy", "policy:s.c.p", "s.next_code(int4)", null, "routine"),
         new("domain check", "s.pos.pos_check", "s.next_code(int4)", null, "routine"),
     ];
 

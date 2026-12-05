@@ -30,6 +30,8 @@ internal sealed class DeepConstraintMappingPass
                     continue;
                 }
 
+                // An element of CREATE SCHEMA s looks in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(constraintNode);
                 var visitor = new SqlDependencyVisitor();
                 var mappedConstraint = MapConstraint(constraintNode, constraint, visitor);
                 mappedConstraint = AttachDependencies(mappedConstraint, visitor.Info);
@@ -40,6 +42,7 @@ internal sealed class DeepConstraintMappingPass
         }
 
         ResolveImplicitForeignKeyTargets(constraints, diagnostics);
+        QualifyFunctionsOfSchemaElements(constraints);
 
         return model with
         {
@@ -155,7 +158,7 @@ internal sealed class DeepConstraintMappingPass
         var referencedTables = definition.ReferencedTables;
         if (!string.IsNullOrWhiteSpace(referencedTableName))
         {
-            referencedTables = Merge(referencedTables, [ResolveTableKey(referencedSchemaName, referencedTableName)]);
+            referencedTables = Merge(referencedTables, [ResolveTableKey(referencedSchemaName, PgProj.Parser.SqlIdentifiers.KeyPart(referencedTableName))]);
         }
 
         var referencedColumns = node.ForeignKeyReferencedColumns.Count > 0
@@ -197,7 +200,7 @@ internal sealed class DeepConstraintMappingPass
             ExclusionAccessMethod = node.ExclusionAccessMethod ?? definition.ExclusionAccessMethod,
             ExclusionElements = node.ExclusionElements.Count > 0
                 ? node.ExclusionElements
-                    .Select(static element => new ConstraintExclusionElementDefinition(element.Name, element.RawExpression, element.OperatorName) { ExpressionAst = element.ExpressionAst })
+                    .Select(ConstraintExclusionElementDefinition.FromNode)
                     .ToArray()
                 : definition.ExclusionElements,
             RawExclusionPredicateExpression = node.RawExclusionPredicateExpression ?? definition.RawExclusionPredicateExpression,
@@ -297,6 +300,31 @@ internal sealed class DeepConstraintMappingPass
     private string ResolveFunctionKey(string? schemaName, string? name)
         => ResolveKey<FunctionDefinition>(name, schemaName, _model.TryGetFunction);
 
+    /// <summary>
+    /// A constraint written as an element of <c>CREATE SCHEMA s</c> calls <c>s</c>'s function when <c>s</c> has one of the name, since <c>s</c> is first on
+    /// its path (G-415); the database reads the call back qualified (<c>s.f</c>), so the name is qualified here too. Any other name is left as it was.
+    /// </summary>
+    private void QualifyFunctionsOfSchemaElements(IDictionary<string, ConstraintDefinition> constraints)
+    {
+        foreach (var key in constraints.Keys.ToArray())
+        {
+            var constraint = constraints[key];
+            if (SchemaElementSearchPath.SchemaOf(constraint) is not { } schema || constraint.ReferencedFunctions.Count == 0)
+            {
+                continue;
+            }
+
+            var functions = constraint.ReferencedFunctions
+                .Select(name => PgProj.Parser.SqlIdentifiers.FirstSeparator(name) < 0
+                    && _model.Functions.Values.Any(function => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(function.SchemaName, schema) && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(function.Name, name))
+                        ? DatabaseModel.CreateKey(schema, name)
+                        : name)
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                .ToArray();
+            constraints[key] = constraint with { ReferencedFunctions = functions };
+        }
+    }
+
     private string ResolveTypeKey(string? schemaName, string? name)
         => ResolveKey<TypeDefinition>(name, schemaName, _model.TryGetType);
 
@@ -316,7 +344,7 @@ internal sealed class DeepConstraintMappingPass
                 return column.Key;
             }
 
-            var tableQualifiedName = column.TableName is null ? column.Name : $"{column.TableName}.{column.Name}";
+            var tableQualifiedName = DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name);
             if (string.Equals(tableQualifiedName, reference, StringComparison.Ordinal))
             {
                 return column.Key;
@@ -325,7 +353,7 @@ internal sealed class DeepConstraintMappingPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(schemaName, reference);
+            var scopedReference = DatabaseModel.QualifyKey(schemaName, reference);
             foreach (var column in _model.Tables.Values.SelectMany(static table => table.Columns))
             {
                 if (string.Equals(column.Key, scopedReference, StringComparison.Ordinal))
@@ -361,7 +389,7 @@ internal sealed class DeepConstraintMappingPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static string ResolveKey<TNode>(
@@ -383,7 +411,7 @@ internal sealed class DeepConstraintMappingPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var scopedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(scopedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -391,7 +419,7 @@ internal sealed class DeepConstraintMappingPass
 
             // Unresolved: keep the schema qualifier in the placeholder (rather than the bare name) so a
             // diagnostic reporting this reference as missing can still tell which schema it named (G-83).
-            if (trimmedReference.Contains('.', StringComparison.Ordinal))
+            if (PgProj.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) >= 0)
             {
                 return trimmedReference;
             }

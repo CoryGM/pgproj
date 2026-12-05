@@ -12,26 +12,41 @@ public sealed record class CommentStatementOperation : SqlOperation
     /// <summary>The statement as pgproj generated it, without its terminating semicolon.</summary>
     public required string Statement { get; init; }
 
-    /// <summary>The tag of the <c>DO</c> block's body, which the statement (a comment's own text is dollar-quoted too) must not contain.</summary>
-    private const string BodyTag = "$pgproj_comments_only$";
+    /// <summary>The tag of the <c>DO</c> block's body, unless the statement holds it (G-379): then the first of <c>$pgproj_comments_only_1$</c>, <c>_2</c>, ... it does not hold.</summary>
+    private const string BodyTagName = "pgproj_comments_only";
 
     public override string GenerateSql()
-        => $"""
-            DO {BodyTag}
+    {
+        var bodyTag = BodyTag(Statement);
+        return $"""
+            DO {bodyTag}
             BEGIN
                 {Statement};
             EXCEPTION WHEN undefined_table OR undefined_column OR undefined_object OR undefined_function OR invalid_schema_name THEN
                 RAISE WARNING 'pgproj publish --comments-only skipped a comment: % (%)', {Quote(Head(Statement))}, SQLERRM;
             END
-            {BodyTag};
+            {bodyTag};
             """;
+    }
+
+    /// <summary>A dollar-quote tag that is not in <paramref name="statement"/>, so the comment's own text (any text at all) cannot end the <c>DO</c> body.</summary>
+    private static string BodyTag(string statement)
+    {
+        var tag = $"${BodyTagName}$";
+        for (var suffix = 1; statement.Contains(tag, StringComparison.Ordinal); suffix++)
+        {
+            tag = $"${BodyTagName}_{suffix}$";
+        }
+
+        return tag;
+    }
 
     /// <summary>The statement up to its <c>IS</c>: what the comment is on, for the warning.</summary>
     internal static string Head(string statement)
     {
         var match = System.Text.RegularExpressions.Regex.Match(statement, @"^(.*?)\s+IS\s", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         var head = (match.Success ? match.Groups[1].Value : statement).Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
-        return head.Length > 200 ? head[..200] + "..." : head;
+        return PgProj.Parser.TextClipping.Shorten(head, 200);
     }
 
     private static string Quote(string text)
@@ -74,8 +89,7 @@ public sealed record class CommentStatementOperation : SqlOperation
             }
             else if (text.StartsWith("/*", StringComparison.Ordinal))
             {
-                var end = text.IndexOf("*/", 2, StringComparison.Ordinal);
-                text = end < 0 ? string.Empty : text[(end + 2)..].TrimStart();
+                text = text[SqlStatementSplitter.BlockCommentEnd(text, 0)..].TrimStart();
             }
             else
             {

@@ -35,22 +35,22 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static void NormalizeSequenceOwners(DatabaseModel model)
     {
-        if (model.Sequences is not IDictionary<string, SequenceDefinition> sequences || !sequences.Values.Any(static sequence => sequence.OwnedByTable is { Length: > 0 } table && !table.Contains('.', StringComparison.Ordinal)))
+        if (model.Sequences is not IDictionary<string, SequenceDefinition> sequences || !sequences.Values.Any(static sequence => sequence.OwnedByTable is { Length: > 0 } table && PgProj.Parser.SqlIdentifiers.FirstSeparator(table) < 0))
         {
             return;
         }
 
         var resolved = sequences.Values.Select(sequence =>
         {
-            // A tenant's sequence finds its table along the tenant's own path (G-290).
-            var path = model.SearchPathFor(sequence.SchemaName) is { Count: > 0 } ownPath ? ownPath : [PgProj.Parser.DefaultSchema.Name];
-            if (sequence.OwnedByTable is not { Length: > 0 } table || table.Contains('.', StringComparison.Ordinal))
+            // A tenant's sequence finds its table along the tenant's own path (G-290), an element of CREATE SCHEMA s in s first (G-415).
+            var path = model.SearchPathFor(sequence) is { Count: > 0 } ownPath ? ownPath : [PgProj.Parser.DefaultSchema.Name];
+            if (sequence.OwnedByTable is not { Length: > 0 } table || PgProj.Parser.SqlIdentifiers.FirstSeparator(table) >= 0)
             {
                 return sequence;
             }
 
-            var schema = path.FirstOrDefault(candidate => model.Tables.ContainsKey(DatabaseModel.CreateKey(candidate, table))) ?? path[0];
-            return sequence with { ResolvedOwnedByTable = schema + "." + table };
+            var schema = path.FirstOrDefault(candidate => model.Tables.ContainsKey(DatabaseModel.QualifyKey(candidate, table))) ?? path[0];
+            return sequence with { ResolvedOwnedByTable = DatabaseModel.QualifyKey(schema, table) };
         }).ToArray();
 
         ReplaceDefinitions(sequences, resolved, keepSourceOrder: true);
@@ -86,7 +86,8 @@ internal sealed class SemanticDiffNormalizationPass
                         .ToArray(),
                 };
 
-                normalizedTable = NormalizeColumns(normalizedTable);
+                normalizedTable = NormalizeColumns(model, normalizedTable);
+                normalizedTable = NormalizePartitionKey(model, normalizedTable);
                 normalizedTable = NormalizeConstraints(normalizedTable);
                 normalizedTable = NormalizeIndexes(normalizedTable);
                 ReportDuplicateColumns(normalizedTable, diagnostics);
@@ -97,7 +98,27 @@ internal sealed class SemanticDiffNormalizationPass
         ReplaceDefinitions(tables, normalizedTables);
     }
 
-    private TableDefinition NormalizeColumns(TableDefinition table)
+    /// <summary>
+    /// The comparison form of each expression in a <c>PARTITION BY</c> key (G-365), built from its tree with the column types of the table, as an index key
+    /// expression's is: <c>pg_get_partkeydef</c> prints the stored tree, with its own parentheses, case, and spacing, and a <c>::text</c> or <c>::regconfig</c> on a
+    /// string constant. The written expression stays what is deployed.
+    /// </summary>
+    private static TableDefinition NormalizePartitionKey(DatabaseModel model, TableDefinition table)
+    {
+        if (!table.PartitionKeyElements.Any(static element => element.ElementAst is not null))
+        {
+            return table;
+        }
+
+        return table with
+        {
+            PartitionKeyElements = [.. table.PartitionKeyElements.Select(element => element.ElementAst is null
+                ? element
+                : element with { NormalizedExpression = TriggerWhenConditionCanonicalizer.Canonicalize(element.ElementAst, name => ColumnBaseType(model, table, name)) })],
+        };
+    }
+
+    private TableDefinition NormalizeColumns(DatabaseModel model, TableDefinition table)
     {
         var columns = table.Columns
             .Select(column => column with
@@ -108,7 +129,7 @@ internal sealed class SemanticDiffNormalizationPass
                 TableName = PreserveOptionalIdentifier(column.TableName),
                 DataType = TrimOrNull(column.DataType),
                 NormalizedTypeModifiers = ColumnTypeNormalizer.NormalizeModifiers(column.DataType, column.TypeModifiers),
-                NormalizedGeneratedExpression = NormalizeGeneratedExpression(table, column),
+                NormalizedGeneratedExpression = NormalizeGeneratedExpression(model, table, column),
                 IntervalFields = TrimOrNull(column.IntervalFields)?.ToLowerInvariant(),
                 ReferencedTables = CanonicalizeList(column.ReferencedTables),
                 ReferencedColumns = CanonicalizeList(column.ReferencedColumns),
@@ -134,22 +155,60 @@ internal sealed class SemanticDiffNormalizationPass
     /// The comparison form of a generated column's expression (G-71): PostgreSQL stores and prints it fully parenthesized, so the text is
     /// never compared; the parsed expression is, with the column types of the table so a <c>varchar</c> column's own <c>::text</c> folds.
     /// </summary>
-    private static string? NormalizeGeneratedExpression(TableDefinition table, ColumnDefinition column)
+    private static string? NormalizeGeneratedExpression(DatabaseModel model, TableDefinition table, ColumnDefinition column)
     {
         if (!column.IsGenerated || string.IsNullOrWhiteSpace(column.GeneratedExpression))
         {
             return null;
         }
 
-        return TriggerWhenConditionCanonicalizer.Canonicalize(column.DeclarationNode?.GeneratedExpressionAst, name => ColumnBaseType(table, name))
+        return TriggerWhenConditionCanonicalizer.Canonicalize(column.DeclarationNode?.GeneratedExpressionAst, name => ColumnBaseType(model, table, name))
             ?? CanonicalizeExpression(column.GeneratedExpression);
     }
 
-    private static string? ColumnBaseType(TableDefinition? table, string column)
+    /// <summary>
+    /// The base type of a column of <paramref name="table"/>, for the canonicalizer's folds: a domain is followed to the type it is over (G-364), since PostgreSQL
+    /// adds its casts by that type (a domain over <c>numeric</c> meets an integer constant as a numeric column does).
+    /// </summary>
+    private static string? ColumnBaseType(DatabaseModel model, TableDefinition? table, string column)
     {
         var type = table?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, column, StringComparison.Ordinal))?.RawType;
-        var name = ColumnTypeNormalizer.NormalizeBaseType(type);
+        var name = ColumnTypeNormalizer.NormalizeBaseType(DomainRootType(model, type, table?.SchemaName) ?? type);
         return name is "character varying" ? "varchar" : name;
+    }
+
+    /// <summary>The type a domain named by <paramref name="typeName"/> is over, down to the first that is not a domain; null when it names no domain of the model.</summary>
+    private static string? DomainRootType(DatabaseModel model, string? typeName, string? contextSchema)
+    {
+        if (string.IsNullOrWhiteSpace(typeName) || model.Types.Count == 0)
+        {
+            return null;
+        }
+
+        string? found = null;
+        var current = typeName.Trim();
+        var schema = contextSchema ?? "public";
+        for (var depth = 0; depth < 32; depth++)
+        {
+            var separator = current.LastIndexOf('.');
+            var candidateSchema = separator < 0 ? null : current[..separator].Trim('"');
+            var candidateName = (separator < 0 ? current : current[(separator + 1)..]).Trim('"');
+            var domain = model.Types.Values.FirstOrDefault(candidate =>
+                candidate.DomainBaseType is not null
+                && string.Equals(candidate.Name, candidateName, StringComparison.Ordinal)
+                && (candidateSchema is null
+                    ? string.Equals(candidate.SchemaName ?? "public", schema, StringComparison.Ordinal) || string.Equals(candidate.SchemaName ?? "public", "public", StringComparison.Ordinal)
+                    : string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal)));
+            if (domain is null)
+            {
+                return found;
+            }
+
+            found = current = domain.DomainBaseType!.Trim();
+            schema = domain.SchemaName ?? "public";
+        }
+
+        return found;
     }
 
     private TableDefinition NormalizeConstraints(TableDefinition table)
@@ -303,15 +362,8 @@ internal sealed class SemanticDiffNormalizationPass
         }
 
         var table = FindTriggerTable(model, trigger);
-        string? ColumnBaseType(string column)
-        {
-            var type = table?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, column, StringComparison.Ordinal))?.RawType;
-            var name = ColumnTypeNormalizer.NormalizeBaseType(type);
-            return name is "character varying" ? "varchar" : name;
-        }
-
         var ast = (trigger.DeclarationNode as TriggerNode)?.WhenConditionAst;
-        return TriggerWhenConditionCanonicalizer.Canonicalize(ast, ColumnBaseType) ?? CanonicalizeExpression(trigger.RawWhenCondition);
+        return TriggerWhenConditionCanonicalizer.Canonicalize(ast, column => ColumnBaseType(model, table, column)) ?? CanonicalizeExpression(trigger.RawWhenCondition);
     }
 
     private static TableDefinition? FindTriggerTable(DatabaseModel model, TriggerDefinition trigger)
@@ -477,11 +529,21 @@ internal sealed class SemanticDiffNormalizationPass
     private static readonly System.Text.RegularExpressions.Regex OrReplace = new(@"^\s*CREATE\s+OR\s+REPLACE\s+RULE\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Text.RegularExpressions.Regex WhiteSpace = new(@"\s+", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    /// <summary>A rule's text in the form two spellings of it share: <c>CREATE RULE</c>, no trailing semicolon, one space between words.</summary>
+    /// <summary>
+    /// A rule's text in the form two spellings of it share: <c>create rule</c>, no trailing semicolon, one space between tokens, and keywords and unquoted names
+    /// in lower case, as PostgreSQL folds them; a string literal or a quoted name keeps its case and its spacing, which are part of its meaning (G-363). Text
+    /// PostgreSQL's lexer cannot read keeps its case, with its white space collapsed.
+    /// </summary>
     internal static string? NormalizeRuleText(string? text)
-        => string.IsNullOrWhiteSpace(text)
-            ? null
-            : WhiteSpace.Replace(OrReplace.Replace(text.Trim().TrimEnd(';'), "CREATE RULE"), " ").Trim();
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var statement = OrReplace.Replace(text.Trim().TrimEnd(';'), "CREATE RULE");
+        return PgProj.Parser.SqlCaseFolding.Fold(statement) ?? WhiteSpace.Replace(statement, " ").Trim();
+    }
 
     /// <summary>
     /// Aggregates (G-130): the key from the schema, name, and argument types (in comparison form, like a routine's), and the options in comparison form
@@ -614,7 +676,9 @@ internal sealed class SemanticDiffNormalizationPass
                         NormalizedColumns = [.. table.Columns.Order(StringComparer.Ordinal)],
                         NormalizedFilter = table.FilterAst is null
                             ? null
-                            : NormalizeTreeExpression(model, table.SchemaName, table.TableName, table.FilterAst) ?? CanonicalizeExpression(table.RawFilter),
+                            : NormalizeTreeExpression(model, table.SchemaName, table.TableName, table.FilterAst)
+                                ?? (table.RawFilter is null ? null : PgProj.Parser.SqlCaseFolding.Fold(table.RawFilter))
+                                ?? CanonicalizeExpression(table.RawFilter),
                     })
                     .ToArray(),
             })
@@ -690,6 +754,10 @@ internal sealed class SemanticDiffNormalizationPass
                 // A type name, compared as PostgreSQL compares names: a quoted name keeps its case (G-286).
                 DomainBaseType = TrimOrNull(type.DomainBaseType),
                 DomainIntervalFields = CanonicalizeOptionalToken(type.DomainIntervalFields),
+                // Each field's collation resolved along the type's search path (G-355).
+                CompositeFields = type.CompositeFields
+                    .Select(field => field with { ComparedCollationName = CollationNames.Resolved(field.CollationName, model, type.SchemaName) })
+                    .ToArray(),
                 DomainCheckConstraints = type.DomainCheckConstraints
                     .Select(constraint => constraint with
                     {
@@ -781,7 +849,7 @@ internal sealed class SemanticDiffNormalizationPass
             var candidateName = (separator < 0 ? current : current[(separator + 1)..]).Trim('"');
             var next = domains.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, candidateName, StringComparison.Ordinal)
-                && string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.OrdinalIgnoreCase));
+                && string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal));
             if (next is null)
             {
                 return current;
@@ -834,7 +902,7 @@ internal sealed class SemanticDiffNormalizationPass
             : model.Tables.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, tableName, StringComparison.Ordinal)
                 && string.Equals(candidate.SchemaName ?? "public", schemaName ?? "public", StringComparison.Ordinal));
-        return TriggerWhenConditionCanonicalizer.Canonicalize(astJson, name => ColumnBaseType(table, name));
+        return TriggerWhenConditionCanonicalizer.Canonicalize(astJson, name => ColumnBaseType(model, table, name));
     }
 
     private void NormalizeStandaloneConstraints(DatabaseModel model)
@@ -875,15 +943,11 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedFunctions = CanonicalizeList(constraint.ResolvedFunctions),
                 NormalizedExpressions = CanonicalizeExpressions(constraint.NormalizedExpressions, preserveOrder: false),
                 NormalizedCheckExpression = NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, constraint.DeclarationNode?.CheckExpressionAst),
+                // An exclusion constraint's WHERE is its index's predicate, compared as one (G-366).
+                NormalizedExclusionPredicateExpression = NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, constraint.DeclarationNode?.ExclusionPredicateAst),
                 ExclusionAccessMethod = CanonicalizeOptionalToken(constraint.ExclusionAccessMethod),
                 ExclusionElements = constraint.ExclusionElements
-                    .Select(element => element with
-                    {
-                        Name = element.Name is null ? null : PreserveIdentifier(element.Name),
-                        NormalizedExpression = element.ExpressionAst is null
-                            ? null
-                            : NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, element.ExpressionAst) ?? CanonicalizeExpression(element.RawExpression ?? string.Empty),
-                    })
+                    .Select(element => NormalizeExclusionElement(model, constraint, element))
                     .ToArray(),
             })
             .ToArray();
@@ -918,31 +982,81 @@ internal sealed class SemanticDiffNormalizationPass
                 NormalizedPredicateExpression = NormalizeTreeExpression(model, index.SchemaName, index.TableName, index.DeclarationNode?.PredicateAst),
                 IncludeColumns = PreserveOrderedIdentifierList(index.IncludeColumns),
                 KeyElements = index.KeyElements
-                    .Select((element, position) => element with
-                    {
-                        NormalizedExpression = element.RawExpression is null
-                            ? null
-                            : NormalizeTreeExpression(
-                                model,
-                                index.SchemaName,
-                                index.TableName,
-                                index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null),
-                        Name = element.Name is null ? null : PreserveIdentifier(element.Name),
-                        CollationName = KeyCollation(model, index, element),
-                        OperatorClassName = element.OperatorClassName is null ? null : PreserveIdentifier(element.OperatorClassName),
-                    })
+                    .Select((element, position) => NormalizeKeyElement(
+                        model,
+                        index.SchemaName,
+                        index.TableName,
+                        element,
+                        index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null))
                     .ToArray(),
+
+                // IsOnly (G-412) is a flag with nothing to canonicalize: it is kept as written, even on a table that is not partitioned (where ONLY changes nothing), and
+                // DiffEngine compares it one way, so a whole live index satisfies a project that says ON ONLY.
             })
             .ToArray();
 
         ReplaceDefinitions(indexes, normalizedIndexes, keepSourceOrder: true);
     }
 
+    private static IndexKeyElementDefinition NormalizeKeyElement(DatabaseModel model, string? schemaName, string? tableName, IndexKeyElementDefinition element, string? expressionAst)
+    {
+        var normalized = element with
+        {
+            NormalizedExpression = element.RawExpression is null ? null : NormalizeTreeExpression(model, schemaName, tableName, expressionAst),
+            Name = element.Name is null ? null : PreserveIdentifier(element.Name),
+            CollationName = KeyCollation(model, schemaName, tableName, element),
+            OperatorClassName = element.OperatorClassName is null ? null : PreserveIdentifier(element.OperatorClassName),
+        };
+
+        // G-351: a top-level COLLATE in the key's expression is the key's collation, as PostgreSQL stores it, and a plain column under it is a column key. The
+        // comparison uses that form; the written expression stays what is deployed.
+        if (element.RawExpression is null
+            || !IndexKeyCollate.TryStrip(expressionAst, out var innerCollation, out var column, out var remainderAst))
+        {
+            return normalized;
+        }
+
+        var collated = element with
+        {
+            Name = column is null ? null : PreserveIdentifier(column),
+            RawExpression = column is null ? element.RawExpression : null,
+            CollationName = element.CollationName ?? innerCollation,
+        };
+        return normalized with
+        {
+            HasTopLevelCollate = true,
+            CollatedColumnName = collated.Name,
+            CollatedCollationName = KeyCollation(model, schemaName, tableName, collated),
+            NormalizedExpression = column is null ? NormalizeTreeExpression(model, schemaName, tableName, remainderAst) : null,
+        };
+    }
+
+    /// <summary>
+    /// An exclusion constraint's element, normalized as the index key it is (G-354): its collation (left out when it is the column's own, G-155), its operator
+    /// class, and a top-level <c>COLLATE</c> in its expression (G-351). Its operator is compared as written.
+    /// </summary>
+    private static ConstraintExclusionElementDefinition NormalizeExclusionElement(DatabaseModel model, ConstraintDefinition constraint, ConstraintExclusionElementDefinition element)
+    {
+        var key = NormalizeKeyElement(model, constraint.SchemaName, constraint.TableName, element.AsKeyElement(), element.ExpressionAst);
+        return element with
+        {
+            Name = key.Name,
+            NormalizedExpression = key.HasTopLevelCollate || element.ExpressionAst is null
+                ? key.NormalizedExpression
+                : key.NormalizedExpression ?? CanonicalizeExpression(element.RawExpression ?? string.Empty),
+            CollationName = key.CollationName,
+            OperatorClassName = key.OperatorClassName,
+            HasTopLevelCollate = key.HasTopLevelCollate,
+            CollatedColumnName = key.CollatedColumnName,
+            CollatedCollationName = key.CollatedCollationName,
+        };
+    }
+
     /// <summary>
     /// The collation an index key states, left out when it is the collation of the column the key indexes (G-155): PostgreSQL does not print a <c>COLLATE</c> that equals the
     /// column's own, so the live index never has it and a project that repeats it would differ from the database after every publish. A key on an expression keeps its collation.
     /// </summary>
-    private static string? KeyCollation(DatabaseModel model, IndexDefinition index, IndexKeyElementDefinition element)
+    private static string? KeyCollation(DatabaseModel model, string? schemaName, string? tableName, IndexKeyElementDefinition element)
     {
         if (element.CollationName is null)
         {
@@ -952,10 +1066,10 @@ internal sealed class SemanticDiffNormalizationPass
         var collation = PreserveIdentifier(element.CollationName);
         if (element.Name is not null
             && element.RawExpression is null
-            && !string.IsNullOrWhiteSpace(index.TableName)
-            && model.Tables.TryGetValue(DatabaseModel.CreateKey(index.SchemaName, index.TableName), out var table)
+            && !string.IsNullOrWhiteSpace(tableName)
+            && model.Tables.TryGetValue(DatabaseModel.CreateKey(schemaName, tableName), out var table)
             && table.Columns.FirstOrDefault(column => string.Equals(column.Name, element.Name, StringComparison.Ordinal)) is { } indexed
-            && CollationNames.Same(collation, indexed.CollationName))
+            && CollationNames.Same(collation, model, schemaName, indexed.CollationName, model, schemaName))
         {
             return null;
         }
@@ -964,25 +1078,24 @@ internal sealed class SemanticDiffNormalizationPass
     }
 
     // A name is compared exactly, as PostgreSQL compares names (G-206): pg_query has already folded an unquoted one, and PostgreSQL keeps the
-    // case of a quoted one, so a name is trimmed and otherwise left as it arrived (G-70).
+    // case of a quoted one (G-70), and its spaces, so a name is left as it arrived; " t" is not t (G-376).
     private static string PreserveIdentifier(string id)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        return id.Trim();
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        return id;
     }
 
     private static string? PreserveOptionalIdentifier(string? id)
-        => string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        => string.IsNullOrEmpty(id) ? null : id;
 
-    /// <summary>An ordered identifier list (key column order carries meaning) with duplicates, ignoring case, removed.</summary>
+    /// <summary>An ordered identifier list (key column order carries meaning) with duplicates removed; each name exactly as it arrived (G-376).</summary>
     private static IReadOnlyList<string> PreserveOrderedIdentifierList(IEnumerable<string> items)
     {
         ArgumentNullException.ThrowIfNull(items);
 
         return items
-            .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Select(static value => value.Trim())
-            .DistinctBy(static value => value, StringComparer.OrdinalIgnoreCase)
+            .Where(static value => !string.IsNullOrEmpty(value))
+            .DistinctBy(static value => value, PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
     }
 
@@ -993,11 +1106,17 @@ internal sealed class SemanticDiffNormalizationPass
             .ThenBy(static value => value, StringComparer.Ordinal)
             .ToArray();
 
+    /// <summary>
+    /// A key or a dotted reference in the form it is compared in: split at each dot outside quotes, each part trimmed of the spaces around it, empty parts
+    /// dropped. A part quoted in a key (a name with a dot or a double quote, or a space at either end, G-376) keeps its quotes and what is inside them.
+    /// </summary>
     private static string CanonicalizeIdentifier(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        var segments = id.Split('.', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var segments = PgProj.Parser.SqlIdentifiers.SplitKeyWritten(id)
+            .Select(static segment => segment.Trim())
+            .Where(static segment => segment.Length > 0);
         return string.Join('.', segments.Select(CanonicalizeIdentifierSegment));
     }
 

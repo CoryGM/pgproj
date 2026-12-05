@@ -47,83 +47,100 @@ public sealed partial class LiveDatabaseModelLoader
             throw new InvalidOperationException("--schemas and --exclude-schemas cannot be used together.");
         }
 
-        // Read as LoadAsync reads, under the pinned path (G-93), so what init writes is what the live model reads back.
-        var previousSearchPath = await LiveReadSearchPath.PinAsync(connection, null, cancellationToken);
-        string? previousJit = null;
-        try
+        // Read as LoadAsync reads, under the pinned path (G-93) and lock timeout (G-399), so what init writes is what the live model reads back.
+        return await ScaffoldAsync(connection, cancellationToken, options, null);
+    }
+
+    /// <summary>
+    /// <see cref="ScaffoldAsync(NpgsqlConnection, CancellationToken, ScaffoldOptions)"/> in the state of <paramref name="snapshot"/> (G-404): each kind of object is read
+    /// on <paramref name="connection"/> in a short transaction that imports the exported snapshot, so the whole read is one consistent state while each lock the read
+    /// takes lasts one step. With no snapshot, each statement runs as the connection runs it (on its own, or in the caller's transaction).
+    /// </summary>
+    public async Task<ScaffoldResult> ScaffoldAsync(NpgsqlConnection connection, CancellationToken cancellationToken, ScaffoldOptions options, LiveReadSnapshot? snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.IncludeSchemas is not null && options.ExcludeSchemas is not null)
         {
-            previousJit = await LiveReadJit.PinAsync(connection, cancellationToken);
-            // Every schema the database has (the system ones are never returned), so a choice can be checked and what it leaves out can be named.
-            var allSchemaNames = (await ReadSchemasAsync(connection, [], cancellationToken)).Select(static schema => schema.SchemaName).ToArray();
-            var included = ChooseSchemas(allSchemaNames, options);
-            var excludedSchemas = allSchemaNames.Where(name => !included.Contains(name, StringComparer.Ordinal)).ToArray();
-
-            // Without a choice the whole database is read (an empty scope), including what belongs to no schema, as before; with one, the readers scope by schema.
-            IReadOnlyList<string> scope = options.IsScoped ? included : [];
-
-            var schemas = await ReadSchemasAsync(connection, scope, cancellationToken);
-            var types = await ReadTypesAsync(connection, scope, cancellationToken);
-            var (sequences, tables) = AttachIdentitySequences(
-                await ReadSequencesAsync(connection, scope, cancellationToken),
-                await ReadTablesAsync(connection, scope, cancellationToken));
-            var constraints = await ReadConstraintsAsync(connection, scope, cancellationToken);
-            // An INVALID index, left by a failed CREATE INDEX CONCURRENTLY, is left out as pg_dump leaves it out, and reported (G-271).
-            var allIndexes = await ReadIndexesAsync(connection, scope, cancellationToken);
-            var indexes = allIndexes.Where(static index => index.IsValid).ToArray();
-            var views = await ReadViewsAsync(connection, scope, cancellationToken);
-            var functions = await ReadFunctionsAsync(connection, scope, cancellationToken);
-            var triggers = await ReadTriggersAsync(connection, scope, cancellationToken);
-            var policies = await ReadPoliciesAsync(connection, scope, cancellationToken);
-            var eventTriggers = await ReadEventTriggersAsync(connection, scope, cancellationToken);
-            var casts = await ReadCastsAsync(connection, scope, cancellationToken);
-            var operators = await ReadOperatorsAsync(connection, scope, cancellationToken);
-            var rules = await ReadRulesAsync(connection, scope, cancellationToken);
-            var aggregates = await ReadAggregatesAsync(connection, scope, cancellationToken);
-            var collations = await ReadCollationsAsync(connection, scope, cancellationToken);
-            var statistics = await ReadStatisticsAsync(connection, scope, cancellationToken);
-            var textSearch = await ReadTextSearchAsync(connection, scope, cancellationToken);
-            var publications = await ReadPublicationsAsync(connection, scope, cancellationToken);
-            var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
-            var allGrants = WithoutServerDefaultRevokes(await ReadGrantsAsync(connection, scope, cancellationToken), connection.PostgreSqlVersion.Major);
-            var grants = FilterGrantsForScaffold(allGrants, options.ExcludeGrants, options.ExcludeRoleMemberships);
-
-            // Owners are always read, for the report (who owns what was modeled, and how many an option left out); they go into the files unless excluded.
-            var allOwners = BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
-            var owners = options.ExcludeOwners ? [] : allOwners;
-
-            var modeled = new List<ScaffoldedObject>();
-            var files = BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, modeled, options.CaseSensitivePaths, foreignData);
-
-            // A file pgproj cannot parse would give the new project a build that fails, or leave the object out (G-121): refuse instead.
-            var unparseable = FindUnparseableFiles(files);
-            if (unparseable.Count > 0)
-            {
-                throw CreateUnparseableException("scaffolded", unparseable, []);
-            }
-
-            var unsupported = (await ReadUnsupportedObjectsAsync(connection, scope, cancellationToken))
-                .Concat(allIndexes.Where(static index => !index.IsValid).Select(static index => new UnsupportedObject(index.SchemaName, UnsupportedObject.InvalidIndex, index.IndexName)))
-                .Concat(tables.Where(static table => table.InternalTriggerStatesAreMixed).Select(static table => new UnsupportedObject(table.SchemaName, UnsupportedObject.MixedInternalTriggerStates, table.TableName)))
-                .ToArray();
-            var clusterWide = await ReadClusterWideObjectsAsync(connection, allOwners, allGrants, tables, cancellationToken);
-            return new ScaffoldResult(
-                files,
-                [.. schemas.Select(static schema => schema.SchemaName)],
-                modeled,
-                unsupported,
-                excludedSchemas,
-                clusterWide,
-                FindReferencesToExcludedSchemas(files, excludedSchemas),
-                options.ExcludeOwners ? allOwners.Count : 0,
-                options.ExcludeGrants ? allGrants.Count(static grant => !grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
-                options.ExcludeRoleMemberships ? allGrants.Count(static grant => grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
-                FindNeededSearchPath(files));
+            throw new InvalidOperationException("--schemas and --exclude-schemas cannot be used together.");
         }
-        finally
+
+        // Read as LoadAsync reads, under the pinned path (G-93) and lock timeout (G-399), so what init writes is what the live model reads back.
+        return await ReadPinnedAsync(connection, () => ScaffoldPinnedAsync(connection, options, snapshot, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ScaffoldResult> ScaffoldPinnedAsync(NpgsqlConnection connection, ScaffoldOptions options, LiveReadSnapshot? snapshot, CancellationToken cancellationToken)
+    {
+        // Each kind of object is one step: with a snapshot, a short transaction that imports it, so a lock a rendering takes lasts that step only (G-404).
+        Task<T> Step<T>(Func<Task<T>> read) => snapshot is null ? read() : snapshot.ReadAsync(connection, read, cancellationToken);
+
+        // Every schema the database has (the system ones are never returned), so a choice can be checked and what it leaves out can be named.
+        var allSchemaNames = (await Step(() => ReadSchemasAsync(connection, [], cancellationToken))).Select(static schema => schema.SchemaName).ToArray();
+        var included = ChooseSchemas(allSchemaNames, options);
+        var excludedSchemas = allSchemaNames.Where(name => !included.Contains(name, StringComparer.Ordinal)).ToArray();
+
+        // Without a choice the whole database is read (an empty scope), including what belongs to no schema, as before; with one, the readers scope by schema.
+        IReadOnlyList<string> scope = options.IsScoped ? included : [];
+
+        var schemas = await Step(() => ReadSchemasAsync(connection, scope, cancellationToken));
+        var types = await Step(() => ReadTypesAsync(connection, scope, cancellationToken));
+        var (sequences, tables) = AttachIdentitySequences(
+            await Step(() => ReadSequencesAsync(connection, scope, cancellationToken)),
+            await Step(() => ReadTablesAsync(connection, scope, cancellationToken)));
+        var constraints = await Step(() => ReadConstraintsAsync(connection, scope, cancellationToken));
+        // An INVALID index of a plain table, left by a failed CREATE INDEX CONCURRENTLY, is left out as pg_dump leaves it out, and reported (G-271). An index ON ONLY a partitioned
+        // table, which is invalid until every partition's index is attached, is read as valid and kept, as pg_dump keeps it (G-405), and written ON ONLY (G-412).
+        var allIndexes = await Step(() => ReadIndexesAsync(connection, scope, cancellationToken));
+        var indexes = allIndexes.Where(static index => index.IsValid).ToArray();
+        var views = await Step(() => ReadViewsAsync(connection, scope, cancellationToken));
+        var functions = await Step(() => ReadFunctionsAsync(connection, scope, cancellationToken));
+        var triggers = await Step(() => ReadTriggersAsync(connection, scope, cancellationToken));
+        var policies = await Step(() => ReadPoliciesAsync(connection, scope, cancellationToken));
+        var eventTriggers = await Step(() => ReadEventTriggersAsync(connection, scope, cancellationToken));
+        var casts = await Step(() => ReadCastsAsync(connection, scope, cancellationToken));
+        var operators = await Step(() => ReadOperatorsAsync(connection, scope, cancellationToken));
+        var rules = await Step(() => ReadRulesAsync(connection, scope, cancellationToken));
+        var aggregates = await Step(() => ReadAggregatesAsync(connection, scope, cancellationToken));
+        var collations = await Step(() => ReadCollationsAsync(connection, scope, cancellationToken));
+        var statistics = await Step(() => ReadStatisticsAsync(connection, scope, cancellationToken));
+        var textSearch = await Step(() => ReadTextSearchAsync(connection, scope, cancellationToken));
+        var publications = await Step(() => ReadPublicationsAsync(connection, scope, cancellationToken));
+        var foreignData = await Step(() => ReadForeignDataAsync(connection, cancellationToken));
+        var allGrants = WithoutServerDefaultRevokes(await Step(() => ReadGrantsAsync(connection, scope, cancellationToken)), connection.PostgreSqlVersion.Major);
+        var grants = FilterGrantsForScaffold(allGrants, options.ExcludeGrants, options.ExcludeRoleMemberships);
+
+        // Owners are always read, for the report (who owns what was modeled, and how many an option left out); they go into the files unless excluded.
+        var allOwners = BuildOwnerSnapshots(await Step(() => ReadOwnerRowsAsync(connection, cancellationToken)), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
+        var owners = options.ExcludeOwners ? [] : allOwners;
+
+        var modeled = new List<ScaffoldedObject>();
+        var files = BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, modeled, options.CaseSensitivePaths, foreignData);
+
+        // A file pgproj cannot parse would give the new project a build that fails, or leave the object out (G-121): refuse instead.
+        var unparseable = FindUnparseableFiles(files);
+        if (unparseable.Count > 0)
         {
-            await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
-            await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
+            throw CreateUnparseableException("scaffolded", unparseable, []);
         }
+
+        var unsupported = (await Step(() => ReadUnsupportedObjectsAsync(connection, scope, cancellationToken)))
+            .Concat(allIndexes.Where(static index => !index.IsValid).Select(static index => new UnsupportedObject(index.SchemaName, UnsupportedObject.InvalidIndex, index.IndexName)))
+            .Concat(tables.Where(static table => table.InternalTriggerStatesAreMixed).Select(static table => new UnsupportedObject(table.SchemaName, UnsupportedObject.MixedInternalTriggerStates, table.TableName)))
+            .ToArray();
+        var clusterWide = await Step(() => ReadClusterWideObjectsAsync(connection, allOwners, allGrants, tables, cancellationToken));
+        return new ScaffoldResult(
+            files,
+            [.. schemas.Select(static schema => schema.SchemaName)],
+            modeled,
+            unsupported,
+            excludedSchemas,
+            clusterWide,
+            FindReferencesToExcludedSchemas(files, excludedSchemas),
+            options.ExcludeOwners ? allOwners.Count : 0,
+            options.ExcludeGrants ? allGrants.Count(static grant => !grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
+            options.ExcludeRoleMemberships ? allGrants.Count(static grant => grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase)) : 0,
+            FindNeededSearchPath(files));
     }
 
     /// <summary>
@@ -438,7 +455,7 @@ public sealed partial class LiveDatabaseModelLoader
             if (type.IsBaseType)
             {
                 builder.Append("CREATE TYPE ").Append(QualifyIdentifier(type.SchemaName, type.TypeName)).AppendLine(";");
-                foreach (var function in functions.Where(function => type.SupportFunctions.Contains($"{function.SchemaName}.{function.FunctionName}({function.IdentityArguments})", StringComparer.Ordinal)))
+                foreach (var function in functions.Where(function => type.SupportFunctions.Contains($"{ObjectKeyName(function.SchemaName, function.FunctionName)}({function.IdentityArguments})", StringComparer.Ordinal)))
                 {
                     AppendFunction(builder, function, relativePath);
                     supportFunctionsWritten.Add(function);
@@ -449,7 +466,7 @@ public sealed partial class LiveDatabaseModelLoader
             pathByOwnerKey[OwnerKey("type", type.SchemaName, type.TypeName, string.Empty)] = relativePath;
             pathByOwnerKey[OwnerKey("domain", type.SchemaName, type.TypeName, string.Empty)] = relativePath;
             // Its privileges are written beside it (G-337).
-            pathByObjectKey[$"type:{type.SchemaName}.{type.TypeName}()"] = relativePath;
+            pathByObjectKey[$"type:{ObjectKeyName(type.SchemaName, type.TypeName)}()"] = relativePath;
             Record(type.SchemaName, string.Equals(type.TypeKind, "domain", StringComparison.OrdinalIgnoreCase) ? "Domain" : "Type", type.TypeName, relativePath);
             if (!string.IsNullOrEmpty(type.Comment))
             {
@@ -466,7 +483,7 @@ public sealed partial class LiveDatabaseModelLoader
         {
             var relativePath = MakeUniquePath($"Schema/{SanitizeSegment(sequence.SchemaName)}/Sequence/{SanitizeSegment(sequence.SequenceName)}.sql", usedPaths);
             GetOrCreateFile(relativePath).AppendLine(BuildCreateSequenceStatement(sequence));
-            pathByObjectKey[$"sequence:{sequence.SchemaName}.{sequence.SequenceName}()"] = relativePath;
+            pathByObjectKey[$"sequence:{ObjectKeyName(sequence.SchemaName, sequence.SequenceName)}()"] = relativePath;
             pathByOwnerKey[OwnerKey("sequence", sequence.SchemaName, sequence.SequenceName, string.Empty)] = relativePath;
             Record(sequence.SchemaName, "Sequence", sequence.SequenceName, relativePath);
         }
@@ -476,14 +493,14 @@ public sealed partial class LiveDatabaseModelLoader
             // A foreign table (G-133) in a folder of its own, with what belongs to it as for a table.
             var relativePath = MakeUniquePath($"Schema/{SanitizeSegment(table.SchemaName)}/{(table.ForeignServer is null ? "Table" : "ForeignTable")}/{SanitizeSegment(table.TableName)}.sql", usedPaths);
             GetOrCreateFile(relativePath).AppendLine(BuildCreateTableStatement(table, scaffold: true));
-            pathByObjectKey[$"table:{table.SchemaName}.{table.TableName}()"] = relativePath;
+            pathByObjectKey[$"table:{ObjectKeyName(table.SchemaName, table.TableName)}()"] = relativePath;
             pathByOwnerKey[OwnerKey("table", table.SchemaName, table.TableName, string.Empty)] = relativePath;
             Record(table.SchemaName, table.ForeignServer is null ? "Table" : "Foreign table", table.TableName, relativePath);
         }
 
         foreach (var constraint in constraints.OrderBy(static constraint => constraint.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static constraint => constraint.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static constraint => constraint.ConstraintName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{constraint.SchemaName}.{constraint.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(constraint.SchemaName, constraint.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -509,7 +526,7 @@ public sealed partial class LiveDatabaseModelLoader
 
         foreach (var index in indexes.OrderBy(static index => index.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static index => index.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static index => index.IndexName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{index.SchemaName}.{index.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(index.SchemaName, index.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -531,7 +548,7 @@ public sealed partial class LiveDatabaseModelLoader
         {
             foreach (var trigger in orderedTriggers)
             {
-                var key = $"table:{trigger.SchemaName}.{trigger.TableName}()";
+                var key = $"table:{ObjectKeyName(trigger.SchemaName, trigger.TableName)}()";
                 if (!pathByObjectKey.TryGetValue(key, out var relationPath) || viewKeys.Contains(key) != onViews)
                 {
                     continue;
@@ -552,7 +569,7 @@ public sealed partial class LiveDatabaseModelLoader
         // The disabled internal (foreign-key) triggers of a table (G-261), after its own triggers.
         foreach (var table in tables.Where(static table => table.InternalTriggerState is not null))
         {
-            if (pathByObjectKey.TryGetValue($"table:{table.SchemaName}.{table.TableName}()", out var internalTriggerPath))
+            if (pathByObjectKey.TryGetValue($"table:{ObjectKeyName(table.SchemaName, table.TableName)}()", out var internalTriggerPath))
             {
                 GetOrCreateFile(internalTriggerPath).Append(InternalTriggerStatements(table, triggers));
             }
@@ -560,7 +577,7 @@ public sealed partial class LiveDatabaseModelLoader
 
         foreach (var policy in policies.OrderBy(static policy => policy.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static policy => policy.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static policy => policy.PolicyName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{policy.SchemaName}.{policy.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(policy.SchemaName, policy.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -626,9 +643,9 @@ public sealed partial class LiveDatabaseModelLoader
 
             // A view and a table cannot share a name in the same schema (PostgreSQL treats both as relations), so
             // this is safe to add alongside the table lookup above without a collision risk in practice.
-            if (pathByObjectKey.TryAdd($"table:{view.SchemaName}.{view.ViewName}()", relativePath))
+            if (pathByObjectKey.TryAdd($"table:{ObjectKeyName(view.SchemaName, view.ViewName)}()", relativePath))
             {
-                viewKeys.Add($"table:{view.SchemaName}.{view.ViewName}()");
+                viewKeys.Add($"table:{ObjectKeyName(view.SchemaName, view.ViewName)}()");
             }
 
             pathByOwnerKey[OwnerKey(view.IsMaterialized ? "materialized view" : "view", view.SchemaName, view.ViewName, string.Empty)] = relativePath;
@@ -640,15 +657,15 @@ public sealed partial class LiveDatabaseModelLoader
         // A materialized view owns indexes too: they go in its file, after the view (G-171). The indexes of tables were written above.
         var materializedViews = views
             .Where(static view => view.IsMaterialized)
-            .Select(static view => $"{view.SchemaName}.{view.ViewName}")
+            .Select(static view => ObjectKeyName(view.SchemaName, view.ViewName))
             .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var index in indexes
-            .Where(index => materializedViews.Contains($"{index.SchemaName}.{index.TableName}"))
+            .Where(index => materializedViews.Contains(ObjectKeyName(index.SchemaName, index.TableName)))
             .OrderBy(static index => index.SchemaName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static index => index.TableName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static index => index.IndexName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{index.SchemaName}.{index.TableName}()", out var viewPath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(index.SchemaName, index.TableName)}()", out var viewPath))
             {
                 continue;
             }
@@ -666,7 +683,7 @@ public sealed partial class LiveDatabaseModelLoader
         // A rule is on a table or a view: it goes in that relation's file, after the relation (G-128).
         foreach (var rule in (rules ?? []).OrderBy(static rule => rule.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static rule => rule.TableName, StringComparer.OrdinalIgnoreCase).ThenBy(static rule => rule.RuleName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{rule.SchemaName}.{rule.TableName}()", out var relationPath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(rule.SchemaName, rule.TableName)}()", out var relationPath))
             {
                 continue;
             }
@@ -705,7 +722,7 @@ public sealed partial class LiveDatabaseModelLoader
         // Extended statistics are about one table: they go in that table's file, after the table (G-150).
         foreach (var item in (statistics ?? []).OrderBy(static item => item.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.Name, StringComparer.Ordinal))
         {
-            if (!pathByObjectKey.TryGetValue($"table:{item.TableSchemaName}.{item.TableName}()", out var tablePath))
+            if (!pathByObjectKey.TryGetValue($"table:{ObjectKeyName(item.TableSchemaName, item.TableName)}()", out var tablePath))
             {
                 continue;
             }
@@ -742,6 +759,8 @@ public sealed partial class LiveDatabaseModelLoader
             var relativePath = MakeUniquePath($"Schema/{SanitizeSegment(aggregate.SchemaName)}/Aggregate/{SanitizeSegment(aggregate.Name)}.sql", usedPaths);
             GetOrCreateFile(relativePath).AppendLine(BuildCreateAggregateStatement(aggregate));
             pathByOwnerKey.TryAdd(OwnerKey("aggregate", aggregate.SchemaName, aggregate.Name, string.Empty), relativePath);
+            // A grant and a revoke name an aggregate as a function (G-400): they are written beside it, as a function's are beside its own.
+            pathByObjectKey[$"function:{ObjectKeyName(aggregate.SchemaName, aggregate.Name)}({aggregate.Arguments})"] = relativePath;
             Record(aggregate.SchemaName, "Aggregate", $"{aggregate.Name}({aggregate.Arguments})", relativePath);
         }
 
@@ -799,7 +818,7 @@ public sealed partial class LiveDatabaseModelLoader
             }
 
             var keyKind = function.IsProcedure ? "procedure" : "function";
-            pathByObjectKey[$"{keyKind}:{function.SchemaName}.{function.FunctionName}({function.IdentityArguments})"] = relativePath;
+            pathByObjectKey[$"{keyKind}:{ObjectKeyName(function.SchemaName, function.FunctionName)}({function.IdentityArguments})"] = relativePath;
             pathByOwnerKey[OwnerKey(keyKind, function.SchemaName, function.FunctionName, function.IdentityArguments ?? string.Empty)] = relativePath;
             Record(function.SchemaName, function.IsProcedure ? "Procedure" : "Function", $"{function.FunctionName}({function.IdentityArguments})", relativePath);
         }

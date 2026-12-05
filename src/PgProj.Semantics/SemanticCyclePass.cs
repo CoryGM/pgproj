@@ -55,9 +55,9 @@ internal sealed class SemanticCyclePass
                 .ToArray(),
             PgProj.Parser.SqlIdentifiers.NameComparer);
 
-        var visitState = new Dictionary<string, VisitState>(StringComparer.OrdinalIgnoreCase);
+        var visitState = new Dictionary<string, VisitState>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var stack = new Stack<string>();
-        var reportedCycles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reportedCycles = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         foreach (var key in nodes.Keys)
         {
@@ -122,13 +122,8 @@ internal sealed class SemanticCyclePass
             return null;
         }
 
-        var separatorIndex = reference.LastIndexOf('.');
-        if (separatorIndex < 0)
-        {
-            return null;
-        }
-
-        return reference[..separatorIndex];
+        // The owning table is the key without its last part; a name with a dot in it is quoted in a key (G-376).
+        return PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(reference, out var owner, out _) ? owner : null;
     }
 
     private static void VisitNode(
@@ -178,14 +173,14 @@ internal sealed class SemanticCyclePass
         Func<string, SemanticLocation?> place)
     {
         var path = stack.Reverse().ToArray();
-        var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase));
+        var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.Ordinal));
         if (cycleStart < 0)
         {
             return;
         }
 
         var cycle = path[cycleStart..].Concat([key]).ToArray();
-        var signature = string.Join("->", cycle.Select(static value => value.ToUpperInvariant()));
+        var signature = string.Join("->", cycle);
         if (!reportedCycles.Add(signature))
         {
             return;

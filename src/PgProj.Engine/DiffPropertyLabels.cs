@@ -36,6 +36,7 @@ internal static class DiffPropertyLabels
         ["DomainCheckConstraints"] = "Checks",
         ["DomainCheckConstraintsValidated"] = "Checks validated",
         ["CollationName"] = "Collation",
+        ["FromName"] = "Copied from collation",
         ["IsNullable"] = "Nullable",
         ["IdentityGeneration"] = "Identity",
         ["ModifiedColumns"] = "Columns changed",
@@ -74,6 +75,8 @@ internal static class DiffPropertyLabels
         ["ForeignKeyMatchType"] = "Match",
         ["IsInitiallyDeferred"] = "Initially deferred",
         ["IsRowLevel"] = "For each row",
+        // An index built ON ONLY its partitioned table (G-412).
+        ["IsOnly"] = "ON ONLY",
         ["EnumLabels"] = "Labels",
         // A base type's CREATE TYPE (...) options (G-267).
         ["BaseTypeOptions"] = "Options",

@@ -87,7 +87,7 @@ internal sealed class DeepTypeStructurePass
         foreach (var check in domainNode.CheckConstraints)
         {
             var checkReferences = ExpressionAstReader.Collect(check.ExpressionAst);
-            referencedOperators.AddRange(OperatorReferences.Resolve(model, checkReferences.Operators, typeDefinition.SchemaName));
+            referencedOperators.AddRange(OperatorReferences.Resolve(model, checkReferences.OperatorUses, typeDefinition.SchemaName, OperandScope.ForDomain(typeDefinition)));
             foreach (var function in checkReferences.Functions)
             {
                 referencedFunctions.Add(function);
@@ -104,6 +104,7 @@ internal sealed class DeepTypeStructurePass
             DomainBaseTypeArrayDimensions = domainNode.BaseTypeArrayDimensions,
             DomainIntervalFields = domainNode.BaseTypeIntervalFields,
             DomainRawDefaultExpression = domainNode.RawDefaultExpression,
+            DomainDefaultExpressionAst = domainNode.DefaultExpressionAst,
             DomainIsNotNull = domainNode.IsNotNull,
             DomainCollationName = domainNode.CollationName,
             DomainCheckConstraints = AssignCheckConstraintNames(domainNode.Name ?? typeDefinition.Name, checkConstraints),
@@ -216,14 +217,14 @@ internal sealed class DeepTypeStructurePass
     {
         if (parts.Count > 1)
         {
-            return $"{parts[^2]}.{parts[^1]}";
+            return PgProj.Parser.SqlIdentifiers.JoinKey(parts[^2], parts[^1]);
         }
 
         var name = parts[^1];
         var schemas = model.Functions.Values.Where(function => string.Equals(function.Name, name, StringComparison.Ordinal)).Select(static function => function.SchemaName).ToHashSet(StringComparer.Ordinal);
         var schema = typeSchema is not null && schemas.Contains(typeSchema) ? typeSchema
             : model.SearchPath.FirstOrDefault(schemas.Contains) ?? "pg_catalog";
-        return $"{schema}.{name}";
+        return PgProj.Parser.SqlIdentifiers.JoinKey(schema, name);
     }
 
     /// <summary>A type a base type names (<c>ELEMENT</c>, <c>LIKE</c>), by the signature a column's type is compared by, so <c>int4</c>, <c>integer</c>, and <c>pg_catalog.int4</c> are one.</summary>

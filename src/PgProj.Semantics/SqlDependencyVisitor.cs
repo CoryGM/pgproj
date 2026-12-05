@@ -39,6 +39,9 @@ internal class SqlDependencyVisitor
         }
     }
 
+    /// <summary>A node's table name as a reference is written, a name with a dot in it quoted, so it is not read as a schema and a table (G-376).</summary>
+    protected static string? AsReference(string? tableName) => string.IsNullOrEmpty(tableName) ? tableName : PgProj.Parser.SqlIdentifiers.KeyPart(tableName);
+
     public virtual void VisitTable(TableNode node)
     {
         VisitChildren(node);
@@ -48,14 +51,13 @@ internal class SqlDependencyVisitor
 
     public virtual void VisitColumn(ColumnNode node)
     {
-        Info.AddTable(node.TableName);
+        Info.AddTable(AsReference(node.TableName));
         Info.AddType(node.DataType);
 
-        if (!string.IsNullOrWhiteSpace(node.Name))
+        if (!string.IsNullOrEmpty(node.Name))
         {
-            var qualifiedColumnName = string.IsNullOrWhiteSpace(node.TableName)
-                ? node.Name.Trim()
-                : $"{node.TableName.Trim()}.{node.Name.Trim()}";
+            // The names as a reference writes them, a name with a dot in it quoted (G-376); they are not trimmed, since a quoted name keeps its spaces.
+            var qualifiedColumnName = DatabaseModel.CreateTableQualifiedName(node.TableName, node.Name);
 
             Info.AddColumn(qualifiedColumnName);
         }
@@ -128,7 +130,7 @@ internal class SqlDependencyVisitor
 
     public virtual void VisitIndex(IndexNode node)
     {
-        Info.AddTable(node.TableName);
+        Info.AddTable(AsReference(node.TableName));
 
         // TODO: Walk index expressions, predicates, includes, operator classes, and function call expressions when surfaced by the parser.
         VisitChildren(node);
@@ -136,7 +138,7 @@ internal class SqlDependencyVisitor
 
     public virtual void VisitConstraint(ConstraintNode node)
     {
-        Info.AddTable(node.TableName);
+        Info.AddTable(AsReference(node.TableName));
 
         // TODO: Walk foreign key references, check expressions, exclusion expressions, and constraint predicates when surfaced by the parser.
         VisitChildren(node);

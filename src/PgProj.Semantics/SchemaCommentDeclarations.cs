@@ -19,7 +19,7 @@ internal static class SchemaCommentDeclarations
         var treeList = trees as IReadOnlyCollection<SqlSyntaxTree> ?? trees.ToArray();
         foreach (var node in treeList.SelectMany(static tree => tree.Schemas))
         {
-            if (string.IsNullOrWhiteSpace(node.Name))
+            if (string.IsNullOrEmpty(node.Name))
             {
                 continue;
             }
@@ -27,7 +27,7 @@ internal static class SchemaCommentDeclarations
             var key = SchemaKeys.Create(node.Name);
             schemas[key] = schemas.TryGetValue(key, out var declared)
                 ? declared with { IsDeclared = true }
-                : new SchemaDefinition(key, node.Name.Trim()) { DeclarationNode = node, IsDeclared = true };
+                : new SchemaDefinition(key, node.Name) { DeclarationNode = node, IsDeclared = true };
         }
 
         foreach (var tree in treeList)
@@ -35,13 +35,13 @@ internal static class SchemaCommentDeclarations
             foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind == "Schema"))
             {
                 var name = node.TableName;
-                if (string.IsNullOrWhiteSpace(name))
+                if (string.IsNullOrEmpty(name))
                 {
                     continue;
                 }
 
                 var key = SchemaKeys.Create(name);
-                schemas[key] = (schemas.TryGetValue(key, out var existing) ? existing : new SchemaDefinition(key, name.Trim()) { DeclarationNode = node }) with
+                schemas[key] = (schemas.TryGetValue(key, out var existing) ? existing : new SchemaDefinition(key, name) { DeclarationNode = node }) with
                 {
                     // PostgreSQL stores an empty comment as none.
                     Comment = string.IsNullOrEmpty(node.CommentText) ? null : node.CommentText,

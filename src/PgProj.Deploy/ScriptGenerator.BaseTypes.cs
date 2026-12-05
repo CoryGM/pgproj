@@ -14,7 +14,7 @@ public sealed partial class ScriptGenerator
     private static HashSet<string> FindCascadedSupportFunctions(IEnumerable<RemovedChange> removedChanges, IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
     {
         var removed = removedChanges.ToArray();
-        var cascaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cascaded = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var type in removed.Select(static change => change.Node).OfType<TypeDefinition>().Where(static type => type.IsBaseType))
         {
             foreach (var function in removed.Where(change => change.Node is not null && IsOwnSupportFunction(change.Node, type)))

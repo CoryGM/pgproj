@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -13,8 +13,10 @@
     PgQueryInterop looks for them, named as the platform names them: libpg_query.dll, libpg_query.so, libpg_query.dylib (G-81). The
     package has no osx-x64 library, so an Intel Mac is not supported.
   -->
+  <Import Project="../Npgquery.props" />
+
   <ItemGroup>
-    <PackageReference Include="Npgquery" Version="1.2.0" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all">
+    <PackageReference Include="Npgquery" Version="$(NpgqueryVersion)" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all">
       <IncludeAssets>none</IncludeAssets>
     </PackageReference>
   </ItemGroup>

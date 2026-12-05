@@ -16,6 +16,62 @@ public sealed record ConstraintExclusionElementDefinition(
     /// </summary>
     public string? NormalizedExpression { get; init; }
 
+    /// <summary>The element's <c>COLLATE</c> (G-354); after normalization, left out when it is the column's own, as for an index key (G-155).</summary>
+    public string? CollationName { get; init; }
+
+    /// <summary>The element's operator class (G-354); null when it states none.</summary>
+    public string? OperatorClassName { get; init; }
+
+    /// <summary>The operator class's options, as written (G-354).</summary>
+    public IReadOnlyList<string> OperatorClassOptions { get; init; } = [];
+
+    /// <summary>True for <c>DESC</c> (G-354).</summary>
+    public bool IsDescending { get; init; }
+
+    /// <summary><c>NULLS FIRST</c> (true), <c>NULLS LAST</c> (false), or neither stated (null) (G-354).</summary>
+    public bool? NullsFirst { get; init; }
+
+    /// <summary>As <see cref="IndexKeyElementDefinition.HasTopLevelCollate"/> (G-351): comparison only.</summary>
+    public bool HasTopLevelCollate { get; init; }
+
+    /// <summary>As <see cref="IndexKeyElementDefinition.CollatedColumnName"/> (G-351): comparison only.</summary>
+    public string? CollatedColumnName { get; init; }
+
+    /// <summary>As <see cref="IndexKeyElementDefinition.CollatedCollationName"/> (G-351): comparison only.</summary>
+    public string? CollatedCollationName { get; init; }
+
+    /// <summary>As <see cref="IndexKeyElementDefinition.ServerOperatorClassName"/> (G-354): comparison only.</summary>
+    public string? ServerOperatorClassName { get; init; }
+
+    /// <summary>
+    /// The element as an index key, which it is: PostgreSQL builds an exclusion constraint's index from it (G-354). The key's normalization, comparison and SQL
+    /// are an index key's, so this is how they are reached; the operator is the element's own.
+    /// </summary>
+    public IndexKeyElementDefinition AsKeyElement()
+        => new(Name, RawExpression, CollationName, OperatorClassName, OperatorClassOptions, IsDescending, NullsFirst)
+        {
+            NormalizedExpression = NormalizedExpression,
+            HasTopLevelCollate = HasTopLevelCollate,
+            CollatedColumnName = CollatedColumnName,
+            CollatedCollationName = CollatedCollationName,
+            ServerOperatorClassName = ServerOperatorClassName,
+        };
+
+    /// <summary>A parsed element as a definition, with everything the parser read of it.</summary>
+    public static ConstraintExclusionElementDefinition FromNode(ConstraintExclusionElementNode element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return new(element.Name, element.RawExpression, element.OperatorName)
+        {
+            ExpressionAst = element.ExpressionAst,
+            CollationName = element.CollationName,
+            OperatorClassName = element.OperatorClassName,
+            OperatorClassOptions = element.OperatorClassOptions,
+            IsDescending = element.IsDescending,
+            NullsFirst = element.NullsFirst,
+        };
+    }
+
     private readonly PgProj.Parser.PlaceSlot<SemanticLocation> _location = PgProj.Parser.PlaceSlot<SemanticLocation>.Empty;
 
     /// <summary>
@@ -160,6 +216,25 @@ public sealed record ConstraintDefinition(
 
     /// <summary>Raw SQL text of an EXCLUDE constraint's WHERE predicate, if any.</summary>
     public string? RawExclusionPredicateExpression { get; init; }
+
+    /// <summary>
+    /// The WHERE predicate's comparison form (G-366), built from its tree with the column types of the table, as an index predicate's is; null when it has
+    /// none. <see cref="RawExclusionPredicateExpression"/> is what is deployed.
+    /// </summary>
+    public string? NormalizedExclusionPredicateExpression { get; init; }
+
+    /// <summary>
+    /// The WHERE predicate as PostgreSQL renders it (<c>pg_get_expr</c> of the constraint index's predicate), or null (G-366). Set on both sides by
+    /// <c>ServerExclusionConstraintRenderer</c> during <c>diff</c>/<c>publish</c> when the server rendered both: the live constraint's as stored, the project's on a
+    /// temporary copy of the live table. Comparison only.
+    /// </summary>
+    public string? ServerRenderedExclusionPredicate { get; init; }
+
+    /// <summary>
+    /// Each element's key as PostgreSQL renders it (<c>pg_get_indexdef(index, k, true)</c>), in element order, or null (G-366); set as
+    /// <see cref="ServerRenderedExclusionPredicate"/> is. An expression element is compared by it when both sides have one. Comparison only.
+    /// </summary>
+    public IReadOnlyList<string?>? ServerRenderedExclusionKeys { get; init; }
 
     /// <summary>True for <c>CHECK (...) NO INHERIT</c> (G-194): a child of the table (<c>INHERITS</c>) does not get the check. Compared, and part of the definition.</summary>
     public bool IsNoInherit { get; init; }

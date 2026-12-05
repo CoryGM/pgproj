@@ -40,6 +40,9 @@ DROP TYPE "app"."addr_pgproj_old";
   and so does a field dropped in the same change; a widening (a longer `varchar`, `int` to `bigint`, more digits) does not. A number or a time given fewer
   fractional digits is **rounded**, not refused, as PostgreSQL rounds it in a cast: `12.345` in `numeric(10,3)` becomes `12.35` in `numeric(10,2)`.
 - A null column stays null; a value whose fields are all null stays one.
+- A field retyped from one composite type to another is rebuilt by its fields' names too ([below](#moving-a-column-to-another-composite-type)); one
+  retyped from an array of one composite type to an array of another whose fields do not line up is refused, naming the field.
+- A column the project moves off the type in the same publish is moved straight to its new type, not into the rebuilt one first.
 - An array column moves the same way. When the old and new types have the same fields in the same order it moves through its text
   (`USING col::text::app.addr[]`). When they do not, it moves through a function made for the change (`app.addr_pgproj_move`), dropped before the old
   type, which keeps each element's order and nulls; a multi-dimensional array is refused by name there, and an array whose first index is not 1 comes back
@@ -49,6 +52,9 @@ DROP TYPE "app"."addr_pgproj_old";
 - Changing a column's type rewrites its table under an `ACCESS EXCLUSIVE` lock, which blocks reads and writes for as long as it takes; `publish` warns
   about each table before anything runs ([Locks and large tables](locks.md)). `--concurrently` does not help here.
 - The owner the project states for the type is set on the new one.
+- A column of another type whose default names the type (`s text DEFAULT (ROW('x', 'y')::app.addr)::text`) keeps its type: only its default is
+  dropped before the rebuild and set again after it, so the old type can be dropped. Such a default is reason enough to rebuild the type, since a retype in
+  place would leave the default holding the old field's type.
 
 Adding and dropping fields are done in place, as is a retype on a type no table column uses (a typed table of it takes the change with `CASCADE`).
 
@@ -59,6 +65,36 @@ the new type under another name, move each column with `ALTER TABLE ... ALTER CO
 and rename the new one.
 
 Removing a field that a view reads fails on the server.
+
+## Moving a column to another composite type
+
+PostgreSQL has no cast from one composite type to another, and through text the fields would be matched by position, not by name. So a column moved from
+one to another (`home app.addr` to `home app.address`) is rebuilt by field name, as a type's rebuild does:
+
+```sql
+-- app.addr is (street text, zip varchar(5), n int); app.address is (zip varchar(10), street text, country text)
+ALTER TABLE "app"."homes" ALTER COLUMN "home" DROP DEFAULT;  -- when it has one; the project's is set after
+ALTER TABLE "app"."homes" ALTER COLUMN "home" TYPE app.address
+    USING CASE WHEN "home"::text IS NULL THEN NULL ELSE ROW(("home")."zip", ("home")."street", NULL)::text::app.address END;
+```
+
+- Each of the new type's fields is taken from the old field of its name, and is null when the old type has none. Reordered fields keep their values.
+- A field the new type does not have (`n` above) is dropped with its values. Like any type change, the move waits for `--allow-destructive`.
+- The value is read back through its text, so each field is parsed by its new type, as a column's value is in a type's rebuild: a value that does not fit
+  (`value too long for type character varying(5)`) stops the publish and nothing is applied. A field moved to a type that reads its text (`int` to
+  `bigint`, one enum to another, one range type to another) comes through. One whose text the new type cannot read (`boolean` to `integer`, which has a
+  cast) stops the publish.
+- A null column stays null; a value whose fields are all null stays one.
+- A field that is itself of another composite type in the new one (`n app.c1` to `n app.c2`) is rebuilt by its fields' names in turn. A field that is an
+  array of another composite type comes through its text when the two types have the same fields in the same order; when they do not, `publish` refuses
+  the move before anything runs, naming the field, since an `ALTER ... USING` cannot rebuild each element. Make that change by hand.
+- Either side may be a domain over a composite type (`d_addr` to `address`, `addr` to `d_address`). A move between a type and a domain over it keeps its
+  cast (`USING "home"::d_addr`).
+- An array column moves through its text (`USING "homes"::text::app.address[]`) when the two types have the same fields in the same order, and otherwise
+  through a function made for the move (`app.address_pgproj_move`), created just before and dropped just after, which keeps each element's order and nulls;
+  a multi-dimensional array is refused by name there.
+- A column moved off a type that the same publish rebuilds (above) goes straight to its new type, from the old type, so a field the rebuilt type loses or
+  narrows does not stand in the way.
 
 ---
 

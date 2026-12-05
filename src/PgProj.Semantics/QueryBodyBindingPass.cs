@@ -30,12 +30,14 @@ internal sealed class QueryBodyBindingPass
         {
             foreach (var node in syntaxTree.Nodes)
             {
+                // A view written as an element of CREATE SCHEMA s finds its names in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
                 switch (node)
                 {
                     case ViewNode { QueryAst: { } queryAst } viewNode
                         when views.TryGetValue(DatabaseModel.CreateKey(viewNode.SchemaName, viewNode.Name ?? "unknown_view"), out var view):
                     {
-                        var bound = Bind(model, view.SchemaName, QueryAstReader.Collect(queryAst));
+                        var bound = Bind(model, view.SchemaName, QueryAstReader.Collect(queryAst), OperandScope.None);
                         views[view.Key] = view with
                         {
                             ReferencedTables = Merge(view.ReferencedTables, bound.Tables),
@@ -53,7 +55,7 @@ internal sealed class QueryBodyBindingPass
                             DatabaseModel.CreateRoutineKey(functionNode.SchemaName, functionNode.Name ?? "unknown_function", functionNode.Signature?.RenderArgumentTypeSignature()),
                             out var function):
                     {
-                        var bound = Bind(model, function.SchemaName, QueryAstReader.Collect(bodyAst));
+                        var bound = Bind(model, function.SchemaName, QueryAstReader.Collect(bodyAst), OperandScope.ForRoutine(function.Signature));
                         functions[function.Key] = function with
                         {
                             ReferencedTables = Merge(function.ReferencedTables, bound.Tables),
@@ -70,8 +72,9 @@ internal sealed class QueryBodyBindingPass
                         when rules.TryGetValue(RuleKeys.Create(ruleNode.SchemaName, ruleNode.TableName, ruleNode.Name ?? "unknown_rule"), out var rule):
                     {
                         // A rule is created after the relation it is on (a table or a view) and after everything its condition and actions use.
-                        var bound = Bind(model, rule.SchemaName, QueryAstReader.Collect(ruleAst));
                         var target = new QueryAstReader.Relation(rule.SchemaName, rule.TableName ?? string.Empty);
+                        // NEW and OLD are rows of the relation the rule is on.
+                        var bound = Bind(model, rule.SchemaName, QueryAstReader.Collect(ruleAst), OperandScope.ForTable(Resolve(model.Tables.Values, target, rule.SchemaName, model.SearchPathFor(rule.SchemaName))));
                         var targetTables = new List<string>();
                         var targetViews = new List<string>();
                         if (Resolve(model.Tables.Values, target, rule.SchemaName, model.SearchPathFor(rule.SchemaName)) is { } targetTable)
@@ -104,7 +107,7 @@ internal sealed class QueryBodyBindingPass
                             DatabaseModel.CreateRoutineKey(procedureNode.SchemaName, procedureNode.Name ?? "unknown_procedure", procedureNode.Signature?.RenderArgumentTypeSignature()),
                             out var procedure):
                     {
-                        var bound = Bind(model, procedure.SchemaName, QueryAstReader.Collect(bodyAst));
+                        var bound = Bind(model, procedure.SchemaName, QueryAstReader.Collect(bodyAst), OperandScope.ForRoutine(procedure.Signature, numbersParameters: procedure.Signature?.HasOutParameter != true));
                         procedures[procedure.Key] = procedure with
                         {
                             ReferencedTables = Merge(procedure.ReferencedTables, bound.Tables),
@@ -126,8 +129,25 @@ internal sealed class QueryBodyBindingPass
             Functions = functions,
             Procedures = procedures,
             Rules = rules,
-            Aggregates = model.Aggregates.ToDictionary(static pair => pair.Key, pair => pair.Value with { ReferencedOperators = OperatorReferences.Resolve(model, pair.Value.Options.TryGetValue("sortop", out var sortOperator) ? [sortOperator] : [], pair.Value.SchemaName) }, PgProj.Parser.SqlIdentifiers.NameComparer),
+            Aggregates = model.Aggregates.ToDictionary(static pair => pair.Key, pair => pair.Value with { ReferencedOperators = SortOperator(model, pair.Value) }, PgProj.Parser.SqlIdentifiers.NameComparer),
         };
+    }
+
+    /// <summary>
+    /// An aggregate's sort operator: PostgreSQL looks it up with the aggregate's argument type on both sides (G-407), so it is matched by that type when the
+    /// aggregate has one argument.
+    /// </summary>
+    private static IReadOnlyList<string> SortOperator(DatabaseModel model, AggregateDefinition aggregate)
+    {
+        if (!aggregate.Options.TryGetValue("sortop", out var sortOperator))
+        {
+            return [];
+        }
+
+        var use = aggregate.Arguments is [{ Length: > 0 } argument]
+            ? new OperatorUse(sortOperator, true, new OperatorOperand { TypeName = RoutineTypeNames.Canonicalize(argument) }, new OperatorOperand { TypeName = RoutineTypeNames.Canonicalize(argument) })
+            : OperatorUse.NameOnly(sortOperator);
+        return OperatorReferences.Resolve(model, [use], aggregate.SchemaName, OperandScope.None);
     }
 
     private sealed record Bound(
@@ -138,7 +158,7 @@ internal sealed class QueryBodyBindingPass
         IReadOnlyList<string> Types,
         IReadOnlyList<string> Operators);
 
-    private static Bound Bind(DatabaseModel model, string? ownerSchema, QueryAstReader.References references)
+    private static Bound Bind(DatabaseModel model, string? ownerSchema, QueryAstReader.References references, OperandScope scope)
     {
         var tables = new List<string>();
         var views = new List<string>();
@@ -176,7 +196,7 @@ internal sealed class QueryBodyBindingPass
             columns.Add(match?.Key ?? $"{column.Qualifier}.{column.Name}");
         }
 
-        return new Bound(tables, views, columns, references.Functions, references.Types, OperatorReferences.Resolve(model, references.Operators, ownerSchema));
+        return new Bound(tables, views, columns, references.Functions, references.Types, OperatorReferences.Resolve(model, references.OperatorUses, ownerSchema, scope));
     }
 
     internal static TNode? Resolve<TNode>(IEnumerable<TNode> candidates, QueryAstReader.Relation relation, string? ownerSchema, IReadOnlyList<string> searchPath)
@@ -210,6 +230,6 @@ internal sealed class QueryBodyBindingPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 }

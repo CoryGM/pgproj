@@ -131,7 +131,7 @@ public sealed class CheckDocumentAsyncTests
     private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "pgproj.json"));
 
     /// <summary>The project's SQL files a build parses through its cache: four schema and template files and the project's three script files (a tenant's
-    /// script is parsed with its variables substituted, not cached).</summary>
+    /// script is parsed with its variables as stand-ins of their length, not cached).</summary>
     private const int FileCount = 7;
 
     private static InMemoryFileSource Project()

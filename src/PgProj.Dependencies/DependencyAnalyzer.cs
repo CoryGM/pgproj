@@ -26,7 +26,7 @@ public sealed class DependencyAnalyzer
         ArgumentNullException.ThrowIfNull(newModel);
 
         var graph = AnalyzeCore([newModel, oldModel]);
-        graph.TargetNodeIds = newModel.GetAllNodes().Select(static node => node.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        graph.TargetNodeIds = newModel.GetAllNodes().Select(static node => node.Key).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
         graph.ReplacedUnmodeledPrivileges = oldModel.UnmodeledPrivileges;
         graph.ReplacedDependencies = oldModel.LiveDependencies;
         graph.ReplacedTables = oldModel.Tables;
@@ -156,6 +156,8 @@ public sealed class DependencyAnalyzer
             }
         }
 
+        AddCastUseEdges(models, graph);
+
         var cycles = graph.DetectCycles();
         var split = new Dictionary<string, List<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         while (cycles.Count > 0 && TryBreakViewCycle(graph, cycles[0], split))
@@ -170,6 +172,135 @@ public sealed class DependencyAnalyzer
 
         graph.SplitViews = split.ToDictionary(static pair => pair.Key, static pair => (IReadOnlyList<string>)pair.Value, PgProj.Parser.SqlIdentifiers.NameComparer);
         return graph;
+    }
+
+    /// <summary>
+    /// An object that casts to a type (<c>id::app.mood</c>) is created after every project cast to that type, and so after the cast's function, and dropped
+    /// before it (G-372): PostgreSQL looks the cast up when the object is created. Which cast an expression uses depends on the type of what is cast, which
+    /// pgproj does not infer, so the edge goes to every cast whose target is the type named, a project type or a built-in one (<c>::int</c>). The casts read are
+    /// those in a clause (<see cref="ClauseTrees"/>), a routine parameter's <c>DEFAULT</c>, and a view's, rule's or SQL routine's query. An edge that would close a
+    /// cycle is not added: the cast's own function may cast to its type too.
+    /// </summary>
+    private static void AddCastUseEdges(IReadOnlyList<DatabaseModel> models, DependencyGraph graph)
+    {
+        foreach (var model in models)
+        {
+            var castsByTarget = new Dictionary<string, List<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
+            foreach (var cast in model.Casts.Values.Where(cast => graph.Nodes.ContainsKey(cast.Key)))
+            {
+                if (CastTypeIdentity(model, null, cast.TargetType) is { } target)
+                {
+                    (castsByTarget.TryGetValue(target, out var keys) ? keys : castsByTarget[target] = []).Add(cast.Key);
+                }
+            }
+
+            if (castsByTarget.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var node in model.GetAllNodes())
+            {
+                if (node is CastDefinition || !graph.Nodes.ContainsKey(node.Key))
+                {
+                    continue;
+                }
+
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
+                var targets = CastTypesNamed(model, node)
+                    .Select(type => CastTypeIdentity(model, node.SchemaName, type))
+                    .OfType<string>()
+                    .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                    .ToArray();
+                foreach (var target in targets)
+                {
+                    if (!castsByTarget.TryGetValue(target, out var castKeys))
+                    {
+                        continue;
+                    }
+
+                    foreach (var castKey in castKeys.Where(castKey => !Reaches(graph, castKey, node.Key)))
+                    {
+                        graph.AddEdge(node.Key, castKey);
+                    }
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<string> CastTypesNamed(DatabaseModel model, ISemanticNode node)
+    {
+        var trees = ClauseTrees(node)
+            .Concat(node switch
+            {
+                FunctionDefinition function => ParameterDefaultTrees(function.Signature),
+                ProcedureDefinition procedure => ParameterDefaultTrees(procedure.Signature),
+                _ => [],
+            })
+            .Where(static tree => !string.IsNullOrWhiteSpace(tree))
+            .ToArray();
+        var named = trees.Length == 0
+            ? []
+            : node is PolicyDefinition ? ExpressionReferences.OfQueries(model, node.SchemaName, trees).Types : ExpressionReferences.Of(model, node.SchemaName, trees).Types;
+
+        // A query body's types are the ones QueryBodyBindingPass read from its tree: its casts, and a JSON_TABLE column's or a function's signature types,
+        // which only add an edge that is not needed.
+        var bodies = node switch
+        {
+            ViewDefinition view => view.ReferencedTypes,
+            FunctionDefinition function => function.ReferencedTypes,
+            ProcedureDefinition procedure => procedure.ReferencedTypes,
+            RuleDefinition rule => rule.ReferencedTypes,
+            _ => [],
+        };
+        return named.Concat(bodies);
+    }
+
+    private static IEnumerable<string?> ParameterDefaultTrees(PgProj.Parser.RoutineSignature? signature)
+        => signature?.Parameters.Select(static parameter => parameter.DefaultExpressionAst) ?? [];
+
+    /// <summary>A type as a cast is matched: the project type's key, found along the search path, or else the built-in type's comparison form (<c>int4</c>).</summary>
+    private static string? CastTypeIdentity(DatabaseModel model, string? schemaName, string? type)
+    {
+        if (string.IsNullOrWhiteSpace(type))
+        {
+            return null;
+        }
+
+        string? found = null;
+        AddAlongPath(model, schemaName, type.Trim(), (schema, name) =>
+        {
+            if (found is null && TryResolveTypeKey(model, schema, name, out var key))
+            {
+                found = key;
+            }
+
+            return found is not null;
+        });
+        return found ?? CastTypeNames.Canonicalize(type);
+    }
+
+    private static bool Reaches(DependencyGraph graph, string fromNodeId, string toNodeId)
+    {
+        var seen = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer) { fromNodeId };
+        var pending = new Stack<string>([fromNodeId]);
+        while (pending.Count > 0)
+        {
+            foreach (var dependency in graph.GetDependencies(pending.Pop()))
+            {
+                if (string.Equals(dependency.NodeId, toNodeId, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (seen.Add(dependency.NodeId))
+                {
+                    pending.Push(dependency.NodeId);
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -213,6 +344,8 @@ public sealed class DependencyAnalyzer
 
         var dependencyIds = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
+        // An object written as an element of CREATE SCHEMA s finds the names it writes in s first, as PostgreSQL does (G-415).
+        using var resolving = SchemaElementSearchPath.ResolvingNamesOf(semanticNode);
         switch (semanticNode)
         {
             case TableDefinition table:
@@ -242,6 +375,8 @@ public sealed class DependencyAnalyzer
                 }
                 AddOperatorDependencies(model, table.Columns.SelectMany(static column => column.ReferencedOperators), dependencyIds);
                 AddCollationDependencies(model, table.SchemaName, table.Columns.Select(static column => column.CollationName), dependencyIds);
+                // A partition key's COLLATE is resolved when the table is created too (G-353).
+                AddCollationDependencies(model, table.SchemaName, table.PartitionKeyElements.Select(static element => element.CollationName), dependencyIds);
                 AddLikeDependencies(model, table, dependencyIds);
 
                 // A partition key expression is resolved when the table is created, so the functions it calls come first (G-248).
@@ -272,6 +407,7 @@ public sealed class DependencyAnalyzer
                 AddTableDependencies(model, function.SchemaName, function.ReferencedTables, dependencyIds);
                 AddBodySequenceDependencies(model, function.SchemaName, function.Language, function.RawBody, dependencyIds);
                 AddDeclaredVariableDependencies(model, function.SchemaName, function.Language, function.RawBody, dependencyIds);
+                AddParameterDefaultDependencies(model, function.SchemaName, function.Signature, dependencyIds);
 
                 // A base type's support function is created before the type, which needs it, while a shell stands in for the type (G-267): the type and its
                 // functions refer to each other, and the edge from the function is the one that goes.
@@ -301,9 +437,16 @@ public sealed class DependencyAnalyzer
                 break;
 
             case ProcedureDefinition procedure:
+                // A SQL-language body's tables, calls, casts, and operators are read from its tree by QueryBodyBindingPass, as a function's are; PostgreSQL resolves
+                // them when the procedure is created (G-371).
+                AddTableDependencies(model, procedure.SchemaName, procedure.ReferencedTables, dependencyIds);
+                AddTypeDependencies(model, procedure.SchemaName, procedure.ReferencedTypes, dependencyIds);
+                AddFunctionDependencies(model, procedure.SchemaName, procedure.ReferencedFunctions, dependencyIds);
+                AddOperatorDependencies(model, procedure.ReferencedOperators, dependencyIds);
                 AddBodySequenceDependencies(model, procedure.SchemaName, procedure.Language, procedure.RawBody, dependencyIds);
                 AddDeclaredVariableDependencies(model, procedure.SchemaName, procedure.Language, procedure.RawBody, dependencyIds);
                 AddCalledProcedureDependencies(model, procedure, dependencyIds);
+                AddParameterDefaultDependencies(model, procedure.SchemaName, procedure.Signature, dependencyIds);
                 break;
 
             case IndexDefinition index:
@@ -324,7 +467,8 @@ public sealed class DependencyAnalyzer
                 AddOperatorDependencies(model, index.ReferencedOperators, dependencyIds);
                 AddCollationDependencies(model, index.SchemaName, index.KeyElements.Select(static element => element.CollationName), dependencyIds);
 
-                // TODO: Add deeper index dependency extraction for expression-index key trees and operator classes.
+                // The collations an expression key or predicate names are added below for every kind (G-353).
+                // TODO: Add index dependency extraction for operator classes.
                 break;
 
             case ConstraintDefinition constraint:
@@ -336,6 +480,8 @@ public sealed class DependencyAnalyzer
                 // already covered by ReferencedTables above.
                 AddFunctionDependencies(model, constraint.SchemaName, constraint.ReferencedFunctions, dependencyIds);
                 AddOperatorDependencies(model, constraint.ReferencedOperators, dependencyIds);
+                // An exclusion element's COLLATE names a collation as an index key's does (G-354).
+                AddCollationDependencies(model, constraint.SchemaName, constraint.ExclusionElements.Select(static element => element.CollationName), dependencyIds);
 
                 // A foreign key also needs the PRIMARY KEY/UNIQUE constraint (or unique index) it
                 // references to exist first: constraints deploy as separate ALTER TABLE statements,
@@ -354,6 +500,11 @@ public sealed class DependencyAnalyzer
                 // A domain's default is evaluated when a value is inserted, but PostgreSQL resolves what it names when the domain is created (G-231).
                 AddSequencesNamedIn(model, type.SchemaName, type.DomainRawDefaultExpression, dependencyIds);
                 AddCalledFunctionDependencies(model, type.SchemaName, type.DomainRawDefaultExpression, dependencyIds);
+                break;
+
+            case CollationDefinition { FromName: { } fromName } collation:
+                // A collation made FROM one of the project's is created after it (G-397); a built-in source adds nothing.
+                AddCollationDependencies(model, collation.SchemaName, [fromName], dependencyIds);
                 break;
 
             case GrantDefinition grant:
@@ -377,6 +528,23 @@ public sealed class DependencyAnalyzer
 
                 break;
 
+            case CastDefinition cast:
+                // A cast has no schema of its own: an unqualified type (CREATE CAST (integer AS xint4), as init writes one) is found along the project's
+                // search path, as PostgreSQL finds it when the cast is created. Without the edge to its type, the edges to the cast from what casts to the
+                // type (AddCastUseEdges) could put the cast before the type it names: a base type's support functions name the type too (G-372).
+                foreach (var type in cast.ReferencedTypes)
+                {
+                    AddAlongPath(model, null, type, (schema, name) =>
+                    {
+                        var before = dependencyIds.Count;
+                        AddTypeDependency(model, schema, name, dependencyIds);
+                        return dependencyIds.Count > before;
+                    });
+                }
+
+                AddFunctionDependencies(model, null, cast.ReferencedFunctions, dependencyIds);
+                break;
+
             case OwnerDefinition owner:
                 // The owner is set after the object exists (G-146). A schema is not a node of the graph, so its edge is simply not added.
                 dependencyIds.Add(owner.ObjectKey);
@@ -390,9 +558,14 @@ public sealed class DependencyAnalyzer
                 break;
         }
 
+        AddClauseDependencies(model, semanticNode, dependencyIds);
         AddTextSearchConfigurationDependencies(model, semanticNode, dependencyIds);
         AddExpressionSequenceDependencies(model, semanticNode, dependencyIds);
         AddDefaultPrivilegeDependencies(model, semanticNode, dependencyIds);
+
+        // A collation named inside an expression (an index key's, a predicate's, a CHECK's, a default's, a view's query) is resolved when the object is
+        // created, so a project collation comes first and is dropped after it (G-353).
+        AddCollationDependencies(model, semanticNode.SchemaName, ExpressionCollations.Of(semanticNode), dependencyIds);
 
         // A view, or a SQL-language routine body, that reads another view needs that view first; PostgreSQL resolves both at CREATE (G-90, G-91).
         var referencedViews = semanticNode switch
@@ -411,8 +584,42 @@ public sealed class DependencyAnalyzer
             }
         }
 
+        // An operator's own function (PROCEDURE, RESTRICT, JOIN) is created before the operator, which needs it, so it never depends on that operator (G-407):
+        // a use in its body that was matched to it (by name, or by operand types that could reach it) is one PostgreSQL resolves to another operator, or one
+        // it could not create the function with anyway. The edge from the function is the one that goes, as for a base type's support function.
+        if (semanticNode is FunctionDefinition supportCandidate)
+        {
+            foreach (var operatorKey in OperatorsSupportedBy(model, supportCandidate, dependencyIds))
+            {
+                dependencyIds.Remove(operatorKey);
+            }
+        }
+
         dependencyIds.Remove(semanticNode.Key);
         return dependencyIds.ToArray();
+    }
+
+    /// <summary>The operators among <paramref name="dependencyIds"/> that run <paramref name="function"/> or estimate with it (G-407).</summary>
+    private static IReadOnlyList<string> OperatorsSupportedBy(DatabaseModel model, FunctionDefinition function, IEnumerable<string> dependencyIds)
+    {
+        var supported = new List<string>();
+        foreach (var key in dependencyIds)
+        {
+            if (!model.Operators.TryGetValue(key, out var definition))
+            {
+                continue;
+            }
+
+            // The operator's functions found as its own edges are (AddFunctionDependencies), so the two always agree.
+            var functions = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+            AddFunctionDependencies(model, definition.SchemaName, definition.ReferencedFunctions, functions);
+            if (functions.Contains(function.Key))
+            {
+                supported.Add(key);
+            }
+        }
+
+        return supported;
     }
 
     /// <summary>
@@ -463,7 +670,7 @@ public sealed class DependencyAnalyzer
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(function);
 
-        var name = $"{function.SchemaName ?? "public"}.{function.Name}";
+        var name = PgProj.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name);
         return model.Types.Values.Where(type => type.BaseTypeOptions?.Functions.Values.Contains(name, StringComparer.Ordinal) == true);
     }
 
@@ -513,6 +720,12 @@ public sealed class DependencyAnalyzer
             {
                 dependencyIds.Add(function.Key);
             }
+
+            // ALL FUNCTIONS covers aggregates too (G-369).
+            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => InSchema(aggregate.SchemaName)))
+            {
+                dependencyIds.Add(aggregate.Key);
+            }
         }
         else if (objectKey.StartsWith("foreign data wrapper:", StringComparison.Ordinal) || objectKey.StartsWith("server:", StringComparison.Ordinal))
         {
@@ -527,7 +740,7 @@ public sealed class DependencyAnalyzer
             // A grant on one named object (or on columns of one table) comes after that object (G-65).
             var schemaName = grant.SchemaName ?? "public";
             bool Named(string? candidateSchema, string candidateName)
-                => string.Equals(candidateSchema ?? "public", schemaName, StringComparison.OrdinalIgnoreCase)
+                => string.Equals(candidateSchema ?? "public", schemaName, StringComparison.Ordinal)
                     && string.Equals(candidateName, objectName, StringComparison.Ordinal);
 
             if (objectKey.StartsWith("table:", StringComparison.OrdinalIgnoreCase))
@@ -554,6 +767,13 @@ public sealed class DependencyAnalyzer
                 foreach (var function in model.Functions.Values.Where(function => Named(function.SchemaName, GrantExpansion.RoutineObjectName(function))))
                 {
                     dependencyIds.Add(function.Key);
+                }
+
+                // An aggregate is granted as a function (GRANT ... ON FUNCTION app.ag(int)): the grant comes after it, and is given again when it is dropped and
+                // created (G-369).
+                foreach (var aggregate in model.Aggregates.Values.Where(aggregate => Named(aggregate.SchemaName, GrantExpansion.RoutineObjectName(aggregate))))
+                {
+                    dependencyIds.Add(aggregate.Key);
                 }
             }
             else if (objectKey.StartsWith("procedure:", StringComparison.OrdinalIgnoreCase))
@@ -628,7 +848,8 @@ public sealed class DependencyAnalyzer
 
     /// <summary>
     /// An index on a partitioned table is made on every partition too, under the first free name PostgreSQL finds there. A partition's own index with such a name is created first,
-    /// so the clone takes another and the two do not collide (G-250): the parent's index is created after the indexes of its partitions.
+    /// so the clone takes another and the two do not collide (G-250): the parent's index is created after the indexes of its partitions. An index
+    /// <c>ON ONLY</c> the parent is created after its partitions too (G-412).
     /// </summary>
     private static void AddPartitionIndexDependencies(DatabaseModel model, IndexDefinition index, ISet<string> dependencyIds)
     {
@@ -663,6 +884,15 @@ public sealed class DependencyAnalyzer
                 && descendants.Contains(otherTableKey))
             {
                 dependencyIds.Add(other.Key);
+            }
+        }
+
+        // An index ON ONLY the partitioned table (G-412) is made on the parent alone only if its partitions exist first: a partition created after it gets a clone of it.
+        if (index.IsOnly)
+        {
+            foreach (var descendant in descendants)
+            {
+                dependencyIds.Add(descendant);
             }
         }
     }
@@ -864,7 +1094,10 @@ public sealed class DependencyAnalyzer
 
     /// <summary>
     /// A column, index key, or range type that names one of the project's collations is created after it and dropped before it (G-148). A name that is not the project's
-    /// (a built-in or operating-system collation such as <c>"C"</c>) adds nothing. An unqualified name is looked for in the using object's own schema first.
+    /// (a built-in or operating-system collation such as <c>"C"</c>) adds nothing. An unqualified name is found as PostgreSQL finds it, along the search path the
+    /// object resolves names on (G-353): a live database is read with the path pinned to <c>public</c>, so a collation in <c>public</c> comes back unqualified
+    /// even when the project wrote <c>public.ci</c>. The one in the object's own schema is kept too (G-148): an extra edge to a collation only fixes an order,
+    /// since a collation depends on nothing.
     /// </summary>
     private static void AddCollationDependencies(DatabaseModel model, string? schemaName, IEnumerable<string?> collationNames, ISet<string> dependencyIds)
     {
@@ -875,11 +1108,33 @@ public sealed class DependencyAnalyzer
                 continue;
             }
 
-            var key = name.Contains('.', StringComparison.Ordinal) ? name : DatabaseModel.CreateKey(schemaName, name);
+            // A collation's name as the parser writes it, a name with a dot in it quoted (G-376).
+            if (PgProj.Parser.SqlIdentifiers.FirstSeparator(name) >= 0)
+            {
+                AddCollation(name);
+                continue;
+            }
+
+            foreach (var pathSchema in model.SearchPathFor(schemaName))
+            {
+                if (AddCollation(DatabaseModel.QualifyKey(pathSchema, name)))
+                {
+                    break;
+                }
+            }
+
+            AddCollation(DatabaseModel.QualifyKey(schemaName, name));
+        }
+
+        bool AddCollation(string key)
+        {
             if (model.TryGetCollation(key, out var collation) && collation is not null)
             {
                 dependencyIds.Add(collation.Key);
+                return true;
             }
+
+            return false;
         }
     }
 
@@ -897,12 +1152,17 @@ public sealed class DependencyAnalyzer
 
         IEnumerable<string?> texts = node switch
         {
-            TableDefinition table => table.Columns.SelectMany(static column => new[] { column.RawDefaultExpression, column.GeneratedExpression }),
+            TableDefinition table => table.Columns.SelectMany(static column => new[] { column.RawDefaultExpression, column.GeneratedExpression })
+                .Concat(table.PartitionKeyElements.Select(static element => element.RawExpression)),
             IndexDefinition index => index.KeyElements.Select(static element => element.RawExpression).Append(index.RawPredicateExpression),
-            ConstraintDefinition constraint => [constraint.CheckExpressionNode?.Text, constraint.RawExclusionPredicateExpression],
+            // The CHECK's text is RawCheckExpression; CheckExpressionNode carries no text (G-371).
+            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.RawExclusionPredicateExpression, .. constraint.ExclusionElements.Select(static element => element.RawExpression)],
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => (string?)check.RawExpression).Append(type.DomainRawDefaultExpression),
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.RawExpression),
+            RuleDefinition rule => [rule.RawDefinition],
             ViewDefinition view => [view.RawBodyExpression],
-            FunctionDefinition function => [function.RawBody],
-            ProcedureDefinition procedure => [procedure.RawBody],
+            FunctionDefinition function => ParameterDefaults(function.Signature).Append(function.RawBody),
+            ProcedureDefinition procedure => ParameterDefaults(procedure.Signature).Append(procedure.RawBody),
             TriggerDefinition trigger => [trigger.RawWhenCondition],
             PolicyDefinition policy => [policy.RawUsingExpression, policy.RawWithCheckExpression],
             _ => [],
@@ -910,17 +1170,170 @@ public sealed class DependencyAnalyzer
 
         foreach (var text in texts.Where(static text => !string.IsNullOrWhiteSpace(text)))
         {
-            foreach (var configuration in model.TextSearchConfigurations.Values)
+            foreach (var literal in ObjectNameLiterals.StringLiterals(text))
             {
-                var qualified = DatabaseModel.CreateKey(configuration.SchemaName, configuration.Name);
-                if (text!.Contains($"'{qualified}'", StringComparison.OrdinalIgnoreCase)
-                    || text.Contains($"'{configuration.Name}'", StringComparison.OrdinalIgnoreCase))
-                {
-                    dependencyIds.Add(configuration.Key);
-                }
+                AddConfigurationNamedBy(model, node.SchemaName, literal, dependencyIds);
             }
         }
     }
+
+    /// <summary>
+    /// A string literal read as PostgreSQL reads a <c>regconfig</c>: a possibly qualified identifier, an unquoted part folded to lower case and a quoted part kept as written
+    /// (<c>'public."Cfg"'</c> is <c>public.Cfg</c>, <c>'public.Cfg'</c> is <c>public.cfg</c>), matched exactly (G-410). A name without a schema is found along the search path,
+    /// and in the object's own schema too, which only fixes an order.
+    /// </summary>
+    private static void AddConfigurationNamedBy(DatabaseModel model, string? schemaName, string literal, ISet<string> dependencyIds)
+    {
+        var parts = PgProj.Parser.SqlIdentifiers.SplitQualifiedName(literal);
+        switch (parts.Count)
+        {
+            case 2:
+                TryAddConfiguration(model, parts[0], parts[1], dependencyIds);
+                break;
+            case 1:
+                foreach (var pathSchema in model.SearchPathFor(schemaName))
+                {
+                    if (TryAddConfiguration(model, pathSchema, parts[0], dependencyIds))
+                    {
+                        break;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(schemaName))
+                {
+                    TryAddConfiguration(model, schemaName, parts[0], dependencyIds);
+                }
+
+                break;
+        }
+    }
+
+    private static bool TryAddConfiguration(DatabaseModel model, string? schemaName, string name, ISet<string> dependencyIds)
+    {
+        if (!model.TextSearchConfigurations.TryGetValue(DatabaseModel.CreateTextSearchConfigurationKey(schemaName, name), out var configuration))
+        {
+            return false;
+        }
+
+        dependencyIds.Add(configuration.Key);
+        return true;
+    }
+
+    /// <summary>
+    /// What PostgreSQL resolves in an object's clauses when the object is created is created before it and dropped after it (G-371): the functions and aggregates
+    /// they call, the types they cast to, and the operators they use, read from pg_query's trees of a column's default and generation expression, a partition key,
+    /// an index's expressions and predicate, a <c>CHECK</c>, an exclusion constraint's elements and <c>WHERE</c>, a domain's checks and default, a policy's
+    /// expressions (and the tables and views their subqueries read), a trigger's <c>WHEN</c>, and a statistics object's expressions. A query body (a view, a rule,
+    /// a SQL routine) is read by <c>QueryBodyBindingPass</c> instead. An unqualified type or relation is found along the search path.
+    /// </summary>
+    private static void AddClauseDependencies(DatabaseModel model, ISemanticNode node, ISet<string> dependencyIds)
+    {
+        var trees = ClauseTrees(node).Where(static tree => !string.IsNullOrWhiteSpace(tree)).ToArray();
+        if (trees.Length == 0)
+        {
+            return;
+        }
+
+        var schemaName = node.SchemaName;
+
+        // A policy's expression may hold a subquery, and PostgreSQL resolves what it names, the relations it reads too, when the policy is created.
+        var scope = OperandScopeOf(model, node);
+        var names = node is PolicyDefinition ? ExpressionReferences.OfQueries(model, schemaName, trees, scope) : ExpressionReferences.Of(model, schemaName, trees, scope);
+        AddFunctionDependencies(model, schemaName, names.Functions, dependencyIds);
+        AddOperatorDependencies(model, names.OperatorKeys, dependencyIds);
+        foreach (var type in names.Types)
+        {
+            AddAlongPath(model, schemaName, type, (schema, name) =>
+            {
+                var before = dependencyIds.Count;
+                AddTypeDependency(model, schema, name, dependencyIds);
+                return dependencyIds.Count > before;
+            });
+        }
+
+        foreach (var relation in names.Relations)
+        {
+            AddAlongPath(model, schemaName, relation, (schema, name) =>
+            {
+                if (TryResolveKey<TableDefinition>(name, schema, model.TryGetTable, out var key) || TryResolveKey<ViewDefinition>(name, schema, model.TryGetView, out key))
+                {
+                    dependencyIds.Add(key);
+                    return true;
+                }
+
+                return false;
+            });
+        }
+    }
+
+    /// <summary>What the names in a node's clauses stand for (G-407): the columns of the table the clause is on, or a domain's <c>VALUE</c>.</summary>
+    private static OperandScope OperandScopeOf(DatabaseModel model, ISemanticNode node)
+    {
+        var (schemaName, tableName) = node switch
+        {
+            TableDefinition table => (table.SchemaName, table.Name),
+            IndexDefinition index => (index.SchemaName, index.TableName),
+            ConstraintDefinition constraint => (constraint.SchemaName, constraint.TableName),
+            PolicyDefinition policy => (policy.SchemaName, policy.TableName),
+            TriggerDefinition trigger => (trigger.SchemaName, trigger.TableName),
+            StatisticsDefinition statistics => (statistics.SchemaName, statistics.TableName),
+            _ => (null, null),
+        };
+
+        if (node is TypeDefinition type)
+        {
+            return OperandScope.ForDomain(type);
+        }
+
+        return !string.IsNullOrWhiteSpace(tableName) && TryResolveTableKey(model, schemaName, tableName, out var key) && model.TryGetTable(key, out var found)
+            ? OperandScope.ForTable(found)
+            : OperandScope.None;
+    }
+
+    private static IEnumerable<string?> ClauseTrees(ISemanticNode node)
+        => node switch
+        {
+            TableDefinition table => table.Columns
+                .Select(static column => column.DeclarationNode)
+                .OfType<PgProj.Parser.ColumnNode>()
+                .SelectMany(static column => new[] { column.DefaultExpressionAst, column.GeneratedExpressionAst })
+                .Concat(table.DeclarationNode is PgProj.Parser.TableNode declared ? declared.InheritedColumnDefaults.Select(static inherited => inherited.ExpressionAst) : [])
+                .Concat(table.PartitionKeyElements.Select(static element => element.ExpressionAst)),
+            IndexDefinition { DeclarationNode: { } index } => index.KeyElements.Select(static key => key.ExpressionAst).Append(index.PredicateAst),
+            ConstraintDefinition { DeclarationNode: { } constraint } => constraint.ExclusionElements.Select(static element => element.ExpressionAst)
+                .Append(constraint.CheckExpressionAst)
+                .Append(constraint.ExclusionPredicateAst),
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => check.ExpressionAst).Append(type.DomainDefaultExpressionAst),
+            PolicyDefinition { DeclarationNode: PgProj.Parser.PolicyNode policy } => [policy.UsingExpressionAst, policy.WithCheckExpressionAst],
+            TriggerDefinition { DeclarationNode: PgProj.Parser.TriggerNode trigger } => [trigger.WhenConditionAst],
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.ExpressionAst),
+            _ => [],
+        };
+
+    /// <summary>
+    /// A routine parameter's <c>DEFAULT</c> is resolved when the routine is created, whatever its language, so what it names comes first and is dropped
+    /// after it (G-370): a function it calls, a type it casts to, an operator, a sequence it names (<c>nextval('s')</c>). Its collations are read with the
+    /// other expressions' (<see cref="ExpressionCollations"/>), its text search configurations by <see cref="AddTextSearchConfigurationDependencies"/>.
+    /// </summary>
+    private static void AddParameterDefaultDependencies(DatabaseModel model, string? schemaName, PgProj.Parser.RoutineSignature? signature, ISet<string> dependencyIds)
+    {
+        if (signature is null || signature.Parameters.All(static parameter => parameter.DefaultExpressionAst is null && parameter.DefaultExpression is null))
+        {
+            return;
+        }
+
+        var names = ExpressionReferences.Of(model, schemaName, signature.Parameters.Select(static parameter => parameter.DefaultExpressionAst));
+        AddFunctionDependencies(model, schemaName, names.Functions, dependencyIds);
+        AddTypeDependencies(model, schemaName, names.Types, dependencyIds);
+        AddOperatorDependencies(model, names.OperatorKeys, dependencyIds);
+        foreach (var text in ParameterDefaults(signature))
+        {
+            AddSequencesNamedIn(model, schemaName, text, dependencyIds);
+        }
+    }
+
+    private static IEnumerable<string?> ParameterDefaults(PgProj.Parser.RoutineSignature? signature)
+        => signature?.Parameters.Select(static parameter => parameter.DefaultExpression) ?? [];
 
     private static void AddTableDependency(DatabaseModel model, string? schemaName, string? reference, ISet<string> dependencyIds)
     {
@@ -1098,19 +1511,6 @@ public sealed class DependencyAnalyzer
         }
     }
 
-    private static bool TryResolveSequenceKey(DatabaseModel model, string? schemaName, string? reference, out string key)
-        => TryResolveKey<SequenceDefinition>(reference, schemaName, model.TryGetSequence, out key);
-
-    // A sequence is named by a string literal: nextval('s.seq'), or any 'name'::regclass (which is what PostgreSQL
-    // itself writes back, nextval('s.seq'::regclass)).
-    private static readonly System.Text.RegularExpressions.Regex SequenceCallRegex = new(
-        @"\b(?:nextval|currval|setval)\s*\(\s*'(?<name>(?:''|[^'])*)'",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    private static readonly System.Text.RegularExpressions.Regex RegclassCastRegex = new(
-        @"'(?<name>(?:''|[^'])*)'\s*::\s*(?:pg_catalog\s*\.\s*)?regclass\b",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
-
     /// <summary>
     /// A column default such as <c>DEFAULT nextval('s.ticket_seq')</c> needs that sequence to exist first, so the table
     /// depends on it (G-56). Before defaults were captured this never mattered; now that they are deployed, creating
@@ -1118,14 +1518,11 @@ public sealed class DependencyAnalyzer
     /// </summary>
     private static void AddDefaultSequenceDependencies(DatabaseModel model, TableDefinition table, ISet<string> dependencyIds)
     {
+        // A generation expression is resolved when the table is created, as a default is (G-373).
         foreach (var column in table.Columns)
         {
-            if (string.IsNullOrWhiteSpace(column.RawDefaultExpression))
-            {
-                continue;
-            }
-
             AddSequencesNamedIn(model, table.SchemaName, column.RawDefaultExpression, dependencyIds);
+            AddSequencesNamedIn(model, table.SchemaName, column.GeneratedExpression, dependencyIds);
         }
     }
 
@@ -1154,10 +1551,15 @@ public sealed class DependencyAnalyzer
         IEnumerable<string?> texts = node switch
         {
             IndexDefinition index => index.KeyElements.Select(static element => element.RawExpression).Append(index.RawPredicateExpression),
-            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.CheckExpressionNode?.Text, constraint.RawExclusionPredicateExpression],
+            ConstraintDefinition constraint => [constraint.RawCheckExpression, constraint.RawExclusionPredicateExpression, .. constraint.ExclusionElements.Select(static element => element.RawExpression)],
             ViewDefinition view => [view.RawBodyExpression],
             TriggerDefinition trigger => [trigger.RawWhenCondition],
             PolicyDefinition policy => [policy.RawUsingExpression, policy.RawWithCheckExpression],
+            // A domain's checks (its default is read with the domain), a statistics object's expressions, a rule's condition and actions, a partition key (G-371).
+            TypeDefinition type => type.DomainCheckConstraints.Select(static check => (string?)check.RawExpression),
+            StatisticsDefinition statistics => statistics.Elements.Select(static element => element.RawExpression),
+            RuleDefinition rule => [rule.RawDefinition],
+            TableDefinition table => table.PartitionKeyElements.Select(static element => element.RawExpression),
             _ => [],
         };
 
@@ -1167,23 +1569,148 @@ public sealed class DependencyAnalyzer
         }
     }
 
+    /// <summary>
+    /// The objects a text names in string literals PostgreSQL resolves when the object holding the text is created: a sequence by <c>nextval('s')</c>
+    /// (<c>currval</c>, <c>setval</c>), and the object an identifier type's literal names (G-373): <c>::regclass</c> a table, view, or sequence,
+    /// <c>::regtype</c> a type, <c>::regproc</c> and <c>::regprocedure</c> every overload of the function (or aggregate) of that name, <c>::regoper</c> and
+    /// <c>::regoperator</c> the operators of that name, <c>::regcollation</c> a collation, <c>::regdictionary</c> a text search dictionary. An unqualified
+    /// name is found along the search path, as PostgreSQL finds it, and in the object's own schema too, which only fixes an order.
+    /// </summary>
     private static void AddSequencesNamedIn(DatabaseModel model, string? schemaName, string? text, ISet<string> dependencyIds)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        foreach (var sequence in ObjectNameLiterals.SequenceCalls(text))
+        {
+            AddAlongPath(model, schemaName, sequence, (schema, name) => AddSequence(model, schema, name, dependencyIds));
+        }
+
+        foreach (var (kind, name) in ObjectNameLiterals.Identifiers(text))
+        {
+            AddNamedByIdentifierLiteral(model, schemaName, kind, name, dependencyIds);
+        }
+    }
+
+    private static void AddNamedByIdentifierLiteral(DatabaseModel model, string? schemaName, string kind, string name, ISet<string> dependencyIds)
+    {
+        // A function's or operator's argument list, and a type's modifiers or array brackets, are not part of the name.
+        var end = name.IndexOfAny(['(', '[']);
+        if (end >= 0)
+        {
+            name = name[..end].TrimEnd();
+        }
+
+        if (name.Length == 0)
         {
             return;
         }
 
-        foreach (var regex in new[] { SequenceCallRegex, RegclassCastRegex })
+        switch (kind)
         {
-            foreach (System.Text.RegularExpressions.Match match in regex.Matches(text))
-            {
-                var name = match.Groups["name"].Value.Replace("''", "'", StringComparison.Ordinal).Replace("\"", string.Empty, StringComparison.Ordinal);
-                if (TryResolveSequenceKey(model, schemaName, name, out var sequenceKey))
+            case "regclass":
+                AddAlongPath(model, schemaName, name, (schema, relation) =>
                 {
-                    dependencyIds.Add(sequenceKey);
-                }
+                    if (TryResolveKey<TableDefinition>(relation, schema, model.TryGetTable, out var key)
+                        || TryResolveKey<ViewDefinition>(relation, schema, model.TryGetView, out key)
+                        || TryResolveKey<SequenceDefinition>(relation, schema, model.TryGetSequence, out key))
+                    {
+                        dependencyIds.Add(key);
+                        return true;
+                    }
+
+                    return false;
+                });
+                break;
+            case "regtype":
+                AddAlongPath(model, schemaName, name, (schema, type) =>
+                {
+                    var before = dependencyIds.Count;
+                    AddTypeDependency(model, schema, type, dependencyIds);
+                    return dependencyIds.Count > before || (schema is not null && dependencyIds.Contains(DatabaseModel.CreateKey(schema, type)));
+                });
+                break;
+            case "regproc" or "regprocedure":
+                AddAlongPath(model, schemaName, name, (schema, routine) =>
+                {
+                    var qualified = schema is null ? routine : DatabaseModel.QualifyKey(schema, routine);
+                    var (routineSchema, routineName) = PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(qualified, out var qualifier, out var last)
+                        ? (PgProj.Parser.SqlIdentifiers.Unquote(qualifier), last)
+                        : ((string?)null, last);
+                    var found = false;
+                    foreach (var function in model.Functions.Values.Where(function => string.Equals(function.Name, routineName, StringComparison.Ordinal)
+                        && string.Equals(function.SchemaName ?? "public", routineSchema ?? "public", StringComparison.Ordinal)))
+                    {
+                        dependencyIds.Add(function.Key);
+                        found = true;
+                    }
+
+                    foreach (var aggregate in AggregateReferences.Find(model, null, qualified))
+                    {
+                        dependencyIds.Add(aggregate.Key);
+                        found = true;
+                    }
+
+                    return found;
+                });
+                break;
+            case "regoper" or "regoperator":
+                AddOperatorDependencies(model, ExpressionReferences.Operators(model, schemaName, [name]), dependencyIds);
+                break;
+            case "regcollation":
+                AddCollationDependencies(model, schemaName, [name], dependencyIds);
+                break;
+            case "regdictionary":
+                AddAlongPath(model, schemaName, name, (schema, dictionary) =>
+                {
+                    if (model.TextSearchDictionaries.TryGetValue("tsdictionary:" + (schema is null ? dictionary : DatabaseModel.CreateKey(schema, dictionary)), out var found))
+                    {
+                        dependencyIds.Add(found.Key);
+                        return true;
+                    }
+
+                    return false;
+                });
+                break;
+        }
+    }
+
+    private static bool AddSequence(DatabaseModel model, string? schemaName, string name, ISet<string> dependencyIds)
+    {
+        if (TryResolveKey<SequenceDefinition>(name, schemaName, model.TryGetSequence, out var key))
+        {
+            dependencyIds.Add(key);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Offers <paramref name="name"/> to <paramref name="tryAdd"/> as PostgreSQL resolves it (G-373): a qualified name as it is (schema null); an unqualified
+    /// one in the first schema of the object's search path that has it, and then in the object's own schema as well, which only fixes an order.
+    /// </summary>
+    private static void AddAlongPath(DatabaseModel model, string? schemaName, string name, Func<string?, string, bool> tryAdd)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        if (name.Contains('.', StringComparison.Ordinal))
+        {
+            tryAdd(null, name);
+            return;
+        }
+
+        foreach (var pathSchema in model.SearchPathFor(schemaName))
+        {
+            if (tryAdd(pathSchema, name))
+            {
+                break;
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(schemaName))
+        {
+            tryAdd(schemaName, name);
         }
     }
 
@@ -1213,8 +1740,10 @@ public sealed class DependencyAnalyzer
     {
         foreach (var sequence in model.Sequences.Values)
         {
-            if (!string.IsNullOrWhiteSpace(sequence.OwnedByTable)
-                && string.Equals(sequence.OwnedByTable.Trim(), table.Key, StringComparison.OrdinalIgnoreCase))
+            // An owner written without its schema is the table the search path finds (ResolvedOwnedByTable, G-283); the keys compare exactly (G-411).
+            var owner = sequence.ResolvedOwnedByTable ?? sequence.OwnedByTable;
+            if (!string.IsNullOrWhiteSpace(owner)
+                && string.Equals(owner.Trim(), table.Key, StringComparison.Ordinal))
             {
                 dependencyIds.Add(sequence.Key);
             }
@@ -1244,7 +1773,7 @@ public sealed class DependencyAnalyzer
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var scopedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var scopedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(scopedReference, out node) && node is not null)
             {
                 key = node.Key;

@@ -142,4 +142,16 @@ public sealed class TablePartitioningParsingTests
         Assert.AreEqual("p", child.PartitionOfTableName);
         Assert.AreEqual("FOR VALUES FROM ('2024-01-01') TO ('2025-01-01')", child.PartitionBoundRaw);
     }
+
+    [TestMethod]
+    public void AnExpressionKeyKeepsItsElementsTreeAndAColumnKeyHasNone()
+    {
+        // G-365: the tree is what the expression is compared by; the text stays what is deployed.
+        var table = new PgQueryParser().Parse("CREATE TABLE public.p (id integer, name text) PARTITION BY RANGE (id, (lower(name)) COLLATE \"C\");").Tables.Single();
+
+        Assert.IsNull(table.PartitionKeyElements[0].ElementAst);
+        Assert.AreEqual("(lower(name)) COLLATE \"C\"", table.PartitionKeyElements[1].RawExpression);
+        StringAssert.Contains(table.PartitionKeyElements[1].ElementAst, "\"FuncCall\"");
+        StringAssert.Contains(table.PartitionKeyElements[1].ElementAst, "\"collation\"");
+    }
 }

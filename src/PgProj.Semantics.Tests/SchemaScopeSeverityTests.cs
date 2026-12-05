@@ -45,11 +45,20 @@ public sealed class SchemaScopeSeverityTests
     }
 
     [TestMethod]
-    public void SchemaComparisonIsCaseInsensitiveAndTrimsWhitespace()
+    public void SchemaComparisonTrimsWhitespace()
     {
-        var model = ModelWithSchemas("Public");
+        var model = ModelWithSchemas("public");
 
         Assert.AreEqual(SemanticDiagnosticSeverity.Error, SchemaScopeSeverity.ForReference(model, " public "));
+    }
+
+    [TestMethod]
+    public void ASchemaThatDiffersOnlyInCaseFromAListedOneIsAnotherSchema()
+    {
+        // G-409: app and "App" are two schemas, so a reference into "App" is outside a project that lists app (and the other way round).
+        Assert.AreEqual(SemanticDiagnosticSeverity.Warning, SchemaScopeSeverity.ForReference(ModelWithSchemas("app"), "App"));
+        Assert.AreEqual(SemanticDiagnosticSeverity.Warning, SchemaScopeSeverity.ForReference(ModelWithSchemas("App"), "app"));
+        Assert.AreEqual(SemanticDiagnosticSeverity.Error, SchemaScopeSeverity.ForReference(ModelWithSchemas("App"), "App"));
     }
 
     [TestMethod]
@@ -127,6 +136,23 @@ public sealed class SchemaScopeSeverityTests
 
         Assert.IsFalse(model.HasErrors, Dump(model));
         Assert.IsTrue(model.Diagnostics.Any(static d => d.Message.Contains("other_team.status_type", StringComparison.Ordinal)), Dump(model));
+    }
+
+    [TestMethod]
+    public void AMissingTableInASchemaThatDiffersOnlyInCaseFromAListedOneIsAWarning()
+    {
+        var model = Build(["app"], "CREATE SCHEMA app; CREATE TABLE app.orders (id integer PRIMARY KEY, customer_id integer REFERENCES \"App\".customers(id));");
+
+        Assert.IsFalse(model.HasErrors, Dump(model));
+        Assert.IsTrue(model.Diagnostics.Any(static d => d.Severity == SemanticDiagnosticSeverity.Warning && d.Message.Contains("customers", StringComparison.Ordinal)), Dump(model));
+    }
+
+    [TestMethod]
+    public void AMissingTableInAListedSchemaIsStillAnError()
+    {
+        var model = Build(["app"], "CREATE SCHEMA app; CREATE TABLE app.orders (id integer PRIMARY KEY, customer_id integer REFERENCES app.customers(id));");
+
+        Assert.IsTrue(model.HasErrors, Dump(model));
     }
 
     private static DatabaseModel ModelWithSchemas(params string[] schemas)

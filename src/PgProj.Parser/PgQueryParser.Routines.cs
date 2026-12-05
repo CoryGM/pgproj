@@ -314,6 +314,7 @@ public sealed partial class PgQueryParser
                         : null)
                 {
                     WrittenDataType = TryGetDirectProperty(functionParameter, "argType", out var argumentType) ? ReadTypeText(argumentType) : null,
+                    DefaultExpressionAst = TryGetDirectProperty(functionParameter, "defexpr", out var defaultTree) ? defaultTree.GetRawText() : null,
                 });
             }
         }
@@ -407,7 +408,7 @@ public sealed partial class PgQueryParser
                 writtenClause = text[..tokens[end].End];
             }
 
-            return string.Join('.', parts);
+            return SqlIdentifiers.JoinKey(parts);
         }
 
         return null;
@@ -748,7 +749,7 @@ public sealed partial class PgQueryParser
             IsDeferrable = TryGetDirectBooleanProperty(element, "deferrable", out var deferrable) && deferrable,
             IsInitiallyDeferred = TryGetDirectBooleanProperty(element, "initdeferred", out var initiallyDeferred) && initiallyDeferred,
             ConstraintTableName = TryGetRelationIdentity(element, "constrrel", out var constraintTable, out var constraintSchema)
-                ? string.IsNullOrWhiteSpace(constraintSchema) ? constraintTable : $"{constraintSchema}.{constraintTable}"
+                ? string.IsNullOrEmpty(constraintSchema) ? SqlIdentifiers.KeyPart(constraintTable!) : SqlIdentifiers.JoinKey(constraintSchema, constraintTable!)
                 : null,
             UpdateColumns = GetTriggerStringList(element, "columns"),
             FunctionArguments = GetTriggerStringList(element, "args"),

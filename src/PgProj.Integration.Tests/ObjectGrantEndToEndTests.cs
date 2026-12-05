@@ -243,7 +243,7 @@ public sealed class ObjectGrantEndToEndTests
         var prefix = schema + ".";
 
         Dictionary<string, T> InSchema<T>(IReadOnlyDictionary<string, T> source) where T : class
-            => source.Where(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(pair => pair.Key, pair => pair.Value);
+            => source.Where(pair => PgProj.Semantics.DatabaseModel.ShownKey(pair.Key).StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(pair => pair.Key, pair => pair.Value);
 
         return model with
         {

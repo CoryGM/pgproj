@@ -150,5 +150,68 @@ public sealed class PolicyParsingTests
         CollectionAssert.AreEqual(new[] { "p1", "p2" }, policies.Select(static p => p.Name).ToArray());
     }
 
+    /// <summary>
+    /// G-361: <c>TO current_user</c>, <c>current_role</c> or <c>session_user</c> names whoever runs publish, not a role. Each was skipped and the empty list
+    /// fell back to PUBLIC, so the policy was deployed for every role. It is now refused, with an error on the word, and no policy is read.
+    /// </summary>
+    [TestMethod]
+    [DataRow("current_user")]
+    [DataRow("CURRENT_ROLE")]
+    [DataRow("session_user")]
+    public void APolicyForARoleThatDependsOnWhoRunsPublishIsRefused(string role)
+    {
+        // Arrange
+        var sql = $"CREATE POLICY own_rows ON app.t TO {role} USING (true);";
+
+        // Act
+        var tree = new PgQueryParser().Parse(sql);
+
+        // Assert
+        var error = tree.Diagnostics.Single(static diagnostic => diagnostic.Severity == SqlDiagnosticSeverity.Error);
+        Assert.AreEqual(
+            $"The policy own_rows on app.t is for {role}, which names whoever runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).",
+            error.Message);
+        Assert.IsEmpty(tree.Policies, "No policy is read, so none can be deployed TO PUBLIC.");
+    }
+
+    [TestMethod]
+    public void AMixedRoleListIsRefusedAndNeverLosesTheRoleItCannotName()
+    {
+        // Arrange
+        const string sql = "CREATE POLICY own_rows ON app.t TO app_reader, current_user USING (true);";
+
+        // Act
+        var tree = new PgQueryParser().Parse(sql);
+
+        // Assert
+        StringAssert.Contains(tree.Diagnostics.Single(static diagnostic => diagnostic.Severity == SqlDiagnosticSeverity.Error).Message, "is for current_user");
+        Assert.IsEmpty(tree.Policies, "The policy is not read as one for app_reader alone.");
+    }
+
+    [TestMethod]
+    public void EachRoleThatDependsOnWhoRunsPublishIsNamedWhereItIsWritten()
+    {
+        // Arrange: the second line, after a non-ASCII comment, so the column counts characters.
+        const string sql = "CREATE TABLE app.t (id int); -- é\n  CREATE POLICY p ON app.t TO current_user, app_reader, SESSION_USER USING (true);";
+
+        // Act
+        var errors = new PgQueryParser().Parse(sql).Diagnostics.Where(static diagnostic => diagnostic.Severity == SqlDiagnosticSeverity.Error).ToArray();
+
+        // Assert: each error covers its own word.
+        Assert.HasCount(2, errors);
+        Assert.AreEqual((2, 31, 2, 43), (errors[0].LineNumber, errors[0].Column, errors[0].EndLine, errors[0].EndColumn));
+        StringAssert.Contains(errors[0].Message, "is for current_user");
+        Assert.AreEqual((2, 57, 2, 69), (errors[1].LineNumber, errors[1].Column, errors[1].EndLine, errors[1].EndColumn));
+        StringAssert.Contains(errors[1].Message, "is for SESSION_USER");
+    }
+
+    [TestMethod]
+    public void ARoleNamedLikeTheKeywordInQuotesIsARole()
+    {
+        var policy = Parse("CREATE POLICY p ON t TO \"current_user\" USING (true);");
+
+        CollectionAssert.AreEqual(new[] { "current_user" }, policy.Roles.ToArray());
+    }
+
     private static PolicyNode Parse(string sql) => new PgQueryParser().Parse(sql).Nodes.OfType<PolicyNode>().Single();
 }

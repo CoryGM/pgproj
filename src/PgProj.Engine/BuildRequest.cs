@@ -21,7 +21,7 @@ public sealed record BuildRequest
 
     /// <summary>
     /// A live database to build in place of the project's SQL files (G-318; the CLI's <c>build --source-connection</c>, G-304c): it is scaffolded in memory, as
-    /// <c>init</c> would write it, in a read-only transaction, and built, so the model and the diagnostics describe the database and say whether what <c>init</c>
+    /// <c>init</c> would write it, as one consistent snapshot read in short read-only transactions (G-404), and built, so the model and the diagnostics describe the database and say whether what <c>init</c>
     /// writes builds. Its files are named <c>source:/...</c>. The project, when there is one, still supplies <c>schemas</c>, <c>searchPath</c>, and the
     /// <c>exclude*</c> settings; a project with tenants is <see cref="BuildStatus.Refused"/>. A build never connects to a target. Null builds the project's files.
     /// </summary>

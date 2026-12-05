@@ -19,7 +19,7 @@ internal sealed class TableInheritancePass
         }
 
         var tables = new Dictionary<string, TableDefinition>(model.Tables, PgProj.Parser.SqlIdentifiers.NameComparer);
-        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var done = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         // A parent that inherits itself must have its columns before its children take them, so the children wait for it; a cycle never resolves and is left as written.
         bool progressed;
@@ -65,7 +65,7 @@ internal sealed class TableInheritancePass
                     ? Merge(declared, column)
                     : column with
                     {
-                        Key = DatabaseModel.CreateKey(child.SchemaName, $"{child.Name}.{column.Name}"),
+                        Key = DatabaseModel.CreateColumnKey(child.SchemaName, child.Name, column.Name),
                         SchemaName = child.SchemaName,
                         TableName = child.Name,
                         // A NOT NULL ... NO INHERIT is the parent's own: the child's column is nullable (G-253).

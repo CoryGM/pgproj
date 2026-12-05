@@ -72,6 +72,35 @@ public sealed class OwnedSequenceOrderingTests
             $"invoices_number_seq (index {numberSeqIndex}) must precede invoices (index {tableIndex}).");
     }
 
+    // G-411: an owner written without its schema is the table the search path finds, and the keys compare exactly.
+    [TestMethod]
+    [DataRow("CREATE TABLE t (id int); CREATE SEQUENCE s; ALTER SEQUENCE s OWNED BY t.id;", "public.t")]
+    [DataRow("CREATE TABLE \"T\" (id int); CREATE SEQUENCE s; ALTER SEQUENCE s OWNED BY \"T\".id;", "public.T")]
+    [DataRow("CREATE TABLE \"T\" (id int); CREATE SEQUENCE s OWNED BY \"T\".id;", "public.T")]
+    [DataRow("CREATE TABLE \"T\" (id int); CREATE SEQUENCE s; ALTER SEQUENCE s OWNED BY public.\"T\".id;", "public.T")]
+    [DataRow("CREATE SEQUENCE s OWNED BY t.id; CREATE TABLE t (id int);", "public.t")]
+    public void SemanticGraphPlacesSequenceBeforeATableItsOwnedByNamesWithOrWithoutSchema(string sql, string table)
+    {
+        var model = BuildModel(sql);
+
+        Assert.IsFalse(model.HasErrors, string.Join(Environment.NewLine, model.Diagnostics.Select(static d => d.Message)));
+
+        var order = model.SemanticGraph.TopologicalOrder;
+        var sequenceIndex = order.IndexOf("public.s");
+        var tableIndex = order.IndexOf(table);
+        Assert.IsTrue(sequenceIndex >= 0 && tableIndex >= 0 && sequenceIndex < tableIndex, string.Join(", ", order));
+        CollectionAssert.Contains(model.SemanticGraph.Edges[table].ToArray(), "public.s");
+    }
+
+    [TestMethod]
+    public void ATableOfAnotherCaseIsNotTiedToTheSequence()
+    {
+        var model = BuildModel("CREATE TABLE \"T\" (id int); CREATE TABLE t (id int); CREATE SEQUENCE s; ALTER SEQUENCE s OWNED BY t.id;");
+
+        CollectionAssert.Contains(model.SemanticGraph.Edges["public.t"].ToArray(), "public.s");
+        CollectionAssert.DoesNotContain(model.SemanticGraph.Edges["public.T"].ToArray(), "public.s");
+    }
+
     private static DatabaseModel BuildModel(string sql)
         => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
 }

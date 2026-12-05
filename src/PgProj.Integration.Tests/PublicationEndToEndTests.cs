@@ -122,6 +122,33 @@ public sealed class PublicationEndToEndTests
     }
 
     [TestMethod]
+    [PostgreSqlVersion(Minimum = 15)]
+    public async Task APublicationRowFilterWithAnInListDeploysAsWrittenAndConverges()
+    {
+        var databaseName = await CreateDatabaseAsync("g390");
+        var projectDirectory = CreateProjectDirectory("g390");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            WriteSchema(projectDirectory, """
+                CREATE TABLE public.t (x int PRIMARY KEY, a numeric);
+                CREATE PUBLICATION p FOR TABLE public.t WHERE (x > 0 AND x IN (1, 2) AND (a / 2::numeric) > 0);
+                """);
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
+            StringAssert.Contains(await ScalarTextAsync(connectionString, "SELECT pg_get_expr(r.prqual, r.prrelid) FROM pg_publication_rel r WHERE r.prrelid = 'public.t'::regclass;"), "ANY (ARRAY[1, 2])");
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
+
+    [TestMethod]
     public async Task AProjectThatListsSchemasOnlyManagesThePublicationsThatNameSomethingInThem()
     {
         var databaseName = await CreateDatabaseAsync("g134sc");

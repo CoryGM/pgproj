@@ -11,7 +11,6 @@ public sealed class CoverageListTests
     private static readonly string[] CaseKinds =
     [
         "CREATE TYPE (shell type)",
-        "CREATE COLLATION ... FROM",
         "ALTER TEXT SEARCH CONFIGURATION ... REPLACE",
         "CREATE SCHEMA ... AUTHORIZATION",
         "SET search_path",
@@ -38,7 +37,6 @@ public sealed class CoverageListTests
         string[] statements =
         [
             "CREATE TYPE t;",
-            "CREATE COLLATION c FROM \"C\";",
             "ALTER TEXT SEARCH CONFIGURATION c ALTER MAPPING REPLACE english_stem WITH simple;",
             "CREATE SCHEMA s AUTHORIZATION CURRENT_USER;",
             "SET search_path TO a;",

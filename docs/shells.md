@@ -96,7 +96,7 @@ shell outside this repository does both through the public API.
 - **One engine for all requests:** `PgProjEngine` is stateless and safe from several threads. A file source is read by one run at a time and must not change
   while a run reads it.
 - **Responses:** `BuildResult.ToJson()` and `CompareResult.ToJson()` are the documents the command line prints; the other results have no JSON of their own, so
-  pick the properties you return. Map `ProjectNotFound`, `ProjectInvalid`, and `Refused` to a client error, `ConnectionFailed` to a gateway error,
+  pick the properties you return. Map `ProjectNotFound`, `ProjectInvalid`, and `Refused` to a client error, `ConnectionFailed` to a gateway error, `Locked` (a table another session holds; worth a retry) to a service-unavailable error (a source that changed while it was read is `ConnectionFailed` too, its message saying to run it again),
   `Failed` (a project with errors) to a successful response that carries the diagnostics, and an exception to a server error.
 
 ### A program that is not .NET

@@ -54,7 +54,7 @@ case-sensitive.
 
 Options:
 
-- `--source-connection <connection-string>` - the database to read (the source). Without it, the `PGPROJ_SOURCE_CONNECTION` environment variable is used; one of the two is required.
+- `--source-connection <connection-string>` - the database to read (the source). Without it, the `PGPROJ_SOURCE_CONNECTION` environment variable is used; one of the two is required. A table another session holds `ACCESS EXCLUSIVE` for more than 2 seconds stops `init` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
 - `--project <path>` - where to write `pgproj.json` (default `pgproj.json`).
 - `--output <directory>`, `-o <directory>` - where to write the SQL files, relative to `--project`'s folder unless absolute (default
   `./sql`). It is created if it does not exist.
@@ -120,7 +120,7 @@ Run 'pgproj build' to validate the scaffolded project.
 
 The list of kinds pgproj does not read is also in `pgproj init --help`; `--quiet` leaves it out of the output. Everything else a database
 can hold is scaffolded, including event triggers, casts, operators, aggregates, collations, text search dictionaries and
-configurations, publications, rules, extended statistics, foreign data wrappers, servers and user mappings, and foreign tables (in `Schema/<schema>/ForeignTable/`). See [What is supported](notes/supported-objects.md). A base type is written with its shell and its support functions in its own file ([base types](notes/base-types.md)); a shell left without a definition is left out, and `init` names it. An index PostgreSQL marks `INVALID` (left by a failed `CREATE INDEX CONCURRENTLY`) is left out, as `pg_dump` leaves it out, and `init` names it.
+configurations, publications, rules, extended statistics, foreign data wrappers, servers and user mappings, and foreign tables (in `Schema/<schema>/ForeignTable/`). See [What is supported](notes/supported-objects.md). A base type is written with its shell and its support functions in its own file ([base types](notes/base-types.md)); a shell left without a definition is left out, and `init` names it. An index of a plain table that PostgreSQL marks `INVALID` (left by a failed `CREATE INDEX CONCURRENTLY`) is left out, as `pg_dump` leaves it out, and `init` names it; an index `ON ONLY` a partitioned table, invalid until its partitions' indexes are attached, is kept and written `ON ONLY`.
 
 #### The report
 
@@ -169,13 +169,13 @@ Options:
 - `--dump-model <file>` - write the model pgproj built as indented JSON, to see how it read the project.
 - `--format text|json` - `text` (the default) is the header and the problems above. `json` writes the result as one JSON document on standard output, for an
   editor or CI: the start of the document `diff --format json` writes (`schemaVersion`, `status`, which is `succeeded`, `failed`, `projectNotFound`, or
-  `projectInvalid`, and with `--source-connection` also `refused` or `connectionFailed`, `project`, `documents` with their versions, `diagnostics`, each with its
+  `projectInvalid`, and with `--source-connection` also `refused`, `connectionFailed`, or `locked` (a table another session holds, [Reading the database](notes/locks.md#reading-the-database)), `project`, `documents` with their versions, `diagnostics`, each with its
   `file`, `line`, `column`, `endLine`, and `endColumn` when known, `counts` by severity, and with `--source-connection` the `source` database). Everything else, the
   header and the problems' text included, goes to standard error. The exit code is the same.
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override `excludeGrants`, `excludeRoleMemberships`, or
   `excludeOwners` for this run, either way (`--exclude-grants false` brings grants back).
-- `--source-connection [<connection-string>]` - build a live database in place of the project's SQL files: it is scaffolded as `init` does, in a read-only transaction, so
-  `--dump-model` and `--erd` describe the database and the diagnostics say whether what `init` would write builds. With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the
+- `--source-connection [<connection-string>]` - build a live database in place of the project's SQL files: it is scaffolded as `init` does, in one consistent snapshot read in
+  short read-only transactions ([Reading the database](notes/locks.md#reading-the-database)), so `--dump-model` and `--erd` describe the database and the diagnostics say whether what `init` would write builds. With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the
   option on the command line turns the mode on. `pgproj.json` is optional and still supplies `schemas`, `searchPath`, and the `exclude*` settings; not for a project with tenants.
   `build` never connects to a target.
 - `--erd [path]` and the other ERD options - also draw the tables.
@@ -212,14 +212,21 @@ Options:
 - `--format text|json` - `text` (the default) is the list above. `json` writes the comparison as one JSON document on standard output, for
   an editor or CI, the same document the engine returns (it starts as `build --format json`'s does: `schemaVersion`, `status`, `project`, `documents` with their versions, `diagnostics` (each with its `file`,
   `line`, `column`, `endLine`, and `endColumn` when known; the end is just past the last character) and `counts`, then `added`, `removed`, and `modified` (each change with its
-  `property`, named as in the text, `old`, and `new`), `bodyNotes`, `undroppedSchemas`, and `summary` counts; `source` and `target` with `--source-connection`, and the tenant blocks for a project with
+  `property`, named as in the text, `old`, and `new`), `bodyNotes`, `undroppedSchemas`, `renderingLockWaits` (objects compared without the server's rendering, because their table stayed locked), and `summary` counts; `source` and `target` with `--source-connection`, and the tenant blocks for a project with
   tenants). Everything else goes to standard error. When nothing could be compared (the project has errors, the run is refused, a database cannot be
-  reached), the document has that `status` (`failed`, `refused`, `projectNotFound`, `connectionFailed`, ...), a `message`, and what was read, without the
+  reached or read for a table another session holds), the document has that `status` (`failed`, `refused`, `projectNotFound`, `connectionFailed`, `locked`, ...), a `message`, and what was read, without the
   comparison's part, and the exit code is `1`.
 - `--exit-code` - exit with `2` when there are differences (an added, removed, or modified object) and `0` when there are none, for a CI
   drift check; an error is still `1`, and warnings are not differences. Without it, `diff` exits `0` whether or not it finds differences.
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override the `pgproj.json` setting for this run; it applies to
   both the project and the database.
+- `--lock-timeout <duration>` - wait at most this long for each lock taken while the server renders the project's objects to compare them
+  (`5s`, `500ms`, `2min`; `0` waits as long as the server allows; `2s` when not given). `diff` changes nothing, but rendering a trigger, rule, or policy
+  locks its table against every other query for that moment, as does a column the project renames while views are rendered
+  ([Locks `diff` takes](notes/locks.md#locks-diff-takes)); an object whose lock is not granted in time is compared without the rendering, which can
+  report a difference that is not there, and `diff` warns which (`renderingLockWaits` in `--format json`). It also bounds the read of the database:
+  a table another session holds `ACCESS EXCLUSIVE` for longer stops `diff` with an error that names it
+  ([Reading the database](notes/locks.md#reading-the-database)).
 - `--tenants <identifiers>` - for a project with tenants, compare only these tenants (`--tenants acme,globex`; identifiers, not schema names). Such a
   project is compared in parts: the shared schemas once, then each tenant's schema against the template, the tenants grouped by the changes they need
   ([Schema-per-tenant databases](notes/tenants.md#comparing-diff)).
@@ -311,9 +318,11 @@ Options:
   (`max_locks_per_transaction * (max_connections + max_prepared_transactions)`). Without it, `--execute` refuses such a script; from 80% of the table,
   `publish` warns.
 - `--lock-timeout <duration>` - wait at most this long for each lock (`5s`, `500ms`, `2min`): past it, the script is rolled back and the
-  statement that was waiting is named. Off unless given; a printed or written script starts with `SET lock_timeout`.
+  statement that was waiting is named. Off unless given; a printed or written script starts with `SET lock_timeout`. It also bounds the wait
+  for each lock taken while the server renders the project's objects to compare them, and while `publish` reads the database, before anything
+  is written, as `diff --lock-timeout` does (`2s` when not given).
 - `--concurrently` - after the transaction commits, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
-  (a partitioned table's on each partition, then attached), swap in a changed index built under a temporary name, build a new unique key
+  (a partitioned table's on each partition, then attached; an index the project writes `ON ONLY` a partitioned table stays in the transaction), swap in a changed index built under a temporary name, build a new unique key
   (or a primary key on columns already `NOT NULL`) as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK`,
   added `NOT VALID` in the transaction. One statement at a time; a failed one has what it built dropped, and running it again does the
   rest. A printed or written script has these after a marked line (see [Locks and large tables](notes/locks.md#--concurrently)).
@@ -385,7 +394,8 @@ Options:
 - `--project <path>` - the project to document (default `pgproj.json`); not read with `--source-connection`.
 - `--source-connection [<connection-string>]` - document a live database instead (the source). Given with no value, it reads the
   `PGPROJ_SOURCE_CONNECTION` environment variable, then `sourceConnectionString` from `pgproj.json`; the variable and the file alone never make
-  `document` read a database. Grants, role memberships, and owners are not read.
+  `document` read a database. Grants, role memberships, and owners are not read. A table another session holds `ACCESS EXCLUSIVE` for more than 2
+  seconds stops `document` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
 - `--format <list>` - any of `html`, `markdown` (or `md`), and `json`, as a comma-separated list or the option repeated (default `html`
   and `json`).
 - `--output <directory>` - where to write `database-documentation.html`, `.md`, and `.json`, relative to the folder of `pgproj.json` (to
@@ -448,7 +458,7 @@ Options:
 pgproj 0.2.0+<commit>
   Installed as: a .NET tool
   Operating system: Ubuntu 24.04.1 LTS (X64)
-  .NET: .NET 10.0.13 (linux-x64)
+  .NET: .NET 11.0.0 (linux-x64)
   PostgreSQL parser: loads (libpg_query, PostgreSQL 18's grammar)
 
 Project: pgproj.json
@@ -479,7 +489,9 @@ pgproj about --target-connection "Host=localhost;Database=app;Username=postgres"
 `--source-connection` on `diff` and `publish` (and on `build`) makes a live database the desired state in place of the project's SQL files; see
 [workflow 3](../README.md#3-promote-one-database-to-another) and the full guide, [Promoting between environments](notes/promoting-environments.md). The rules, in short:
 
-- **The target is the only database changed.** The source is read in a read-only transaction and must not be the target (the same host, port, and database, or the same server
+- **The target is the only database changed.** The source is read in one consistent snapshot, in short read-only transactions that hold no
+  lock for the whole read ([Reading the database](notes/locks.md#reading-the-database)); a source that changes while it is read fails the run with exit code `1` and "the source
+  database changed while it was read ... Run it again" ([details](notes/locks.md#a-source-that-changes-while-it-is-read)), and it must not be the target (the same host, port, and database, or the same server
   reached under another name, is refused). Every check `publish` makes runs against the target.
 - **The direction is stated**: the first line of output is `Source A -> Target B`. `diff` marks `+` for the source only, `-` for the target only, `~` for both with a difference;
   what only the target has is dropped by `publish`, which needs `--allow-destructive`. `--format json` names both databases.

@@ -29,8 +29,7 @@ public static class PostgresContainerFixture
     public static async Task InitializeAsync(TestContext context)
     {
         context.WriteLine($"PostgreSQL image: {Image}");
-        s_container = new PostgreSqlBuilder()
-            .WithImage(Image)
+        s_container = new PostgreSqlBuilder(Image)
             .WithDatabase("pgproj_g30")
             .WithUsername("postgres")
             .WithPassword("postgres")

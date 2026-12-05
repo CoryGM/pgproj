@@ -19,7 +19,7 @@ public sealed partial class PgQueryParser
                 ?? TryGetStringPropertyRecursive(item, "str")
                 ?? (item.ValueKind == JsonValueKind.String ? item.GetString() : null);
 
-            if (!string.IsNullOrWhiteSpace(value))
+            if (!string.IsNullOrEmpty(value))
             {
                 values.Add(value);
             }
@@ -39,13 +39,13 @@ public sealed partial class PgQueryParser
         foreach (var namePart in namesElement.EnumerateArray())
         {
             var value = TryGetStringPropertyRecursive(namePart, "sval") ?? TryGetStringPropertyRecursive(namePart, "str");
-            if (!string.IsNullOrWhiteSpace(value))
+            if (!string.IsNullOrEmpty(value))
             {
                 parts.Add(value);
             }
         }
 
-        return parts.Count == 0 ? null : string.Join('.', parts);
+        return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
     }
 
     private static List<string>? TryGetQualifiedNameParts(JsonElement element, string propertyName)
@@ -64,7 +64,7 @@ public sealed partial class PgQueryParser
         foreach (var item in itemsElement.EnumerateArray())
         {
             var namePart = TryGetStringPropertyRecursive(item, "sval") ?? TryGetStringPropertyRecursive(item, "str");
-            if (!string.IsNullOrWhiteSpace(namePart))
+            if (!string.IsNullOrEmpty(namePart))
             {
                 parts.Add(namePart);
             }
@@ -102,13 +102,13 @@ public sealed partial class PgQueryParser
                 ?? TryGetStringPropertyRecursive(part, "str")
                 ?? (part.ValueKind == JsonValueKind.String ? part.GetString() : null);
 
-            if (!string.IsNullOrWhiteSpace(namePart))
+            if (!string.IsNullOrEmpty(namePart))
             {
                 parts.Add(namePart);
             }
         }
 
-        return parts.Count == 0 ? null : string.Join('.', parts);
+        return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
     }
 
     private static string? TryGetQualifiedNameFromDirectProperty(JsonElement element, string propertyName)
@@ -125,13 +125,13 @@ public sealed partial class PgQueryParser
                 ?? TryGetStringPropertyRecursive(part, "str")
                 ?? (part.ValueKind == JsonValueKind.String ? part.GetString() : null);
 
-            if (!string.IsNullOrWhiteSpace(namePart))
+            if (!string.IsNullOrEmpty(namePart))
             {
                 parts.Add(namePart);
             }
         }
 
-        return parts.Count == 0 ? null : string.Join('.', parts);
+        return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
     }
 
     /// <summary>The name parts of a pg_query <c>List</c> of <c>String</c>s joined by dots, or null when it holds none.</summary>
@@ -143,21 +143,24 @@ public sealed partial class PgQueryParser
         }
 
         var parts = TryGetStringListFromDirectProperty(list, "items");
-        return parts.Count == 0 ? null : string.Join('.', parts);
+        return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
     }
 
+    /// <summary>
+    /// A dotted name as <see cref="SqlIdentifiers.JoinKey"/> writes it split into its schema and its name, each without the quotes a name with a dot in it
+    /// is given there (G-376). A qualifier of more than one part (a database name before the schema) is kept as it is written.
+    /// </summary>
     private static void SplitSchemaQualifiedName(string qualifiedName, out string? schemaName, out string? objectName)
     {
-        var lastSeparatorIndex = qualifiedName.LastIndexOf('.');
-        if (lastSeparatorIndex < 0)
+        if (!SqlIdentifiers.TrySplitLastKeyPart(qualifiedName, out var qualifier, out var name))
         {
             schemaName = null;
-            objectName = qualifiedName;
+            objectName = name;
             return;
         }
 
-        schemaName = qualifiedName[..lastSeparatorIndex];
-        objectName = qualifiedName[(lastSeparatorIndex + 1)..];
+        schemaName = SqlIdentifiers.FirstSeparator(qualifier) < 0 ? SqlIdentifiers.Unquote(qualifier) : qualifier;
+        objectName = name;
     }
 
     // TODO: Expand the JSON walker to cover more PostgreSQL statement kinds and preserve source spans.

@@ -156,6 +156,13 @@ public sealed record TypeDefinition(
     /// <summary>Raw SQL text of a domain's <c>DEFAULT</c> expression, or null when it has none. What is deployed (G-56).</summary>
     public string? DomainRawDefaultExpression { get; init; }
 
+    /// <summary>
+    /// pg_query's tree for <see cref="DomainRawDefaultExpression"/> (JSON), so what the default names can be read from it for the order of a publish (G-371). Never
+    /// compared, and not in <c>--dump-model</c>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DomainDefaultExpressionAst { get; init; }
+
     /// <summary>True when a domain was declared <c>NOT NULL</c>.</summary>
     public bool DomainIsNotNull { get; init; }
 

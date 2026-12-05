@@ -60,8 +60,9 @@ internal sealed class SearchPathValidationPass
         {
             _file = filePath;
             _place = SemanticLocation.Of(filePath, node.Range);
-            // A tenant template's object resolves along its own schema's path (G-290); everything else along the project's.
-            _path = model.SearchPathFor(node.SchemaName);
+            // A tenant template's object resolves along its own schema's path (G-290), an element of CREATE SCHEMA s along s and then that path (G-415);
+            // everything else along the project's.
+            _path = model.SearchPathFor(node);
             switch (node)
             {
                 case ViewNode view:
@@ -174,7 +175,7 @@ internal sealed class SearchPathValidationPass
 
         private void CheckColumn(ColumnNode column)
         {
-            var owner = $"Column '{DatabaseModel.CreateKey(column.SchemaName, $"{column.TableName}.{column.Name}")}'";
+            var owner = $"Column '{DatabaseModel.CreateColumnKey(column.SchemaName, column.TableName, column.Name)}'";
             var statement = _place;
             _place = SemanticLocation.Of(_file, column.TypeRange) ?? SemanticLocation.Of(_file, column.Range) ?? statement;
             CheckName(owner, column.DataType, Kind.Type);

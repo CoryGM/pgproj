@@ -30,6 +30,9 @@ public sealed record DomainNode(string? Name, string? SchemaName, string? BaseTy
     /// <summary>Raw SQL text of the domain's <c>DEFAULT</c> expression, or null when it has none.</summary>
     public string? RawDefaultExpression { get; init; }
 
+    /// <summary>The pg_query tree of the domain's <c>DEFAULT</c> (JSON), so what it names can be read from it (G-371); null when it has none.</summary>
+    public string? DefaultExpressionAst { get; init; }
+
     /// <summary>True when the domain was declared <c>NOT NULL</c>.</summary>
     public bool IsNotNull { get; init; }
 

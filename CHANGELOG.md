@@ -6,6 +6,397 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Installing
+
+- **pgproj runs on .NET 11:** the self-contained builds (the installers, archives, and Linux packages) now carry the .NET 11 runtime, which needs an
+  x86-64-v2 processor on x64 (one with SSE4.2 and POPCNT) and, on Windows on Arm, one with LSE. The .NET tool and the `PgProj.Engine` library now carry
+  a build for .NET 10 and one for .NET 11, so they install and run on either.
+
+### Library
+
+- **`PgProj.Engine` targets .NET 10 and .NET 11,** and depends on Npgsql 11.0.0, which runs on both. A program that references Npgsql 10 itself must
+  move to Npgsql 11 (restore reports a downgrade, NU1605, otherwise); see Npgsql's
+  [breaking changes](https://www.npgsql.org/doc/release-notes/11.0.html#breaking-changes). Npgsql 11 also brings Microsoft.Extensions.*.Abstractions
+  11.0.0.
+- **A trigger's and a policy's key carry their kind:** `ChangeRecord.NodeId` and `ISemanticNode.Key` of a trigger are `trigger:schema.table.name`, and
+  of a policy `policy:schema.table.name` (they were `schema.table.name`, which a constraint of the same table and name has too).
+  `DatabaseModel.CreateTriggerKey` and `CreatePolicyKey` make them, and `DatabaseModel.ShownKey` gives the name as before. The keys of
+  `DatabaseModel.Triggers` and `DatabaseModel.Policies`, and `PublishItem.NodeId` of a trigger or a policy in a publish plan (its items, and its blocked
+  and destructive items), carry the prefix too. What pgproj prints and `diff --format json` writes still name them `schema.table.name`.
+- **A name with a dot or a double quote in it, or white space at either end, is quoted in a key:** `ChangeRecord.NodeId`, `ISemanticNode.Key`,
+  `PublishItem.NodeId`, and the `id` that `diff --format json` writes give table `c` of schema `a.b` as `"a.b".c`, table `b.c` of schema `a` as
+  `a."b.c"`, and table ` t` as `public." t"` (they were `a.b.c` for the first two, and `public.t` for the third, as for table `t`). A part is quoted
+  with `SqlIdentifiers.Quote`; every other name, mixed case and inner spaces included (`Sales.Orders`, `public.my table`), keeps the key it had.
+  `SqlIdentifiers.KeyPart`, `JoinKey`, `SplitKey`, and `TrySplitLastKeyPart` build and split such keys.
+- **A new status, `Locked`, on every result of a call that reads a database** (`BuildStatus`, `CompareStatus`, `PublishStatus`, `InitStatus`, and
+  `DocumentStatus`): the read waited out its lock timeout behind a table another session holds, and nothing was built, compared, planned, scaffolded, or
+  documented; `Message` names the tables. Such a run used to end in an exception. A program that switches over a status should handle the new value
+  (`locked` in `ToJson`).
+
+### Commands
+
+- **Names with dots or with spaces at either end are told apart:** `pgproj` joined an object's names with dots and trimmed them, so `"a.b".c` (table
+  `c` in schema `a.b`) and `a."b.c"` (table `b.c` in schema `a`) were one object, as were two constraints or indexes named that way, and `" t"` was
+  `t`: one of the two was lost or compared with the other, and renaming a table from `"t "` to `t` was no change at all. An index on a
+  table named `"x.y"` warned of a missing table, and `INHERIT` of a parent in schema `"a.b"` named the wrong table. Each is now its own object:
+  the rename is a drop and a create that `publish` refuses without `--allow-destructive`, and such a project deploys, reads back with no change, and
+  goes through `init`. `diff` and `--format json` show the odd name in double quotes (`"a.b".c`, `public." t"`); every other name is shown as before.
+  A routine or a type with a dot in its name is still not supported. See [Identifiers](docs/notes/identifiers.md).
+
+- **A child table's own generated column over a plain parent column is read back on PostgreSQL 14 and 15:** those versions let a child make a column generated (`b int GENERATED ALWAYS AS (a * 2) STORED ... INHERITS (parent)`) when the parent's column is plain. `pgproj` read such a column as if it only repeated a parent's expression, so `init` scaffolded it as a plain column, and a project that stated it showed `Generated: 'False' -> 'True'` on every `diff`. It is now read, compared, and scaffolded as the child's own. A child that inherits a generated parent column is unchanged.
+- **An index written `CREATE INDEX ... ON ONLY` a partitioned table is published `ON ONLY`:** `publish` left the `ONLY` out, so PostgreSQL built
+  the index on every partition at once, a long build that blocks writes on a large table, which the project did not ask for. The index is now made on
+  the parent alone, as written, and stays `INVALID` until you attach each partition's index to it; `diff` does not report that, and once every
+  partition's index is attached the whole index still satisfies the project. `init` writes `ON ONLY` for an index that is invalid because some
+  partition's index is not attached. A project that states the index without `ONLY` against one built `ON ONLY` is a change (`ON ONLY: 'True' ->
+  'False'`), and `publish` rebuilds it on every partition. `ALTER INDEX ... ATTACH PARTITION` in the project, as `pg_dump` writes it, still makes
+  the parent's index whole. Under `--concurrently` such an index is created in the transaction (PostgreSQL refuses `CONCURRENTLY` for it, and it
+  builds nothing), and `publish` no longer warns that it blocks writes. See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+- **`init` keeps an index created `ON ONLY` a partitioned table:** such an index is `INVALID` until every partition's index is attached, which is normal, but `init` left it out as if a failed `CREATE INDEX CONCURRENTLY` had left it, and a `diff` of the new project then reported it as removed. `init` now keeps it, `diff` and `publish` take it for finished, and the warning about an index left out says it is about an index of a plain table.
+- **Reading a source database no longer blocks changes to it for the whole read:** `diff`, `publish`, and `build` with `--source-connection` (and the
+  library's requests with a `SourceConnectionString`) read the source in one transaction, and every table lock that reading took (from the server functions that print a view, a trigger, a rule, ...) was held
+  until the read ended, so an `ALTER TABLE` on the source, and every query queued behind it, waited for the whole read. The source is still read as one
+  consistent state, a snapshot one connection exports, but each kind of object is now read in a short transaction of its own on a second connection, so a
+  lock lasts that step only (well under a second on a database of 2,000 tables). The read opens two connections to the source instead of one. See
+  [Reading the database](docs/notes/locks.md#reading-the-database).
+- **A source database that changes while it is read is detected:** `diff`, `publish`, and `build` with `--source-connection` (and the library's requests with
+  a `SourceConnectionString`) read the source as of one moment, but the server functions that print a view, a trigger, a rule, or an index read it as it is
+  now, so an object dropped or altered on the source in the middle of the read could be described as it now is beside the rest as it was, or fail the read with
+  an obscure server error (`could not open relation with OID ...`). `pgproj` now compares a fingerprint of the source's schema when the read begins with one
+  when it ends, and a source that changed stops the run with "the source database changed while it was read, so what was read could mix two states of it. Run
+  it again." (status `ConnectionFailed`, exit code `1`; nothing is compared, written, or changed). A read that failed with a server error while the source
+  changed says the same. `ANALYZE`, `VACUUM`, autovacuum, and other sessions' temporary tables are not a change; a `GRANT`, `TRUNCATE`, `VACUUM FULL`, `CLUSTER`,
+  or `REINDEX` on the source during the read is (run it again). The check takes about 20 ms twice, on a read of several seconds. See
+  [A source that changes while it is read](docs/notes/locks.md#a-source-that-changes-while-it-is-read).
+- **`publish --execute` runs every deploy script `build` accepts:** it runs the script one statement at a time, and three valid pre- or post-deploy
+  scripts were cut in the wrong place, so a fragment reached the server and the publish rolled back: a block comment holding another (PostgreSQL nests
+  them), a dollar-quoted body whose tag has a non-ASCII letter (`$é$`), and a script or `:r`-included file whose last statement had no `;`, which ran
+  into the statement after it. Statements now end where PostgreSQL ends them, and the end of a script or included file ends its last statement, as in
+  psql; pgproj adds the `;` in the deployment script. `publish --comments-only` also sets a comment whose text holds `$pgproj_comments_only$`, which
+  ended the `DO` block it runs in.
+- **Errors give the right position:** a syntax error in a tenant's deploy script, after a use of `:'tenant_schema'` or `:"tenant_schema"` on its line,
+  was reported at a column off by the difference in length between the variable and the stand-in schema's name. An error in `pgproj.json` gave the
+  JSON reader's position, a line counted from 0 and a column in bytes (`LineNumber: 2 | BytePositionInLine: 2`); it now reads `contains invalid JSON at
+  line 3, column 3: ...`, and a value of the wrong kind is named by its setting (`the value of 'excludeGrants' is not true or false.`) rather than by a
+  .NET type. And the error `diff`, `publish`, or `init` gives for an object it cannot parse quoted the wrong line when an emoji or another character
+  outside the Basic Multilingual Plane came before the error.
+- **Quoted names and strings no longer cause a rebuild on every publish:** when it read a database, pgproj put a unique or primary key constraint's
+  `WITH (fillfactor=...)` inside a quoted column name holding a word such as ` DEFERRABLE` (`UNIQUE ("a DEFERRABLE")`), and qualified a trigger's
+  function inside a string argument that looked like the call (`EXECUTE FUNCTION audit('EXECUTE FUNCTION x(')`), leaving the real call as it was.
+  `diff` reported the constraint or trigger changed after every `publish`, which rebuilt it. `publish --concurrently` changed a string holding
+  `CREATE INDEX ` in the predicate of a new partition's index. And the check for the roles a pre-deploy script creates took a `--` or `/*` inside a
+  string for a comment, missing a `CREATE ROLE` after it on the line, and read past the end of a nested block comment. These now read the SQL with
+  PostgreSQL's own lexer.
+- **A policy for `current_user` is refused instead of being deployed to PUBLIC:** a row-level security policy written `TO current_user`, `TO
+  current_role` or `TO session_user` was deployed with no role, which PostgreSQL takes as `TO PUBLIC`, so it applied to every role, without a warning.
+  In a list such as `TO app_reader, current_user` the keyword was dropped, and where the database had the policy for a named role, `publish` replaced
+  it with one for every role. `build` now fails with an error on the word, `The policy own_rows on app.orders is for current_user, which names whoever
+  runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).`, and `diff` and `publish` stop before reading or
+  changing the database. Write the role's name, `TO app_user`.
+- **A constraint, a trigger, and a policy of one table may share a name:** PostgreSQL gives each kind its own namespace, but `build`, `diff`, and
+  `publish` stopped with "An item with the same key has already been added" on a project, or a database, where two of them had one name. They are
+  now created, compared, read back, and scaffolded by `init` each on its own.
+- **Objects whose names differ only in letter case are told apart everywhere:** `tab` and `"Tab"` are two objects, and one that used the other (a
+  column of the other table's row type, a function calling the other) made `build`, `diff`, and `publish` fail with a dependency cycle that does not
+  exist. A real cycle among such names was reported for only one of them. And of two objects named alike that `publish` drops and creates again (two
+  indexes `ix` and `"IX"` on a materialized view being changed), only one was created again: the other was lost with the view.
+- **`GRANT ... ON ALL FUNCTIONS IN SCHEMA` now covers the schema's aggregates,** as it does in PostgreSQL (procedures it does not cover). pgproj had applied
+  it to functions only, so what it knew of who may run an aggregate differed from the database's. A grant on an aggregate is now read from the database
+  too, so after `publish` the aggregate has the grant, `diff` reports no change, and a second `publish` does nothing; the grant is written after the
+  aggregates it covers. `ON ALL PROCEDURES` and `ON ALL ROUTINES` are still not read, and a warning says so.
+- **An aggregate's privileges are read back from the database in full:** a `REVOKE ... FROM PUBLIC` on an aggregate (`REVOKE ALL ON FUNCTION app.ag(int) FROM
+  PUBLIC`) was not read, so `diff` reported it on every run, and `publish` wrote it again every time and refused without `--allow-destructive`. It is now
+  read, as a function's is: a project that states it converges (`diff` reports nothing, a second `publish` does nothing), and the warning `publish` gives when
+  it would give `PUBLIC` privileges back, or a grant to `PUBLIC` on an existing aggregate, names the aggregate. A revoke on an aggregate that `publish` creates
+  or drops and creates again still needs no `--allow-destructive`; on one that exists it does, as for a function. `init` writes an aggregate's grants and
+  its revoke in the aggregate's own file, after `CREATE AGGREGATE`, and with `excludeGrants` an aggregate that is dropped and created again gets back the
+  privileges the database had on it.
+- **A default that names a type whose name differs only in letter case no longer loses its dependency:** a column of `mood` whose default is
+  `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
+  The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
+  chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **Two enum types, or two composite types, whose names differ only in letter case can be rebuilt in one publish:** with `mood` and `"Mood"` both
+  losing or reordering a label while columns use them (or `addr` and `"Addr"` both retyping a field), the script renamed one type twice, created the
+  other while it still existed, and never moved the other's columns, so `publish --execute` failed and rolled back. Each type is now rebuilt under its
+  own columns. (Publishing the two changes one after the other was the workaround.)
+- **Multirange types, a base type's support functions, and the `schemas` setting tell names that differ only in letter case apart:** a column of
+  `fr_multirange` was tied to the range type `"FR"` as well as `fr` when both exist, so its table could be created before its range type and `publish`
+  failed with "type does not exist". When a base type is dropped, a function named like one of its support functions in another case (`"MYTYPE_IN"`
+  against `mytype_in`) was not dropped even though the project removed it, and every later `diff` reported it again. And with `schemas: ["app"]`, a
+  missing object in `"App"` was an error, not the warning given for a schema outside the list.
+- **A text search configuration named in a quoted literal is created before what uses it:** `to_tsvector('public."Cfg"', body)` (with or without
+  `::regconfig`) in a column default, a generated column, an index, or a view gave no dependency on the configuration `"Cfg"`, so the table or index could be
+  created first and `publish` failed with "text search configuration does not exist". The literal is now read as PostgreSQL reads it: an unquoted part folds
+  to lower case (`'public.Cfg'` is `public.cfg`), a quoted part keeps its case, and the name is matched exactly, so a configuration whose name differs only in
+  letter case is no longer tied by mistake. A name without a schema is found along the `searchPath`. (Writing the name in lower case without quotes, or
+  creating the configuration in a pre-deploy script, was the workaround.)
+- **A sequence `OWNED BY` a column written without its schema is tied to its table:** `ALTER SEQUENCE s OWNED BY t.id` or `OWNED BY "T".id` did not make the
+  sequence part of its table's order (only `OWNED BY public."T".id` did), so pgproj's ordering did not know the sequence belongs to the table. No failed
+  `publish` was found from this. The owner is now the table the `searchPath` finds, whichever way it is written, and the names compare exactly, so `t`
+  and `"T"` are told apart. (Writing the owner with its schema was the workaround.)
+- **A sequence that is not on the search path is reported by `build`:** `DEFAULT nextval('q')`, where `q` is in a schema that is not on the project's
+  `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
+  rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now
+  "references missing sequence" (or "missing relation"): found as PostgreSQL finds it, a qualified name in its schema and an unqualified one on the search
+  path (not in the object's own schema, unless the object is written inside `CREATE SCHEMA` that schema), and reported as any missing reference is: a warning, or an error when the project lists its `schemas`, unless the
+  name is qualified to a schema outside them. A serial or identity column's own sequence is never reported. Writing `nextval('s.q')` or adding `s` to
+  `searchPath` fixes it.
+- **A trigger, event trigger, rule or policy that calls a function the project does not declare is reported by `build`:** a mistyped or forgotten trigger
+  function (`EXECUTE FUNCTION missing_fn()`) passed `build` and the publish plan, and failed only when the script ran ("function ... does not exist"), which
+  rolled the publish back. A trigger's function and `WHEN` condition, an event trigger's function, a rule's query and a policy's expressions are now held to
+  the rule a view or a column default already follows: a project function, an aggregate and a PostgreSQL built-in are fine; any other call is "references
+  missing function", a warning, or an error when the project lists its `schemas` and declares no extension (a function an extension provides, such as
+  `moddatetime`, stays a warning when the project declares an extension).
+- **An object that uses a project cast is created after it:** pgproj never ordered a `CREATE CAST` against what uses it, so a fresh `publish` could create
+  a view, `CHECK`, index, column default, function body, policy, trigger condition or domain that casts with it (`id::app.mood` with
+  `CREATE CAST (int AS app.mood) ...`) before the cast existed, and fail. Whatever casts to a type is now created after every project cast to that type, and
+  so after the cast's function, and dropped before it.
+- **An object is created after the operators, types, collations and other objects its clauses use:** pgproj did not look inside several clauses when
+  it ordered a publish: an operator or aggregate in a policy, a trigger's `WHEN` or a procedure body; an operator in a generated column, a partition key or
+  an exclusion constraint's `WHERE`; a cast to a project type in a column default, a generated column, a partition key, or a domain's `CHECK` or
+  `DEFAULT`; a collation in an exclusion constraint's `WHERE`, a partition key expression or a domain's `DEFAULT`; and a text search configuration in a
+  `CHECK`, a domain's `CHECK` or `DEFAULT`, a statistics expression, a rule's `WHERE` or a partition key. A fresh `publish` could create the object
+  first and fail, and removing both could drop the used object first. These clauses are now read, so the object is created after what it uses and
+  dropped before it. Others that were ordered only because of the order pgproj creates kinds in (a `CHECK`, index, policy or trigger `WHEN` that casts to
+  a type; a policy that reads another table in a subquery; a procedure's tables, types and functions) now have their dependency too.
+- **Grants on an aggregate come after it, and come back when it is recreated:** `GRANT ... ON FUNCTION app.ag(int)` and `REVOKE ALL ON FUNCTION
+  app.ag(int) FROM PUBLIC` on an aggregate were tied to no object, so a fresh `publish` wrote them before `CREATE AGGREGATE` and failed, and an aggregate
+  dropped and created again (a changed `INITCOND`, say) did not get them back: every role could run it again. They are now written after the aggregate and
+  again when it is recreated, and a revoke from `PUBLIC` on an aggregate the same `publish` creates no longer needs `--allow-destructive`.
+- **An object is created after what it names in a `nextval('s')` or a `::regclass` literal:** `nextval('s')` from another schema, naming a
+  sequence in `public` (or another schema on the `searchPath`), was not followed, nor were `'app.t'::regclass` naming a table or view, `::regtype`,
+  `::regproc` and `::regprocedure` literals, or such a literal in a generated column. A fresh `publish` could create the object first and fail with
+  `relation "s" does not exist` and the like, and removing both could drop the named object first. These names are now found as PostgreSQL finds
+  them, and the object is created after what they name and dropped before it; `::regoperator`, `::regcollation` and `::regdictionary` literals, and
+  `CAST('x' AS regclass)` and `regclass 'x'`, are read too.
+- **A routine is created after what its parameters' defaults name:** a `DEFAULT` that calls another function (`x int DEFAULT app.f1(1)`), casts to
+  a project type, or names a sequence, collation, operator or text search configuration gave the function or procedure no dependency on it. A fresh
+  `publish` could create the routine first and fail, and removing both could drop the named object first, which PostgreSQL refuses. PostgreSQL
+  resolves a parameter's default when the routine is created, whatever its language, so the routine is now created after what the default names and
+  dropped before it.
+- **A view that `publish` rebuilds keeps its triggers, rules, indexes and statistics:** a view dropped and created again around a change to a column it
+  reads, or because its own columns change, lost its `INSTEAD OF` triggers and its rules, since PostgreSQL drops them with the view, so writes through
+  it failed and a `DO INSTEAD NOTHING` rule stopped blocking; a materialized view rebuilt around a column change lost its indexes (and
+  `REFRESH ... CONCURRENTLY` failed), and any rebuilt materialized view lost its extended statistics. Each one is now dropped first and created again
+  after the view, with its comment and owner. A materialized view whose only change is its column comments, storage, tablespace or access method no
+  longer drops and recreates its indexes.
+- **A primary key or unique constraint that a foreign key references can be changed:** a change that drops and adds the key again (`INCLUDE`
+  columns, `NULLS NOT DISTINCT`), or a unique index the same way, made `publish --execute` stop with "cannot drop constraint ... because other objects
+  depend on it" and roll back. The foreign keys that reference it are now dropped first and added again after it, as the project writes them, with
+  their options and comment. Adding one back validates its rows again. A table whose internal triggers the project disables has them disabled again
+  after a foreign key on it is added or added again, which before was left enabled.
+- **A collation or text search dictionary or configuration with a stated owner can be changed:** with an `ALTER ... OWNER TO` in the project, a
+  change that needs the object dropped and created again (a collation's locale or determinism, a dictionary's template, a configuration's parser) was
+  refused, `publish` naming the object's own owner as something that used it. The object is now dropped and created, and given its owner and comment
+  again.
+- **A publication row filter with an `IN` list deploys as written:** `CREATE PUBLICATION p FOR TABLE t WHERE (x > 0 AND x IN (1, 2) AND (a / 2::numeric) > 0)`
+  was deployed as `x = 1, 2`, which PostgreSQL rejects with a syntax error (42601). pgproj could not find the filter's own text because of the `IN`
+  list, so it rebuilt the filter, and rebuilt the list wrongly. The text is found again, and the rebuilt form, which a warning still names, now reads back
+  as the same expression for `IN`, `NOT IN`, `BETWEEN` (and `SYMMETRIC`), `LIKE`, `ILIKE`, `SIMILAR TO` (with `ESCAPE`), `IS [NOT] DISTINCT FROM`,
+  `ANY`/`ALL`, row comparisons, `CASE`, `COALESCE`, `NULLIF`, `GREATEST`/`LEAST`, array constructors and subscripts, `COLLATE`, `IS TRUE`/`IS UNKNOWN`,
+  `count(*)`, `current_user` and its kin, and casts with a size or an array (`a::varchar(10)`, `a::text[]`); it also keeps the parentheses that
+  `AND`/`OR`/`NOT` and arithmetic need (`a AND (b OR c)` was rebuilt as `a AND b OR c`). This covered a routine parameter's default, an exclusion
+  constraint's or statistics' expression, and a domain's `CHECK` as well, whenever their text had to be rebuilt.
+- **`CREATE COLLATION ... FROM` is modeled:** `CREATE COLLATION app.ci FROM "C"` was left out of the project with a warning, so a later `publish` failed
+  on a column or index that used it. The copy is read, deployed as written after its source (a project collation, or a copy of one), and compared by the
+  settings PostgreSQL copies and stores: its provider, locale, determinism, and rules. A source the project does not declare (`"C"`, `"POSIX"`, an ICU
+  or operating-system collation, `pg_c_utf8`) is read from the server that `diff` and `publish` compare with, so `FROM "C"` is the same as
+  `(PROVIDER = libc, LOCALE = 'C')` and converges. `FROM "default"` is an error, as PostgreSQL refuses it.
+- **A partition key column with capital letters is published quoted:** `CREATE TABLE public.p ("Code" int) PARTITION BY LIST ("Code")` was published as
+  `PARTITION BY LIST (Code)`, which PostgreSQL folds to lower case: `publish` failed with "column code does not exist", or partitioned the table by another column
+  of that name. A key column is now written with the quotes its name needs (capitals, spaces, or a reserved word such as `"order"`), in a table's key and in
+  a sub-partitioned partition's.
+- **A routine parameter's default that PostgreSQL rewrites converges:** a `DEFAULT` such as `to_tsvector('app.cfg', 'a')`, which PostgreSQL prints as
+  `to_tsvector('app.cfg'::regconfig, 'a'::text)`, or `lower('X' || 'Y')`, printed with an extra pair of parentheses, made `diff` report the function or
+  procedure changed after every `publish`, and `publish` replace it again. The defaults are now compared as the server renders them, both sides through a
+  temporary function in a transaction that is always rolled back; another default is still a change.
+- **An exclusion constraint's `WHERE`, a publication's row filter, and extended statistics expressions converge:** they were compared with what
+  PostgreSQL prints for them in a form that missed some of its rewrites, so `diff` reported them changed after every `publish`, and `publish` dropped and
+  created them again: an exclusion constraint's `WHERE (status = 'live')` (compared as written, so even `WHERE (a>0)` against `a > 0` was a change), its
+  `COLLATE`, its element `(lower(code))` on a `char` column or `(amount * -1.5)`; a row filter on a `char` or `date` column, or with `SIMILAR TO`; and a
+  statistics expression with a negative number or a function on a `char` column. Each is now compared as the server renders it, the project's on a
+  temporary copy of the table (for a row filter, a scratch table and publication), in a transaction that is always rolled back; when it cannot be rendered,
+  by its parsed form. Another expression is still a change.
+- **A partition key written as an expression converges:** `PARTITION BY LIST ((lower(name)))`, `RANGE (date_trunc('month', ts))`, `LIST ((id+1))`, or a
+  key that uses an operator or a text search configuration was compared as written against what PostgreSQL prints, so `diff` reported the key changed
+  after every `publish`, and every later `publish --execute` was refused for a partition key change. The project's key is now compared as the server
+  renders it (on a temporary copy of the table, in a transaction that is always rolled back), or by its parsed form when it cannot be rendered. Another
+  expression is still a change.
+- **A column a generated column uses is refused before anything runs when both change type:** PostgreSQL cannot change the type of a column a
+  generated column uses. `publish` refused that before running anything when only the column changed type, but when the generated column changed type
+  too (`n integer` to `n bigint` under `g integer` to `g bigint GENERATED ALWAYS AS (n * 2) STORED`) it went ahead and failed on the server with
+  `cannot alter type of a column used by a generated column`, nothing applied. It is now refused the same way, naming the generated column. A
+  generated column whose expression changes in the same publish was meant to be out of the way, since it is dropped and added again, but it was dropped
+  after the column it uses was retyped, so that publish failed on the server too; it is now dropped first and added again after
+  ([generated columns](docs/notes/generated-columns.md)).
+- **A column moved from one composite type to another is published:** `publish` wrote `ALTER COLUMN ... TYPE address USING "home"::address`, and
+  PostgreSQL has no cast between two composite types, so the publish failed and rolled back. The value is now rebuilt by field name, as a composite
+  type's rebuild does: `USING CASE WHEN "home"::text IS NULL THEN NULL ELSE ROW(("home")."zip", ("home")."street", NULL)::text::address END`, each of
+  the new type's fields taken from the old field of its name (null when there is none) and read back through text, so reordered fields keep their
+  values and a value that does not fit stops the publish with nothing applied. A field the new type lacks is dropped, so the move waits for
+  `--allow-destructive`, as any type change does. A null column stays null and a row of nulls stays one; a domain over a composite type, an array of
+  composites (through its text, or a function made for the move when the fields do not line up), and a nested composite field of another type are
+  moved the same way. A nested array of composites whose fields do not line up is refused before anything runs, naming the field. A column moved off a
+  composite type the same publish rebuilds goes straight to its new type, and a rebuilt type's field moved to another composite type is now rebuilt by
+  name too, where it was read by position ([composite types](docs/notes/composite-types.md#moving-a-column-to-another-composite-type)).
+- **An enum's rebuild is no longer stopped by a column the same publish drops:** when an enum type loses a label and the same publish drops a column of
+  that type, the column was moved onto the rebuilt enum first, so a row holding the removed label stopped the publish (`the column ... holds a label the
+  enum type ... no longer has`), although the column was going away. Such a column is now dropped during the rebuild, before the old type, and not
+  moved; dropping it still needs `--allow-destructive`. A column the project renames is still moved, and its default set again
+  ([enum types](docs/notes/enum-types.md#rebuilding-a-type-under-its-columns)).
+- **An enum's rebuild leaves alone a column whose default only names the enum:** when an enum type loses or reorders a label, `publish` rebuilds it under
+  the columns that use it, and a column of another type whose default names the enum (`note text DEFAULT 'sad'::mood`) was taken for one of them: it was
+  moved onto the rebuilt enum, so a row holding any other text stopped the publish. When only such a default used the enum, the type was dropped and
+  created again instead, which PostgreSQL refused (`cannot drop type mood because other objects depend on it`). Such a column now keeps its type and its
+  rows, and only its default is dropped before the rebuild and set again after it. A composite type rebuilt because a field changes type (or one only such
+  a default uses) is fixed the same way ([enum types](docs/notes/enum-types.md#rebuilding-a-type-under-its-columns),
+  [composite types](docs/notes/composite-types.md)).
+- **A column whose default cannot follow its new type is retyped:** PostgreSQL converts a column's default to the column's new type when the type
+  changes, and refuses the change when it has no automatic cast for it, so a column moved from `text DEFAULT 'happy'` to an enum `mood DEFAULT 'happy'`
+  failed with `default for column "c" cannot be cast automatically to type mood` and the publish rolled back. Whenever a column's type changes and the
+  database's column has a default, `publish` now drops the default before the type change and sets the project's after it (none, when the project's
+  column has none). A default that was unchanged is set again, and a second publish changes nothing. A serial or identity column, a domain's own
+  default, and a column with no default are not touched ([dependent objects](docs/notes/dependent-objects.md#a-columns-default)).
+- **A column moved from one enum type to another is published:** `publish` wrote `ALTER COLUMN ... TYPE feeling USING "c"::feeling`, and PostgreSQL has
+  no cast from one enum type to another, so the publish failed with `cannot cast type mood to feeling` and rolled back. The column now moves through its
+  text (`USING "c"::text::feeling`, `"c"::text[]::feeling[]` for an array), also when either side is a domain over an enum, and its default is dropped
+  before the move and set again after. It is still a type change behind `--allow-destructive`, and a row holding a label the new type lacks stops the
+  publish with nothing applied. A move from one range type to another (`int4range` to `int8range`, a multirange to another) failed the same way and is
+  fixed the same way. A column moved off an enum type that the same publish rebuilds (one that loses a label) now goes straight to its new type, so a row
+  holding the dropped label no longer stops the publish. A move between two composite types does not go through text, where the fields would be
+  matched by position; it is rebuilt by field name (below) ([enum types](docs/notes/enum-types.md#moving-a-column-to-another-enum-type)).
+- **A column moved to a type that only case or quoting sets apart is retyped:** a column's type was compared with letter case ignored, so moving it
+  from `"Mood"` to `mood`, from `"S".m` to `s.m`, from `"Mood"[]` to `mood[]`, or from your own `"Text"` or `"Integer"` to the built-in `text` or
+  `integer` showed no change in `diff`, and `publish` left the column on the old type (or, with `NOT NULL` added at the same time, made only that change).
+  Such a move is now a change, deployed with `ALTER COLUMN ... TYPE` (it can lose data, so it waits for `--allow-destructive` like any other type
+  change), and its reason quotes the names (`type changed ("Mood" -> mood)`). The built-in spellings (`integer` and `int4`, `varchar` and
+  `character varying`, `timestamptz` and `timestamp with time zone`) are still one type, in any letter case, when they are written unquoted.
+- **A cast to `numeric` that changes the result is a change:** an integer constant cast to `numeric` was taken for the bare constant everywhere, so
+  `(a / 2::numeric)` (which divides as `numeric`) and `(a / 2)` (which divides integers) were one expression in extended statistics, a publication's
+  row filter, and wherever else an expression was compared without the server's rendering of it, and the change was never deployed. The cast is now
+  left out of the comparison only where PostgreSQL adds it itself and it changes nothing: where the constant is compared, or meets a `numeric` operand.
+  An expression where PostgreSQL casts an integer column, or a column of a domain over `numeric`, to meet a `numeric` operand
+  (`((a)::numeric / (2)::numeric)`) now converges as written, where it was reported changed after every `publish`.
+- **A change of case in a literal or a quoted name is a change:** a publication's row filter (`WHERE (status = 'active')` becoming `'Active'`, or
+  `flag` becoming `"Flag"`, another column), an aggregate's `INITCOND` (`'a'` becoming `'A'`) or a quoted function name in its options, a text search
+  template, parser, or dictionary that only quoting sets apart, and a rule compared by its text (when the server cannot render it) were compared with
+  letter case ignored, so `diff` reported no change and `publish` left the old definition in place. Case is now ignored only where PostgreSQL ignores it:
+  in keywords and unquoted names.
+- **A column rename is a rename wherever its table is in the file:** a `-- @renamed-from:` comment was read only when its `CREATE TABLE` was the first
+  thing in the file. With anything before the table, even a comment line, it was ignored, or, depending on what came before, taken for another
+  column of the table. `diff` showed the rename as a dropped and an added column, and `publish` refused
+  it without `--allow-destructive` or, with it, lost the column's data. The warning for a mistyped annotation had the same fault.
+- **Columns whose names differ only in letter case keep their own `DEFAULT` and generated expression:** in `CREATE TABLE t (ID int DEFAULT 1, "ID"
+  int DEFAULT 2)`, `ID` is the column `id` and `"ID"` another, but `"ID"` was given `ID`'s `DEFAULT 1` (or its `GENERATED ALWAYS AS` expression), and
+  `publish` deployed it so; `ALTER TABLE ... ADD COLUMN` had the same fault. Each column's clauses are now read from its own definition.
+- **Objects written inside `CREATE SCHEMA` are created in that schema, each as written:** with `CREATE SCHEMA s CREATE TABLE a (...) CREATE TABLE b
+  (...) CREATE INDEX ... CREATE VIEW ...`, the tables, views, indexes, sequences, triggers and grants were put in `public`; a second element took the
+  first one's `DEFAULT`, generated expression, index key or trigger `WHEN`; an index's `WHERE` or a view's query ran on to the end of the statement,
+  taking in the elements after it; and a trigger was deployed as the whole `CREATE SCHEMA`. Each element is now read as a statement of its own, in `s`
+  (one that names another schema is an error, as in PostgreSQL), and a trigger is deployed with its table qualified.
+- **A name written without a schema inside `CREATE SCHEMA s ...` is found in `s` first, as PostgreSQL finds it:** PostgreSQL creates each element
+  with `s` first on the search path, so `nextval('q')`, `REFERENCES a`, a column of type `mood`, a view's `FROM a`, a function a `DEFAULT`, `CHECK`,
+  index or trigger calls, and a grant's target are `s`'s when `s` has the name, and otherwise are looked up along the rest of the path. pgproj looked
+  them up along the project's `searchPath` alone: a name only `s` had was a `build` error (or, in `nextval('q')`, a `references missing sequence`
+  warning), and one in both `s` and `public` was taken to be `public`'s, so `publish` bound the element to the other object. `build`, the dependency
+  order and `diff` now follow the object PostgreSQL picks, and `publish` deploys the elements as written with `s` put first on the search path
+  around them (`SET search_path TO s, ...`, then the session's path back), so a database created by running the file and one created by `publish` are
+  the same.
+- **`diff` no longer stalls a busy database:** to compare what PostgreSQL rewrites, `diff` and `publish` create the project's objects on the target in a
+  transaction that is rolled back, and rendering a rule or a policy locked its table until the whole comparison ended, waiting as long as it took to get
+  the lock. Each rule, policy, and trigger is now rendered in a transaction of its own, and every rendering waits at most 2 seconds for a lock; an object
+  that waits longer is compared without the rendering, with a warning that names it (`renderingLockWaits` in `diff --format json`); once one has waited
+  on a table, nothing else on it is waited for in that run. `diff --lock-timeout` sets the wait, and `publish --lock-timeout` now bounds it too.
+- **A table locked by another session no longer makes reading the database fail with "Exception while reading from stream":** while another session
+  held a table `ACCESS EXCLUSIVE` (a `LOCK TABLE`, a long `ALTER TABLE`), `diff`, `publish`, `init`, `document`, and a run with `--source-connection`
+  waited 30 seconds while they read the database, then failed with that message. Reading the database now waits for a lock as long as a rendering
+  does (`--lock-timeout` for `diff` and `publish`, 2 seconds otherwise), then stops with an error that names the table and says to run it again:
+  `Diff failed: the database could not be read, because another session holds a lock on public.orders (ACCESS EXCLUSIVE) that was not released within 2s.`
+  Nothing is compared, written, or changed, and no session is left waiting behind the lock. The exit code is `1`, and `diff --format json` and
+  `build --format json` write their document with the status `locked`.
+- **`--lock-timeout` takes only what PostgreSQL takes:** a unit in capitals (`5S`) or a wait past the server's limit (about 24 days) is refused before
+  anything is read, rather than failing once the database was read.
+- **A trigger whose `WHEN` holds a row comparison converges:** `WHEN ((OLD.a, OLD.b) IS DISTINCT FROM (NEW.a, NEW.b))` (and `ROW(...)`, `IS NOT
+  DISTINCT FROM`, `=`, `<>`, `<` between rows) was reported changed after every `publish`, and dropped and created again, since PostgreSQL stores it one
+  column at a time. A trigger's condition is now compared as the server prints it, the project's rendered in a transaction that is rolled back, as
+  policies and index predicates are.
+- **An index key written with a `COLLATE` around it converges:** `CREATE INDEX ... ((name COLLATE "und-x-icu"), id)` or `((lower(name) COLLATE "C"))`
+  was reported changed after every `publish` and dropped and created again, since PostgreSQL stores the `COLLATE` as the key's collation (and the first as
+  a plain column key). Such a key is now compared the way PostgreSQL stores it; another collation is still a change, and the index is deployed as you
+  wrote it.
+- **An object whose expression names a project collation is created after it:** a collation named inside an expression, such as
+  `CREATE INDEX ... ((n COLLATE app.ci))`, `(lower(n COLLATE app.ci))`, a partial index's `WHERE`, a `CHECK`, a column `DEFAULT` or a view's query, gave
+  the object no dependency on the collation. A fresh `publish` could create the object first and fail with `collation "app.ci" ... does not exist`, and
+  removing both dropped the collation first, which PostgreSQL refuses. Such an object, and a table whose partition key names a collation, is now
+  created after the collation and dropped before it; an unqualified name is found along the `searchPath`. A changed collation that only such an object
+  uses is now refused with a message, as one a column uses already was. The collations note lists the places not yet read.
+- **An exclusion constraint keeps its elements' collation, operator class and ordering:** `EXCLUDE USING btree (n COLLATE "C" WITH =)`,
+  `(n text_pattern_ops WITH =)` and `(n DESC NULLS LAST WITH =)` were deployed as `(n WITH =)`, a different constraint, and `diff` reported no
+  difference either way. Each element is now deployed as written and compared as an index key is, so a constraint an earlier version deployed without
+  them is found and recreated.
+- **An index key or exclusion element that writes a default operator class or a schema-qualified built-in collation converges:** PostgreSQL stores
+  `(n text_ops)` as `(n)` and `COLLATE pg_catalog."C"` as `COLLATE "C"`, so `diff` reported such an index as changed after every `publish`, which
+  dropped and created it again. A class the project writes is now compared with the class the database's key actually uses, and the collations are
+  compared as a column's are; both are still deployed as written.
+- **Two collations named alike are no longer taken for one:** a column, domain, index key, exclusion element, partition key or composite field
+  using `app."CI"` where the project says `app.ci`, or `other.ci` where the project's `ci` is found along the `searchPath` in another schema, was
+  reported as unchanged. A collation name is now compared as PostgreSQL resolves it: a quoted name keeps its case, and an unqualified name is the
+  collation the `searchPath` finds. `"C"` and `pg_catalog."C"` are still one collation, as is a `public` collation named with or without its schema.
+- **A column's collation is changed by `publish`:** a column whose only difference was its collation was reported by `diff`, but the script had no
+  statement for it (`-- No column-level changes detected`), so the column kept its old collation. `publish` now writes
+  `ALTER TABLE ... ALTER COLUMN ... TYPE <type> COLLATE <collation>`, dropping and creating a view on the column around it as it does for a type change,
+  and names it among the changes that lock the table: PostgreSQL builds the column's indexes again, and keeps the rows. A type change on a column with a
+  collation also keeps that collation now; it took the new type's default before. A partitioned table's column, given another type or collation, is
+  changed by the parent's `ALTER` alone, which PostgreSQL carries to the partitions: an `ALTER` on each partition was written too, which PostgreSQL
+  refuses, and the publish failed. A column in a partition key, which cannot be altered, now stops `publish --execute` before anything runs, naming the
+  table.
+- **A quoted mixed-case operator class is deployed quoted:** an index key or exclusion element naming `"My_Ops"` was written as `My_Ops`, which
+  PostgreSQL folds to `my_ops`, and the publish failed. A plain class name is still written bare.
+- **Shortened text is no longer cut through the middle of an emoji:** text pgproj shortens to a fixed length (the statement quoted in a failed-publish
+  message, a long value in the `diff` change list, the snippet of a statement that is not modeled, the description of a `--concurrently` step) was cut
+  by UTF-16 code units, so a character outside the Basic Multilingual Plane at the cut was split in half. The cut now falls between characters. Where
+  it mattered most, `publish --comments-only` quotes the head of a skipped comment in the SQL it runs: with an emoji at the cut (a very long object
+  name) the publish failed with "Unable to translate Unicode character"; it now skips the comment with its warning. The temporary names of a rebuilt
+  index and of an enum type swapped in place, shortened to PostgreSQL's 63 bytes, no longer end in half an emoji either.
+- **A trigger state set on a view's trigger is refused by `build`:** `ALTER TABLE <view> DISABLE TRIGGER t` (and `ENABLE`, `ENABLE REPLICA`, `ENABLE ALWAYS`,
+  `TRIGGER USER`, `TRIGGER ALL`), written for a view's `INSTEAD OF` trigger, passed `build`, and then `publish --execute` failed with PostgreSQL's error 42809 and
+  rolled back, since only a table's or a foreign table's triggers have a firing mode. `build` now reports an error on the statement, naming the view and saying
+  that its triggers cannot be enabled or disabled, and `publish` stops before it touches the database. `TRIGGER USER` and `TRIGGER ALL` on a view no longer
+  say that the project does not declare the table. A view's rule state (`ALTER TABLE <view> DISABLE RULE r`, and the `ENABLE` forms), which PostgreSQL refuses the same way, is refused too; a table's
+  trigger and rule state are accepted as before.
+- **`document` keeps tables and schemas whose names differ only in case apart:** with `app.t` and `app."T"`, each table's page listed the constraints,
+  indexes, triggers, and policies of both, and the totals counted them twice; the entity relationship diagram could draw one table's foreign key from
+  the other. Each table now lists only its own, and the diagram draws each foreign key from the table that has it. Schemas `app` and `"App"` were
+  documented as one schema holding both schemas' tables; they are now two, listed in a fixed order.
+- **`build` refuses a publication row filter PostgreSQL would refuse:** `CREATE PUBLICATION p FOR TABLE app.t WHERE (st = 'on')`, with `st` an enum,
+  passed `build` and failed at `publish` with `0A000 invalid publication WHERE expression`. A row filter takes only built-in types, constants,
+  built-in operators and collations, and immutable built-in functions (PostgreSQL 15 to 18 agree), so `build` now reports, naming the publication, the
+  table, and the element: a column of a user-defined type (an enum, a domain, a composite, an extension's type, an array of one), a cast to one, a
+  user-defined function (an immutable one too), operator, or collation, a system column (`ctid`, `xmin`), a function that is not immutable (`now()`,
+  `random()`, `current_date`), a subquery, an aggregate, and a window function. `publish` refuses the project before it touches the database. A function
+  or type that is neither built in nor declared is reported like a missing function (a warning unless the project lists `schemas` and declares no extension). A stable
+  built-in outside the known ones (`to_char(timestamptz, text)`) and a cast through text (`n::text`) are still left to the server; the publications
+  note lists the limits.
+- **`build` warns when a row filter uses a column outside the replica identity:** when a publication publishes `UPDATE` or `DELETE`, PostgreSQL
+  requires every column of a table's row filter to be in the table's replica identity (the primary key, the index of `REPLICA IDENTITY USING INDEX`, or
+  every column with `FULL`). It checks only when the table is updated or deleted from, so `publish` succeeded and the application's later statement
+  failed with `cannot update table`. `build` now warns, naming the publication, the table, and the column, for a table whose identity is the primary key, an
+  index, `NOTHING`, or missing (no primary key). It is a warning because the deploy itself succeeds; stating `REPLICA IDENTITY FULL`, filtering on the
+  identity columns, or a `publish` option without `update` or `delete` clears it. Partitioned tables and partitions are not checked.
+- **`build` warns when a publication publishes `UPDATE` or `DELETE` on a table with no replica identity key:** a table with no primary key (and the default
+  identity), or with `REPLICA IDENTITY NOTHING`, makes every `UPDATE` and `DELETE` on it fail with `cannot update table ... because it does not have a
+  replica identity and publishes updates`, with or without a row filter. PostgreSQL accepts the publication, so `publish` succeeded and the application broke
+  later. `build` now warns, naming the publication and the table, for each table a `FOR TABLE`, `FOR TABLES IN SCHEMA` or `FOR ALL TABLES` publication covers
+  (unlogged and foreign tables, which are not published, are left out). Insert-only and truncate-only publications, and tables with a primary key, `FULL`, or
+  `USING INDEX`, stay quiet. A keyless table with a row filter gets this one warning instead of the filter's. Partitioned tables and partitions are not checked.
+- **An operator symbol the project also defines for another type no longer causes a false dependency cycle:** pgproj matched an operator used in an
+  expression or a SQL body to the project's operators by its symbol alone, so a project that defined `<` for a domain over `int8`, run by a SQL function
+  comparing two `int8` values with `<`, failed `publish` and `diff` with `A cycle was detected in the dependency graph`, though PostgreSQL runs the script as
+  written. An operator is now matched by its operand types where they are known (a cast, a typed or numeric literal, a column, a routine's parameter), as
+  PostgreSQL resolves it: an operator that takes exactly those types wins, a built-in one too. Where they are not known, every operator of the name is still
+  used for ordering, as before. And an operator's own functions (`FUNCTION`/`PROCEDURE`, `RESTRICT`, `JOIN`) are never ordered after it, whatever their
+  bodies use. The workarounds (`int8lt($1, $2)`, or `OPERATOR(pg_catalog.<)`) are no longer needed.
+
 ### Documentation
 
 - **The README and the destructive-changes note say plainly that pgproj comes with no warranty:** a publish can drop objects and their data,

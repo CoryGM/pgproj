@@ -65,6 +65,12 @@ public static partial class AlterTableColumnApplier
         {
             foreach (var node in nodesByTree[treeIndex].ToList())
             {
+                if (node is AlterTableObjectStateNode { ObjectKind: AlterTableObjectStateNode.UserTriggersKind or AlterTableObjectStateNode.AllTriggersKind } onView
+                    && RefuseTriggerStateOnView(onView, treeIndex, nodesByTree, diagnosticsByTree))
+                {
+                    continue;
+                }
+
                 if (node is AlterTableObjectStateNode { ObjectKind: AlterTableObjectStateNode.UserTriggersKind } userTriggers)
                 {
                     ApplyUserTriggerState(userTriggers, treeIndex, nodesByTree, diagnosticsByTree);
@@ -316,7 +322,7 @@ public static partial class AlterTableColumnApplier
     }
 
     private static string Key(string? schemaName, string tableName)
-        => $"{(string.IsNullOrWhiteSpace(schemaName) ? DefaultSchema : schemaName.Trim())}.{tableName.Trim()}";
+        => SqlIdentifiers.JoinKey(string.IsNullOrEmpty(schemaName) ? DefaultSchema : schemaName, tableName);
 
     private static string Describe(string? schemaName, string? tableName)
         => string.IsNullOrWhiteSpace(schemaName) ? tableName ?? string.Empty : $"{schemaName}.{tableName}";

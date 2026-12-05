@@ -18,6 +18,16 @@ public sealed class ConstraintIndexOptionsLiveLoaderTests
     }
 
     [TestMethod]
+    [DataRow("UNIQUE (\"a DEFERRABLE\")", "fillfactor=70", "UNIQUE (\"a DEFERRABLE\") WITH (fillfactor=70)")]
+    [DataRow("UNIQUE (\"x INITIALLY y\", \"b NOT DEFERRABLE\") DEFERRABLE", "fillfactor=70", "UNIQUE (\"x INITIALLY y\", \"b NOT DEFERRABLE\") WITH (fillfactor=70) DEFERRABLE")]
+    [DataRow("PRIMARY KEY (\"k USING INDEX TABLESPACE \") USING INDEX TABLESPACE \"t DEFERRABLE\"", "fillfactor=70", "PRIMARY KEY (\"k USING INDEX TABLESPACE \") WITH (fillfactor=70) USING INDEX TABLESPACE \"t DEFERRABLE\"")]
+    public void AKeywordInsideAQuotedNameIsNotWhereTheOptionsGo(string definition, string options, string expected)
+    {
+        // G-380: the place was found with IndexOf on the text, so the options went inside a quoted column name.
+        Assert.AreEqual(expected, LiveDatabaseModelLoader.WithIndexOptions(definition, options));
+    }
+
+    [TestMethod]
     public void ADefinitionWithoutOptionsIsUnchanged()
     {
         Assert.AreEqual("PRIMARY KEY (id)", LiveDatabaseModelLoader.WithIndexOptions("PRIMARY KEY (id)", null));

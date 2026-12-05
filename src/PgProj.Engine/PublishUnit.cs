@@ -88,7 +88,7 @@ internal sealed record PublishUnit(
         var afterCommit = plan?.AfterCommit ?? [];
         var body = searchPath is null
             ? ScriptComposition.GenerateSqlScript(transactional, project)
-            : WithSearchPath(ScriptComposition.GenerateSqlScript(transactional), searchPath);
+            : WithSearchPath(ScriptComposition.GenerateSqlScript(transactional with { SessionSearchPath = searchPath }), searchPath);
         var header = global::PgProj.Engine.SuperuserStatements.ScriptHeader(superuserStatements);
         var transactionalScript = header + body;
 

@@ -60,17 +60,24 @@ internal sealed class DeepColumnDefaultPass
 
                     _qualifiedColumnErrors.Clear();
 
+                    // A column written in an element of CREATE SCHEMA s finds its names in s first (G-415).
+                    using var resolving = SchemaElementSearchPath.ResolvingNamesOf(columnNode);
                     var visitor = new SqlDependencyVisitor();
                     columnsByKey[columnKey] = MapDefaultExpression(columnNode, columnDefinition, visitor);
 
                     AddDiagnostics(columnNode, columnDefinition, visitor.Info, diagnostics);
                 }
 
+                var updatedColumns = tableDefinition.Columns
+                    .Select(column => columnsByKey.TryGetValue(column.Key, out var updatedColumn) ? updatedColumn : column)
+                    .ToArray();
+
+                // A type a column's default names (DEFAULT 'a'::"Mood") must exist when the table is created: the table carries it, as it carries the
+                // column's own type, since the dependency graph reads a table's references and not its columns' (G-394).
                 tables[tableKey] = tableDefinition with
                 {
-                    Columns = tableDefinition.Columns
-                        .Select(column => columnsByKey.TryGetValue(column.Key, out var updatedColumn) ? updatedColumn : column)
-                        .ToArray(),
+                    Columns = updatedColumns,
+                    ReferencedTypes = Merge(tableDefinition.ReferencedTypes, updatedColumns.SelectMany(static column => column.ReferencedTypes)),
                 };
             }
         }
@@ -118,7 +125,7 @@ internal sealed class DeepColumnDefaultPass
 
         return AttachDependencies(definition, visitor.Info) with
         {
-            ReferencedOperators = OperatorReferences.Merge(definition.ReferencedOperators, OperatorReferences.Resolve(_model, references.Operators, definition.SchemaName)),
+            ReferencedOperators = OperatorReferences.Merge(definition.ReferencedOperators, OperatorReferences.Resolve(_model, references.OperatorUses, definition.SchemaName, OperandScope.ForTable(_currentTable))),
         };
     }
 
@@ -207,7 +214,7 @@ internal sealed class DeepColumnDefaultPass
 
         var validQualifiers = new[]
         {
-            _currentTable.Name,
+            PgProj.Parser.SqlIdentifiers.KeyPart(_currentTable.Name),
             _currentTable.Key,
             DatabaseModel.CreateKey(_currentTable.SchemaName, _currentTable.Name),
         };
@@ -243,7 +250,7 @@ internal sealed class DeepColumnDefaultPass
             return true;
         }
 
-        if (normalizedTableName.Contains('.', StringComparison.Ordinal))
+        if (PgProj.Parser.SqlIdentifiers.FirstSeparator(normalizedTableName) >= 0)
         {
             tableKey = normalizedTableName;
             return _model.Tables.ContainsKey(tableKey);
@@ -251,7 +258,7 @@ internal sealed class DeepColumnDefaultPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            tableKey = DatabaseModel.CreateKey(schemaName, normalizedTableName);
+            tableKey = DatabaseModel.QualifyKey(schemaName, normalizedTableName);
             if (_model.Tables.ContainsKey(tableKey))
             {
                 return true;
@@ -260,7 +267,7 @@ internal sealed class DeepColumnDefaultPass
 
         foreach (var table in _model.Tables.Values)
         {
-            if (string.Equals(table.Name, normalizedTableName, StringComparison.Ordinal))
+            if (string.Equals(PgProj.Parser.SqlIdentifiers.KeyPart(table.Name), normalizedTableName, StringComparison.Ordinal))
             {
                 tableKey = table.Key;
                 return true;
@@ -290,7 +297,7 @@ internal sealed class DeepColumnDefaultPass
             return found.Key;
         }
 
-        if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.CreateKey(schemaName, reference)) is { } scoped)
+        if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.QualifyKey(schemaName, reference)) is { } scoped)
         {
             return scoped.Key;
         }
@@ -308,7 +315,7 @@ internal sealed class DeepColumnDefaultPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static string ResolveTableDefinitionKey(TableNode node)
@@ -317,8 +324,7 @@ internal sealed class DeepColumnDefaultPass
     private static string ResolveColumnDefinitionKey(string? schemaName, string? tableName, string? columnName)
     {
         var resolvedColumnName = columnName ?? "unknown_column";
-        var qualifiedColumnName = tableName is null ? resolvedColumnName : $"{tableName}.{resolvedColumnName}";
-        return DatabaseModel.CreateKey(schemaName, qualifiedColumnName);
+        return DatabaseModel.CreateColumnKey(schemaName, tableName, resolvedColumnName);
     }
 
     private static string ResolveKey<TNode>(
@@ -340,7 +346,7 @@ internal sealed class DeepColumnDefaultPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
-            var schemaQualifiedReference = DatabaseModel.CreateKey(schemaName, trimmedReference);
+            var schemaQualifiedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
             if (tryGetNode(schemaQualifiedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -351,11 +357,11 @@ internal sealed class DeepColumnDefaultPass
     }
 
     private static string FormatReference(string? schemaName, string reference)
-        => reference.Contains('.', StringComparison.Ordinal)
+        => PgProj.Parser.SqlIdentifiers.FirstSeparator(reference) >= 0
             ? reference
             : string.IsNullOrWhiteSpace(schemaName)
                 ? reference
-                : DatabaseModel.CreateKey(schemaName, reference);
+                : DatabaseModel.QualifyKey(schemaName, reference);
 
     private delegate bool TryGetNode<TNode>(string key, out TNode? node)
         where TNode : class, ISemanticNode;

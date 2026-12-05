@@ -312,7 +312,7 @@ compares the shared schemas, says `Tenants: not read`, and warns that the query 
 
 **`--format json`** writes one document for CI, the same envelope as for any project (`schemaVersion`, `status`, `project`, `documents`, `diagnostics`, `counts`): `added`, `removed`, and `modified` (the shared changes; before the engine they were under `shared`), `standInSchema`,
 `tenantGroups` (each with `tenants` and the group's changes, in the stand-in schema), `newTenants` (each `schema`, `identifier`, and `objects`), `upToDate`,
-`formerTenants`, `tenantsNotRead` (when the query could not run), `bodyNotes`, `undroppedSchemas`, and `summary` (the totals). It names every tenant; the text form names
+`formerTenants`, `tenantsNotRead` (when the query could not run), `bodyNotes`, `undroppedSchemas`, `renderingLockWaits`, and `summary` (the totals). It names every tenant; the text form names
 ten in a line and says how many more.
 
 ## Deploying: `publish`
@@ -533,7 +533,8 @@ that must follow a shared change should run on every publish and do nothing when
 
 ### What `build` reports
 
-`build` checks a tenant's scripts with the stand-in's values (`:"tenant_schema"` as `"tenant"`), syntax included, and reports, naming the file:
+`build` checks a tenant's scripts, syntax included, with a stand-in of the same length for each variable (`:"tenant_schema"` as `"xxxxxxxxxxxxx"`), so an
+error is reported at its place in the file. It reports, naming the file:
 
 - a marker a script does not take: an unknown value, a tenant marker in the project's own script, or `when=changed` in a tenant's;
 - two markers in one file;

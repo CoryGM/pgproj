@@ -1,0 +1,6 @@
+<Project>
+  <!-- The Npgquery package (libpg_query's native libraries) that PgProj.Parser builds with and PgProj.Engine's package carries: one version for both (G-357). -->
+  <PropertyGroup>
+    <NpgqueryVersion>1.2.0</NpgqueryVersion>
+  </PropertyGroup>
+</Project>

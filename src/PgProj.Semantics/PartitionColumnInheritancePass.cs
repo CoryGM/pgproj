@@ -87,7 +87,7 @@ internal sealed class PartitionColumnInheritancePass
         => parent.Columns
             .Select(column => column with
             {
-                Key = DatabaseModel.CreateKey(child.SchemaName, $"{child.Name}.{column.Name}"),
+                Key = DatabaseModel.CreateColumnKey(child.SchemaName, child.Name, column.Name),
                 SchemaName = child.SchemaName,
                 TableName = child.Name,
                 // A partition's NOT NULL is its parent's constraint under the parent's name, with no comment of its own (G-235).

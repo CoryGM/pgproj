@@ -60,7 +60,7 @@ internal static class ChangeListText
         }
 
         var collapsed = string.Join(' ', value.Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-        var quoted = collapsed.Length > MaxValueLength ? collapsed[..MaxValueLength] + "..." : collapsed;
+        var quoted = PgProj.Parser.TextClipping.Shorten(collapsed, MaxValueLength);
         return $"'{quoted}'";
     }
 }

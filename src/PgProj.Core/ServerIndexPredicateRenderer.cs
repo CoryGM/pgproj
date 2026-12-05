@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerIndexPredicateRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private readonly PgQueryParser _parser;
 
     public ServerIndexPredicateRenderer(PgQueryParser parser)
@@ -59,7 +65,7 @@ public sealed class ServerIndexPredicateRenderer
         }
 
         var renderings = new Dictionary<string, IReadOnlyList<string?>>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
@@ -72,7 +78,7 @@ public sealed class ServerIndexPredicateRenderer
                     {
                         if (index.KeyElements[key].RawExpression is { } expression)
                         {
-                            keys[key] = await TryRenderKeyAsync(connection, transaction, index, expression, position, key, cancellationToken);
+                            keys[key] = await TryRenderKeyAsync(connection, transaction, index, expression, position, key, LockWaits, cancellationToken);
                             rendered = keys[key] is not null;
                         }
                     }
@@ -108,6 +114,7 @@ public sealed class ServerIndexPredicateRenderer
         string expression,
         int position,
         int key,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.TableName!)}";
@@ -122,7 +129,11 @@ public sealed class ServerIndexPredicateRenderer
                 $"CREATE INDEX {indexCopy} ON {tableCopy} (({expression}));",
             ],
             $"SELECT pg_catalog.pg_get_indexdef('pg_temp.{indexCopy}'::regclass, 1, true);",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"index {SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.Name)}",
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(index));
         return rendering?.Trim();
     }
 
@@ -169,13 +180,13 @@ public sealed class ServerIndexPredicateRenderer
         }
 
         var renderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
                 for (var index = 0; index < candidates.Length; index++)
                 {
-                    var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, cancellationToken);
+                    var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, LockWaits, cancellationToken);
                     if (rendering is not null)
                     {
                         renderings[candidates[index].Key] = rendering;
@@ -259,6 +270,7 @@ public sealed class ServerIndexPredicateRenderer
         NpgsqlTransaction transaction,
         IndexDefinition index,
         int position,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.TableName!)}";
@@ -273,7 +285,11 @@ public sealed class ServerIndexPredicateRenderer
                 $"CREATE INDEX {indexCopy} ON {tableCopy} ((1)) WHERE {index.RawPredicateExpression};",
             ],
             $"SELECT pg_catalog.pg_get_expr(ind.indpred, ind.indrelid) FROM pg_catalog.pg_index ind WHERE ind.indexrelid = 'pg_temp.{indexCopy}'::regclass;",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"index {SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.Name)}",
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(index));
         return rendering?.Trim();
     }
 

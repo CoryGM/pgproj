@@ -473,10 +473,10 @@ internal static class SourceText
 
     /// <summary>
     /// A property that holds a position in the text rather than part of the expression: <c>location</c>, and the <c>list_start</c> and
-    /// <c>list_end</c> PostgreSQL 18 gives a list such as <c>ARRAY[...]</c>'s.
+    /// <c>list_end</c> PostgreSQL 18 gives a list such as <c>ARRAY[...]</c>'s, and the <c>rexpr_list_start</c> and <c>rexpr_list_end</c> it gives an <c>IN</c> list (G-390).
     /// </summary>
     private static bool IsPosition(string propertyName)
-        => propertyName is "location" or "list_start" or "list_end" || propertyName.EndsWith("_location", StringComparison.Ordinal);
+        => propertyName is "location" or "list_start" or "list_end" or "rexpr_list_start" or "rexpr_list_end" || propertyName.EndsWith("_location", StringComparison.Ordinal);
 
     /// <summary>The node as JSON with every position left out, for comparing two trees of the same text.</summary>
     private static string WithoutLocations(JsonElement element, Kind kind)

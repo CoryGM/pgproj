@@ -30,13 +30,15 @@ public static partial class ErdDiagram
             .Where(table => filter.Keeps(table.SchemaName))
             .OrderBy(static table => table.SchemaName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static table => table.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static table => table.SchemaName, PgProj.Parser.SqlIdentifiers.NameComparer)
+            .ThenBy(static table => table.Name, PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
         var schemas = tables.Select(static table => table.SchemaName ?? string.Empty).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer).ToArray();
         var soleSchema = schemas.Length == 1 ? schemas[0] : null;
 
         string DisplayName(string? schema, string table, bool external = false)
         {
-            var name = soleSchema is not null && string.Equals(schema ?? string.Empty, soleSchema, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(schema)
+            var name = soleSchema is not null && string.Equals(schema ?? string.Empty, soleSchema, StringComparison.Ordinal) || string.IsNullOrEmpty(schema)
                 ? table
                 : $"{schema}.{table}";
             return external ? $"{name} (external)" : name;
@@ -44,7 +46,7 @@ public static partial class ErdDiagram
 
         var constraintsByTable = model.Constraints.Values
             .Where(static constraint => !string.IsNullOrWhiteSpace(constraint.TableName))
-            .GroupBy(static constraint => DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName!), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(static constraint => DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName!), PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToDictionary(static group => group.Key, static group => group.ToArray(), PgProj.Parser.SqlIdentifiers.NameComparer);
 
         var builder = new StringBuilder();
@@ -125,6 +127,12 @@ public static partial class ErdDiagram
 
     private static (string? Schema, string Table) SplitReferenced(ConstraintDefinition constraint)
     {
+        // The referenced table's name is a bare name when its schema is known, which a dot in it does not split (G-376).
+        if (constraint.ForeignKeyReferencedSchemaName is not null)
+        {
+            return (constraint.ForeignKeyReferencedSchemaName, constraint.ForeignKeyReferencedTable!);
+        }
+
         var referenced = constraint.ForeignKeyReferencedTable!.Replace("\"", string.Empty, StringComparison.Ordinal);
         var dot = referenced.LastIndexOf('.');
         return dot < 0

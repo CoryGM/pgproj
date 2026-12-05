@@ -115,10 +115,27 @@ public sealed class ColumnDefaultDeployTests
     {
         var script = Script(
             BuildModel("create table public.t (q integer default 0);"),
-            BuildModel("create table public.t (q bigint default '0'::bigint);"));
+            BuildModel("create table public.t (q integer not null default '0'::integer);"));
 
-        StringAssert.Contains(script, "ALTER COLUMN \"q\" TYPE", script);
+        StringAssert.Contains(script, "ALTER COLUMN \"q\" SET NOT NULL", script);
         Assert.IsFalse(script.Contains("SET DEFAULT", StringComparison.Ordinal), script);
+    }
+
+    /// <summary>
+    /// A type change is the exception (G-391): PostgreSQL converts the default with an assignment cast, which some moves lack, so the default is dropped
+    /// before the change and the project's set after it, changed or not. This test once asserted no SET DEFAULT for this pair (G-56).
+    /// </summary>
+    [TestMethod]
+    public void AnUnchangedDefaultIsSetAgainAfterATypeChange()
+    {
+        var script = Script(
+            BuildModel("create table public.t (q integer default 0);"),
+            BuildModel("create table public.t (q bigint default '0'::bigint);")).ReplaceLineEndings("\n");
+
+        StringAssert.Contains(
+            script,
+            "ALTER COLUMN \"q\" DROP DEFAULT;\nALTER TABLE \"public\".\"t\" ALTER COLUMN \"q\" TYPE bigint USING \"q\"::bigint;\nALTER TABLE \"public\".\"t\" ALTER COLUMN \"q\" SET DEFAULT '0'::bigint;",
+            script);
     }
 
     [TestMethod]

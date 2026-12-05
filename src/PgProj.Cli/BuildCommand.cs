@@ -33,7 +33,7 @@ public static class BuildCommand
 
                 The command exits with code 0 when the model has no errors, or 1 when errors are found.
 
-                With --source-connection, a live database is built in place of the project's SQL files: it is scaffolded as init does (in a read-only transaction), so --dump-model and --erd describe the database, and the diagnostics say whether what init would write builds. Only the option on the command line turns the mode on (a bare option reads PGPROJ_SOURCE_CONNECTION); pgproj.json is optional and still supplies schemas, searchPath, and the exclude options; not for a project with tenants. build never connects to a target.
+                With --source-connection, a live database is built in place of the project's SQL files: it is scaffolded as init does (one consistent snapshot, read in short read-only transactions; a source that changes while it is read fails the run: run it again), so --dump-model and --erd describe the database, and the diagnostics say whether what init would write builds. Only the option on the command line turns the mode on (a bare option reads PGPROJ_SOURCE_CONNECTION); pgproj.json is optional and still supplies schemas, searchPath, and the exclude options; not for a project with tenants. build never connects to a target.
 
                 A project with tenants ("tenants" in pgproj.json: a template folder every tenant's schema holds, and the prefix of their schema names) has its template read once, in the stand-in schema (the prefix), and checked: a template statement that creates something in a shared schema, writes a schema on the tenant's own objects, refers to one tenant's schema, or holds something that belongs to the whole database is an error, and so is a shared statement that reaches into a tenant. A CSV file of tenants is read and each bad line reported. See docs/notes/tenants.md.
 
@@ -115,7 +115,7 @@ public static class BuildCommand
                     return ReportProjectNotFound(log, parseResult.GetValue(projectOption) ?? "pgproj.json");
                 }
 
-                if (result.Status is BuildStatus.ProjectInvalid or BuildStatus.Refused or BuildStatus.ConnectionFailed)
+                if (result.Status is BuildStatus.ProjectInvalid or BuildStatus.Refused or BuildStatus.ConnectionFailed or BuildStatus.Locked)
                 {
                     log.Error($"Build failed: {result.Message}");
                     return 1;

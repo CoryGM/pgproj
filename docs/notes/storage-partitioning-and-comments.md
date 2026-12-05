@@ -37,10 +37,22 @@ a serial's or an identity's sequence on an unlogged table is unlogged, as Postgr
 
 ## Partitioning
 
+**A key column's name** is written with the quotes it needs: `PARTITION BY LIST ("Code")` is deployed as `("Code")`, not `(Code)`, which PostgreSQL would read as the
+column `code`. The same holds for a name with a space or a reserved word (`"order"`), and for a sub-partitioned partition's key.
+
 **A partition key column** keeps its `COLLATE` and operator class (`PARTITION BY LIST (c COLLATE "C")`, `PARTITION BY RANGE (a text_pattern_ops)`),
 deployed as written and compared element by element: the database's `pg_catalog."C"` is the project's `"C"`, an operator class is compared when the
 project states one, and a class in `pg_catalog` or `public` is the same with or without its schema. A key written with an expression keeps its `COLLATE`
 as part of the expression's text.
+
+**A key written with an expression** (`PARTITION BY LIST ((lower(name)))`, `RANGE (date_trunc('month', ts))`) is deployed as written and compared as
+PostgreSQL stores it: `diff` and `publish` put the project's key on a temporary copy of the database's table, in a transaction that is always rolled
+back, and compare what `pg_get_partkeydef` prints for both (see [Locks `diff` takes](locks.md#locks-diff-takes)). So the parentheses PostgreSQL adds or
+drops, the case of a function name, spacing, and the cast it gives a constant (`'month'::text`, `'english'::regconfig`) are no change, while another
+expression, collation, or operator class is. When the server cannot render the project's key (it uses something the database does not have yet, or the
+table's lock is not granted in time), each expression is compared by its parsed form, which sees the same spellings as one, but not a key PostgreSQL
+stores as a column (`((name))`) or a `COLLATE` it moves out of the expression: those read as changed until the key can be rendered. A changed key has no
+`ALTER`: `publish` refuses it, as before.
 
 **A partition's element list** gives the columns it takes from its parent options of its own, and constraints:
 
@@ -65,6 +77,24 @@ CREATE TABLE child PARTITION OF parent (
 `init` does not write this form back for a default or a named NOT NULL: it writes `ALTER TABLE ONLY ... SET DEFAULT`, and on PostgreSQL 18 a partition
 with its own NOT NULL names is created with its columns and attached ([`NOT NULL`](not-null.md)). A partition column that is NOT NULL while its parent's
 is not is written in the list (`PARTITION OF parent (a NOT NULL)`), since before PostgreSQL 18 nothing else says so.
+
+**An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
+nothing, and leaves it `INVALID`, with no partition given an index, until you attach an index of each partition to it yourself (`CREATE INDEX` on the
+partition, then `ALTER INDEX p_a ATTACH PARTITION ...`, in a script). pgproj does not model the partitions' indexes or the attaching:
+
+- `diff` does not report the index for being invalid, and once every partition's index is attached, the whole index still satisfies the project: nothing
+  is reported or rebuilt.
+- A project that states the index without `ONLY` against one the database built `ON ONLY` is a change (`ON ONLY: 'True' -> 'False'`): some partitions
+  have no index, and a unique one is not enforced on them. `publish` drops it and creates it on every partition.
+- A changed `ON ONLY` index is dropped (its partitions' attached indexes go with it) and created again `ON ONLY`, with no partition index.
+- The index is created after the table's partitions, since a partition created after it would get an index of it.
+- `init` writes `ON ONLY` for an index that is invalid because some partition's index is not attached; an index whose partitions' indexes are all attached
+  is written without it, since PostgreSQL cannot tell it from one created whole.
+- `ALTER INDEX p_a ATTACH PARTITION p1_a_idx` in the project, as `pg_dump` writes it, ties the partition's index to the parent's, and the parent's is
+  then created whole, without `ONLY` ([`ALTER TABLE` in project SQL](alter-table.md)).
+- On a table that is not partitioned (an inheritance parent too), `ONLY` changes nothing: the index is deployed with it, built as usual, and never reported.
+- `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it and it builds
+  nothing, and `publish` does not warn that it blocks writes ([locks](locks.md)).
 
 ## Comments
 

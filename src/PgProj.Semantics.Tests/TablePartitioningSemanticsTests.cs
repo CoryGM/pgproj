@@ -107,5 +107,21 @@ public sealed class TablePartitioningSemanticsTests
         Assert.IsFalse(model.HasErrors, string.Join("; ", model.Diagnostics.Select(static d => d.Message)));
     }
 
+    [TestMethod]
+    public void AnExpressionKeysComparisonFormIsOneForEverySpellingAndAnotherForAnotherExpression()
+    {
+        // G-365: parentheses, case, spacing, and the ::text PostgreSQL gives a string constant are not in the comparison form.
+        static string? Form(string key) => Build($"CREATE TABLE public.p (id integer, name text, ts timestamp) PARTITION BY RANGE ({key});").Tables["public.p"].PartitionKeyElements.Single().NormalizedExpression;
+
+        Assert.IsNotNull(Form("(lower(name))"));
+        Assert.AreEqual(Form("(lower(name))"), Form("LOWER(name)"));
+        Assert.AreEqual(Form("((id+1))"), Form("(id + 1)"));
+        Assert.AreEqual(Form("date_trunc('month', ts)"), Form("date_trunc('month'::text, ts)"));
+        Assert.AreNotEqual(Form("(lower(name))"), Form("(upper(name))"));
+        Assert.AreNotEqual(Form("(id + 1)"), Form("(1 + id)"));
+        Assert.AreNotEqual(Form("(lower(name))"), Form("(lower(name)) COLLATE \"C\""));
+        Assert.IsNull(Build("CREATE TABLE public.p (id integer) PARTITION BY RANGE (id);").Tables["public.p"].PartitionKeyElements.Single().NormalizedExpression);
+    }
+
     private static DatabaseModel Build(string sql) => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
 }

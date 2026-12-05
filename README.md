@@ -37,7 +37,8 @@ with `--dry-run` before you run it, try changes on a copy first, and keep backup
 
 ## Installing
 
-The builds are self-contained: **no .NET installation is needed** to run them. If you have .NET 10, the .NET tool is the quickest way.
+The builds are self-contained: **no .NET installation is needed** to run them. They carry .NET 11, which needs an x86-64-v2 processor on x64 (one with
+SSE4.2 and POPCNT) and, on Windows on Arm, one with LSE. If you have .NET 10 or 11, the .NET tool is the quickest way.
 
 **Debian, Ubuntu, Fedora, RHEL:** install from pgproj's signed package repositories, so updates come with the system's own (amd64/x86_64 and
 arm64/aarch64; [all the details](https://corygm.github.io/pgproj/)):
@@ -54,8 +55,8 @@ sudo curl -fsSL -o /etc/yum.repos.d/pgproj.repo https://corygm.github.io/pgproj/
 sudo dnf install pgproj
 ```
 
-**With .NET 10** (any of the platforms below): install the [.NET tool](https://www.nuget.org/packages/pgproj) from nuget.org, and update it with
-`dotnet tool update --global pgproj`. Unlike the other builds it needs the .NET 10 runtime installed.
+**With .NET 10 or 11** (any of the platforms below): install the [.NET tool](https://www.nuget.org/packages/pgproj) from nuget.org, and update it with
+`dotnet tool update --global pgproj`. Unlike the other builds it needs the .NET 10 or .NET 11 runtime installed.
 
 ```sh
 dotnet tool install --global pgproj
@@ -91,7 +92,7 @@ pgproj --version
   `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt`), build provenance (`gh attestation verify <file> --repo CoryGM/pgproj`), and a software bill of
   materials. The `.rpm` packages are signed with the same key; apt checks the `.deb` packages through the signed repository.
 
-To use pgproj from .NET code instead, add the [library](#using-pgproj-as-a-library). To build it from source you need the .NET 10 SDK; see
+To use pgproj from .NET code instead, add the [library](#using-pgproj-as-a-library). To build it from source you need the .NET 11 SDK; see
 [`DEVELOPING.md`](DEVELOPING.md).
 
 ## A first project in five minutes
@@ -346,7 +347,7 @@ foreach (var diagnostic in result.Diagnostics)
 
 `BuildAsync`, `CompareAsync`, `PublishAsync`, `ScaffoldAsync`, and `DocumentAsync` do what `build`, `diff`, `publish`, `init`, and `document` do, and return
 the results as objects (statuses, diagnostics with their ranges, change sets, typed warnings and refusals, the script) instead of printing them. The
-project's files can come from disk, from memory, or from an editor's unsaved buffers. The package needs .NET 10 and runs on win-x64, win-arm64,
+project's files can come from disk, from memory, or from an editor's unsaved buffers. The package needs .NET 10 or 11 and runs on win-x64, win-arm64,
 linux-x64, linux-arm64, and osx-arm64; it is released with the command line, with the same version.
 
 - [Using pgproj as a library](docs/library.md): referencing it, the calls, their results, the JSON document, and what is promised.

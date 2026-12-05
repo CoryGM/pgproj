@@ -9,8 +9,29 @@ it, and recreates them from the project after it, with a comment in the script s
 - **What the project does not have is refused.** A view in the way that the project doesn't define (another project's, outside `schemas`) makes
   `publish` refuse before anything runs, naming it.
 - **A materialized view is recomputed** when it is recreated this way, so the change needs `--allow-destructive`.
+- **What hangs on a recreated view comes back.** PostgreSQL drops a view's triggers (`INSTEAD OF`) and rules with it, and a materialized view's
+  indexes and extended statistics. Each one the project keeps is dropped first and created again after the view, with its comment and owner; a
+  comment on a rule is not modeled, so it is not put back. The same holds for a view dropped and created again because its own columns change (below).
 - **A generated column in the way is refused**, since PostgreSQL 16 can't change one in place: remove it in one publish, make the change, and add it back
-  in the next.
+  in the next. That holds when the generated column changes type in the same publish too; one whose expression changes, or that the publish drops, is
+  out of the way ([generated columns](generated-columns.md)).
+
+## A column's default
+
+When a column's type changes, PostgreSQL converts the column's default to the new type too, and refuses the change when it has no automatic cast for
+it (`text DEFAULT 'happy'` to an enum: `default for column "c" cannot be cast automatically to type mood`). So whenever a column's type changes and the
+database's column has a default, `publish` drops the default before the change and sets the project's after it:
+
+```sql
+ALTER TABLE "app"."visits" ALTER COLUMN "mood" DROP DEFAULT;
+ALTER TABLE "app"."visits" ALTER COLUMN "mood" TYPE app.mood USING "mood"::app.mood;
+ALTER TABLE "app"."visits" ALTER COLUMN "mood" SET DEFAULT 'happy';
+```
+
+- The project's default is set even when it is the one the database had (`integer DEFAULT 0` to `bigint DEFAULT 0`), and none is set when the
+  project's column has none.
+- A serial column keeps its `nextval(...)` default this way. An identity column has no default, and a domain's own default is the domain's, so neither is
+  touched.
 
 ## A function or procedure that has to be dropped
 
@@ -22,6 +43,20 @@ out of the way first and put back after:
 - an operator or an aggregate built on it is dropped and recreated ([aggregates](aggregates.md)).
 
 The routine keeps its grants and owner. Something else that uses it and that pgproj cannot recreate, such as a cast, makes `publish` refuse, naming it.
+
+## A key that foreign keys reference
+
+A primary key, unique constraint, or unique index is dropped and created again for most changes (`INCLUDE` columns, `NULLS NOT DISTINCT`, its
+columns), and PostgreSQL refuses to drop one while a foreign key references it. `publish` drops each foreign key of the project that references it first
+and adds it back after it, as the project writes it: with its `MATCH`, `ON DELETE`/`ON UPDATE` actions, `DEFERRABLE` setting, and comment, and `NOT VALID`
+only when the project writes it so. A foreign key the project removes is dropped before the key.
+
+- **The foreign key is validated again.** Adding it back checks every row of its table against the key, under a `SHARE ROW EXCLUSIVE` lock on both
+  tables until the publish commits; on a large table that takes time.
+- **Disabled internal triggers stay disabled.** The foreign key comes back with new internal triggers, so a table whose internal triggers the project
+  disables (`ALTER TABLE ... DISABLE TRIGGER ALL`) has them disabled again at the end of the script, which needs `--allow-superuser-statements`.
+- **A foreign key pgproj does not know is not handled:** one on a table outside `schemas`, or another project's, still makes PostgreSQL refuse the drop
+  (`2BP01`), and the publish is rolled back.
 
 ## A view whose columns change
 

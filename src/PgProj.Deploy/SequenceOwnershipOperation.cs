@@ -15,11 +15,9 @@ public sealed record class SequenceOwnershipOperation : SqlOperation
 
     public override string GenerateSql()
     {
-        var owner = Sequence.OwnedByTable ?? string.Empty;
-        var separator = owner.IndexOf('.', StringComparison.Ordinal);
-        var ownerName = separator < 0
-            ? Quote(owner)
-            : $"{Quote(owner[..separator])}.{Quote(owner[(separator + 1)..])}";
+        // The owner is the table as a key writes it, a name with a dot in it quoted there (G-376).
+        var ownerParts = PgProj.Parser.SqlIdentifiers.SplitKey(Sequence.OwnedByTable);
+        var ownerName = ownerParts.Count == 0 ? Quote(string.Empty) : string.Join('.', ownerParts.Select(Quote));
 
         return $"ALTER SEQUENCE {QualifiedName(Sequence)} OWNED BY {ownerName}.{Quote(Sequence.OwnedByColumn ?? string.Empty)};";
     }

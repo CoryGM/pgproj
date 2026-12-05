@@ -13,6 +13,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerPartitionBoundRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private readonly PgQueryParser _parser;
 
     public ServerPartitionBoundRenderer(PgQueryParser parser)
@@ -47,13 +53,13 @@ public sealed class ServerPartitionBoundRenderer
         }
 
         var renderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
                 for (var index = 0; index < candidates.Length; index++)
                 {
-                    var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, cancellationToken);
+                    var rendering = await TryRenderAsync(connection, transaction, candidates[index], index, LockWaits, cancellationToken);
                     if (rendering is not null)
                     {
                         renderings[candidates[index].Key] = rendering;
@@ -119,6 +125,7 @@ public sealed class ServerPartitionBoundRenderer
         NpgsqlTransaction transaction,
         TableDefinition partition,
         int index,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var parent = $"{SqlIdentifiers.Quote(partition.PartitionOfSchemaName ?? partition.SchemaName ?? "public")}.{SqlIdentifiers.Quote(partition.PartitionOfTableName!)}";
@@ -139,7 +146,11 @@ public sealed class ServerPartitionBoundRenderer
                 $"CREATE TEMPORARY TABLE {partitionCopy} PARTITION OF {parentCopy} {partition.PartitionBoundRaw};",
             ],
             $"SELECT pg_catalog.pg_get_expr(relpartbound, oid) FROM pg_catalog.pg_class WHERE oid = 'pg_temp.{partitionCopy}'::regclass;",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"the bounds of partition {SqlIdentifiers.Quote(partition.SchemaName ?? "public")}.{SqlIdentifiers.Quote(partition.Name)}",
+            parent,
+            SchemaElementSearchPath.SchemaOf(partition));
         return rendering?.Trim();
     }
 

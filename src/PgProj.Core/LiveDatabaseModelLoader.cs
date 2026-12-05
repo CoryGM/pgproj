@@ -44,83 +44,139 @@ public sealed partial class LiveDatabaseModelLoader
         ArgumentNullException.ThrowIfNull(connection);
 
         var schemaFilter = scopeSchemas ?? [];
+        return await ReadPinnedAsync(connection, () => LoadPinnedAsync(connection, schemaFilter, excludeGrants, excludeRoleMemberships, excludeOwners, scopeExtensions, cancellationToken), cancellationToken);
+    }
+
+    private async Task<DatabaseModel> LoadPinnedAsync(
+        NpgsqlConnection connection,
+        IReadOnlyList<string> schemaFilter,
+        bool excludeGrants,
+        bool excludeRoleMemberships,
+        bool excludeOwners,
+        IReadOnlyCollection<string>? scopeExtensions,
+        CancellationToken cancellationToken)
+    {
+        var schemas = await ReadSchemasAsync(connection, schemaFilter, cancellationToken);
+        var types = await ReadTypesAsync(connection, schemaFilter, cancellationToken, scopeExtensions);
+        var (sequences, tables) = AttachIdentitySequences(
+            await ReadSequencesAsync(connection, schemaFilter, cancellationToken),
+            await ReadTablesAsync(connection, schemaFilter, cancellationToken));
+        var constraints = await ReadConstraintsAsync(connection, schemaFilter, cancellationToken);
+        var indexes = await ReadIndexesAsync(connection, schemaFilter, cancellationToken);
+        var views = await ReadViewsAsync(connection, schemaFilter, cancellationToken);
+        var functions = await ReadFunctionsAsync(connection, schemaFilter, cancellationToken);
+        var triggers = await ReadTriggersAsync(connection, schemaFilter, cancellationToken);
+        var policies = await ReadPoliciesAsync(connection, schemaFilter, cancellationToken);
+        var eventTriggers = await ReadEventTriggersAsync(connection, schemaFilter, cancellationToken);
+        var casts = await ReadCastsAsync(connection, schemaFilter, cancellationToken);
+        var operators = await ReadOperatorsAsync(connection, schemaFilter, cancellationToken);
+        var rules = await ReadRulesAsync(connection, schemaFilter, cancellationToken);
+        var aggregates = await ReadAggregatesAsync(connection, schemaFilter, cancellationToken);
+        var collations = await ReadCollationsAsync(connection, schemaFilter, cancellationToken);
+        var statistics = await ReadStatisticsAsync(connection, schemaFilter, cancellationToken);
+        var textSearch = await ReadTextSearchAsync(connection, schemaFilter, cancellationToken);
+        var publications = await ReadPublicationsAsync(connection, schemaFilter, cancellationToken);
+        var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
+        var grants = await ReadGrantsAsync(connection, schemaFilter, cancellationToken);
+
+        // The owner of every object read above, unless the project leaves owners out (G-146); it is the same read on both sides of a diff, as grants are.
+        var owners = excludeOwners
+            ? []
+            : BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
+
+        var snapshotSql = GenerateSnapshotSql(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData);
+        var model = BuildModelFromSnapshotSql(
+            snapshotSql,
+            excludeGrants,
+            excludeRoleMemberships,
+            () => BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData: foreignData),
+            excludeOwners);
+        if (excludeGrants)
+        {
+            model.UnmodeledPrivileges = ToUnmodeledPrivileges(grants);
+        }
+
+        // What depends on what, and who owns each view, so a view in the way of a column change can be dropped and recreated (G-103).
+        model.LiveDependencies = [.. await ReadDependenciesAsync(connection, cancellationToken), .. await ReadRoutineDependenciesAsync(connection, cancellationToken)];
+        model.LiveOwners = await ReadViewOwnersAsync(connection, cancellationToken);
+        model.Types = WithLiveExtensionFacts(model.Types, types);
+        model.UserMappings = WithUnreadableOptions(model.UserMappings, foreignData);
+        model.Views = ServerViewRenderer.WithOutputColumns(model.Views, await ReadViewOutputColumnsAsync(connection, cancellationToken));
+
+        ServerViewRenderer.AttachLiveRenderings(model, views);
+        ServerPartitionBoundRenderer.AttachLiveRenderings(model, tables);
+        ServerPartitionKeyRenderer.AttachLiveRenderings(model, tables);
+        ServerDefaultRenderer.AttachLiveRenderings(model, tables);
+        ServerGeneratedExpressionRenderer.AttachLiveRenderings(model, tables);
+        ServerIndexPredicateRenderer.AttachLiveRenderings(model, indexes);
+        AttachInvalidIndexes(model, indexes);
+        ServerCheckConstraintRenderer.AttachLiveRenderings(model, constraints);
+        ServerRuleRenderer.AttachLiveRenderings(model, rules);
+        ServerPolicyRenderer.AttachLiveRenderings(model, policies);
+        ServerTriggerConditionRenderer.AttachLiveRenderings(model);
+        ServerRoutineBodyRenderer.AttachLiveRenderings(model);
+
+        await using var roleCommand = new NpgsqlCommand("select current_user", connection);
+        model.ConnectedRole = (string?)await roleCommand.ExecuteScalarAsync(cancellationToken);
+
+        // A table in the database's default tablespace is stored with none of its own (G-153), so the project's explicit clause naming it is read as unset.
+        await using var tablespaceCommand = new NpgsqlCommand(
+            "select ts.spcname from pg_catalog.pg_database d inner join pg_catalog.pg_tablespace ts on ts.oid = d.dattablespace where d.datname = current_database()",
+            connection);
+        model.DefaultTablespaceName = (string?)await tablespaceCommand.ExecuteScalarAsync(cancellationToken);
+
+        await AttachKeyOperatorClassesAsync(connection, model, cancellationToken);
+        return model;
+    }
+
+    /// <summary>
+    /// How long the read waits for a lock (G-399; <see cref="LiveReadLockTimeout"/>): a duration PostgreSQL's <c>lock_timeout</c> takes. The same as a rendering's
+    /// by default, <see cref="RenderingTransaction.DefaultLockTimeout"/>.
+    /// </summary>
+    public string LockTimeout { get; set; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>The option that sets <see cref="LockTimeout"/> in the command that reads (<c>--lock-timeout</c>), for the error; null when it has none.</summary>
+    public string? LockTimeoutOption { get; set; }
+
+    /// <summary>
+    /// Runs <paramref name="read"/> with the session's <c>search_path</c> (G-93), <c>jit</c> (G-328), and <c>lock_timeout</c> (G-399) pinned for the read, and puts
+    /// them back afterwards. A lock not granted within <see cref="LockTimeout"/> stops the read with <see cref="LiveReadLockedException"/>, naming the tables. When the
+    /// read failed in a transaction, which an error aborts, the settings cannot be put back here: the caller's rollback puts them back, and trying would hide the error.
+    /// </summary>
+    private async Task<T> ReadPinnedAsync<T>(NpgsqlConnection connection, Func<Task<T>> read, CancellationToken cancellationToken)
+    {
         var previousSearchPath = await LiveReadSearchPath.PinAsync(connection, null, cancellationToken);
         string? previousJit = null;
+        string? previousLockTimeout = null;
+        var completed = false;
         try
         {
             previousJit = await LiveReadJit.PinAsync(connection, cancellationToken);
-            var schemas = await ReadSchemasAsync(connection, schemaFilter, cancellationToken);
-            var types = await ReadTypesAsync(connection, schemaFilter, cancellationToken, scopeExtensions);
-            var (sequences, tables) = AttachIdentitySequences(
-                await ReadSequencesAsync(connection, schemaFilter, cancellationToken),
-                await ReadTablesAsync(connection, schemaFilter, cancellationToken));
-            var constraints = await ReadConstraintsAsync(connection, schemaFilter, cancellationToken);
-            var indexes = await ReadIndexesAsync(connection, schemaFilter, cancellationToken);
-            var views = await ReadViewsAsync(connection, schemaFilter, cancellationToken);
-            var functions = await ReadFunctionsAsync(connection, schemaFilter, cancellationToken);
-            var triggers = await ReadTriggersAsync(connection, schemaFilter, cancellationToken);
-            var policies = await ReadPoliciesAsync(connection, schemaFilter, cancellationToken);
-            var eventTriggers = await ReadEventTriggersAsync(connection, schemaFilter, cancellationToken);
-            var casts = await ReadCastsAsync(connection, schemaFilter, cancellationToken);
-            var operators = await ReadOperatorsAsync(connection, schemaFilter, cancellationToken);
-            var rules = await ReadRulesAsync(connection, schemaFilter, cancellationToken);
-            var aggregates = await ReadAggregatesAsync(connection, schemaFilter, cancellationToken);
-            var collations = await ReadCollationsAsync(connection, schemaFilter, cancellationToken);
-            var statistics = await ReadStatisticsAsync(connection, schemaFilter, cancellationToken);
-            var textSearch = await ReadTextSearchAsync(connection, schemaFilter, cancellationToken);
-            var publications = await ReadPublicationsAsync(connection, schemaFilter, cancellationToken);
-            var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
-            var grants = await ReadGrantsAsync(connection, schemaFilter, cancellationToken);
-
-            // The owner of every object read above, unless the project leaves owners out (G-146); it is the same read on both sides of a diff, as grants are.
-            var owners = excludeOwners
-                ? []
-                : BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
-
-            var snapshotSql = GenerateSnapshotSql(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData);
-            var model = BuildModelFromSnapshotSql(
-                snapshotSql,
-                excludeGrants,
-                excludeRoleMemberships,
-                () => BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, foreignData: foreignData),
-                excludeOwners);
-            if (excludeGrants)
-            {
-                model.UnmodeledPrivileges = ToUnmodeledPrivileges(grants);
-            }
-
-            // What depends on what, and who owns each view, so a view in the way of a column change can be dropped and recreated (G-103).
-            model.LiveDependencies = [.. await ReadDependenciesAsync(connection, cancellationToken), .. await ReadRoutineDependenciesAsync(connection, cancellationToken)];
-            model.LiveOwners = await ReadViewOwnersAsync(connection, cancellationToken);
-            model.Types = WithLiveExtensionFacts(model.Types, types);
-            model.UserMappings = WithUnreadableOptions(model.UserMappings, foreignData);
-            model.Views = ServerViewRenderer.WithOutputColumns(model.Views, await ReadViewOutputColumnsAsync(connection, cancellationToken));
-
-            ServerViewRenderer.AttachLiveRenderings(model, views);
-            ServerPartitionBoundRenderer.AttachLiveRenderings(model, tables);
-            ServerDefaultRenderer.AttachLiveRenderings(model, tables);
-            ServerGeneratedExpressionRenderer.AttachLiveRenderings(model, tables);
-            ServerIndexPredicateRenderer.AttachLiveRenderings(model, indexes);
-            AttachInvalidIndexes(model, indexes);
-            ServerCheckConstraintRenderer.AttachLiveRenderings(model, constraints);
-            ServerRuleRenderer.AttachLiveRenderings(model, rules);
-            ServerPolicyRenderer.AttachLiveRenderings(model, policies);
-            ServerRoutineBodyRenderer.AttachLiveRenderings(model);
-
-            await using var roleCommand = new NpgsqlCommand("select current_user", connection);
-            model.ConnectedRole = (string?)await roleCommand.ExecuteScalarAsync(cancellationToken);
-
-            // A table in the database's default tablespace is stored with none of its own (G-153), so the project's explicit clause naming it is read as unset.
-            await using var tablespaceCommand = new NpgsqlCommand(
-                "select ts.spcname from pg_catalog.pg_database d inner join pg_catalog.pg_tablespace ts on ts.oid = d.dattablespace where d.datname = current_database()",
-                connection);
-            model.DefaultTablespaceName = (string?)await tablespaceCommand.ExecuteScalarAsync(cancellationToken);
-            return model;
+            previousLockTimeout = await LiveReadLockTimeout.PinAsync(connection, LockTimeout, cancellationToken);
+            var result = await read();
+            completed = true;
+            return result;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.LockNotAvailable)
+        {
+            throw await LiveReadLockedException.CreateAsync(connection, LockTimeout.Trim(), LockTimeoutOption, exception, CancellationToken.None);
         }
         finally
         {
-            await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
-            await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
+            // A connection the read's error broke has no session left to put back; trying would hide that error behind "Connection is not open".
+            if (completed || connection.State == System.Data.ConnectionState.Open)
+            {
+                try
+                {
+                    await LiveReadLockTimeout.RestoreAsync(connection, previousLockTimeout, CancellationToken.None);
+                    await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
+                    await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
+                }
+                catch (PostgresException exception) when (!completed && exception.SqlState == PostgresErrorCodes.InFailedSqlTransaction)
+                {
+                    // The read's own error is the one to report.
+                }
+            }
         }
     }
 
@@ -1419,9 +1475,9 @@ public sealed partial class LiveDatabaseModelLoader
                    pg_catalog.format_type(att.atttypid, att.atttypmod) as data_type,
                    not att.attnotnull as is_nullable,
                    case when att.attgenerated = '' then pg_catalog.pg_get_expr(def.adbin, def.adrelid) end as default_expression,
-                   -- A child that lists a generated column it inherits is written plain when its expression is its parent's, as pg_dump writes it: before PostgreSQL 16 a child cannot repeat the expression (42611) (G-299).
-                   (att.attgenerated <> '' and not (att.attinhcount > 0 and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid)))) as is_generated,
-                   case when att.attgenerated <> '' and not (att.attinhcount > 0 and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid))) then pg_catalog.pg_get_expr(def.adbin, def.adrelid) end as generated_expression,
+                   -- A child that lists a generated column it inherits is written plain when its expression is its parent's, as pg_dump writes it: before PostgreSQL 16 a child cannot repeat the expression (42611) (G-299). A child's generated column over a parent's plain one (PostgreSQL 14 and 15 allow it) has no parent expression to inherit, so it keeps its own (G-406).
+                   (att.attgenerated <> '' and not (att.attinhcount > 0 and parent_gen.expression is not null and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid)))) as is_generated,
+                   case when att.attgenerated <> '' and not (att.attinhcount > 0 and parent_gen.expression is not null and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid))) then pg_catalog.pg_get_expr(def.adbin, def.adrelid) end as generated_expression,
                    case
                        when att.attcollation <> typ.typcollation and att.attcollation <> 0 then format('%I.%I', coll_ns.nspname, coll.collname)
                        else null
@@ -1714,6 +1770,61 @@ public sealed partial class LiveDatabaseModelLoader
             PgProj.Parser.SqlIdentifiers.NameComparer);
     }
 
+    /// <summary>
+    /// The operator class each key of each index and exclusion constraint uses (G-354), default or not, from <c>pg_index.indclass</c>: PostgreSQL leaves a default class
+    /// out of the definition the model is read from, so a project key that writes one (<c>text_ops</c>, <c>range_ops</c>) is compared with the class actually in use.
+    /// A class in <c>pg_catalog</c> or <c>public</c> is named without its schema, as the live read prints it (G-278).
+    /// </summary>
+    private static async Task AttachKeyOperatorClassesAsync(NpgsqlConnection connection, DatabaseModel model, CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            select ns.nspname, tbl.relname, idx.relname, con.conname,
+                   array(select case when opn.nspname in ('pg_catalog', 'public') then opc.opcname::text else opn.nspname || '.' || opc.opcname end
+                         from pg_catalog.unnest(ind.indclass::oid[]) with ordinality c(class_oid, ord)
+                         inner join pg_catalog.pg_opclass opc on opc.oid = c.class_oid
+                         inner join pg_catalog.pg_namespace opn on opn.oid = opc.opcnamespace
+                         where c.ord <= ind.indnkeyatts
+                         order by c.ord)
+            from pg_catalog.pg_index ind
+            inner join pg_catalog.pg_class idx on idx.oid = ind.indexrelid
+            inner join pg_catalog.pg_class tbl on tbl.oid = ind.indrelid
+            inner join pg_catalog.pg_namespace ns on ns.oid = tbl.relnamespace
+            left join pg_catalog.pg_constraint con on con.conindid = ind.indexrelid and con.contype = 'x'
+            where ns.nspname not in ('pg_catalog', 'information_schema') and ns.nspname not like 'pg_toast%'
+            """;
+        var byIndex = new Dictionary<(string Schema, string Name), string[]>();
+        var byConstraint = new Dictionary<(string Schema, string Table, string Name), string[]>();
+        await using (var command = new NpgsqlCommand(sql, connection))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var classes = reader.GetFieldValue<string[]>(4);
+                byIndex[(reader.GetString(0), reader.GetString(2))] = classes;
+                if (!reader.IsDBNull(3))
+                {
+                    byConstraint[(reader.GetString(0), reader.GetString(1), reader.GetString(3))] = classes;
+                }
+            }
+        }
+
+        model.Indexes = model.Indexes.ToDictionary(
+            static pair => pair.Key,
+            pair => byIndex.TryGetValue((pair.Value.SchemaName ?? "public", pair.Value.Name), out var classes) && classes.Length == pair.Value.KeyElements.Count
+                ? pair.Value with { KeyElements = [.. pair.Value.KeyElements.Select((element, k) => element with { ServerOperatorClassName = classes[k] })] }
+                : pair.Value,
+            PgProj.Parser.SqlIdentifiers.NameComparer);
+        model.Constraints = model.Constraints.ToDictionary(
+            static pair => pair.Key,
+            pair => pair.Value.ExclusionElements.Count > 0
+                && byConstraint.TryGetValue((pair.Value.SchemaName ?? "public", pair.Value.TableName ?? string.Empty, pair.Value.Name), out var classes)
+                && classes.Length == pair.Value.ExclusionElements.Count
+                ? pair.Value with { ExclusionElements = [.. pair.Value.ExclusionElements.Select((element, k) => element with { ServerOperatorClassName = classes[k] })] }
+                : pair.Value,
+            PgProj.Parser.SqlIdentifiers.NameComparer);
+    }
+
     private static async Task<IReadOnlyList<LiveIndexSnapshot>> ReadIndexesAsync(NpgsqlConnection connection, IReadOnlyList<string> scopeSchemas, CancellationToken cancellationToken)
     {
         // An index PostgreSQL created on a partition to match an index on its partitioned parent is attached to that
@@ -1729,9 +1840,14 @@ public sealed partial class LiveDatabaseModelLoader
                    pg_catalog.pg_get_expr(ind.indpred, ind.indrelid) as index_predicate,
                    ind.indisclustered as is_clustered,
                    ind.indisreplident as is_replica_identity,
-                   ind.indisvalid as is_valid,
+                   -- An index on a partitioned table is INVALID only while some partition's index is not yet attached to it (CREATE INDEX ... ON ONLY): normal, not a failed CREATE INDEX
+                   -- CONCURRENTLY, which a partitioned table does not allow (G-405). Only an index on another kind of relation is unfinished.
+                   (ind.indisvalid or tbl.relkind = 'p') as is_valid,
                    -- Each key as PostgreSQL renders it, which a project's expression key is compared with (G-344).
-                   array(select pg_catalog.pg_get_indexdef(idx.oid, k, true) from pg_catalog.generate_series(1, ind.indnkeyatts) k order by k) as key_renderings
+                   array(select pg_catalog.pg_get_indexdef(idx.oid, k, true) from pg_catalog.generate_series(1, ind.indnkeyatts) k order by k) as key_renderings,
+                   -- pg_get_indexdef writes ON ONLY for every index on a partitioned table; the index shows it was made ON ONLY only while it is invalid (G-412).
+                   (not ind.indisvalid and tbl.relkind = 'p') as is_only,
+                   pg_catalog.quote_ident(idx.relname) as quoted_index_name
             from pg_catalog.pg_index ind
             inner join pg_catalog.pg_class idx on idx.oid = ind.indexrelid
             inner join pg_catalog.pg_class tbl on tbl.oid = ind.indrelid
@@ -1765,7 +1881,7 @@ public sealed partial class LiveDatabaseModelLoader
                 reader.GetString(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                reader.GetString(3),
+                WithOnlyAsShown(reader.GetString(3), reader.GetString(11), reader.GetBoolean(10)),
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.GetBoolean(6),
@@ -1777,6 +1893,28 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         return indexes;
+    }
+
+    /// <summary>
+    /// The index's definition (<c>pg_get_indexdef</c>) with <c>ON ONLY</c> when <paramref name="isOnly"/>, and without it otherwise (G-412). PostgreSQL writes <c>ON ONLY</c>
+    /// for every index on a partitioned table, whole or not; only an invalid one, with some partition's index not attached, was made <c>ON ONLY</c> and is read so. A
+    /// definition that does not start as <c>pg_get_indexdef</c> starts one (<c>CREATE [UNIQUE] INDEX name ON </c>) is returned as it is.
+    /// </summary>
+    internal static string WithOnlyAsShown(string definition, string quotedIndexName, bool isOnly)
+    {
+        foreach (var head in (string[])[$"CREATE INDEX {quotedIndexName} ON ", $"CREATE UNIQUE INDEX {quotedIndexName} ON "])
+        {
+            if (!definition.StartsWith(head, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var rest = definition[head.Length..];
+            var hasOnly = rest.StartsWith("ONLY ", StringComparison.Ordinal);
+            return isOnly == hasOnly ? definition : head + (isOnly ? "ONLY " + rest : rest["ONLY ".Length..]);
+        }
+
+        return definition;
     }
 
     /// <summary>
@@ -1864,7 +2002,14 @@ public sealed partial class LiveDatabaseModelLoader
             .ToArray();
     }
 
-    private static string ViewCycleKey(string schemaName, string viewName) => $"{schemaName}.{viewName}";
+    private static string ViewCycleKey(string schemaName, string viewName) => ObjectKeyName(schemaName, viewName);
+
+    /// <summary>
+    /// A schema's object named as a key names it (G-376), for the read's own lookups (a grant's object, the file an object is written to): a name with a dot
+    /// or a double quote in it, or a space at either end, quoted, so <c>"a.b".c</c> and <c>a."b.c"</c> are two objects.
+    /// </summary>
+    private static string ObjectKeyName(string? schemaName, string name)
+        => $"{SqlIdentifiers.KeyPart(schemaName ?? string.Empty)}.{SqlIdentifiers.KeyPart(name)}";
 
     /// <summary>The first view by name of each cycle among the views (strongly connected components of more than one view), found with Tarjan's algorithm.</summary>
     private static List<string> FindViewCycleBreakers(IReadOnlySet<string> nodes, Dictionary<string, List<string>> edges)
@@ -2115,14 +2260,7 @@ public sealed partial class LiveDatabaseModelLoader
         var definition = trigger.TriggerDefinition.Trim().TrimEnd(';');
         var qualifiedFunction = QualifyIdentifier(trigger.FunctionSchema, trigger.FunctionName);
 
-        var match = ExecuteFunctionClauseRegex.Match(definition);
-        var rewritten = match.Success
-            ? string.Concat(
-                definition.AsSpan(0, match.Index),
-                match.Groups["prefix"].Value,
-                qualifiedFunction,
-                definition.AsSpan(match.Index + match.Length - 1))
-            : definition;
+        var rewritten = WithTriggerFunction(definition, qualifiedFunction);
 
         // A trigger that is not enabled in the default way says so with a statement of its own, which CREATE TRIGGER has no clause for (G-257).
         var statement = trigger.EnabledState is null
@@ -2608,7 +2746,7 @@ public sealed partial class LiveDatabaseModelLoader
                 var tokens = mappings
                     .Where(mapping => mapping.Schema == schema && mapping.Config == name)
                     .GroupBy(static mapping => mapping.Token, StringComparer.Ordinal)
-                    .Select(static group => new LiveTextSearchMapping(group.Key, [.. group.Select(static mapping => $"{mapping.DictionarySchema}.{mapping.Dictionary}")]))
+                    .Select(static group => new LiveTextSearchMapping(group.Key, [.. group.Select(static mapping => ObjectKeyName(mapping.DictionarySchema, mapping.Dictionary))]))
                     .ToArray();
                 configurations.Add(new LiveTextSearchConfigurationSnapshot(schema, name, reader.GetString(2), reader.GetString(3), tokens, reader.IsDBNull(4) ? null : reader.GetString(4)));
             }
@@ -2642,7 +2780,7 @@ public sealed partial class LiveDatabaseModelLoader
             yield return $"CREATE TEXT SEARCH CONFIGURATION {name} (PARSER = {Name(configuration.ParserSchemaName, configuration.ParserName)});";
             foreach (var mapping in configuration.Mappings.OrderBy(static item => item.Token, StringComparer.Ordinal))
             {
-                var dictionaries = string.Join(", ", mapping.Dictionaries.Select(static dictionary => string.Join('.', dictionary.Split('.', 2).Select(Quote))));
+                var dictionaries = string.Join(", ", mapping.Dictionaries.Select(static dictionary => string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(dictionary).Select(Quote))));
                 yield return $"ALTER TEXT SEARCH CONFIGURATION {name} ADD MAPPING FOR {Quote(mapping.Token)} WITH {dictionaries};";
             }
 
@@ -3192,13 +3330,42 @@ public sealed partial class LiveDatabaseModelLoader
         return $"CREATE CAST ({cast.SourceType} AS {cast.TargetType}) {method}{context};";
     }
 
-    private static readonly System.Text.RegularExpressions.Regex ExecuteFunctionClauseRegex = new(
-        @"(?<prefix>EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+)(?<name>(?:""[^""]*""|[^\s(""])+)\(",
-        System.Text.RegularExpressions.RegexOptions.RightToLeft | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    /// <summary>
+    /// A trigger's definition with the function its <c>EXECUTE FUNCTION</c> (or <c>PROCEDURE</c>) clause calls written as <paramref name="qualifiedFunction"/>.
+    /// The clause is the last <c>EXECUTE FUNCTION</c> among the definition's tokens (G-380: PostgreSQL's lexer, so not one inside a string argument or the
+    /// <c>WHEN</c> condition's strings); the name runs to its <c>(</c>. Unchanged when there is none.
+    /// </summary>
+    internal static string WithTriggerFunction(string definition, string qualifiedFunction)
+    {
+        if (SqlLexer.Tokens(definition) is not { } tokens)
+        {
+            return definition;
+        }
+
+        ReadOnlySpan<char> Text(int index) => definition.AsSpan(tokens[index].Start, tokens[index].End - tokens[index].Start);
+        for (var index = tokens.Count - 3; index >= 0; index--)
+        {
+            if (!SqlLexer.IsKeyword(Text(index), "EXECUTE") || !(SqlLexer.IsKeyword(Text(index + 1), "FUNCTION") || SqlLexer.IsKeyword(Text(index + 1), "PROCEDURE")))
+            {
+                continue;
+            }
+
+            for (var open = index + 3; open < tokens.Count; open++)
+            {
+                if (Text(open) is "(")
+                {
+                    return string.Concat(definition.AsSpan(0, tokens[index + 2].Start), qualifiedFunction, definition.AsSpan(tokens[open].Start));
+                }
+            }
+        }
+
+        return definition;
+    }
 
     /// <summary>
     /// A primary key's or unique constraint's definition with its index's storage parameters (G-195), which <c>pg_get_constraintdef</c> does not print. The
     /// <c>WITH (...)</c> goes where the grammar has it: after the columns and any <c>INCLUDE</c>, before <c>USING INDEX TABLESPACE</c> and <c>DEFERRABLE</c>.
+    /// Those words are found among the definition's tokens outside parentheses (G-380: PostgreSQL's lexer, so not inside a quoted column or tablespace name).
     /// </summary>
     internal static string WithIndexOptions(string definition, string? indexOptions)
     {
@@ -3207,12 +3374,32 @@ public sealed partial class LiveDatabaseModelLoader
             return definition;
         }
 
-        var position = new[] { " USING INDEX TABLESPACE ", " DEFERRABLE", " NOT DEFERRABLE", " INITIALLY " }
-            .Select(keyword => definition.IndexOf(keyword, StringComparison.Ordinal))
-            .Where(static index => index >= 0)
-            .DefaultIfEmpty(definition.Length)
-            .Min();
-        return definition[..position] + $" WITH ({indexOptions})" + definition[position..];
+        var tokens = SqlLexer.Tokens(definition) ?? [];
+        ReadOnlySpan<char> Text(int index) => index < tokens.Count ? definition.AsSpan(tokens[index].Start, tokens[index].End - tokens[index].Start) : default;
+        var depth = 0;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var token = Text(index);
+            if (token is "(")
+            {
+                depth++;
+            }
+            else if (token is ")")
+            {
+                depth--;
+            }
+            else if (depth == 0
+                && (SqlLexer.IsKeyword(token, "DEFERRABLE")
+                    || SqlLexer.IsKeyword(token, "INITIALLY")
+                    || (SqlLexer.IsKeyword(token, "USING") && SqlLexer.IsKeyword(Text(index + 1), "INDEX"))
+                    || (SqlLexer.IsKeyword(token, "NOT") && SqlLexer.IsKeyword(Text(index + 1), "DEFERRABLE"))))
+            {
+                var position = tokens[index].Start;
+                return definition[..position] + $"WITH ({indexOptions}) " + definition[position..];
+            }
+        }
+
+        return definition + $" WITH ({indexOptions})";
     }
 
     private static string QuoteIdentifier(string identifier)

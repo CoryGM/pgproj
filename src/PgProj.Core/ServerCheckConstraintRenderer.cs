@@ -14,6 +14,12 @@ namespace PgProj.Core;
 /// </summary>
 public sealed class ServerCheckConstraintRenderer
 {
+    /// <summary>How long each rendering waits for a lock (G-358): <c>--lock-timeout</c>, or <see cref="RenderingTransaction.DefaultLockTimeout"/>.</summary>
+    public string LockTimeout { get; init; } = RenderingTransaction.DefaultLockTimeout;
+
+    /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
+    public RenderingLockWaits? LockWaits { get; init; }
+
     private readonly PgQueryParser _parser;
 
     public ServerCheckConstraintRenderer(PgQueryParser parser)
@@ -49,13 +55,13 @@ public sealed class ServerCheckConstraintRenderer
         }
 
         var renderings = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        await using (var transaction = await RenderingTransaction.BeginAsync(connection, LockTimeout, cancellationToken))
         {
             try
             {
                 for (var position = 0; position < candidates.Length; position++)
                 {
-                    var rendering = await TryRenderAsync(connection, transaction, candidates[position], position, cancellationToken);
+                    var rendering = await TryRenderAsync(connection, transaction, candidates[position], position, LockWaits, cancellationToken);
                     if (rendering is not null)
                     {
                         renderings[candidates[position].Key] = rendering;
@@ -119,6 +125,7 @@ public sealed class ServerCheckConstraintRenderer
         NpgsqlTransaction transaction,
         ConstraintDefinition constraint,
         int position,
+        RenderingLockWaits? lockWaits,
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(constraint.SchemaName ?? "public")}.{SqlIdentifiers.Quote(constraint.TableName!)}";
@@ -132,7 +139,11 @@ public sealed class ServerCheckConstraintRenderer
                 $"ALTER TABLE {tableCopy} ADD CONSTRAINT pgproj_check CHECK ({constraint.RawCheckExpression});",
             ],
             $"SELECT pg_catalog.pg_get_expr(con.conbin, con.conrelid) FROM pg_catalog.pg_constraint con WHERE con.conrelid = 'pg_temp.{tableCopy}'::regclass AND con.conname = 'pgproj_check';",
-            cancellationToken);
+            cancellationToken,
+            lockWaits,
+            $"check {SqlIdentifiers.Quote(constraint.Name)} on {liveTable}",
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(constraint));
         return rendering?.Trim();
     }
 

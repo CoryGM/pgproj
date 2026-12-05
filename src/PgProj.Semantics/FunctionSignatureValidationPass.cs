@@ -138,7 +138,7 @@ internal sealed class FunctionSignatureValidationPass
         if (def.ResolvedTypes.Any(type =>
                 string.Equals(type.Key, normalizedReference, StringComparison.Ordinal)
                 || string.Equals(type.Name, normalizedReference, StringComparison.Ordinal)
-                || string.Equals(DatabaseModel.CreateKey(type.SchemaName, type.Name), normalizedReference, StringComparison.OrdinalIgnoreCase)))
+                || string.Equals(DatabaseModel.CreateKey(type.SchemaName, type.Name), normalizedReference, StringComparison.Ordinal)))
         {
             return;
         }

@@ -19,7 +19,8 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 /// takes.
 /// <list type="bullet">
 /// <item>A new index on such a table is built with <c>CREATE INDEX CONCURRENTLY</c>. On a partitioned table, where PostgreSQL refuses that, it is created <c>ON ONLY</c> the
-/// parent in the transaction, then built concurrently on each partition and attached to it, partition by partition.</item>
+/// parent in the transaction, then built concurrently on each partition and attached to it, partition by partition. One the project itself writes <c>ON ONLY</c> the
+/// partitioned table (G-412) builds nothing and stays in the transaction as written.</item>
 /// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed.</item>
 /// <item>A new foreign key or <c>CHECK</c> is added <c>NOT VALID</c> in the transaction and validated after it (a foreign key on a partitioned table stays in the
 /// transaction before PostgreSQL 18, which is the first to accept <c>NOT VALID</c> for one).</item>
@@ -53,7 +54,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             .Where(static alter => alter.Change is { OldNode: TableDefinition, NewNode: TableDefinition })
             .ToDictionary(
                 static alter => TableId(((TableDefinition)alter.Change.NewNode).SchemaName, ((TableDefinition)alter.Change.NewNode).Name),
-                static alter => ChangedColumns((TableDefinition)alter.Change.OldNode, (TableDefinition)alter.Change.NewNode));
+                static alter => ChangedColumns((TableDefinition)alter.Change.OldNode, (TableDefinition)alter.Change.NewNode, alter.RecollatedColumns));
         var newTables = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<TableDefinition>().ToList();
         var liveTables = liveModel.Tables.Values.ToDictionary(static table => TableId(table.SchemaName, table.Name));
         var liveRelations = liveTables.Keys.Concat(liveModel.Views.Values.Where(static view => view.IsMaterialized).Select(static view => TableId(view.SchemaName, view.Name))).ToHashSet();
@@ -101,6 +102,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
                     if (liveTables.TryGetValue(table, out var liveTable) && liveTable.PartitionStrategy is not null)
                     {
+                        // An index the project creates ON ONLY the partitioned table (G-412) builds nothing, and PostgreSQL refuses CONCURRENTLY for it: it stays in the
+                        // transaction as written, and no partition gets an index.
+                        if (index.IsOnly)
+                        {
+                            break;
+                        }
+
                         // A changed index on a partitioned table is dropped in the transaction (its partitions' indexes go with it) and made again as a new one.
                         if (PartitionSteps(index, create.NodeId, liveModel, newTables, takenNames) is not { } partitionSteps)
                         {
@@ -264,8 +272,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             var name = GeneratedIndexNames.Choose(partition.Name, keyElements, index.IncludeColumns, candidate => takenNames.Contains((schema, candidate)));
             takenNames.Add((schema, name));
             var partitionIndex = index with { SchemaName = partition.SchemaName, TableName = partition.Name };
-            var create = CreateOperation.CreateIndexStatement(partitionIndex, name: name).Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", StringComparison.Ordinal)
-                .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ", StringComparison.Ordinal);
+            var create = WithIfNotExists(CreateOperation.CreateIndexStatement(partitionIndex, name: name));
             inTransaction.Add(new PreservedStatementOperation { NodeId = nodeId, NodeKind = ChangeNodeKind.Index, Statement = create });
             inTransaction.Add(new PreservedStatementOperation
             {
@@ -294,13 +301,31 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         return (steps, inTransaction);
     }
 
-    /// <summary>The columns of a table that a change drops or gives another type.</summary>
-    private static HashSet<string> ChangedColumns(TableDefinition oldTable, TableDefinition newTable)
+    /// <summary>
+    /// The <c>CREATE [UNIQUE] INDEX</c> statement with <c>IF NOT EXISTS</c> after its first words, and only there (G-380: a string in the index's predicate
+    /// may hold the same words).
+    /// </summary>
+    private static string WithIfNotExists(string statement)
+    {
+        foreach (var head in (string[])["CREATE UNIQUE INDEX ", "CREATE INDEX "])
+        {
+            if (statement.StartsWith(head, StringComparison.Ordinal))
+            {
+                return head + "IF NOT EXISTS " + statement[head.Length..];
+            }
+        }
+
+        return statement;
+    }
+
+    /// <summary>The columns of a table that a change drops or gives another type or collation (G-356).</summary>
+    private static HashSet<string> ChangedColumns(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
     {
         var newColumns = newTable.Columns.ToDictionary(static column => column.Name, StringComparer.Ordinal);
         return oldTable.Columns
             .Where(column => !newColumns.TryGetValue(column.Name, out var newColumn)
-                || !string.Equals(column.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
+                || recollatedColumns.Contains(column.Name)
+                || !string.Equals(column.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal))
             .Select(static column => column.Name)
             .ToHashSet(StringComparer.Ordinal);
     }
@@ -383,13 +408,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     {
         const string Suffix = "_pgproj_new";
         var limit = 63 - Suffix.Length;
-        var clipped = name;
-        while (System.Text.Encoding.UTF8.GetByteCount(clipped) > limit)
-        {
-            clipped = clipped[..^1];
-        }
-
-        return clipped + Suffix;
+        return PgProj.Parser.TextClipping.TruncateToUtf8Bytes(name, limit) + Suffix;
     }
 
     private static string DropIndexConcurrently(string? schema, string name) => $"DROP INDEX CONCURRENTLY IF EXISTS {Qualify(schema, name)};";
@@ -402,7 +421,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     private static string FirstLine(string sql)
     {
         var line = sql.Split('\n')[0].Trim();
-        return line.Length > 80 ? line[..80] + "..." : line;
+        return PgProj.Parser.TextClipping.Shorten(line, 80);
     }
 
     private static string Display(string? schema, string name) => $"{schema ?? "public"}.{name}";

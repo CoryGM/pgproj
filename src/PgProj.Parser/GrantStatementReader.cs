@@ -279,7 +279,7 @@ internal static class GrantStatementReader
                     var arrayBounds = argumentType.TryGetProperty("arrayBounds", out var bounds) && bounds.ValueKind == JsonValueKind.Array
                         ? bounds.GetArrayLength()
                         : 0;
-                    var typeText = typeParts.Schema is null ? typeParts.Name : $"{typeParts.Schema}.{typeParts.Name}";
+                    var typeText = typeParts.Schema is null ? SqlIdentifiers.KeyPart(typeParts.Name) : SqlIdentifiers.JoinKey(typeParts.Schema, typeParts.Name);
                     argumentTypes.Add(typeText + string.Concat(Enumerable.Repeat("[]", arrayBounds)));
                 }
             }

@@ -366,7 +366,7 @@ internal sealed class TypeResolutionPass
         }
 
         if (!string.IsNullOrWhiteSpace(schemaName)
-            && _model.TryGetType(DatabaseModel.CreateKey(schemaName, normalizedReference), out var scopedMatch)
+            && _model.TryGetType(DatabaseModel.QualifyKey(schemaName, normalizedReference), out var scopedMatch)
             && scopedMatch is not null)
         {
             return scopedMatch;
@@ -413,7 +413,7 @@ internal sealed class TypeResolutionPass
             return false;
         }
 
-        var scopedKey = DatabaseModel.CreateKey(schemaName, reference);
+        var scopedKey = DatabaseModel.QualifyKey(schemaName, reference);
         return (_model.TryGetTable(scopedKey, out table) && table is not null)
             || (_model.TryGetView(scopedKey, out view) && view is not null);
     }
@@ -459,14 +459,15 @@ internal sealed class TypeResolutionPass
 
     private static (string? SchemaName, string Name) SplitQualifiedName(string typeReference)
     {
-        var separatorIndex = typeReference.IndexOf('.');
+        // A schema with a dot in its name is quoted in a reference (G-376): the schema ends at the first dot outside quotes, and is compared unquoted.
+        var separatorIndex = PgProj.Parser.SqlIdentifiers.FirstSeparator(typeReference);
         if (separatorIndex <= 0 || separatorIndex >= typeReference.Length - 1)
         {
             return (null, typeReference);
         }
 
         return (
-            typeReference[..separatorIndex].Trim(),
+            PgProj.Parser.SqlIdentifiers.Unquote(typeReference[..separatorIndex].Trim()),
             typeReference[(separatorIndex + 1)..].Trim());
     }
 

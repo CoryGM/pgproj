@@ -38,6 +38,13 @@ public sealed record CompareRequest
     /// <summary>A live database as the desired state in place of the project's SQL files (G-304b); null compares the project's files. Not for a project with tenants.</summary>
     public string? SourceConnectionString { get; init; }
 
+    /// <summary>
+    /// How long the server's rendering of each project object waits for a lock (<c>--lock-timeout</c>, G-358): <c>5s</c>, <c>500ms</c>, <c>2min</c>. Past it, that object
+    /// is compared without the rendering. It also bounds the read of the database (G-399): a lock on a table not granted in time stops the run with
+    /// <see cref="CompareStatus.Locked"/>, whose message names the table. Null waits <see cref="PgProj.Core.RenderingTransaction.DefaultLockTimeout"/>.
+    /// </summary>
+    public string? LockTimeout { get; init; }
+
     /// <summary>Compare only these tenants, by identifier (G-290). Only for a project with tenants.</summary>
     public IReadOnlyList<string> Tenants { get; init; } = [];
 

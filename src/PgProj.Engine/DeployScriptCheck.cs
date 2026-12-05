@@ -31,7 +31,7 @@ internal static class DeployScriptCheck
 
     /// <summary>
     /// <c>build</c>'s check of the scripts' variables and syntax (G-290e, G-336): the project's own scripts may use any variable but a tenant's
-    /// (<c>tenant_schema</c>, <c>tenant_id</c>); a tenant's are checked with the stand-in's values for those two, any other variable being one the
+    /// (<c>tenant_schema</c>, <c>tenant_id</c>); a tenant's may use those two too, any other variable being one the
     /// environment gives <c>publish --execute</c>, then syntax-checked as the project's are. Each problem names its file. No value is read.
     /// </summary>
     public static IEnumerable<SemanticDiagnostic> Check(PgProject project, PgQueryParser parser)
@@ -59,7 +59,7 @@ internal static class DeployScriptCheck
 
         foreach (var file in (tenants.PreDeploy?.Files ?? []).Concat(tenants.PostDeploy?.Files ?? []))
         {
-            foreach (var problem in TenantScript(file, tenants, parser))
+            foreach (var problem in TenantScript(file, parser))
             {
                 yield return problem;
             }
@@ -79,13 +79,12 @@ internal static class DeployScriptCheck
             : null;
 
     /// <summary>
-    /// A tenant's script file checked with the stand-in's values (G-290e) for the tenant's variables, any other variable being the environment's (G-336), then
-    /// the text's syntax errors, the environment's variables replaced by stand-ins of the same length.
+    /// A tenant's script file's syntax errors (G-290e), every variable, the tenant's (<c>tenant_schema</c>, <c>tenant_id</c>) and the environment's (G-336),
+    /// replaced by a stand-in of its own length (G-381: the stand-in schema's name in their place moved every position after them), so a position is the file's.
     /// </summary>
-    public static IEnumerable<SemanticDiagnostic> TenantScript(ScriptSourceFile file, PgProjectTenants tenants, PgQueryParser parser)
+    public static IEnumerable<SemanticDiagnostic> TenantScript(ScriptSourceFile file, PgQueryParser parser)
     {
-        var standIn = new Dictionary<string, string>(StringComparer.Ordinal) { ["tenant_schema"] = tenants.StandInSchema, ["tenant_id"] = tenants.StandInSchema };
-        var substituted = ScriptVariables.StandIn(ScriptVariables.Substitute(file.Text, standIn).Text);
+        var substituted = ScriptVariables.StandIn(file.Text);
         foreach (var diagnostic in parser.Parse(substituted).Diagnostics.Where(static d => d.Severity == SqlDiagnosticSeverity.Error))
         {
             yield return new SemanticDiagnostic(SemanticDiagnosticSeverity.Error, diagnostic.Message, SemanticLocation.FromSql(file.FilePath, diagnostic), diagnostic.Source);

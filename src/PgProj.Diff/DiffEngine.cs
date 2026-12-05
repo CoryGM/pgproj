@@ -935,7 +935,7 @@ public sealed class DiffEngine
     private static bool IsPublicSchemaCreateRevoke(GrantDefinition grant)
         => grant.ObjectKey == "schema:public" && grant.Privileges.Contains("CREATE", StringComparer.Ordinal);
 
-    /// <summary>Whether <paramref name="model"/> has the type, function, or procedure a revoked default names.</summary>
+    /// <summary>Whether <paramref name="model"/> has the type, function (or aggregate), or procedure a revoked default names.</summary>
     private static bool ProjectHasObject(DatabaseModel model, GrantDefinition revoked)
     {
         var objectKey = revoked.ObjectKey ?? string.Empty;
@@ -944,7 +944,9 @@ public sealed class DiffEngine
         {
             _ when objectKey.StartsWith("type:", StringComparison.Ordinal) => model.Types.ContainsKey(DatabaseModel.CreateKey(revoked.SchemaName, revoked.ObjectName!)),
             _ when objectKey.StartsWith("function:", StringComparison.Ordinal)
-                => model.Functions.Values.Any(function => InSchema(function.SchemaName) && GrantExpansion.RoutineObjectName(function) == revoked.ObjectName),
+                // An aggregate is granted and revoked as a function (G-400).
+                => model.Functions.Values.Any(function => InSchema(function.SchemaName) && GrantExpansion.RoutineObjectName(function) == revoked.ObjectName)
+                   || model.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName) && GrantExpansion.RoutineObjectName(aggregate) == revoked.ObjectName),
             _ when objectKey.StartsWith("procedure:", StringComparison.Ordinal)
                 => model.Procedures.Values.Any(procedure => InSchema(procedure.SchemaName) && GrantExpansion.RoutineObjectName(procedure) == revoked.ObjectName),
             _ => true,
@@ -1086,7 +1088,11 @@ public sealed class DiffEngine
 
         // The key's order is significant (PARTITION BY RANGE (a, b) is not PARTITION BY RANGE (b, a)), so this is positional,
         // not a set comparison, the same reasoning as an index's key columns.
-        if (!SamePartitionKey(oldTable.PartitionKeyElements, newTable.PartitionKeyElements))
+        // G-365: PostgreSQL's renderings of both keys decide when both tables have one; otherwise each element, an expression by its canonical tree.
+        var samePartitionKey = oldTable.ServerRenderedPartitionKey is not null && newTable.ServerRenderedPartitionKey is not null
+            ? string.Equals(oldTable.ServerRenderedPartitionKey, newTable.ServerRenderedPartitionKey, StringComparison.Ordinal)
+            : SamePartitionKey(oldTable.PartitionKeyElements, _oldModel, oldTable.SchemaName, newTable.PartitionKeyElements, _newModel, newTable.SchemaName);
+        if (!samePartitionKey)
         {
             AddOrUpdateDetail(details, nameof(TableDefinition.PartitionKeyElements), oldTable.PartitionKeyElements.Select(static element => element.ToSql()).ToArray(), newTable.PartitionKeyElements.Select(static element => element.ToSql()).ToArray());
         }
@@ -1129,8 +1135,8 @@ public sealed class DiffEngine
         // Base types are compared without the pg_catalog./public. prefix: the same type spelled two ways (timestamptz
         // versus timestamp with time zone, or a project's public.citext versus the live-read-back unqualified citext)
         // reaches the model as bare and prefixed names (G-45, G-75).
-        AddValueDifference(details, nameof(ColumnDefinition.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.DataType), StringComparison.OrdinalIgnoreCase);
-        AddValueDifference(details, nameof(ColumnDefinition.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.RawType), StringComparison.OrdinalIgnoreCase);
+        AddValueDifference(details, nameof(ColumnDefinition.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.DataType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.DataType), StringComparison.Ordinal);
+        AddValueDifference(details, nameof(ColumnDefinition.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(oldColumn.RawType), ColumnTypeNormalizer.NormalizeBaseTypeForColumnComparison(newColumn.RawType), StringComparison.Ordinal);
 
         // Modifiers, interval fields, and array-ness are part of the type (G-45). Modifier order is significant
         // (precision then scale), and only array-or-not matters to PostgreSQL, not the number of dimensions.
@@ -1179,9 +1185,10 @@ public sealed class DiffEngine
             AddOrUpdateDetail(details, nameof(ColumnDefinition.GeneratedExpression), oldColumn.GeneratedExpression, newColumn.GeneratedExpression);
         }
         // The database names a built-in collation pg_catalog."C" and a project writes "C" (G-156): compared as the same collation, not as text.
-        if (!CollationNames.Same(oldColumn.CollationName, newColumn.CollationName))
+        if (!CollationNames.Same(oldColumn.CollationName, _oldModel, oldColumn.SchemaName, newColumn.CollationName, _newModel, newColumn.SchemaName))
         {
-            AddValueDifference(details, nameof(ColumnDefinition.CollationName), oldColumn.CollationName, newColumn.CollationName, StringComparison.Ordinal);
+            // Recorded even when both are written alike: ci found in two schemas is two collations (G-355).
+            AddOrUpdateDetail(details, nameof(ColumnDefinition.CollationName), oldColumn.CollationName, newColumn.CollationName);
         }
         AddValueDifference(details, nameof(ColumnDefinition.IdentityGeneration), oldColumn.IdentityGeneration, newColumn.IdentityGeneration, StringComparison.OrdinalIgnoreCase);
         AddValueDifference(details, nameof(ColumnDefinition.Comment), oldColumn.Comment, newColumn.Comment, StringComparison.Ordinal);
@@ -1293,9 +1300,21 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(ConstraintDefinition.WithoutOverlaps), oldConstraint.WithoutOverlaps, newConstraint.WithoutOverlaps);
         AddValueDifference(details, nameof(ConstraintDefinition.ForeignKeyUsesPeriod), oldConstraint.ForeignKeyUsesPeriod, newConstraint.ForeignKeyUsesPeriod);
         AddValueDifference(details, nameof(ConstraintDefinition.ExclusionAccessMethod), oldConstraint.ExclusionAccessMethod, newConstraint.ExclusionAccessMethod, StringComparison.OrdinalIgnoreCase);
-        AddValueDifference(details, nameof(ConstraintDefinition.RawExclusionPredicateExpression), oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression, StringComparison.Ordinal);
 
-        if (!ExclusionElementsEqual(oldConstraint.ExclusionElements, newConstraint.ExclusionElements))
+        // G-366: the WHERE is compared on PostgreSQL's renderings when both sides have one, otherwise on its canonical tree, and as written only when a side has
+        // no tree; the values shown are the predicates as written.
+        var sameExclusionPredicate = oldConstraint.ServerRenderedExclusionPredicate is not null && newConstraint.ServerRenderedExclusionPredicate is not null
+            ? string.Equals(oldConstraint.ServerRenderedExclusionPredicate, newConstraint.ServerRenderedExclusionPredicate, StringComparison.Ordinal)
+            : oldConstraint.NormalizedExclusionPredicateExpression is not null && newConstraint.NormalizedExclusionPredicateExpression is not null
+                ? string.Equals(oldConstraint.NormalizedExclusionPredicateExpression, newConstraint.NormalizedExclusionPredicateExpression, StringComparison.Ordinal)
+                : string.Equals(oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression, StringComparison.Ordinal);
+        if (!sameExclusionPredicate)
+        {
+            AddOrUpdateDetail(details, nameof(ConstraintDefinition.RawExclusionPredicateExpression), oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression);
+        }
+
+        var (oldExclusionElements, newExclusionElements) = WithRenderedExclusionKeys(oldConstraint, newConstraint);
+        if (!ExclusionElementsEqual(oldExclusionElements, newExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName))
         {
             AddOrUpdateDetail(
                 details,
@@ -1348,21 +1367,51 @@ public sealed class DiffEngine
         return details;
     }
 
-    private static bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements)
+    /// <summary>
+    /// The two constraints' elements, each expression element given its server rendering as its comparison form when both sides have one for every element (G-366),
+    /// as an index's keys are (G-344); otherwise the elements as they are.
+    /// </summary>
+    private static (IReadOnlyList<ConstraintExclusionElementDefinition> Old, IReadOnlyList<ConstraintExclusionElementDefinition> New) WithRenderedExclusionKeys(
+        ConstraintDefinition oldConstraint,
+        ConstraintDefinition newConstraint)
+    {
+        if (oldConstraint.ServerRenderedExclusionKeys is not { } oldRendered
+            || newConstraint.ServerRenderedExclusionKeys is not { } newRendered
+            || oldRendered.Count != oldConstraint.ExclusionElements.Count
+            || newRendered.Count != newConstraint.ExclusionElements.Count
+            || oldConstraint.ExclusionElements.Count != newConstraint.ExclusionElements.Count)
+        {
+            return (oldConstraint.ExclusionElements, newConstraint.ExclusionElements);
+        }
+
+        var oldElements = oldConstraint.ExclusionElements.ToArray();
+        var newElements = newConstraint.ExclusionElements.ToArray();
+        for (var element = 0; element < oldElements.Length; element++)
+        {
+            if (oldElements[element].RawExpression is not null && !oldElements[element].HasTopLevelCollate
+                && newElements[element].RawExpression is not null && !newElements[element].HasTopLevelCollate
+                && oldRendered[element] is { } oldText && newRendered[element] is { } newText)
+            {
+                oldElements[element] = oldElements[element] with { NormalizedExpression = oldText };
+                newElements[element] = newElements[element] with { NormalizedExpression = newText };
+            }
+        }
+
+        return (oldElements, newElements);
+    }
+
+    private bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements, string? oldSchema, string? newSchema)
     {
         if (oldElements.Count != newElements.Count)
         {
             return false;
         }
 
+        // G-354: each element is an index key, compared as one (its collation, operator class and ordering too), with its own operator.
         for (var i = 0; i < oldElements.Count; i++)
         {
-            var oldElement = oldElements[i];
-            var newElement = newElements[i];
-
-            if (!string.Equals(oldElement.Name, newElement.Name, StringComparison.Ordinal)
-                || !string.Equals(oldElement.NormalizedExpression ?? oldElement.RawExpression, newElement.NormalizedExpression ?? newElement.RawExpression, StringComparison.Ordinal)
-                || !string.Equals(oldElement.OperatorName, newElement.OperatorName, StringComparison.Ordinal))
+            if (!string.Equals(oldElements[i].OperatorName, newElements[i].OperatorName, StringComparison.Ordinal)
+                || !KeyElementsEqual([oldElements[i].AsKeyElement()], [newElements[i].AsKeyElement()], oldSchema, newSchema))
             {
                 return false;
             }
@@ -1374,7 +1423,12 @@ public sealed class DiffEngine
     private static string FormatExclusionElement(ConstraintExclusionElementDefinition element)
     {
         var name = element.Name ?? element.RawExpression ?? "<expr>";
-        return $"{name} WITH {element.OperatorName}";
+        var collation = string.IsNullOrWhiteSpace(element.CollationName) ? string.Empty : $" COLLATE {element.CollationName}";
+        var opclass = string.IsNullOrWhiteSpace(element.OperatorClassName) ? string.Empty : $" {element.OperatorClassName}";
+        var options = element.OperatorClassOptions.Count == 0 ? string.Empty : $" ({string.Join(", ", element.OperatorClassOptions)})";
+        var direction = element.IsDescending ? " DESC" : string.Empty;
+        var nulls = element.NullsFirst is null ? string.Empty : element.NullsFirst.Value ? " NULLS FIRST" : " NULLS LAST";
+        return $"{name}{collation}{opclass}{options}{direction}{nulls} WITH {element.OperatorName}";
     }
 
     private List<ModificationDetail> BuildIndexModificationDetails(IndexDefinition oldIndex, IndexDefinition newIndex)
@@ -1388,10 +1442,17 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(IndexDefinition.IsUnique), oldIndex.IsUnique, newIndex.IsUnique);
         AddValueDifference(details, nameof(IndexDefinition.NullsNotDistinct), oldIndex.NullsNotDistinct, newIndex.NullsNotDistinct);
         AddValueDifference(details, nameof(IndexDefinition.Comment), oldIndex.Comment, newIndex.Comment, StringComparison.Ordinal);
-        AddOrderedListDifference(details, nameof(IndexDefinition.KeyColumns), oldIndex.KeyColumns, newIndex.KeyColumns);
+        AddOrderedListDifference(details, nameof(IndexDefinition.KeyColumns), ComparedKeyColumns(oldIndex), ComparedKeyColumns(newIndex));
         AddOrderedListDifference(details, nameof(IndexDefinition.IncludeColumns), oldIndex.IncludeColumns, newIndex.IncludeColumns);
         // An index a failed CREATE INDEX CONCURRENTLY left INVALID is not finished, whatever its definition (G-271): it is rebuilt.
         AddValueDifference(details, nameof(IndexDefinition.IsValid), oldIndex.IsValid, newIndex.IsValid);
+        // ON ONLY is how the index was built (G-412): a whole index satisfies a project that says ON ONLY (a live index reads as ON ONLY only while some partition has
+        // no index attached), but one built ON ONLY is not the whole index a project without it states: some partitions have none, and a unique one is not enforced there.
+        if (oldIndex.IsOnly && !newIndex.IsOnly)
+        {
+            AddValueDifference(details, nameof(IndexDefinition.IsOnly), oldIndex.IsOnly, newIndex.IsOnly);
+        }
+
         // An unordered list; the database prints each value quoted (fillfactor='70'), which is the same option (G-195).
         // Only what the project states, and only that it becomes so (G-255, G-256).
         if (newIndex.IsClustered && !oldIndex.IsClustered)
@@ -1413,7 +1474,7 @@ public sealed class DiffEngine
         // G-344: when PostgreSQL rendered both sides' keys, an expression key is compared by its rendering, which types each literal as the stored
         // expression does (c = 'r' on an enum is c = 'r'::color); a column, its order, class, and collation are compared as before.
         var (oldKeys, newKeys) = WithRenderedKeys(oldIndex, newIndex);
-        if (!KeyElementsEqual(oldKeys, newKeys))
+        if (!KeyElementsEqual(oldKeys, newKeys, oldIndex.SchemaName, newIndex.SchemaName))
         {
             AddOrUpdateDetail(
                 details,
@@ -1484,7 +1545,19 @@ public sealed class DiffEngine
         return (oldKeys, newKeys);
     }
 
-    private static bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements)
+    /// <summary>
+    /// The key columns as PostgreSQL stores them (G-351): a key written <c>(name COLLATE "C")</c> is the column <c>name</c>, so it is one of them. An index with no
+    /// such key compares its key columns as they are.
+    /// </summary>
+    private static IReadOnlyList<string> ComparedKeyColumns(IndexDefinition index)
+        => index.KeyElements.Any(static key => key.HasTopLevelCollate)
+            ? index.KeyElements
+                .Select(static key => key.HasTopLevelCollate ? key.CollatedColumnName : key.Name)
+                .OfType<string>()
+                .ToArray()
+            : index.KeyColumns;
+
+    private bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements, string? oldSchema, string? newSchema)
     {
         if (oldElements.Count != newElements.Count)
         {
@@ -1496,14 +1569,13 @@ public sealed class DiffEngine
             var oldElement = oldElements[i];
             var newElement = newElements[i];
 
-            if (!string.Equals(oldElement.Name, newElement.Name, StringComparison.Ordinal)
-                || !string.Equals(
-                    oldElement.NormalizedExpression ?? oldElement.RawExpression,
-                    newElement.NormalizedExpression ?? newElement.RawExpression,
-                    StringComparison.Ordinal)
-                || !string.Equals(oldElement.CollationName, newElement.CollationName, StringComparison.Ordinal)
-                // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278).
-                || !OperatorClassNames.Same(oldElement.OperatorClassName, newElement.OperatorClassName)
+            // G-351: a key with a top-level COLLATE is compared as PostgreSQL stores it: its collation the key's, a plain column under it a column key.
+            if (!string.Equals(ComparedName(oldElement), ComparedName(newElement), StringComparison.Ordinal)
+                || !string.Equals(ComparedExpression(oldElement), ComparedExpression(newElement), StringComparison.Ordinal)
+                // pg_catalog."C" and "C" are one collation (G-354), resolved as PostgreSQL resolves it (G-355).
+                || !CollationNames.Same(ComparedCollation(oldElement), _oldModel, oldSchema, ComparedCollation(newElement), _newModel, newSchema)
+                // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278); a default class is the same as none (G-354).
+                || !OperatorClassesSame(oldElement, newElement)
                 || oldElement.IsDescending != newElement.IsDescending
                 || EffectiveNullsFirst(oldElement) != EffectiveNullsFirst(newElement)
                 || !SequenceEqual(oldElement.OperatorClassOptions.Select(OperatorClassOptionComparisonText), newElement.OperatorClassOptions.Select(OperatorClassOptionComparisonText)))
@@ -1514,6 +1586,35 @@ public sealed class DiffEngine
 
         return true;
     }
+
+    /// <summary>
+    /// Whether two keys' operator classes are the same class (G-278). A key read from a live database also carries the class it actually uses (G-354): PostgreSQL leaves
+    /// a default class out of the definition, so a key that writes a class is the same as a live key using that class, whether the definition printed it or not. A
+    /// class written without a schema is that class in whichever schema the live key's is in (an extension installed in its own schema).
+    /// </summary>
+    private static bool OperatorClassesSame(IndexKeyElementDefinition first, IndexKeyElementDefinition second)
+        => OperatorClassNames.Same(first.OperatorClassName, second.OperatorClassName)
+            || IsClassInUse(first.OperatorClassName, second.ServerOperatorClassName)
+            || IsClassInUse(second.OperatorClassName, first.ServerOperatorClassName);
+
+    private static bool IsClassInUse(string? written, string? inUse)
+    {
+        if (OperatorClassNames.Comparison(written).Length == 0 || string.IsNullOrWhiteSpace(inUse))
+        {
+            return false;
+        }
+
+        var name = OperatorClassNames.Comparison(written);
+        return string.Equals(name, inUse, StringComparison.Ordinal)
+            || (!name.Contains('.', StringComparison.Ordinal) && inUse.EndsWith("." + name, StringComparison.Ordinal));
+    }
+
+    private static string? ComparedName(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedColumnName : key.Name;
+
+    private static string? ComparedExpression(IndexKeyElementDefinition key)
+        => key.HasTopLevelCollate && key.CollatedColumnName is not null ? null : key.NormalizedExpression ?? key.RawExpression;
+
+    private static string? ComparedCollation(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedCollationName : key.CollationName;
 
     /// <summary>
     /// Where an index key puts nulls, with the default applied (G-185): first for a descending key, last for an ascending one. PostgreSQL reads a key back
@@ -1570,8 +1671,10 @@ public sealed class DiffEngine
     /// </summary>
     private static void AddRoutineSignatureDifferences(List<ModificationDetail> details, PgProj.Parser.RoutineSignature? oldSignature, PgProj.Parser.RoutineSignature? newSignature)
     {
-        var oldParameters = RoutineSignatureComparison.Parameters(oldSignature);
-        var newParameters = RoutineSignatureComparison.Parameters(newSignature);
+        // PostgreSQL's renderings of the defaults when both sides have them (G-387), else the canonical forms.
+        var rendered = oldSignature?.HasServerRenderedDefaults == true && newSignature?.HasServerRenderedDefaults == true;
+        var oldParameters = RoutineSignatureComparison.Parameters(oldSignature, rendered);
+        var newParameters = RoutineSignatureComparison.Parameters(newSignature, rendered);
         if (!oldParameters.SequenceEqual(newParameters, StringComparer.Ordinal))
         {
             AddOrUpdateDetail(details, "Signature.Parameters", oldParameters, newParameters);
@@ -1662,7 +1765,7 @@ public sealed class DiffEngine
 
         foreach (var schema in (string[])["public.", "pg_catalog.", "\"public\".", "\"pg_catalog\"."])
         {
-            if (functionName.StartsWith(schema, StringComparison.OrdinalIgnoreCase))
+            if (functionName.StartsWith(schema, StringComparison.Ordinal))
             {
                 return functionName[schema.Length..];
             }
@@ -1711,7 +1814,7 @@ public sealed class DiffEngine
         }
         else
         {
-            AddValueDifference(details, nameof(RuleDefinition.NormalizedDefinition), oldRule.NormalizedDefinition, newRule.NormalizedDefinition, StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, nameof(RuleDefinition.NormalizedDefinition), oldRule.NormalizedDefinition, newRule.NormalizedDefinition, StringComparison.Ordinal);
         }
 
         return details;
@@ -1732,7 +1835,7 @@ public sealed class DiffEngine
             oldAggregate.NormalizedOptions.TryGetValue(option, out var oldValue);
             newAggregate.NormalizedOptions.TryGetValue(option, out var newValue);
             var isName = AggregateOptions.FunctionOptions.Contains(option) || option == "sortop";
-            AddValueDifference(details, "Option:" + option, isName ? WithoutSearchPathSchema(oldValue) : oldValue, isName ? WithoutSearchPathSchema(newValue) : newValue, StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, "Option:" + option, isName ? WithoutSearchPathSchema(oldValue) : oldValue, isName ? WithoutSearchPathSchema(newValue) : newValue, StringComparison.Ordinal);
         }
 
         return details;
@@ -1743,7 +1846,7 @@ public sealed class DiffEngine
     {
         var details = new List<ModificationDetail>();
 
-        AddValueDifference(details, nameof(TextSearchDictionaryDefinition.Template), oldDictionary.NormalizedTemplate, newDictionary.NormalizedTemplate, StringComparison.OrdinalIgnoreCase);
+        AddValueDifference(details, nameof(TextSearchDictionaryDefinition.Template), oldDictionary.NormalizedTemplate, newDictionary.NormalizedTemplate, StringComparison.Ordinal);
         foreach (var option in oldDictionary.Options.Keys.Union(newDictionary.Options.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             oldDictionary.Options.TryGetValue(option, out var oldValue);
@@ -1766,7 +1869,7 @@ public sealed class DiffEngine
 
         if (!newConfiguration.IsCopy)
         {
-            AddValueDifference(details, nameof(TextSearchConfigurationDefinition.Parser), oldConfiguration.NormalizedParser, newConfiguration.NormalizedParser, StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, nameof(TextSearchConfigurationDefinition.Parser), oldConfiguration.NormalizedParser, newConfiguration.NormalizedParser, StringComparison.Ordinal);
         }
 
         var tokens = newConfiguration.IsCopy
@@ -1774,7 +1877,7 @@ public sealed class DiffEngine
             : oldConfiguration.NormalizedMappings.Keys.Union(newConfiguration.NormalizedMappings.Keys, StringComparer.Ordinal);
         foreach (var token in tokens.Order(StringComparer.Ordinal))
         {
-            AddValueDifference(details, "Mapping:" + token, Describe(oldConfiguration, token), Describe(newConfiguration, token), StringComparison.OrdinalIgnoreCase);
+            AddValueDifference(details, "Mapping:" + token, Describe(oldConfiguration, token), Describe(newConfiguration, token), StringComparison.Ordinal);
         }
 
         AddValueDifference(details, nameof(TextSearchConfigurationDefinition.Comment), oldConfiguration.Comment, newConfiguration.Comment, StringComparison.Ordinal);
@@ -1803,7 +1906,13 @@ public sealed class DiffEngine
         static string ColumnSet(StatisticsDefinition statistics)
             => string.Join(", ", statistics.Elements.Where(static element => element.Name is not null).Select(static element => element.Name!).Order(PgProj.Parser.SqlIdentifiers.NameComparer));
 
-        static string ExpressionSet(StatisticsDefinition statistics)
+        // On PostgreSQL's renderings when both sides have one (G-366), otherwise on the canonical form.
+        string ExpressionSet(StatisticsDefinition statistics)
+            => oldStatistics.ServerRenderedExpressions is not null && newStatistics.ServerRenderedExpressions is not null
+                ? string.Join(", ", statistics.ServerRenderedExpressions!.Order(StringComparer.Ordinal))
+                : PlainExpressionSet(statistics);
+
+        static string PlainExpressionSet(StatisticsDefinition statistics)
             => string.Join(", ", statistics.Elements.Where(static element => element.Name is null).Select(static element => element.NormalizedExpression ?? element.RawExpression ?? string.Empty).Order(StringComparer.Ordinal));
     }
 
@@ -1814,6 +1923,19 @@ public sealed class DiffEngine
     private List<ModificationDetail> BuildCollationModificationDetails(CollationDefinition oldCollation, CollationDefinition newCollation)
     {
         var details = new List<ModificationDetail>();
+
+        // A copy's settings are the source's (G-397). One whose source is not known (a built-in collation, between two projects, or one the server lacks) is compared by
+        // the name it copies; against a collation whose settings are known it differs, as it cannot be shown to be the same.
+        if ((oldCollation.FromName is not null && !oldCollation.IsFromResolved) || (newCollation.FromName is not null && !newCollation.IsFromResolved))
+        {
+            if (oldCollation.FromName is null || newCollation.FromName is null || !CollationNames.Same(oldCollation.FromName, _oldModel, oldCollation.SchemaName, newCollation.FromName, _newModel, newCollation.SchemaName))
+            {
+                AddOrUpdateDetail(details, nameof(CollationDefinition.FromName), oldCollation.FromName, newCollation.FromName);
+            }
+
+            AddValueDifference(details, nameof(CollationDefinition.Comment), oldCollation.Comment, newCollation.Comment, StringComparison.Ordinal);
+            return details;
+        }
 
         AddValueDifference(details, nameof(CollationDefinition.Provider), oldCollation.Provider, newCollation.Provider, StringComparison.OrdinalIgnoreCase);
         AddValueDifference(details, nameof(CollationDefinition.Locale), CollationLocales.Canonical(oldCollation.Provider, oldCollation.Locale), CollationLocales.Canonical(newCollation.Provider, newCollation.Locale), StringComparison.Ordinal);
@@ -1919,7 +2041,15 @@ public sealed class DiffEngine
             if (newTables.TryGetValue(key, out var newTable))
             {
                 AddValueDifference(details, $"Table:{key}:Columns", string.Join(",", oldTable.NormalizedColumns), string.Join(",", newTable.NormalizedColumns), StringComparison.Ordinal);
-                AddValueDifference(details, $"Table:{key}:Filter", oldTable.NormalizedFilter, newTable.NormalizedFilter, StringComparison.OrdinalIgnoreCase);
+                // On PostgreSQL's renderings when both sides have one (G-366), otherwise on the canonical form.
+                if (oldTable.ServerRenderedFilter is not null && newTable.ServerRenderedFilter is not null)
+                {
+                    AddValueDifference(details, $"Table:{key}:Filter", oldTable.ServerRenderedFilter, newTable.ServerRenderedFilter, StringComparison.Ordinal);
+                }
+                else
+                {
+                    AddValueDifference(details, $"Table:{key}:Filter", oldTable.NormalizedFilter, newTable.NormalizedFilter, StringComparison.Ordinal);
+                }
             }
         }
 
@@ -2025,8 +2155,11 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(TriggerDefinition.OldTransitionTable), oldTrigger.OldTransitionTable, newTrigger.OldTransitionTable, StringComparison.Ordinal);
         AddValueDifference(details, nameof(TriggerDefinition.NewTransitionTable), oldTrigger.NewTransitionTable, newTrigger.NewTransitionTable, StringComparison.Ordinal);
 
-        // Compared on the canonical form; the values shown are the conditions as written.
-        if (!string.Equals(oldTrigger.NormalizedWhenCondition, newTrigger.NormalizedWhenCondition, StringComparison.Ordinal))
+        // Compared on PostgreSQL's renderings when both have one (G-352), otherwise on the canonical form; the values shown are the conditions as written.
+        var sameWhenCondition = oldTrigger.ServerRenderedWhenCondition is not null && newTrigger.ServerRenderedWhenCondition is not null
+            ? string.Equals(oldTrigger.ServerRenderedWhenCondition, newTrigger.ServerRenderedWhenCondition, StringComparison.Ordinal)
+            : string.Equals(oldTrigger.NormalizedWhenCondition, newTrigger.NormalizedWhenCondition, StringComparison.Ordinal);
+        if (!sameWhenCondition)
         {
             AddOrUpdateDetail(details, "WhenCondition", oldTrigger.RawWhenCondition, newTrigger.RawWhenCondition);
         }
@@ -2161,10 +2294,10 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(TypeDefinition.DomainBaseTypeArrayDimensions), oldType.DomainBaseTypeArrayDimensions, newType.DomainBaseTypeArrayDimensions);
         AddValueDifference(details, nameof(TypeDefinition.DomainIntervalFields), oldType.DomainIntervalFields, newType.DomainIntervalFields, StringComparison.OrdinalIgnoreCase);
         AddValueDifference(details, nameof(TypeDefinition.DomainIsNotNull), oldType.DomainIsNotNull, newType.DomainIsNotNull);
-        if (!CollationNames.Same(oldType.DomainCollationName, newType.DomainCollationName))
+        if (!CollationNames.Same(oldType.DomainCollationName, _oldModel, oldType.SchemaName, newType.DomainCollationName, _newModel, newType.SchemaName))
         {
             // The database names the collation with its schema (pg_catalog."C") and leaves out the base type's own (G-196).
-            AddValueDifference(details, nameof(TypeDefinition.DomainCollationName), oldType.DomainCollationName, newType.DomainCollationName, StringComparison.Ordinal);
+            AddOrUpdateDetail(details, nameof(TypeDefinition.DomainCollationName), oldType.DomainCollationName, newType.DomainCollationName);
         }
         AddValueDifference(details, nameof(TypeDefinition.DomainRawDefaultExpression), oldType.GetComparableDomainDefaultExpression(), newType.GetComparableDomainDefaultExpression(), StringComparison.Ordinal);
         // Compared as PostgreSQL stores them when the server rendered every check of both sides (G-288): it adds casts the written text lacks.
@@ -2497,14 +2630,33 @@ public sealed class DiffEngine
     /// so the database's <c>pg_catalog."C"</c> is the project's <c>"C"</c>), and the same operator class when the project states one.
     /// </summary>
     public static bool SamePartitionKey(IReadOnlyList<PgProj.Parser.PartitionKeyElementNode> first, IReadOnlyList<PgProj.Parser.PartitionKeyElementNode> second)
+        => SamePartitionKey(first, null, null, second, null, null);
+
+    /// <summary>As <see cref="SamePartitionKey(IReadOnlyList{PgProj.Parser.PartitionKeyElementNode}, IReadOnlyList{PgProj.Parser.PartitionKeyElementNode})"/>, each collation resolved in its model (G-355).</summary>
+    public static bool SamePartitionKey(
+        IReadOnlyList<PgProj.Parser.PartitionKeyElementNode> first,
+        DatabaseModel? firstModel,
+        string? firstSchema,
+        IReadOnlyList<PgProj.Parser.PartitionKeyElementNode> second,
+        DatabaseModel? secondModel,
+        string? secondSchema)
         => first.Count == second.Count
-            && first.Zip(second, static (a, b) =>
-                string.Equals(a.Name ?? a.RawExpression ?? string.Empty, b.Name ?? b.RawExpression ?? string.Empty, StringComparison.Ordinal)
-                && CollationNames.Same(a.CollationName, b.CollationName)
+            && first.Zip(second, (a, b) =>
+                SamePartitionKeyColumnOrExpression(a, b)
+                && CollationNames.Same(a.CollationName, firstModel, firstSchema, b.CollationName, secondModel, secondSchema)
                 && string.Equals(
                     string.IsNullOrWhiteSpace(a.OperatorClassName) ? string.Empty : CollationNames.Plain(OperatorClassNames.Comparison(a.OperatorClassName)),
                     string.IsNullOrWhiteSpace(b.OperatorClassName) ? string.Empty : CollationNames.Plain(OperatorClassNames.Comparison(b.OperatorClassName)),
                     StringComparison.Ordinal)).All(static same => same);
+
+    /// <summary>
+    /// The same column, or the same expression: by the canonical tree of each when both have one (G-365), since <c>pg_get_partkeydef</c> prints the stored tree
+    /// with its own parentheses and casts; otherwise as written.
+    /// </summary>
+    private static bool SamePartitionKeyColumnOrExpression(PgProj.Parser.PartitionKeyElementNode first, PgProj.Parser.PartitionKeyElementNode second)
+        => first.NormalizedExpression is not null && second.NormalizedExpression is not null
+            ? string.Equals(first.NormalizedExpression, second.NormalizedExpression, StringComparison.Ordinal)
+            : string.Equals(first.Name ?? first.RawExpression ?? string.Empty, second.Name ?? second.RawExpression ?? string.Empty, StringComparison.Ordinal);
 
     // An operator class option is compared like a storage parameter: spaces around "=" and quotes around the value do not matter (G-239), since
     // pg_get_indexdef prints siglen='1' for what the author wrote as siglen = 1.
@@ -2531,26 +2683,17 @@ public sealed class DiffEngine
         => type.IsEnum ? "enum" : type.IsComposite ? "composite" : null;
 
     private static IEnumerable<string> FormatCompositeFields(IEnumerable<CompositeTypeFieldDefinition> fields)
-        => fields.Select(static field => $"{field.Name}:{field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty}{FieldCollation(field.CollationName)}");
+        => fields.Select(static field => $"{field.Name}:{field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty}{FieldCollation(field)}");
 
     /// <summary>
     /// A composite field's collation (G-192), compared as a column's is (<see cref="CollationNames"/>): <c>"C"</c> and the database's <c>pg_catalog."C"</c> are one, and none is
     /// the same as <c>default</c>. A collation in <c>public</c> is named without it, as the range options' are.
     /// </summary>
-    private static string FieldCollation(string? name)
+    private static string FieldCollation(CompositeTypeFieldDefinition field)
     {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return string.Empty;
-        }
-
-        var plain = CollationNames.Plain(name);
-        if (plain.StartsWith("public.", StringComparison.Ordinal))
-        {
-            plain = plain["public.".Length..];
-        }
-
-        return plain == "default" ? string.Empty : $" COLLATE {plain}";
+        // Exactly, and resolved along the type's search path (G-355): "CI" and ci are two collations.
+        var comparable = CollationNames.FieldComparable(field);
+        return comparable.Length == 0 ? string.Empty : $" COLLATE {comparable}";
     }
 
     /// <summary><c>"C"</c>, <c>pg_catalog."C"</c>, and <c>"pg_catalog"."C"</c> are one collation; <c>float8mi</c> and <c>pg_catalog.float8mi</c> one function (G-115).</summary>

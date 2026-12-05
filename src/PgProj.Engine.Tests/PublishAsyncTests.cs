@@ -44,7 +44,7 @@ public sealed class PublishAsyncTests
         Assert.AreEqual(PublishStatus.Refused, both.Status);
         Assert.AreEqual("--concurrently and --comments-only cannot be used together (a comments-only script builds nothing).", both.Message);
         Assert.AreEqual(PublishStatus.Refused, timeout.Status);
-        Assert.AreEqual("--lock-timeout takes a duration such as 5s, 500ms, or 2min, not 'soon'.", timeout.Message);
+        Assert.AreEqual("--lock-timeout takes a duration such as 5s, 500ms, or 2min (0 to wait as long as the server allows, otherwise at least 1ms and at most about 24 days), not 'soon'.", timeout.Message);
         Assert.IsEmpty(both.Compare.Documents, "nothing was read");
     }
 
@@ -166,6 +166,24 @@ public sealed class PublishAsyncTests
     [DataRow("soon", false)]
     [DataRow("5 weeks", false)]
     [DataRow("", false)]
+    [DataRow("0", true)]
+    [DataRow("0s", true)]
+    [DataRow("1000us", true)]
+    [DataRow("400us", false)]
+    [DataRow("0.4", false)]
+    [DataRow("0.0001s", false)]
+    [DataRow("0.5ms", false)]
+    [DataRow("0.6ms", true)]
+    [DataRow("08", false)]
+    [DataRow("010s", false)]
+    [DataRow("5 s", false)]
+    [DataRow("5 	s", true)]
+    [DataRow("2147483647.5", false)]
+    [DataRow("2147483647.4", true)]
+    [DataRow("24.855d", false)]
+    [DataRow("24.85d", true)]
+    [DataRow("35791.394min", false)]
+    [DataRow("35791.39min", true)]
     public void ALockTimeoutIsADurationPostgreSqlAccepts(string value, bool valid)
         => Assert.AreEqual(valid, PublishTexts.IsDuration(value));
 

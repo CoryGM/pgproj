@@ -122,12 +122,13 @@ internal static class GrantSqlBuilder
         {
             // Built without the parts: the key is "<kind>:<schema>.<name>", or "<kind>:<name>" without a schema.
             var qualified = grant.ObjectKey![(kind.Length + 1)..];
-            var separatorIndex = qualified.IndexOf('.');
+            // A name with a dot in it is quoted in a key (G-376), so the schema ends at the first dot outside quotes.
+            var separatorIndex = PgProj.Parser.SqlIdentifiers.FirstSeparator(qualified);
             var parenthesisIndex = qualified.IndexOf('(');
             if (separatorIndex >= 0 && (parenthesisIndex < 0 || separatorIndex < parenthesisIndex))
             {
-                schemaName = qualified[..separatorIndex];
-                name = qualified[(separatorIndex + 1)..];
+                schemaName = PgProj.Parser.SqlIdentifiers.Unquote(qualified[..separatorIndex]);
+                name = isRoutine ? qualified[(separatorIndex + 1)..] : PgProj.Parser.SqlIdentifiers.Unquote(qualified[(separatorIndex + 1)..]);
             }
             else
             {
@@ -160,7 +161,7 @@ internal static class GrantSqlBuilder
             type = type[..^2];
         }
 
-        return string.Join('.', type.Split('.').Select(static part => SimpleIdentifier.IsMatch(part) ? part : QuoteIdentifier(part))) + arrayMarks;
+        return string.Join('.', PgProj.Parser.SqlIdentifiers.SplitKey(type).Select(static part => SimpleIdentifier.IsMatch(part) ? part : QuoteIdentifier(part))) + arrayMarks;
     }
 
     private static string FormatGrantee(string grantee)

@@ -47,10 +47,20 @@ public sealed class OperatorReferenceSemanticsTests
         Assert.IsEmpty(model.Views["public.v"].ReferencedOperators);
     }
 
+    // G-407 replaced G-138's test that every operator of the name was a requirement, operands known or not: the user's decision ("Types, plus backstop") is that
+    // an operator is matched by its operand types where they are known, and by its name only where they are not.
     [TestMethod]
-    public void EveryOperatorOfThatNameIsARequirementBecauseTheOperandsAreNotKnown()
+    public void OnlyTheOperatorTakingTheOperandsTypesIsARequirementWhenTheyAreKnown()
     {
         var model = Build(Head + "CREATE OPERATOR public.=== (LEFTARG = text, RIGHTARG = text, FUNCTION = public.same); CREATE TABLE public.t (n int); CREATE VIEW public.v AS SELECT n === 1 AS one FROM public.t;");
+
+        CollectionAssert.AreEqual(new[] { Key }, model.Views["public.v"].ReferencedOperators.ToArray());
+    }
+
+    [TestMethod]
+    public void EveryOperatorOfThatNameIsARequirementWhenTheOperandsAreNotKnown()
+    {
+        var model = Build(Head + "CREATE OPERATOR public.=== (LEFTARG = text, RIGHTARG = text, FUNCTION = public.same); CREATE TABLE public.t (n int); CREATE VIEW public.v AS SELECT abs(n) === 1 AS one FROM public.t;");
 
         Assert.AreEqual(2, model.Views["public.v"].ReferencedOperators.Count);
     }

@@ -31,6 +31,18 @@ public sealed record CollationDefinition(string Key, string Name) : ISemanticNod
 
     public SqlNode? DeclarationNode { get; init; }
 
+    /// <summary>
+    /// The collation a <c>FROM</c> copy is made from (G-397), its name parts joined with dots; null for one made with options. PostgreSQL stores the source's settings, not the
+    /// <c>FROM</c>, so the settings below are compared (<see cref="IsFromResolved"/>); the copy is deployed as <c>FROM</c>.
+    /// </summary>
+    public string? FromName { get; init; }
+
+    /// <summary>
+    /// True when the settings below are the source's (G-397): resolved from the project's own collation, or from the server that is compared with. False for a collation made
+    /// with options, and for a copy of a collation that is not known (a built-in one, between two projects), which is compared by <see cref="FromName"/>.
+    /// </summary>
+    public bool IsFromResolved { get; init; }
+
     /// <summary><c>libc</c>, <c>icu</c>, or <c>builtin</c>, in lower case.</summary>
     public string Provider { get; init; } = "libc";
 

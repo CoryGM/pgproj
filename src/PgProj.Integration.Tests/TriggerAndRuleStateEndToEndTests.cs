@@ -49,6 +49,89 @@ public sealed class TriggerAndRuleStateEndToEndTests
         }
     }
 
+    /// <summary>
+    /// G-382: PostgreSQL refuses to disable a view's trigger (42809), so <c>build</c> now refuses it, naming the statement, and <c>publish --execute</c> stops before it touches the database
+    /// instead of failing and rolling back.
+    /// </summary>
+    [TestMethod]
+    public async Task ATriggerStateOnAViewIsRefusedByBuildAndPublishBeforeTheDatabaseIsTouched()
+    {
+        var databaseName = await CreateDatabaseAsync("g382");
+        var projectDirectory = CreateProjectDirectory("g382");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+
+            WriteSchema(projectDirectory, """
+                CREATE TABLE public.t (id integer);
+                CREATE VIEW public.v AS SELECT id FROM public.t;
+                CREATE FUNCTION public.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+                CREATE TRIGGER trg INSTEAD OF INSERT ON public.v FOR EACH ROW EXECUTE FUNCTION public.f();
+                ALTER TABLE public.v DISABLE TRIGGER trg;
+                """);
+
+            var built = await RunAsync("build", "--project", projectFile);
+            Assert.AreEqual(1, built.ExitCode, built.Output);
+            StringAssert.Contains(built.Output, "ALTER TABLE public.v DISABLE TRIGGER trg: public.v is a view");
+            StringAssert.Contains(built.Output, ":5:1");
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(1, published.ExitCode, published.Output);
+            StringAssert.Contains(published.Output, "public.v is a view");
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_class WHERE relnamespace = 'public'::regnamespace"), "publish must stop before it creates anything");
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
+
+    /// <summary>
+    /// G-382: PostgreSQL refuses a view's rule state too (42809, "This operation is not supported for views"), which this test checks on the server first; so
+    /// <c>build</c> refuses <c>ALTER TABLE v DISABLE RULE r</c>, and <c>publish --execute</c> stops before it touches the database.
+    /// </summary>
+    [TestMethod]
+    public async Task ARuleStateOnAViewIsRefusedByBuildAndPublishBeforeTheDatabaseIsTouched()
+    {
+        var databaseName = await CreateDatabaseAsync("g382r");
+        var projectDirectory = CreateProjectDirectory("g382r");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            const string Objects = """
+                CREATE TABLE public.t (id integer);
+                CREATE VIEW public.v AS SELECT id FROM public.t;
+                CREATE RULE r AS ON INSERT TO public.v DO INSTEAD NOTHING;
+
+                """;
+
+            await ExecuteAsync(connectionString, Objects);
+            var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => ExecuteAsync(connectionString, "ALTER TABLE public.v DISABLE RULE r;"));
+            Assert.AreEqual("42809", refused.SqlState, refused.Message);
+            await ExecuteAsync(connectionString, "DROP VIEW public.v; DROP TABLE public.t;");
+
+            WriteSchema(projectDirectory, Objects + "ALTER TABLE public.v DISABLE RULE r;\n");
+
+            var built = await RunAsync("build", "--project", projectFile);
+            Assert.AreEqual(1, built.ExitCode, built.Output);
+            StringAssert.Contains(built.Output, "ALTER TABLE public.v DISABLE RULE r: public.v is a view");
+            StringAssert.Contains(built.Output, ":4:1");
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(1, published.ExitCode, published.Output);
+            StringAssert.Contains(published.Output, "public.v is a view");
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_class WHERE relnamespace = 'public'::regnamespace"), "publish must stop before it creates anything");
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
+
     [TestMethod]
     public async Task ADisabledTriggerAndRuleKeepTheirStateAreChangedInPlaceAndAreScaffolded()
     {

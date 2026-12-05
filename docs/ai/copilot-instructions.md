@@ -16,7 +16,8 @@ until you reach its end. A session resumed after an interruption, or continued f
 
 | Before you... | Read |
 |---|---|
-| change code that crosses projects, or the engine's public API | `copilot-architecture.md` |
+| change code that crosses projects, or the engine's public API; or look for where a concern lives | `copilot-architecture.md` (§4 is the file map) |
+| add an object kind, or new data on one | `copilot-semantic.md` (§5 the steps, §6 the pitfalls) and `copilot-tests.md` §7 |
 | change a command, an option, help text, or an error message | `copilot-cli.md` |
 | change what `publish` generates or how it runs | `copilot-deploy.md` |
 | change what `diff` compares or prints | `copilot-diff.md` |
@@ -253,7 +254,7 @@ Copilot should:
   default and the baseline the same way. See `DEVELOPING.md` §7.
 - Run a single test: `dotnet test --filter "FullyQualifiedName~ClassName.MethodName"` (tests use MSTest, not
   xUnit/NUnit).
-- Run the CLI from source: `dotnet run --project src/PgProj.Cli -- build --project ./pgproj.json` (swap `build`
+- Run the CLI from source: `dotnet run --project src/PgProj.Cli --framework net11.0 -- build --project ./pgproj.json` (swap `build`
   for `diff`/`publish`/`init` and their options).
 - Each `src/<Project>.Tests` project tests only `<Project>`; `PgProj.Integration.Tests` is the only one that
   talks to a real (containerized) PostgreSQL server, exercising the full publish/rollback/re-diff workflow.
@@ -261,6 +262,30 @@ Copilot should:
   (`PublicApi.txt`), and runs the examples of `docs/library.md`; `PgProj.Cli.Tests` tests the CLI as a shell
   (options, help, what it prints and exits with).
 - Output parity of the CLI with the build before the engine: `tools/engine-parity/parity.sh` (its header says how).
+
+---
+
+## 10. Definition of Done
+
+A change to pgproj's behavior (a gap) is done only when all of these hold. (Moved here from the maintainer's gap analysis on 2026-12-03.)
+
+1. `dotnet build` succeeds with 0 errors.
+2. `dotnet test` reports 0 failures, with Docker (PostgreSQL 18); and `tools/test-all-versions.sh` passes on 14 to 18 when the live loader or deployment SQL
+   changed (§9). The suite has been green throughout: any failure is a genuine regression, fixed, never deleted or ignored.
+3. Tests were added at every layer the change touches, as `copilot-tests.md` §7 says, including the phantom-diff tests in both directions for each new field.
+4. No public API shape, record signature, semantic meaning, diff output structure, CLI option, or `pgproj.json` field changed without explicit instruction
+   (§1 to §4). New data is added as `init` properties.
+5. Normalization covers every new field, in the same change (`copilot-semantic.md` §3).
+6. `pgproj init`'s scaffold covers the change, or the gap's issue says why it cannot (§1, "Live Database Loader / Scaffold").
+7. The TODO comment the change answers was removed.
+8. **User-facing documentation is current, in the same change:** the CLI help of each command it touches (description, options, examples; the root help when a
+   command is added), `docs/commands.md`, the notes in `docs/notes/` (the kind's or behavior's page, a new page listed in `docs/notes/README.md`,
+   `supported-objects.md` or `unmodeled-statements.md` when what is supported changes), the other documents that describe it (`documentation.md`,
+   `pgproj.json.md`, the option list in `copilot-cli.md`), and `CHANGELOG.md` (an `[Unreleased]` entry in user terms). Text the change makes false is found by
+   searching for it (`grep -rn "<old wording>" --include=*.md --include=*.cs .`), not from memory, and a help test is extended where one exists
+   (`copilot-docs.md`).
+
+The maintainer's rules add how a gap is recorded in its issues.
 
 ---
 

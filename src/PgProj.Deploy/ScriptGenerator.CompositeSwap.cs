@@ -13,9 +13,9 @@ public sealed partial class ScriptGenerator
     /// composite type, or a routine uses, that a typed table is of, or whose columns a swap cannot move, is refused, each with a
     /// <see cref="BlockedOperation"/> in <paramref name="blocked"/> naming why.
     /// </summary>
-    private static Dictionary<string, TypeSwap> FindCompositeSwaps(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph, List<SqlOperation> blocked)
+    private static Dictionary<string, TypeSwap> FindCompositeSwaps(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph, List<SqlOperation> blocked, ColumnTextCasts types)
     {
-        var swaps = new Dictionary<string, TypeSwap>(StringComparer.OrdinalIgnoreCase);
+        var swaps = new Dictionary<string, TypeSwap>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
             if (!IsAlterSafeCompositeChange(change)
@@ -26,7 +26,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            if (!TryCollectSwapColumns(change.NodeId, graph, out var columns, out var byTable, out var problem))
+            if (!TryCollectSwapColumns(change.NodeId, graph, types, out var columns, out var byTable, out var problem))
             {
                 blocked.Add(BlockedCompositeRetype(change, problem));
                 continue;
@@ -49,7 +49,16 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            swaps[change.NodeId] = new TypeSwap(change, columns, byTable, []);
+            // A field that moves between two composite types is rebuilt by name in turn (G-395); an array of them whose fields do not line up cannot be.
+            var problems = new List<string>();
+            var row = types.Row(oldType, newType, 0, problems);
+            if (problems.Count > 0)
+            {
+                blocked.Add(BlockedCompositeRetype(change, string.Join("; ", problems)));
+                continue;
+            }
+
+            swaps[change.NodeId] = new TypeSwap(change, columns, byTable, []) { Row = row };
         }
 
         return swaps;
@@ -60,7 +69,7 @@ public sealed partial class ScriptGenerator
     {
         var oldFields = oldType.CompositeFields.ToDictionary(static field => field.Name, StringComparer.Ordinal);
         return newType.CompositeFields.Any(field => oldFields.TryGetValue(field.Name, out var oldField)
-            && (!string.Equals(ComparableField(oldField), ComparableField(field), StringComparison.Ordinal) || !CollationNames.Same(oldField.CollationName, field.CollationName)));
+            && (!string.Equals(ComparableField(oldField), ComparableField(field), StringComparison.Ordinal) || !string.Equals(CollationNames.FieldComparable(oldField), CollationNames.FieldComparable(field), StringComparison.Ordinal)));
     }
 
     private static string ComparableField(CompositeTypeFieldDefinition field) => field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty;
@@ -87,6 +96,7 @@ public sealed partial class ScriptGenerator
             OldFieldNames = [.. swap.OldType.CompositeFields.Select(static field => field.Name)],
             NewFieldNames = [.. swap.NewType.CompositeFields.Select(static field => field.Name)],
             DestructiveReasons = CompositeSwapOperation.GetDestructiveReasons(swap.OldType, swap.NewType),
+            Row = swap.Row,
             Reason = $"The columns of {modified.NodeId} move to the new type, each field by name and through its text; a value that does not fit stops the publish.",
         };
 }

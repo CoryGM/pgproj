@@ -17,7 +17,7 @@ public sealed record class DropOperation : SqlOperation
             ProcedureDefinition procedure => $"DROP PROCEDURE {FormatQualifiedName(procedure.SchemaName, procedure.Name)}({procedure.ArgumentIdentitySql});",
             TriggerDefinition trigger => trigger.TableName is { Length: > 0 } triggerTable
                 ? $"DROP TRIGGER {QuoteIdentifier(trigger.Name)} ON {FormatQualifiedName(trigger.SchemaName, triggerTable)};"
-                : $"-- TODO: Cannot emit DROP TRIGGER for '{trigger.Key}' without its table.",
+                : $"-- TODO: Cannot emit DROP TRIGGER for '{DatabaseModel.ShownKey(trigger.Key)}' without its table.",
             TypeDefinition type when IsExtension(type) => $"DROP EXTENSION {QuoteIdentifier(type.Name)};",
             TypeDefinition type when IsDomain(type) => $"DROP DOMAIN {FormatQualifiedName(type.SchemaName, type.Name)};",
             TypeDefinition { IsBaseType: true } type => GenerateDropBaseType(type),

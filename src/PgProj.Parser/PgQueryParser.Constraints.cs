@@ -21,6 +21,8 @@ public sealed partial class PgQueryParser
             KeyColumns = ExtractIndexKeyColumns(element),
             IsUnique = TryGetDirectBooleanProperty(element, "unique", out var isUnique) && isUnique,
             NullsNotDistinct = TryGetDirectBooleanProperty(element, "nulls_not_distinct", out var indexNullsNotDistinct) && indexNullsNotDistinct,
+            // ON ONLY t: the RangeVar's inh is false, which pg_query leaves out (G-412).
+            IsOnly = TryGetDirectProperty(element, "relation", out var relation) && !(TryGetDirectBooleanProperty(relation, "inh", out var inherits) && inherits),
             KeyElements = ExtractIndexKeyElements(element, statementSql, statementOffset),
             IncludeColumns = ExtractIndexIncludeColumns(element),
             // The predicate is sliced from the statement as written; the renderer drops what it does not know (G-73). The tree is
@@ -369,7 +371,7 @@ public sealed partial class PgQueryParser
             || (TryGetDirectBooleanProperty(element, "is_enforced", out var enforcedValue) && enforcedValue);
 
         var exclusionAccessMethod = TryGetDirectStringProperty(element, "access_method");
-        var exclusionElements = ExtractExclusionElements(element);
+        var exclusionElements = ExtractExclusionElements(element, statementSql, statementOffset);
         var rawExclusionPredicateExpression = TryGetDirectProperty(element, "where_clause", out var whereClauseElement)
             ? ReadExpressionText(whereClauseElement)
             : null;
@@ -404,6 +406,7 @@ public sealed partial class PgQueryParser
             ExclusionAccessMethod = exclusionAccessMethod,
             ExclusionElements = exclusionElements,
             RawExclusionPredicateExpression = rawExclusionPredicateExpression,
+            ExclusionPredicateAst = rawExclusionPredicateExpression is null ? null : whereClauseElement.GetRawText(),
             IsNoInherit = TryGetDirectBooleanProperty(element, "is_no_inherit", out var isNoInherit) && isNoInherit,
             // The WITH (...) of a key or exclusion constraint's index, each option as written (G-195).
             IndexStorageOptions = ExtractStorageOptions(element, statementSql, statementOffset),
@@ -454,7 +457,7 @@ public sealed partial class PgQueryParser
         {
             if (nodes[i] is ConstraintNode constraint && IsKey(constraint))
             {
-                var tableKey = $"{constraint.SchemaName}.{constraint.TableName}";
+                var tableKey = SqlIdentifiers.JoinKey(constraint.SchemaName ?? string.Empty, constraint.TableName!);
                 if (!keyIndexesByTable.TryGetValue(tableKey, out var indexes))
                 {
                     indexes = [];
@@ -555,7 +558,7 @@ public sealed partial class PgQueryParser
         }
     }
 
-    private static IReadOnlyList<ConstraintExclusionElementNode> ExtractExclusionElements(JsonElement element)
+    private static IReadOnlyList<ConstraintExclusionElementNode> ExtractExclusionElements(JsonElement element, string statementSql, int statementOffset)
     {
         if (!TryGetDirectProperty(element, "exclusions", out var exclusionsElement) || exclusionsElement.ValueKind != JsonValueKind.Array)
         {
@@ -595,7 +598,23 @@ public sealed partial class PgQueryParser
 
             var operatorName = ExtractQualifiedOperatorName(items[1]);
 
-            results.Add(new ConstraintExclusionElementNode(name, rawExpression, operatorName) { ExpressionAst = expressionAst });
+            // G-354: the element is an index key, with a key's collation, operator class and ordering; they were not read, so not deployed or compared.
+            var ordering = TryGetDirectStringProperty(indexElem, "ordering");
+            var nullsOrdering = TryGetDirectStringProperty(indexElem, "nulls_ordering");
+            results.Add(new ConstraintExclusionElementNode(name, rawExpression, operatorName)
+            {
+                ExpressionAst = expressionAst,
+                CollationName = TryGetQualifiedNameFromDirectProperty(indexElem, "collation"),
+                OperatorClassName = TryGetQualifiedNameFromDirectProperty(indexElem, "opclass"),
+                OperatorClassOptions = ExtractOperatorClassOptions(indexElem, statementSql, statementOffset),
+                IsDescending = string.Equals(ordering, "SORTBY_DESC", StringComparison.Ordinal),
+                NullsFirst = nullsOrdering switch
+                {
+                    "SORTBY_NULLS_FIRST" => true,
+                    "SORTBY_NULLS_LAST" => false,
+                    _ => null,
+                },
+            });
         }
 
         return results;
@@ -620,7 +639,7 @@ public sealed partial class PgQueryParser
             }
         }
 
-        return string.Join(".", parts);
+        return SqlIdentifiers.JoinKey(parts);
     }
 
     private static string? TryGetConstraintType(JsonElement element)

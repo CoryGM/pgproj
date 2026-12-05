@@ -128,7 +128,8 @@ public static class ColumnTypeWidening
 
     private static string BaseType(string? dataType)
     {
-        var name = (dataType ?? string.Empty).Trim().ToLowerInvariant();
+        // Case kept (G-362): the parser has folded an unquoted name, so "Int4" is a type of that name, not the built-in.
+        var name = (dataType ?? string.Empty).Trim();
         if (name.StartsWith("pg_catalog.", StringComparison.Ordinal))
         {
             name = name["pg_catalog.".Length..];

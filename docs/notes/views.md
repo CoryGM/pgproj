@@ -30,8 +30,10 @@ project) loses its defaults.
 **Indexes.** A materialized view can have indexes (`CREATE [UNIQUE] INDEX ... ON schema.mv (...)`, with expressions and a `WHERE` predicate). They are
 created after the view, compared, changed, and removed like a table's, and `init` writes them into the view's file.
 
-- A change that drops the view and creates it again also drops its indexes and creates them again after it, in the same publish, so the unique index
-  `REFRESH MATERIALIZED VIEW CONCURRENTLY` needs is still there. A change to only the view's comment keeps the view and its indexes.
+- A change that drops the view and creates it again, its own or a change to a column it reads ([dependent objects](dependent-objects.md)), also drops
+  its indexes and extended statistics and creates them again after it, with their comments and owners, in the same publish, so the unique index
+  `REFRESH MATERIALIZED VIEW CONCURRENTLY` needs is still there. A change to only the view's comment, column comments, storage parameters, tablespace,
+  or access method keeps the view, its indexes, and its statistics.
 - The view's output columns are not modeled, so an index's column names are not checked against the view's query.
 
 **Storage.** Storage parameters (`WITH (fillfactor = 50)`) and `WITH NO DATA` are deployed as written.
@@ -63,13 +65,24 @@ compare PostgreSQL's rendering of the two.
 | An index's expression key | a temporary copy of the live table, one temporary index per expression | each literal typed by what it is compared with: `(c = 'r')` on an enum column is stored as `(c = 'r'::color)` |
 | A `CHECK` constraint's expression | a temporary copy of the live table | typed literals, `IN` lists as `= ANY (ARRAY[...])`, a domain column cast to its base type |
 | A domain's own `CHECK` | the live domain, as a scratch `NOT VALID` constraint | added casts: `length(VALUE)` on a `varchar` domain is stored as `length((VALUE)::text)` |
+| A partition key written as an expression | a temporary copy of the live table | its own parentheses and casts: `((lower(name)))` is stored as `lower(name)`, `date_trunc('month', ts)` as `date_trunc('month'::text, ts)` |
+| An exclusion constraint's `WHERE` and element expressions | a temporary copy of the live table | typed literals, `IN` lists as `= ANY (ARRAY[...])`, `SIMILAR TO` as `~ similar_to_escape(...)`, `lower(code)` on a `char` column as `lower((code)::text)`, `-1.5` as `'-1.5'::numeric` |
+| A routine parameter's `DEFAULT` | a temporary function with the routine's arguments | casts and parentheses: `to_tsvector('app.cfg', 'a')` is stored as `to_tsvector('app.cfg'::regconfig, 'a'::text)` |
+| A publication's row filter | a scratch copy of the live table, in a scratch publication | each literal typed by its column: `flag = 'Y'` on a `char(1)` column is stored as `flag = 'Y'::bpchar`, a `date` as `'2024-01-01'::date` |
+| An extended statistics object's expressions | a temporary copy of the live table | `lower(code)` on a `char` column is stored as `lower((code)::text)`, `-1.5` as `'-1.5'::numeric` |
+
+An index key written with a `COLLATE` around it is compared as PostgreSQL stores it, which takes the `COLLATE` out as the key's collation:
+`(name COLLATE "und-x-icu")` is the column `name` with that collation, and `(lower(name) COLLATE "C")` is the expression `lower(name)` with the collation
+`C`. Another collation is still a change, and the index is deployed as you wrote it.
 
 So a definition written differently from how PostgreSQL prints it is not a change, and a materialized view isn't rebuilt on every publish. A default
 written with a cast (`'{}'::text[]`, `'new'::my_enum`), which is how `pgproj init` writes defaults, builds without diagnostics.
 
 This needs the default `TEMPORARY` privilege on the database. Without it, or for a view whose new body can't be created against the database as it is
 (it uses a table this publish adds), the definition is compared by its text instead, which can show an unchanged one as modified. A domain the
-connecting role does not own is compared by its text.
+connecting role does not own is compared by its text. A publication cannot hold a temporary table, so a row filter's copy is an ordinary table in the live
+table's schema, which no other session sees and which is never committed: it needs the right to create a table in that schema and a publication in the
+database, and without them the filter is compared by its parsed form.
 
 **Partitions.** The primary, unique, and foreign keys, `CHECK` constraints, and indexes PostgreSQL copies from a partitioned table onto each partition
 belong to the parent's declaration, so they are not read as the partition's own, and `pgproj init` does not scaffold them into the partition's file.

@@ -11,5 +11,5 @@ internal static class BaseTypeSupport
     public static bool IsShellEdge(DatabaseModel model, ISemanticNode node, string reference)
         => node is FunctionDefinition function
             && model.Types.TryGetValue(reference, out var type)
-            && type.BaseTypeOptions?.Functions.Values.Contains($"{function.SchemaName ?? "public"}.{function.Name}", StringComparer.Ordinal) == true;
+            && type.BaseTypeOptions?.Functions.Values.Contains(PgProj.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name), StringComparer.Ordinal) == true;
 }

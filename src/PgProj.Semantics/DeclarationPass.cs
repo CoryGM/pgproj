@@ -487,6 +487,7 @@ internal sealed class DeclarationPass
         {
             SchemaName = node.SchemaName,
             DeclarationNode = node,
+            FromName = node.FromName,
             Provider = node.Provider,
             Locale = node.Locale,
             LcCollate = node.LcCollate,
@@ -517,7 +518,7 @@ internal sealed class DeclarationPass
             .Concat(new[] { "stype", "mstype" }.Where(node.Options.ContainsKey).Select(option => node.Options[option]))
             .Select(WithoutArray)
             .Where(static type => !string.IsNullOrWhiteSpace(type))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return new AggregateDefinition(AggregateOptions.CreateKey(node.SchemaName, name, node.Arguments), name)
         {
@@ -529,7 +530,7 @@ internal sealed class DeclarationPass
             DirectArgumentCount = node.DirectArgumentCount,
             Options = node.Options,
             NormalizedOptions = AggregateOptions.Normalize(node.DirectArgumentCount, node.Options),
-            ReferencedFunctions = [.. AggregateOptions.FunctionOptions.Where(node.Options.ContainsKey).Select(option => node.Options[option]).Distinct(StringComparer.OrdinalIgnoreCase)],
+            ReferencedFunctions = [.. AggregateOptions.FunctionOptions.Where(node.Options.ContainsKey).Select(option => node.Options[option]).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)],
             ReferencedTypes = [.. types],
         };
     }
@@ -630,7 +631,7 @@ internal sealed class DeclarationPass
             Schemas = node.Schemas,
             Options = node.Options,
             NormalizedOptions = PublicationOptions.Normalize(node.Options),
-            ReferencedTables = [.. node.Tables.Select(static table => DatabaseModel.CreateKey(table.SchemaName, table.TableName)).Distinct(StringComparer.OrdinalIgnoreCase)],
+            ReferencedTables = [.. node.Tables.Select(static table => DatabaseModel.CreateKey(table.SchemaName, table.TableName)).Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)],
         };
     }
 
@@ -728,7 +729,17 @@ internal sealed class DeclarationPass
 
         foreach (var domainNode in tree.Domains)
         {
-            AddDefinition(types, CreateTypeDefinition(domainNode.SchemaName, domainNode.Name ?? "unknown_domain", "domain") with { Location = Place(tree, domainNode) }, diagnostics);
+            // The base type is known from the start (DeepTypeStructurePass fills in the rest of the domain, the base type again): the passes before it match an
+            // operator used on a domain's value through its base type (G-407).
+            AddDefinition(
+                types,
+                CreateTypeDefinition(domainNode.SchemaName, domainNode.Name ?? "unknown_domain", "domain") with
+                {
+                    Location = Place(tree, domainNode),
+                    DomainBaseType = domainNode.BaseType,
+                    DomainBaseTypeArrayDimensions = domainNode.BaseTypeArrayDimensions,
+                },
+                diagnostics);
         }
 
         foreach (var extensionNode in tree.Extensions)
@@ -999,6 +1010,7 @@ internal sealed class DeclarationPass
             KeyColumns = indexNode.KeyColumns,
             IsUnique = indexNode.IsUnique,
             NullsNotDistinct = indexNode.NullsNotDistinct,
+            IsOnly = indexNode.IsOnly,
             KeyElements = indexNode.KeyElements
                 .Select(static element => new IndexKeyElementDefinition(
                     element.Name,
@@ -1030,11 +1042,11 @@ internal sealed class DeclarationPass
 
         if (options is not null && options.TryGetValue("owned_by", out var ownedBy) && !string.IsNullOrWhiteSpace(ownedBy))
         {
-            var separatorIndex = ownedBy.LastIndexOf('.');
-            if (separatorIndex >= 0)
+            // The table as the parser wrote it, a name with a dot in it quoted (G-376), and the column's own name.
+            if (PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(ownedBy, out var table, out var column))
             {
-                ownedByTable = ownedBy[..separatorIndex];
-                ownedByColumn = ownedBy[(separatorIndex + 1)..];
+                ownedByTable = table;
+                ownedByColumn = column;
             }
         }
 
@@ -1148,7 +1160,7 @@ internal sealed class DeclarationPass
         if (definitions.ContainsKey(definition.Key))
         {
             // The second definition is the one named (G-309e): the first is not a mistake on its own.
-            diagnostics.Add(SemanticDiagnostics.Error($"Duplicate {definition.Kind} definition '{definition.Key}'.", definition.Location, nameof(DeclarationPass)));
+            diagnostics.Add(SemanticDiagnostics.Error($"Duplicate {definition.Kind} definition '{DatabaseModel.ShownKey(definition.Key)}'.", definition.Location, nameof(DeclarationPass)));
             return;
         }
 

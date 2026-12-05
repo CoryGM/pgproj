@@ -22,6 +22,13 @@ public sealed record class OperationBatch
 
     public IReadOnlyList<string> PostDeploymentScripts { get; init; } = [];
 
+    /// <summary>
+    /// The search path the script's statements run under, which <see cref="ScriptWriter"/> puts back after the statements of an element of
+    /// <c>CREATE SCHEMA</c> (<see cref="SqlOperation.SchemaElementOf"/>, G-415): the project's <c>searchPath</c>, or a tenant's. Null when the script sets
+    /// none: the path is then <c>public</c> to <c>build</c>, and <c>RESET search_path</c> gives the session its own back.
+    /// </summary>
+    public IReadOnlyList<string>? SessionSearchPath { get; init; }
+
     public OperationBatch MergePreDeploymentScript(string script)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(script);
@@ -106,7 +113,7 @@ public sealed record class OperationBatch
         // The types and routines this script creates that the database did not have, as a revoked default names them: neither dropped first, nor renamed out of
         // the way (G-191, G-119), nor replaced in place (G-337, G-338).
         var replacedIds = Operations
-            .Where(static operation => operation is DropOperation { NodeKind: ChangeNodeKind.Type or ChangeNodeKind.Function or ChangeNodeKind.Procedure } or EnumSwapRenameOperation)
+            .Where(static operation => operation is DropOperation { NodeKind: ChangeNodeKind.Type or ChangeNodeKind.Function or ChangeNodeKind.Procedure or ChangeNodeKind.Aggregate } or EnumSwapRenameOperation)
             .Select(static operation => operation.NodeId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var newObjectKeys = Operations
@@ -115,8 +122,10 @@ public sealed record class OperationBatch
             .Select(static create => create.Node switch
             {
                 TypeDefinition => $"type:{create.NodeId}",
-                FunctionDefinition function => $"function:{DatabaseModel.CreateKey(function.SchemaName, GrantExpansion.RoutineObjectName(function))}",
-                ProcedureDefinition procedure => $"procedure:{DatabaseModel.CreateKey(procedure.SchemaName, GrantExpansion.RoutineObjectName(procedure))}",
+                FunctionDefinition function => $"function:{DatabaseModel.QualifyKey(function.SchemaName, GrantExpansion.RoutineObjectName(function))}",
+                ProcedureDefinition procedure => $"procedure:{DatabaseModel.QualifyKey(procedure.SchemaName, GrantExpansion.RoutineObjectName(procedure))}",
+                // An aggregate is granted as a function (G-369).
+                AggregateDefinition aggregate => $"function:{DatabaseModel.QualifyKey(aggregate.SchemaName, GrantExpansion.RoutineObjectName(aggregate))}",
                 _ => null,
             })
             .OfType<string>()

@@ -212,7 +212,7 @@ public static class ConstraintNameAssigner
     }
 
     private static string NormalizeSchema(string? schemaName)
-        => string.IsNullOrWhiteSpace(schemaName) ? DefaultSchema : schemaName.Trim();
+        => string.IsNullOrEmpty(schemaName) ? DefaultSchema : schemaName;
 
     private static string Describe(string? constraintType)
         => constraintType?.Trim().ToUpperInvariant() switch

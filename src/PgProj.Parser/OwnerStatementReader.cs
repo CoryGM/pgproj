@@ -198,7 +198,7 @@ internal static class OwnerStatementReader
         }
 
         var arrayBounds = typeName.TryGetProperty("arrayBounds", out var bounds) && bounds.ValueKind == JsonValueKind.Array ? bounds.GetArrayLength() : 0;
-        var text = parts.Schema is null ? parts.Name : $"{parts.Schema}.{parts.Name}";
+        var text = parts.Schema is null ? SqlIdentifiers.KeyPart(parts.Name) : SqlIdentifiers.JoinKey(parts.Schema, parts.Name);
         return text + string.Concat(Enumerable.Repeat("[]", arrayBounds));
     }
 

@@ -26,7 +26,12 @@ internal sealed class DeepDependencyPass
             .Select(index => MapIndex(index, diagnostics))
             .ToDictionary(static definition => definition.Key, PgProj.Parser.SqlIdentifiers.NameComparer);
         var constraints = model.Constraints.Values
-            .Select(constraint => MapConstraint(constraint, diagnostics))
+            .Select(constraint =>
+            {
+                // A constraint written in an element of CREATE SCHEMA s finds its names in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(constraint);
+                return MapConstraint(constraint, diagnostics);
+            })
             .ToDictionary(static definition => definition.Key, PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return model with
@@ -124,9 +129,13 @@ internal sealed class DeepDependencyPass
         var merged = (ConstraintDefinition)MergeDependencies(constraint, info);
         return merged with
         {
-            ReferencedOperators = OperatorReferences.Merge(merged.ReferencedOperators, OperatorReferences.Resolve(_model, ExpressionAstReader.Collect(constraint.DeclarationNode?.CheckExpressionAst).Operators, constraint.SchemaName)),
+            ReferencedOperators = OperatorReferences.Merge(merged.ReferencedOperators, OperatorReferences.Resolve(_model, ExpressionAstReader.Collect(constraint.DeclarationNode?.CheckExpressionAst).OperatorUses, constraint.SchemaName, OperandScope.ForTable(TableOf(constraint)))),
         };
     }
+
+    /// <summary>The table a constraint is on, so its columns' types are known to the operators its <c>CHECK</c> uses (G-407).</summary>
+    private TableDefinition? TableOf(ConstraintDefinition constraint)
+        => constraint.TableName is { Length: > 0 } tableName && _model.TryGetTable(DatabaseModel.CreateKey(constraint.SchemaName, tableName), out var table) ? table : null;
 
     private void ExtractFromExpression(
         ExpressionNode node,
@@ -314,7 +323,7 @@ internal sealed class DeepDependencyPass
         => current
             .Concat(additional)
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
     private static void AddDiagnostic(List<SemanticDiagnostic> diagnostics, string message, string source, SemanticLocation? location = null)

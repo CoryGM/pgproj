@@ -26,7 +26,7 @@ public enum PublishStatus
     /// </summary>
     Refused,
 
-    /// <summary>A database could not be connected to: <see cref="PublishResult.Message"/> is what the driver said.</summary>
+    /// <summary>A database could not be connected to: <see cref="PublishResult.Message"/> is what the driver said. Also a source database (<see cref="PublishRequest.SourceConnectionString"/>) that changed while it was read (G-413): the message says to run it again.</summary>
     ConnectionFailed,
 
     /// <summary>
@@ -34,6 +34,12 @@ public enum PublishStatus
     /// committed; the failing transaction was rolled back.
     /// </summary>
     ExecutionFailed,
+
+    /// <summary>
+    /// Reading a database waited out the lock timeout (<see cref="PublishRequest.LockTimeout"/>) behind a table another session holds (G-399): nothing was
+    /// planned or run. <see cref="PublishResult.Message"/> names the tables; running it again once the lock is released, or with a longer timeout, can succeed.
+    /// </summary>
+    Locked,
 }
 
 /// <summary>What a warning or a refusal is about (G-309c).</summary>
@@ -101,6 +107,12 @@ public enum PublishNoticeKind
     /// type's or domain's <c>USAGE</c> given back because the project does not revoke it. A warning.
     /// </summary>
     PublicGrant,
+
+    /// <summary>
+    /// Objects compared without the server's rendering, because another session held a lock on their table for longer than the rendering waits (G-358): they
+    /// can read as changed when they are not. A warning.
+    /// </summary>
+    RenderingLockWait,
 }
 
 /// <summary>One thing a warning or refusal names (G-316): an object of the model, a role, a tablespace, a feature, or a statement, so a shell can go to it.</summary>

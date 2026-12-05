@@ -15,7 +15,12 @@ internal sealed class ViewSemanticPass
         _diagnostics = [];
 
         var views = model.Views.Values
-            .Select(view => BindView(view, model))
+            .Select(view =>
+            {
+                // A view written as an element of CREATE SCHEMA s finds its names in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(view);
+                return BindView(view, model);
+            })
             .ToDictionary(static definition => definition.Key, PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return model with

@@ -32,6 +32,7 @@ public sealed partial class ScriptGenerator
         IEnumerable<ModifiedChange> modifiedChanges,
         IReadOnlySet<string> droppedRoutines,
         DependencyGraph graph,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
         IEnumerable<KeyValuePair<string, IReadOnlySet<string>>>? swappedColumns = null)
     {
         // The columns an enum type's swap moves (G-191) are retyped as surely as a table alter's, and what uses them is in the way the same.
@@ -55,14 +56,17 @@ public sealed partial class ScriptGenerator
                 ? already.Concat(columns).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer)
                 : columns;
         }
+        // The columns each table's alter drops or drops and adds again (a changed generated expression): a generated column among them is out of the way.
+        var removedColumns = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var modified in modifiedChanges)
         {
             if (modified.OldNode is TableDefinition oldTable && modified.NewNode is TableDefinition newTable
-                && ColumnsChangedUnderDependents(oldTable, newTable) is { Count: > 0 } columns)
+                && ColumnsChangedUnderDependents(oldTable, newTable, ColumnCollationChanges.Of(recollatedColumns, newTable)) is { Count: > 0 } columns)
             {
                 changedColumns[modified.NodeId] = changedColumns.TryGetValue(modified.NodeId, out var swappedHere)
                     ? swappedHere.Concat(columns).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer)
                     : columns;
+                removedColumns[modified.NodeId] = ColumnsDroppedOrRegenerated(oldTable, newTable);
             }
         }
 
@@ -71,8 +75,8 @@ public sealed partial class ScriptGenerator
             return DependentRebuilds.None;
         }
 
-        var reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var reasons = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var kinds = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var pending = new Queue<(string Key, string Kind)>();
         void Add(LiveDependency dependency, string reason)
         {
@@ -109,10 +113,12 @@ public sealed partial class ScriptGenerator
             if (changedColumns.TryGetValue(dependency.ReferencedKey, out var columns)
                 && (dependency.ReferencedColumn is null || columns.Contains(dependency.ReferencedColumn)))
             {
-                // A generated column the same alter drops or regenerates is out of the way already.
+                // A generated column the same alter drops or regenerates is out of the way already. One it only retypes is not (G-401): it is still there when
+                // its column changes, and PostgreSQL refuses that change (0A000) as it does when the generated column keeps its type.
                 if (dependency.DependentKind == "generated column"
-                    && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.OrdinalIgnoreCase)
-                    && columns.Contains(dependency.DependentKey[(dependency.ReferencedKey.Length + 1)..]))
+                    && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.Ordinal)
+                    && removedColumns.TryGetValue(dependency.ReferencedKey, out var removed)
+                    && removed.Contains(dependency.DependentKey[(dependency.ReferencedKey.Length + 1)..]))
                 {
                     continue;
                 }
@@ -160,11 +166,21 @@ public sealed partial class ScriptGenerator
             || ViewColumnRenames.Plan(oldColumns, newColumns) is not null;
 
     /// <summary>
-    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, retypes, or drops and adds (a changed
-    /// generated expression): the changes PostgreSQL refuses while a view uses the column. Matches the statements
-    /// <see cref="AlterOperation"/> emits, including explicit renames.
+    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, retypes (or gives another collation, G-356:
+    /// <paramref name="recollatedColumns"/>, by their names in the project), or drops and adds (a changed generated expression): the changes
+    /// PostgreSQL refuses while a view uses the column. Matches the statements <see cref="AlterOperation"/> emits, including explicit renames.
     /// </summary>
-    public static IReadOnlySet<string> ColumnsChangedUnderDependents(TableDefinition oldTable, TableDefinition newTable)
+    public static IReadOnlySet<string> ColumnsChangedUnderDependents(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string>? recollatedColumns = null)
+        => ColumnChanges(oldTable, newTable, recollatedColumns ?? ColumnCollationChanges.Empty).Changed;
+
+    /// <summary>
+    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, or drops and adds again (a changed generated expression):
+    /// a generated column among them is gone when its columns change, so it is not in their way. One only retyped is still there, and is (G-401).
+    /// </summary>
+    private static IReadOnlySet<string> ColumnsDroppedOrRegenerated(TableDefinition oldTable, TableDefinition newTable)
+        => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).Removed;
+
+    private static (IReadOnlySet<string> Changed, IReadOnlySet<string> Removed) ColumnChanges(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
     {
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
         var newColumns = newTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -184,25 +200,33 @@ public sealed partial class ScriptGenerator
         }
 
         var changed = new HashSet<string>(StringComparer.Ordinal);
+        var removed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var oldColumn in oldTable.Columns)
         {
             if (!counterparts.TryGetValue(oldColumn.Name, out var newColumn))
             {
                 changed.Add(oldColumn.Name);
+                removed.Add(oldColumn.Name);
                 continue;
             }
 
             var (oldGenerated, newGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(oldColumn, newColumn);
             var expressionChanged = oldColumn.IsGenerated && newColumn.IsGenerated
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
+            if (expressionChanged)
+            {
+                removed.Add(oldColumn.Name);
+            }
+
             if (expressionChanged
-                || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.OrdinalIgnoreCase))
+                || recollatedColumns.Contains(newColumn.Name)
+                || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal))
             {
                 changed.Add(oldColumn.Name);
             }
         }
 
-        return changed;
+        return (changed, removed);
     }
 
     /// <summary>The script\'s refusal for a dependent the project doesn\'t have, which publish reports and will not run (G-103).</summary>
@@ -212,7 +236,7 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static Dictionary<string, IReadOnlyList<string>> FindChangedObjectsInUse(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
     {
-        var inUse = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        var inUse = new Dictionary<string, IReadOnlyList<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges.Where(static change => (change.NewNode is CollationDefinition or TextSearchDictionaryDefinition or TextSearchConfigurationDefinition or TypeDefinition { EnumLabels.Count: > 0 } or TypeDefinition { IsBaseType: true } or TableDefinition or ForeignServerDefinition || IsDomainCollationChange(change))
                      && IsDropAndRecreateObject(change)))
         {
@@ -227,10 +251,23 @@ public sealed partial class ScriptGenerator
                     TableDefinition table => !IsCarriedWithForeignTable(node.SemanticNode, table),
                     // A server dropped and created again (G-132) takes its user mappings with it; a foreign table on it refuses the change (G-133).
                     ForeignServerDefinition => node.SemanticNode is TableDefinition,
-                    _ => change.NewNode is not TypeDefinition || node.SemanticNode is TableDefinition or ColumnDefinition or TypeDefinition,
+                    // The object's own owner and grants are not users: they are put back after it is created again (G-378).
+                    _ => change.NewNode is not TypeDefinition
+                        ? node.SemanticNode is not (GrantDefinition or OwnerDefinition)
+                        : node.SemanticNode is TableDefinition or ColumnDefinition or TypeDefinition,
                 })
                 .Select(static node => node.NodeId)
-                .Order(StringComparer.OrdinalIgnoreCase)
+                // A database table the project keeps whose column's default names an enum uses it too, though the graph has no edge for it: PostgreSQL will not drop the
+                // type under the default, so the type is rebuilt and the default moved to the new one (G-392).
+                .Concat(change.NewNode is TypeDefinition { IsEnum: true }
+                    ? graph.ReplacedTables.Values
+                        .Where(table => graph.IsTargetNode(table.Key) && table.Columns.Any(column => !column.IsGenerated
+                            && !string.IsNullOrWhiteSpace(column.RawDefaultExpression)
+                            && column.ReferencedTypes.Contains(change.NodeId, PgProj.Parser.SqlIdentifiers.NameComparer)))
+                        .Select(static table => table.Key)
+                    : [])
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                .OrderBy(static id => DatabaseModel.ShownKey(id), StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             if (users.Length > 0)
             {
@@ -246,8 +283,8 @@ public sealed partial class ScriptGenerator
         => node switch
         {
             ColumnDefinition or GrantDefinition or OwnerDefinition => true,
-            ConstraintDefinition constraint => string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName ?? string.Empty), table.Key, StringComparison.OrdinalIgnoreCase),
-            TriggerDefinition trigger => string.Equals(DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName ?? string.Empty), table.Key, StringComparison.OrdinalIgnoreCase),
+            ConstraintDefinition constraint => string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName ?? string.Empty), table.Key, StringComparison.Ordinal),
+            TriggerDefinition trigger => string.Equals(DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName ?? string.Empty), table.Key, StringComparison.Ordinal),
             StatisticsDefinition => true,
             _ => false,
         };
@@ -255,16 +292,19 @@ public sealed partial class ScriptGenerator
     /// <summary>True when <paramref name="node"/> is one of the functions <paramref name="baseType"/> names (G-267): its input, output, or another support function.</summary>
     internal static bool IsOwnSupportFunction(ISemanticNode node, TypeDefinition baseType)
         => node is FunctionDefinition function
-            && baseType.BaseTypeOptions?.Functions.Values.Contains($"{function.SchemaName ?? "public"}.{function.Name}", StringComparer.Ordinal) == true;
+            && baseType.BaseTypeOptions?.Functions.Values.Contains(PgProj.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name), StringComparer.Ordinal) == true;
 
-    /// <summary>A domain whose collation changed (G-196): PostgreSQL has no <c>ALTER DOMAIN ... COLLATE</c>, so it is dropped and created again.</summary>
+    /// <summary>
+    /// A domain whose collation changed (G-196): PostgreSQL has no <c>ALTER DOMAIN ... COLLATE</c>, so it is dropped and created again. Read from the diff's
+    /// finding, which resolves both names in their models (G-355), so the two never disagree.
+    /// </summary>
     private static bool IsDomainCollationChange(ModifiedChange change)
-        => change.OldNode is TypeDefinition { DomainBaseType: not null } oldType && change.NewNode is TypeDefinition { DomainBaseType: not null } newType
-            && !CollationNames.Same(oldType.DomainCollationName, newType.DomainCollationName);
+        => change.OldNode is TypeDefinition { DomainBaseType: not null } && change.NewNode is TypeDefinition { DomainBaseType: not null }
+            && change.Details.Any(static detail => detail.PropertyName == nameof(TypeDefinition.DomainCollationName));
 
     private static SqlOperation BlockedChangedObject(ModifiedChange change, IReadOnlyList<string> users, string? swapRefusal = null)
     {
-        var userList = string.Join(", ", users.Take(5)) + (users.Count > 5 ? $" and {users.Count - 5} more" : string.Empty);
+        var userList = string.Join(", ", users.Take(5).Select(DatabaseModel.ShownKey)) + (users.Count > 5 ? $" and {users.Count - 5} more" : string.Empty);
         if (IsDomainCollationChange(change))
         {
             return new BlockedOperation
@@ -362,7 +402,7 @@ public sealed partial class ScriptGenerator
                 // table; that is left to the user (the approved plan, decision 2).
                 ? $"The generated column {key} is in the way because {reason}. PostgreSQL cannot change it in place, so pgproj does not "
                     + "drop and re-add it. Remove the generated column in one publish, make this change, and add it back in the next."
-                : $"The {kind} {key} must be dropped and recreated because {reason}, but it is not in this project, so pgproj cannot recreate it. "
+                : $"The {kind} {DatabaseModel.ShownKey(key)} must be dropped and recreated because {reason}, but it is not in this project, so pgproj cannot recreate it. "
                     + "Add it to the project (or to its \"schemas\"), or drop it first.",
         };
 
@@ -374,13 +414,13 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static bool TryDetachAndReattach(string key, string kind, string reason, DependencyGraph graph, List<SqlOperation> detaches, List<SqlOperation> reattaches)
     {
-        var separator = key.LastIndexOf('.');
-        if (separator <= 0 || !graph.IsTargetNode(key[..separator]) || !graph.Nodes.TryGetValue(key[..separator], out var owner))
+        // The column's or the constraint's name is the key's last part, quoted there when it has a dot in it (G-376).
+        if (!PgProj.Parser.SqlIdentifiers.TrySplitLastKeyPart(key, out var ownerKey, out var name)
+            || ownerKey.Length == 0 || !graph.IsTargetNode(ownerKey) || !graph.Nodes.TryGetValue(ownerKey, out var owner))
         {
             return false;
         }
 
-        var name = key[(separator + 1)..];
         if (kind == "default" && owner.SemanticNode is TableDefinition table)
         {
             var qualified = QuoteQualified(table.SchemaName, table.Name);
@@ -426,6 +466,168 @@ public sealed partial class ScriptGenerator
     }
 
     /// <summary>
+    /// The foreign keys that reference a primary key, unique constraint, or unique index this publish drops to create again (<paramref name="isDropped"/>), each
+    /// made a rebuild of its own (G-368): PostgreSQL refuses to drop a key a foreign key uses (2BP01), so the foreign key is dropped before it and added again
+    /// after it, from the project, with every option and its comment. A foreign key found only through the live model (one whose new definition references
+    /// another key) gets the edge that puts its drop first. True when an edge was added, so the order must be computed again.
+    /// </summary>
+    private static bool AddReferencingForeignKeyRebuilds(
+        DependencyGraph graph,
+        Dictionary<string, ModifiedChange> modifiedByNodeId,
+        IReadOnlyDictionary<string, AddedChange> addedByNodeId,
+        IReadOnlyDictionary<string, RemovedChange> removedByNodeId,
+        HashSet<string> forcedRebuilds,
+        Dictionary<string, string> reasons,
+        Func<ModifiedChange, bool> isDropped)
+    {
+        var edgeAdded = false;
+        foreach (var key in modifiedByNodeId.Values.Where(change => IsReferenceableKey(change.OldNode) && isDropped(change)).ToArray())
+        {
+            var foreignKeyIds = graph.GetDependents(key.NodeId).Select(static node => node.NodeId)
+                .Concat(graph.GetRetiredDependents(key.NodeId))
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                .Where(id => graph.Nodes.TryGetValue(id, out var node) && IsForeignKey(node.SemanticNode))
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            foreach (var foreignKeyId in foreignKeyIds)
+            {
+                // One the project adds is created after the key already; one it removes is dropped before it by the live model's edge.
+                if (!graph.IsTargetNode(foreignKeyId) || addedByNodeId.ContainsKey(foreignKeyId) || removedByNodeId.ContainsKey(foreignKeyId))
+                {
+                    continue;
+                }
+
+                if (!graph.GetDependencies(foreignKeyId).Any(node => string.Equals(node.NodeId, key.NodeId, StringComparison.Ordinal))
+                    && !Reaches(graph, key.NodeId, foreignKeyId))
+                {
+                    graph.AddEdge(foreignKeyId, key.NodeId);
+                    edgeAdded = true;
+                }
+
+                if (modifiedByNodeId.TryGetValue(foreignKeyId, out var foreignKeyChange) && isDropped(foreignKeyChange))
+                {
+                    continue;
+                }
+
+                forcedRebuilds.Add(foreignKeyId);
+                reasons[foreignKeyId] = $"it references {key.NodeId}, which is dropped and created again, and PostgreSQL refuses to drop a key that a foreign key uses";
+                if (!modifiedByNodeId.ContainsKey(foreignKeyId))
+                {
+                    var foreignKey = graph.Nodes[foreignKeyId].SemanticNode;
+                    modifiedByNodeId[foreignKeyId] = new ModifiedChange
+                    {
+                        NodeId = foreignKeyId,
+                        NodeKind = ChangeRecord.MapKind(foreignKey),
+                        OldNode = foreignKey,
+                        NewNode = foreignKey,
+                        Details = [],
+                    };
+                }
+            }
+        }
+
+        return edgeAdded;
+    }
+
+    /// <summary>
+    /// What PostgreSQL drops with a view that this publish drops and creates again (G-171, G-367): its triggers and rules, and a materialized view's indexes and
+    /// extended statistics. Each one the project keeps is made a rebuild of its own, dropped before the view and created again after it with its comment, state,
+    /// and owner; one the project removes is dropped before the view. The views are those changed in a way that drops them (<see cref="IsViewDroppedByItsChange"/>)
+    /// and those rebuilt around a change (<paramref name="forcedRebuilds"/>, G-103). The project's graph has no edge from a trigger, rule, or statistics object to
+    /// its view, so one is added where needed; true when any was, so the order must be computed again.
+    /// </summary>
+    private static bool AddRebuiltViewDependents(
+        DependencyGraph graph,
+        IEnumerable<ModifiedChange> modifiedChanges,
+        Dictionary<string, ModifiedChange> modifiedByNodeId,
+        IReadOnlyDictionary<string, AddedChange> addedByNodeId,
+        IReadOnlyDictionary<string, RemovedChange> removedByNodeId,
+        HashSet<string> forcedRebuilds,
+        Dictionary<string, string> reasons)
+    {
+        var views = modifiedChanges.Where(IsViewDroppedByItsChange).Select(static change => change.NodeId)
+            .Concat(forcedRebuilds.Where(key => graph.IsTargetNode(key) && graph.Nodes.TryGetValue(key, out var node) && node.SemanticNode is ViewDefinition))
+            .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (views.Length == 0)
+        {
+            return false;
+        }
+
+        var edgeAdded = false;
+        foreach (var viewKey in views)
+        {
+            var materialized = graph.Nodes.TryGetValue(viewKey, out var viewNode) && viewNode.SemanticNode is ViewDefinition { IsMaterialized: true };
+            var what = materialized ? "materialized view" : "view";
+            foreach (var dependent in graph.Nodes.Values
+                .Where(node => !string.Equals(node.NodeId, viewKey, StringComparison.Ordinal) && IsCarriedWithView(node.SemanticNode, viewKey))
+                .OrderBy(static node => node.NodeId, StringComparer.OrdinalIgnoreCase)
+                .ToArray())
+            {
+                if (addedByNodeId.ContainsKey(dependent.NodeId))
+                {
+                    continue;
+                }
+
+                if (!graph.GetDependencies(dependent.NodeId).Any(node => string.Equals(node.NodeId, viewKey, StringComparison.Ordinal))
+                    && !Reaches(graph, viewKey, dependent.NodeId))
+                {
+                    graph.AddEdge(dependent.NodeId, viewKey);
+                    edgeAdded = true;
+                }
+
+                if (!graph.IsTargetNode(dependent.NodeId) || removedByNodeId.ContainsKey(dependent.NodeId) || !forcedRebuilds.Add(dependent.NodeId))
+                {
+                    continue;
+                }
+
+                reasons[dependent.NodeId] = $"its {what} {viewKey} is dropped and created again";
+                if (!modifiedByNodeId.ContainsKey(dependent.NodeId))
+                {
+                    modifiedByNodeId[dependent.NodeId] = new ModifiedChange
+                    {
+                        NodeId = dependent.NodeId,
+                        NodeKind = ChangeRecord.MapKind(dependent.SemanticNode),
+                        OldNode = dependent.SemanticNode,
+                        NewNode = dependent.SemanticNode,
+                        Details = [],
+                    };
+                }
+            }
+        }
+
+        return edgeAdded;
+    }
+
+    /// <summary>True when PostgreSQL drops <paramref name="node"/> with the view <paramref name="viewKey"/> (G-367): a trigger or rule on it, an index or extended statistics on it.</summary>
+    private static bool IsCarriedWithView(ISemanticNode node, string viewKey)
+    {
+        var (schemaName, relationName) = node switch
+        {
+            TriggerDefinition trigger => (trigger.SchemaName, trigger.TableName),
+            RuleDefinition rule => (rule.SchemaName, rule.TableName),
+            IndexDefinition index => (index.SchemaName, index.TableName),
+            StatisticsDefinition statistics => (statistics.TableSchemaName ?? statistics.SchemaName, statistics.TableName),
+            _ => (null, null),
+        };
+        return !string.IsNullOrWhiteSpace(relationName)
+            && string.Equals(DatabaseModel.CreateKey(schemaName, relationName), viewKey, StringComparison.Ordinal);
+    }
+
+    /// <summary>A key a foreign key can reference (G-368): a primary key, a unique constraint, or a unique index.</summary>
+    private static bool IsReferenceableKey(ISemanticNode node)
+        => node switch
+        {
+            ConstraintDefinition { ConstraintType: { } type } => type.Trim().Equals("PRIMARY KEY", StringComparison.OrdinalIgnoreCase) || type.Trim().Equals("UNIQUE", StringComparison.OrdinalIgnoreCase),
+            IndexDefinition { IsUnique: true } => true,
+            _ => false,
+        };
+
+    private static bool IsForeignKey(ISemanticNode node)
+        => node is ConstraintDefinition { ConstraintType: { } type } && type.Trim().Equals("FOREIGN KEY", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Adds to the graph, for each object being rebuilt that PostgreSQL records as using a routine being dropped, the edge the project may
     /// not have (a policy's expression, a CHECK), so its drop comes before the routine's and its create after (G-105). An edge that would
     /// close a cycle is left out. True when any was added, so the order must be computed again.
@@ -456,7 +658,7 @@ public sealed partial class ScriptGenerator
         var pending = new Stack<string>([from]);
         while (pending.TryPop(out var current))
         {
-            if (string.Equals(current, to, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(current, to, StringComparison.Ordinal))
             {
                 return true;
             }

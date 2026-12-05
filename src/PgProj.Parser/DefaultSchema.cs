@@ -26,6 +26,24 @@ public static class DefaultSchema
         return nodes.Select(applier.Apply).ToArray();
     }
 
+    /// <summary>
+    /// A node made by an element of <c>CREATE SCHEMA <paramref name="schemaName"/> CREATE ...</c> (G-360). PostgreSQL creates the element in the schema
+    /// being created (it writes that schema into the element's own name, and into the table of an index or a trigger), so the node's own unqualified
+    /// name is in <paramref name="schemaName"/> and is not a default the search path may change. Any other unqualified name the element writes (a
+    /// foreign key's table, a parent, a grant's target) is looked up along a search path that starts with that schema, so it defaults to it.
+    /// </summary>
+    internal static SqlNode ApplyToSchemaElement(SqlNode node, string schemaName)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schemaName);
+
+        var ownNameUnwritten = string.IsNullOrWhiteSpace(node.SchemaName);
+        var applied = new Applier(schemaName).Apply(node);
+        return ownNameUnwritten && string.Equals(applied.SchemaName, schemaName, StringComparison.Ordinal)
+            ? applied with { IsSchemaDefaulted = false }
+            : applied;
+    }
+
     /// <summary>Gives each node's unqualified names one default schema.</summary>
     private sealed class Applier(string schemaName)
     {
@@ -37,11 +55,11 @@ public static class DefaultSchema
                     SchemaName = Or(table.SchemaName),
                     Columns = table.Columns.Select(ApplyColumn).ToArray(),
                     PartitionOfSchemaName = table.PartitionOfTableName is null ? table.PartitionOfSchemaName : Or(table.PartitionOfSchemaName),
-                    IsPartitionOfSchemaDefaulted = table.PartitionOfTableName is not null && Unwritten(table.PartitionOfSchemaName),
+                    IsPartitionOfSchemaDefaulted = table.IsPartitionOfSchemaDefaulted || table.PartitionOfTableName is not null && Unwritten(table.PartitionOfSchemaName),
                     OfTypeSchemaName = table.OfTypeName is null ? table.OfTypeSchemaName : Or(table.OfTypeSchemaName),
-                    IsOfTypeSchemaDefaulted = table.OfTypeName is not null && Unwritten(table.OfTypeSchemaName),
-                    InheritsFrom = table.InheritsFrom.Select(parent => parent with { SchemaName = Or(parent.SchemaName), IsSchemaDefaulted = Unwritten(parent.SchemaName) }).ToArray(),
-                    LikeClauses = table.LikeClauses.Select(like => like with { SchemaName = Or(like.SchemaName), IsSchemaDefaulted = Unwritten(like.SchemaName) }).ToArray(),
+                    IsOfTypeSchemaDefaulted = table.IsOfTypeSchemaDefaulted || table.OfTypeName is not null && Unwritten(table.OfTypeSchemaName),
+                    InheritsFrom = table.InheritsFrom.Select(parent => parent with { SchemaName = Or(parent.SchemaName), IsSchemaDefaulted = parent.IsSchemaDefaulted || Unwritten(parent.SchemaName) }).ToArray(),
+                    LikeClauses = table.LikeClauses.Select(like => like with { SchemaName = Or(like.SchemaName), IsSchemaDefaulted = like.IsSchemaDefaulted || Unwritten(like.SchemaName) }).ToArray(),
                 },
                 ColumnNode column => ApplyColumn(column),
                 ConstraintNode constraint => constraint with
@@ -50,7 +68,7 @@ public static class DefaultSchema
                     ForeignKeyReferencedSchemaName = constraint.ForeignKeyReferencedTableName is null
                         ? constraint.ForeignKeyReferencedSchemaName
                         : Or(constraint.ForeignKeyReferencedSchemaName),
-                    IsForeignKeyReferencedSchemaDefaulted = constraint.ForeignKeyReferencedTableName is not null && Unwritten(constraint.ForeignKeyReferencedSchemaName),
+                    IsForeignKeyReferencedSchemaDefaulted = constraint.IsForeignKeyReferencedSchemaDefaulted || constraint.ForeignKeyReferencedTableName is not null && Unwritten(constraint.ForeignKeyReferencedSchemaName),
                 },
                 AlterTableAddColumnNode addColumn => addColumn with { SchemaName = Or(addColumn.SchemaName), Column = ApplyColumn(addColumn.Column) },
                 AlterTableRowSecurityNode rowSecurity => rowSecurity with { SchemaName = Or(rowSecurity.SchemaName) },
@@ -126,7 +144,7 @@ public static class DefaultSchema
         /// <summary>A named object's grant target takes the default; a schema-level target (the schema itself, or <c>ALL ... IN SCHEMA</c>) and a role do not.</summary>
         private Func<GrantTarget, GrantTarget> ApplyTarget(GrantNode grant)
             => target => grant.Form == GrantForm.Object && SchemaScopedGrantKinds.Contains(grant.ObjectKind)
-                ? target with { SchemaName = Or(target.SchemaName), IsSchemaDefaulted = Unwritten(target.SchemaName) }
+                ? target with { SchemaName = Or(target.SchemaName), IsSchemaDefaulted = target.IsSchemaDefaulted || Unwritten(target.SchemaName) }
                 : target;
 
         private string Or(string? name) => Unwritten(name) ? schemaName : name!;

@@ -260,12 +260,14 @@ public sealed partial class PgQueryParser
                 continue;
             }
 
-            if (TryGetDirectProperty(partitionElem, "expr", out _) && TryGetDirectInt32Property(partitionElem, "location", out var location))
+            if (TryGetDirectProperty(partitionElem, "expr", out var keyExpression) && TryGetDirectInt32Property(partitionElem, "location", out var location))
             {
                 var text = TableStorageTextReader.ReadOptions(statementSql, [location - statementOffset]).SingleOrDefault();
                 if (text is not null)
                 {
-                    keyElements.Add(new PartitionKeyElementNode(null, text));
+                    // The element's tree too (its expression, COLLATE, and operator class), for the comparison form (G-365): the text keeps the parentheses and
+                    // spelling the author wrote. The expression's own tree is what it names, for its dependencies (G-371).
+                    keyElements.Add(new PartitionKeyElementNode(null, text) { ExpressionAst = keyExpression.GetRawText(), ElementAst = partitionElem.GetRawText() });
                 }
             }
         }
@@ -587,9 +589,16 @@ public sealed partial class PgQueryParser
         }
 
         var isNullable = TryGetColumnNullability(element);
+        // Where the column's name is written in the statement, so its clauses are read from its own definition, not from another column whose
+        // name has the same letters (G-377: ID and "ID").
+        var columnPosition = LocationOf(element, "ColumnDef") is int columnLocation
+            && s_context is { } columnContext
+            && string.Equals(columnContext.StatementSql, statementSql, StringComparison.Ordinal)
+                ? columnLocation - columnContext.StatementOffset
+                : (int?)null;
         // pg_query reports a column DEFAULT in the column's constraints list, and the SQL renderer is lossy, so the
         // expression is read verbatim from the statement text (G-56).
-        var rawDefaultExpression = ColumnDefaultTextReader.TryRead(statementSql, columnName)
+        var rawDefaultExpression = ColumnDefaultTextReader.TryRead(statementSql, columnName, columnPosition)
             ?? TryGetColumnRawDefaultExpression(element);
         var identityGeneration = TryGetIdentityGeneration(element);
         if (isSerial)
@@ -613,7 +622,7 @@ public sealed partial class PgQueryParser
         var generatedAst = TryGetGeneratedConstraintExpression(element);
         var generatedExpression = generatedAst is null
             ? TryGetGeneratedExpression(element)
-            : ColumnDefaultTextReader.TryReadGeneratedExpression(statementSql, columnName) ?? TryGetGeneratedExpression(element);
+            : ColumnDefaultTextReader.TryReadGeneratedExpression(statementSql, columnName, columnPosition) ?? TryGetGeneratedExpression(element);
         var typeDetails = ColumnTypeDetailsReader.Read(element);
 
         return new ColumnNode(
@@ -782,8 +791,11 @@ public sealed partial class PgQueryParser
     /// </summary>
     private static string? TryGetRenamedFromAnnotation(JsonElement element, string statementSql)
     {
-        if (!TryGetDirectInt32Property(element, "location", out var location)
-            || location <= 0
+        // The column's location counts from the start of the parsed text, not of this statement (G-359): without the statement's offset, a table after anything
+        // else in its file had the wrong lines read for its annotations.
+        var statementOffset = s_context is { } context && string.Equals(context.StatementSql, statementSql, StringComparison.Ordinal) ? context.StatementOffset : 0;
+        if (!TryGetDirectInt32Property(element, "location", out var absoluteLocation)
+            || absoluteLocation - statementOffset is not (> 0 and var location)
             || location > statementSql.Length)
         {
             return null;

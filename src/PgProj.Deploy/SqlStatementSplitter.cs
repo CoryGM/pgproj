@@ -53,22 +53,12 @@ public static class SqlStatementSplitter
                 continue;
             }
 
-            // Block comment: /* … */
+            // Block comment: /* … */, which nests in PostgreSQL (G-379): /* a /* b */ c */ is one comment.
             if (ch == '/' && i + 1 < len && sql[i + 1] == '*')
             {
-                var end = sql.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                if (end == -1)
-                {
-                    // Unterminated block comment — consume to end.
-                    current.Append(sql, i, len - i);
-                    i = len;
-                }
-                else
-                {
-                    current.Append(sql, i, end - i + 2);
-                    i = end + 2;
-                }
-
+                var end = BlockCommentEnd(sql, i);
+                current.Append(sql, i, end - i);
+                i = end;
                 continue;
             }
 
@@ -136,7 +126,7 @@ public static class SqlStatementSplitter
             }
 
             // Dollar-quoting: $tag$ … $tag$
-            // A dollar-quote tag starts with $ and ends with $, containing only letters, digits, or _.
+            // A dollar-quote tag starts with $ and ends with $, containing identifier characters (G-379: non-ASCII ones too), not a digit first.
             if (ch == '$')
             {
                 var tagEnd = TryReadDollarQuoteTag(sql, i);
@@ -256,10 +246,43 @@ public static class SqlStatementSplitter
     }
 
     /// <summary>
+    /// Where the block comment that starts at <paramref name="start"/> ends: just past its <c>*/</c>, counting the comments nested in it as PostgreSQL does
+    /// (G-379), or the end of <paramref name="sql"/> when it is not closed.
+    /// </summary>
+    internal static int BlockCommentEnd(string sql, int start)
+    {
+        var depth = 0;
+        var i = start;
+        while (i < sql.Length)
+        {
+            if (sql[i] == '/' && i + 1 < sql.Length && sql[i + 1] == '*')
+            {
+                depth++;
+                i += 2;
+            }
+            else if (sql[i] == '*' && i + 1 < sql.Length && sql[i + 1] == '/')
+            {
+                depth--;
+                i += 2;
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return sql.Length;
+    }
+
+    /// <summary>
     /// Attempts to read a dollar-quote opening tag starting at <paramref name="start"/>.
     /// Returns the index of the closing <c>$</c> of the tag, or <c>-1</c> if the position
     /// does not start a valid dollar-quote tag.
-    /// A valid tag matches <c>$[A-Za-z0-9_]*$</c>.
+    /// A valid tag is PostgreSQL's (G-379): <c>$$</c>, or <c>$</c>, then a letter, <c>_</c>, or any non-ASCII character, then any of those or a digit, then <c>$</c>.
     /// </summary>
     private static int TryReadDollarQuoteTag(string sql, int start)
     {
@@ -272,7 +295,7 @@ public static class SqlStatementSplitter
         while (i < sql.Length && sql[i] != '$')
         {
             var c = sql[i];
-            if (!char.IsAsciiLetterOrDigit(c) && c != '_')
+            if (!(char.IsAsciiLetter(c) || c == '_' || c > '\u007F' || (i > start + 1 && char.IsAsciiDigit(c))))
             {
                 return -1; // Invalid tag character — not a dollar-quote.
             }

@@ -136,6 +136,14 @@ public sealed record TableDefinition(
     public string? ServerRenderedPartitionBound { get; init; }
 
     /// <summary>
+    /// The <c>PARTITION BY</c> key as PostgreSQL itself renders it (<c>pg_get_partkeydef</c>), or null when not available (G-365). A live partitioned table
+    /// carries its own rendering; a project table whose key has an expression carries the rendering of its key on a temporary copy of the live table, made
+    /// during <c>diff</c>/<c>publish</c>. PostgreSQL stores an expression's tree, so its parentheses, case, spacing, and the casts it gives a constant are not
+    /// what the project wrote. A comparison form only: what is deployed is <see cref="PartitionKeyElements"/>.
+    /// </summary>
+    public string? ServerRenderedPartitionKey { get; init; }
+
+    /// <summary>
     /// The two bounds to compare (G-101): PostgreSQL's renderings when both tables have one, otherwise the bounds as
     /// written.
     /// </summary>

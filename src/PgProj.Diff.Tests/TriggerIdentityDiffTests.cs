@@ -56,7 +56,7 @@ public sealed class TriggerIdentityDiffTests
         Assert.IsEmpty(result.AddedTriggers);
         Assert.IsEmpty(result.RemovedTriggers);
         Assert.HasCount(1, result.ModifiedTriggers);
-        Assert.AreEqual("public.customers.audit_trg", result.ModifiedTriggers[0].NodeId);
+        Assert.AreEqual("trigger:public.customers.audit_trg", result.ModifiedTriggers[0].NodeId);
     }
 
     [TestMethod]
@@ -70,7 +70,7 @@ public sealed class TriggerIdentityDiffTests
         Assert.IsEmpty(result.AddedTriggers);
         Assert.IsEmpty(result.ModifiedTriggers);
         Assert.HasCount(1, result.RemovedTriggers);
-        Assert.AreEqual("public.customers.audit_trg", result.RemovedTriggers[0].Key);
+        Assert.AreEqual("trigger:public.customers.audit_trg", result.RemovedTriggers[0].Key);
     }
 
     private static void AssertNoTriggerChanges(DiffResult result)

@@ -91,7 +91,7 @@ public sealed partial class LiveDatabaseModelLoader
                 "policy" => DatabaseModel.CreatePolicyKey(schema, name, detail!),
                 "rule" => RuleKeys.Create(schema, name, detail!),
                 "trigger" => DatabaseModel.CreateTriggerKey(schema, name, detail!),
-                "generated column" => $"{DatabaseModel.CreateKey(schema, name)}.{detail}",
+                "generated column" => DatabaseModel.CreateColumnKey(schema, name, detail ?? string.Empty),
                 "function" or "procedure" => DatabaseModel.CreateRoutineKey(schema, name, detail),
                 _ => DatabaseModel.CreateKey(schema, name),
             };
@@ -218,7 +218,7 @@ public sealed partial class LiveDatabaseModelLoader
                 "rule" => RuleKeys.Create(schema, name, detail!),
                 "trigger" => DatabaseModel.CreateTriggerKey(schema, name, detail!),
                 "check" => DatabaseModel.CreateConstraintKey(schema, name, detail),
-                "generated column" or "default" or "domain check" => $"{DatabaseModel.CreateKey(schema, name)}.{detail}",
+                "generated column" or "default" or "domain check" => DatabaseModel.CreateColumnKey(schema, name, detail ?? string.Empty),
                 "function" or "procedure" => DatabaseModel.CreateRoutineKey(schema, name, detail),
                 "operator" => OperatorKey(schema, name, detail),
                 "other" => name,

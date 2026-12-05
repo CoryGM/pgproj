@@ -53,10 +53,161 @@ public static class SqlIdentifiers
     /// Splits <c>"MySchema"."Mood"</c>, <c>public.t</c>, or <c>"a.b".c</c> into its identifiers as PostgreSQL reads them: a quoted part
     /// loses its quotes (and <c>""</c> becomes <c>"</c>) and keeps its case, an unquoted part is lower-cased. Dots inside quotes do not split.
     /// </summary>
-    public static IReadOnlyList<string> SplitQualifiedName(string? text)
+    public static IReadOnlyList<string> SplitQualifiedName(string? text) => Split(text, readAsSql: true);
+
+    /// <summary>
+    /// A name as one part of a key or a dotted name pgproj builds (G-376): the name as it is, unless it has a dot or a double quote in it, or starts or ends
+    /// with white space, when it is quoted (<see cref="Quote"/>). Only such a name could be mistaken for another when parts are joined with dots, and only
+    /// such a name is quoted, so every other name (<c>MyTable</c>, <c>order</c>, <c>my table</c>) keeps the key it has always had.
+    /// <see cref="SplitKey"/> reads the parts back.
+    /// </summary>
+    public static string KeyPart(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return NeedsKeyQuoting(name) ? Quote(name) : name;
+    }
+
+    /// <summary>True when <see cref="KeyPart"/> quotes the name: it has a <c>.</c> or a <c>"</c>, or starts or ends with white space.</summary>
+    public static bool NeedsKeyQuoting(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Length > 0
+            && (char.IsWhiteSpace(name[0]) || char.IsWhiteSpace(name[^1]) || name.Contains('.', StringComparison.Ordinal) || name.Contains('"', StringComparison.Ordinal));
+    }
+
+    /// <summary>Names joined with dots as a key or a dotted name, each written by <see cref="KeyPart"/>: <c>public.t</c>, <c>public."a.b"</c>.</summary>
+    public static string JoinKey(params IEnumerable<string> names) => string.Join('.', names.Select(KeyPart));
+
+    /// <summary>
+    /// The names of a key or a dotted name built by <see cref="KeyPart"/> (G-376): split at each dot outside quotes, a quoted part without its quotes
+    /// (<c>""</c> read as <c>"</c>). Unlike <see cref="SplitQualifiedName"/>, which reads SQL, an unquoted part is kept exactly as it is: its case and
+    /// any space inside it, since a key holds names as PostgreSQL stores them.
+    /// </summary>
+    public static IReadOnlyList<string> SplitKey(string? key) => Split(key, readAsSql: false);
+
+    /// <summary>
+    /// The last name of a key or a dotted name, and what comes before it as it is written there (quotes kept), split at the last dot outside quotes
+    /// (G-376): <c>public."a.b".c</c> gives <c>public."a.b"</c> and <c>c</c>. False, with the whole text unquoted as the name, when there is no such dot.
+    /// </summary>
+    public static bool TrySplitLastKeyPart(string key, out string qualifier, out string name)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var separator = LastSeparator(key);
+        if (separator < 0)
+        {
+            qualifier = string.Empty;
+            name = Unquote(key);
+            return false;
+        }
+
+        qualifier = key[..separator];
+        name = Unquote(key[(separator + 1)..]);
+        return true;
+    }
+
+    /// <summary>
+    /// The first name of a key or a dotted name, unquoted, and the rest as it is written there, split at the first dot outside quotes (G-376):
+    /// <c>"a.b".c.d</c> gives <c>a.b</c> and <c>c.d</c>. False, with the whole text unquoted as the name, when there is no such dot.
+    /// </summary>
+    public static bool TrySplitFirstKeyPart(string key, out string name, out string rest)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var separator = FirstSeparator(key);
+        if (separator < 0)
+        {
+            name = Unquote(key);
+            rest = string.Empty;
+            return false;
+        }
+
+        name = Unquote(key[..separator]);
+        rest = key[(separator + 1)..];
+        return true;
+    }
+
+    /// <summary>
+    /// The parts of a key or a dotted name as they are written there, quotes kept: split at each dot outside quotes (G-376). <c>"a.b".c</c> gives
+    /// <c>"a.b"</c> and <c>c</c>; text without quotes splits as <see cref="string.Split(char, StringSplitOptions)"/> does.
+    /// </summary>
+    public static IReadOnlyList<string> SplitKeyWritten(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var parts = new List<string>();
+        var start = 0;
+        var quoted = false;
+        for (var index = 0; index < key.Length; index++)
+        {
+            switch (key[index])
+            {
+                case '"':
+                    quoted = !quoted;
+                    break;
+                case '.' when !quoted:
+                    parts.Add(key[start..index]);
+                    start = index + 1;
+                    break;
+            }
+        }
+
+        parts.Add(key[start..]);
+        return parts;
+    }
+
+    /// <summary>The index of the first dot outside quotes in a key or a dotted name, or -1.</summary>
+    public static int FirstSeparator(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var quoted = false;
+        for (var index = 0; index < key.Length; index++)
+        {
+            switch (key[index])
+            {
+                case '"':
+                    quoted = !quoted;
+                    break;
+                case '.' when !quoted:
+                    return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>The index of the last dot outside quotes in a key or a dotted name, or -1.</summary>
+    public static int LastSeparator(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var last = -1;
+        var quoted = false;
+        for (var index = 0; index < key.Length; index++)
+        {
+            switch (key[index])
+            {
+                case '"':
+                    quoted = !quoted;
+                    break;
+                case '.' when !quoted:
+                    last = index;
+                    break;
+            }
+        }
+
+        return last;
+    }
+
+    /// <summary>One part of a key, without the quotes <see cref="KeyPart"/> gave it, if it has them; any other text as it is.</summary>
+    public static string Unquote(string part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return part.Length >= 2 && part[0] == '"' && part[^1] == '"'
+            ? part[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal)
+            : part;
+    }
+
+    private static List<string> Split(string? text, bool readAsSql)
     {
         var parts = new List<string>();
-        if (string.IsNullOrWhiteSpace(text))
+        if (readAsSql ? string.IsNullOrWhiteSpace(text) : string.IsNullOrEmpty(text))
         {
             return parts;
         }
@@ -93,11 +244,11 @@ public static class SqlIdentifiers
                     wasQuoted = true;
                     break;
                 case '.':
-                    Flush(parts, current, wasQuoted);
+                    Flush(parts, current, wasQuoted, readAsSql);
                     wasQuoted = false;
                     break;
                 default:
-                    if (!char.IsWhiteSpace(character))
+                    if (!readAsSql || !char.IsWhiteSpace(character))
                     {
                         current.Append(character);
                     }
@@ -106,14 +257,14 @@ public static class SqlIdentifiers
             }
         }
 
-        Flush(parts, current, wasQuoted);
+        Flush(parts, current, wasQuoted, readAsSql);
         return parts;
 
-        static void Flush(List<string> parts, StringBuilder current, bool wasQuoted)
+        static void Flush(List<string> parts, StringBuilder current, bool wasQuoted, bool readAsSql)
         {
             if (current.Length > 0 || wasQuoted)
             {
-                parts.Add(wasQuoted ? current.ToString() : current.ToString().ToLowerInvariant());
+                parts.Add(wasQuoted || !readAsSql ? current.ToString() : current.ToString().ToLowerInvariant());
             }
 
             current.Clear();

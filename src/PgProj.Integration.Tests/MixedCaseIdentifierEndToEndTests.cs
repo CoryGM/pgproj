@@ -277,7 +277,7 @@ public sealed class MixedCaseIdentifierEndToEndTests
         var prefix = schema + ".";
 
         Dictionary<string, T> InSchema<T>(IReadOnlyDictionary<string, T> source) where T : class
-            => source.Where(pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+            => source.Where(pair => PgProj.Semantics.DatabaseModel.ShownKey(pair.Key).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
 
         return model with
         {

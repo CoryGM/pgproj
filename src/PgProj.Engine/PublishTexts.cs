@@ -96,9 +96,47 @@ internal static class PublishTexts
 
     private static string Names(IReadOnlyList<string> names) => string.Join(", ", names.Select(static name => $":'{name}'"));
 
-    /// <summary>A duration PostgreSQL's <c>lock_timeout</c> accepts: a number with an optional unit (<c>us</c>, <c>ms</c>, <c>s</c>, <c>min</c>, <c>h</c>, <c>d</c>), milliseconds without one (G-270).</summary>
+    /// <summary>
+    /// A duration PostgreSQL's <c>lock_timeout</c> accepts (G-270, G-358): a number with an optional unit (<c>us</c>, <c>ms</c>, <c>s</c>, <c>min</c>, <c>h</c>,
+    /// <c>d</c>, lowercase, since the server reads units case-sensitively), milliseconds without one. It is read the way the server reads it: a value with a
+    /// unit is rounded to the next smaller unit and then to whole milliseconds, which must be at most 2147483647. A leading zero is refused (the server reads
+    /// <c>010</c> as octal), and so is a value that is not zero but rounds to 0 milliseconds, which would turn the timeout off.
+    /// </summary>
     public static bool IsDuration(string value)
-        => System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), @"^\d+(\.\d+)?\s*(us|ms|s|min|h|d)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(value.Trim(), @"^((?:0|[1-9][0-9]*)(?:\.[0-9]+)?)[ 	]*(us|ms|s|min|h|d)?$");
+        if (!match.Success || !decimal.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var number))
+        {
+            return false;
+        }
+
+        // Milliseconds per unit, and per the next smaller one (guc.c's convert_to_base_unit rounds to it); rint is round-half-even.
+        var (perUnit, perSmaller) = match.Groups[2].Value switch
+        {
+            "d" => (86_400_000m, 3_600_000m),
+            "h" => (3_600_000m, 60_000m),
+            "min" => (60_000m, 1_000m),
+            "s" => (1_000m, 1m),
+            "ms" => (1m, 0.001m),
+            "us" => (0.001m, 0m),
+            _ => (1m, 0m),
+        };
+
+        // Far past the limit in any unit; keeps the arithmetic below in range.
+        if (number > 1_000_000_000_000m)
+        {
+            return false;
+        }
+
+        var milliseconds = number * perUnit;
+        if (perSmaller != 0m)
+        {
+            milliseconds = Math.Round(milliseconds / perSmaller, MidpointRounding.ToEven) * perSmaller;
+        }
+
+        milliseconds = Math.Round(milliseconds, MidpointRounding.ToEven);
+        return milliseconds <= int.MaxValue && (milliseconds > 0m || number == 0m);
+    }
 
     /// <summary>What is wrong with a request's options taken together, or null: the words <c>pgproj publish</c> says them in (without its <c>Publish failed:</c> lead).</summary>
     public static string? RequestProblem(bool concurrently, bool commentsOnly, string? lockTimeout)
@@ -108,10 +146,11 @@ internal static class PublishTexts
             return "--concurrently and --comments-only cannot be used together (a comments-only script builds nothing).";
         }
 
-        return lockTimeout is not null && !IsDuration(lockTimeout)
-            ? $"--lock-timeout takes a duration such as 5s, 500ms, or 2min, not '{lockTimeout}'."
-            : null;
+        return lockTimeout is not null && !IsDuration(lockTimeout) ? LockTimeoutProblem(lockTimeout) : null;
     }
+
+    /// <summary>What is wrong with a <c>--lock-timeout</c> that is not a duration.</summary>
+    public static string LockTimeoutProblem(string lockTimeout) => $"--lock-timeout takes a duration such as 5s, 500ms, or 2min (0 to wait as long as the server allows, otherwise at least 1ms and at most about 24 days), not '{lockTimeout}'.";
 
     /// <summary>Every relation name the database has outside the system schemas, which an index <c>--concurrently</c> builds on a partition must not take (G-271).</summary>
     public static async Task<IReadOnlySet<(string Schema, string Name)>> ReadRelationNamesAsync(Npgsql.NpgsqlConnection connection, CancellationToken cancellationToken)

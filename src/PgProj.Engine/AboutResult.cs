@@ -47,7 +47,7 @@ public sealed record AboutResult
     /// <summary>The architecture this process runs as, which differs from <see cref="OperatingSystemArchitecture"/> under emulation.</summary>
     public required string ProcessArchitecture { get; init; }
 
-    /// <summary>The .NET runtime (<c>.NET 10.0.13</c>).</summary>
+    /// <summary>The .NET runtime (<c>.NET 11.0.0</c>).</summary>
     public required string Runtime { get; init; }
 
     /// <summary>The runtime identifier .NET gives this platform (<c>win-x64</c>, <c>linux-arm64</c>, <c>linux-musl-x64</c>).</summary>

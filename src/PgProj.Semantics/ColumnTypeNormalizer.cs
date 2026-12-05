@@ -23,7 +23,8 @@ public static class ColumnTypeNormalizer
     }
 
     /// <summary>
-    /// The base type name for comparison: trimmed, lower-case, without the <c>pg_catalog.</c> prefix. The parser
+    /// The base type name for comparison: trimmed, without the <c>pg_catalog.</c> prefix, its case kept (G-362: the parser has folded an unquoted
+    /// name, so a capital means the name was quoted, and <c>"Public".t</c> is not <c>public.t</c>). The parser
     /// leaves a name such as <c>timestamptz</c> or <c>int8</c> bare but rewrites the equivalent
     /// <c>timestamp with time zone</c> or <c>bigint</c> to <c>pg_catalog.timestamptz</c> / <c>pg_catalog.int8</c>,
     /// so without this the same type written two ways compares as different. Deployed SQL keeps the name as written.
@@ -32,7 +33,7 @@ public static class ColumnTypeNormalizer
     {
         var name = dataType?.Trim() ?? string.Empty;
         const string catalogPrefix = "pg_catalog.";
-        if (name.StartsWith(catalogPrefix, StringComparison.OrdinalIgnoreCase))
+        if (name.StartsWith(catalogPrefix, StringComparison.Ordinal))
         {
             name = name[catalogPrefix.Length..];
         }
@@ -61,7 +62,7 @@ public static class ColumnTypeNormalizer
     {
         var name = NormalizeBaseType(dataType);
         const string publicPrefix = "public.";
-        return name.StartsWith(publicPrefix, StringComparison.OrdinalIgnoreCase)
+        return name.StartsWith(publicPrefix, StringComparison.Ordinal)
             ? name[publicPrefix.Length..]
             : name;
     }

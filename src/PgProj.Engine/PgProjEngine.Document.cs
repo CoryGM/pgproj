@@ -109,6 +109,10 @@ public sealed partial class PgProjEngine
         {
             return new DocumentResult { Status = DocumentStatus.Refused, Message = exception.Message, ProjectFilePath = projectFilePath, GeneratedUtc = generatedUtc };
         }
+        catch (PgProj.Core.LiveReadLockedException exception)
+        {
+            return new DocumentResult { Status = DocumentStatus.Locked, Message = exception.Message, ProjectFilePath = projectFilePath, GeneratedUtc = generatedUtc };
+        }
         catch (NpgsqlException exception) when (connecting)
         {
             return new DocumentResult { Status = DocumentStatus.ConnectionFailed, Message = exception.Message, GeneratedUtc = generatedUtc };

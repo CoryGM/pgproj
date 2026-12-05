@@ -99,6 +99,14 @@ public sealed record TriggerDefinition(
     /// </summary>
     public string? NormalizedWhenCondition { get; init; }
 
+    /// <summary>
+    /// The <c>WHEN</c> condition as PostgreSQL prints it (<c>pg_get_triggerdef</c>), or null when not available (G-352). A live trigger carries its own; a project trigger
+    /// that also exists in the database carries the rendering of its statement in place of the live one, made during <c>diff</c>/<c>publish</c>. PostgreSQL stores a row
+    /// comparison one column at a time (<c>(a, b) IS DISTINCT FROM (c, d)</c> is <c>a IS DISTINCT FROM c OR b IS DISTINCT FROM d</c>), and types and parenthesizes the
+    /// rest, which the canonical form cannot always undo. Compared in place of <see cref="NormalizedWhenCondition"/> when both triggers have one.
+    /// </summary>
+    public string? ServerRenderedWhenCondition { get; init; }
+
     public bool IsRecovered { get; set; }
 
     public bool HasErrors { get; set; }

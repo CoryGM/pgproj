@@ -60,8 +60,9 @@ function Sign-File([string[]]$Path) {
 }
 
 if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
+# The CLI targets .NET 10 and 11 for the .NET tool (G-357); the self-contained build carries the .NET 11 runtime.
 Invoke-Native dotnet publish (Join-Path $root 'src\PgProj.Cli\PgProj.Cli.csproj') `
-    --configuration Release --runtime $Rid --self-contained true `
+    --framework net11.0 --configuration Release --runtime $Rid --self-contained true `
     -p:DebugType=none -p:DebugSymbols=false "-p:MinVerVersion=$Version" --output $publishDir
 
 foreach ($doc in 'README.md', 'pgproj.json.md', 'documentation.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt') {

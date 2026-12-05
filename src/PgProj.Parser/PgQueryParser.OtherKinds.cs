@@ -107,13 +107,13 @@ public sealed partial class PgQueryParser
         if (TryGetDirectProperty(argument, "TypeName", out var typeName))
         {
             var parts = TryGetStringListFromDirectProperty(typeName, "names");
-            return parts.Count == 0 ? null : string.Join('.', parts);
+            return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
         }
 
         if (TryGetDirectProperty(argument, "List", out var list))
         {
             var parts = TryGetStringListFromDirectProperty(list, "items");
-            return parts.Count == 0 ? null : string.Join('.', parts);
+            return parts.Count == 0 ? null : SqlIdentifiers.JoinKey(parts);
         }
 
         return null;
@@ -201,14 +201,33 @@ public sealed partial class PgQueryParser
     /// <summary>
     /// A <c>CREATE COLLATION</c> statement (G-148), a <c>DefineStmt</c> of kind <c>OBJECT_COLLATION</c>: <c>defnames</c> is the name (a schema part first when one is written) and
     /// <c>definition</c> is a list of <c>DefElem</c> options (<c>provider</c> is a type name, the others strings). <c>LOCALE</c> sets both <c>LC_COLLATE</c> and <c>LC_CTYPE</c> of a
-    /// libc collation and is the locale of an ICU or builtin one. The <c>FROM</c> form has no options of its own and is not read (<see cref="IsCollationFromForm"/>).
+    /// libc collation and is the locale of an ICU or builtin one. The <c>FROM</c> form (<see cref="IsCollationFromForm"/>) has no options of its own: only the name it copies is read (G-397).
     /// </summary>
     private static CollationNode? TryCreateCollationNode(JsonElement element)
     {
         var nameParts = TryGetStringListFromDirectProperty(element, "defnames");
-        if (nameParts.Count == 0 || IsCollationFromForm(element))
+        if (nameParts.Count == 0)
         {
             return null;
+        }
+
+        if (IsCollationFromForm(element))
+        {
+            // CREATE COLLATION name FROM source: the source is a (possibly qualified) name, which the semantic model resolves (G-397).
+            var source = TryGetDirectProperty(element, "definition", out var fromDefinition)
+                ? fromDefinition.EnumerateArray()
+                    .Select(static item => TryGetDirectProperty(item, "DefElem", out var option) && string.Equals(TryGetDirectStringProperty(option, "defname"), "from", StringComparison.OrdinalIgnoreCase) ? option : (JsonElement?)null)
+                    .FirstOrDefault(static option => option is not null)
+                : null;
+            if (source is not { } fromOption || !TryGetDirectProperty(fromOption, "arg", out var fromArgument))
+            {
+                return null;
+            }
+
+            var fromName = ReadDefinitionValue(fromArgument);
+            return string.IsNullOrWhiteSpace(fromName)
+                ? null
+                : new CollationNode(nameParts[^1], nameParts.Count > 1 ? string.Join('.', nameParts.Take(nameParts.Count - 1)) : null) { FromName = fromName };
         }
 
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -399,7 +418,7 @@ public sealed partial class PgQueryParser
 
         if (TryGetDirectProperty(argument, "List", out var list))
         {
-            return string.Join('.', TryGetStringListFromDirectProperty(list, "items"));
+            return SqlIdentifiers.JoinKey(TryGetStringListFromDirectProperty(list, "items"));
         }
 
         if (TryGetDirectProperty(argument, "String", out var text))
@@ -581,7 +600,7 @@ public sealed partial class PgQueryParser
     /// <summary>A pg_query <c>TypeName</c> as text: its name parts joined by dots (<c>pg_catalog.int4</c>, <c>public.mytype</c>), and <c>[]</c> for each array bound.</summary>
     private static string RenderCastTypeName(JsonElement typeName)
     {
-        var name = string.Join('.', TryGetStringListFromDirectProperty(typeName, "names"));
+        var name = SqlIdentifiers.JoinKey(TryGetStringListFromDirectProperty(typeName, "names"));
         var bounds = TryGetDirectProperty(typeName, "arrayBounds", out var arrayBounds) && arrayBounds.ValueKind == JsonValueKind.Array
             ? arrayBounds.GetArrayLength()
             : 0;
@@ -657,11 +676,17 @@ public sealed partial class PgQueryParser
             rawWithCheckExpression = ConstraintIndexTextReader.TryReadPolicyWithCheckExpression(statementSql) ?? ReadExpressionText(withCheckElement);
         }
 
+        // A role that is whoever runs publish is refused, and the policy is not read (G-361): it must never be deployed for fewer roles, or for PUBLIC.
+        if (ReadPolicyRoleNames(element, policyName, schemaName, tableName) is not { } roles)
+        {
+            return null;
+        }
+
         return new PolicyNode(policyName, schemaName, tableName)
         {
             Command = command,
             IsPermissive = isPermissive,
-            Roles = ReadPolicyRoleNames(element),
+            Roles = roles,
             RawUsingExpression = rawUsingExpression,
             UsingExpressionAst = usingExpressionAst,
             RawWithCheckExpression = rawWithCheckExpression,
@@ -670,26 +695,24 @@ public sealed partial class PgQueryParser
     }
 
     /// <summary>
-    /// The roles of a <c>CREATE POLICY</c>'s <c>TO</c> clause (G-76), defaulting to <c>["PUBLIC"]</c> when the array is absent
-    /// or empty. Mirrors <c>GrantStatementReader.ReadRoleName</c>'s <c>RoleSpec</c> mapping; not shared with it, since that
-    /// reader is private to a differently-shaped statement and this codebase's convention is a small duplicate per reader
-    /// rather than widening an unrelated internal class's surface for one new caller.
+    /// The roles of a <c>CREATE POLICY</c>'s <c>TO</c> clause (G-76), <c>["PUBLIC"]</c> only when the statement has no <c>TO</c> clause (PostgreSQL's
+    /// parser fills one in, so an absent or empty array is no clause). <c>CURRENT_USER</c>, <c>CURRENT_ROLE</c> and <c>SESSION_USER</c> name whoever runs
+    /// publish, not a role the project can state or compare, so each is an error on the word, and the result is null (G-361, the user's decision of
+    /// 2026-12-04): no entry is ever skipped, since a list that lost one would be deployed for fewer roles, and an emptied one for PUBLIC. Mirrors
+    /// <c>GrantStatementReader.ReadRoleName</c>'s <c>RoleSpec</c> mapping; not shared with it, since that reader is private to a differently-shaped statement.
     /// </summary>
-    private static IReadOnlyList<string> ReadPolicyRoleNames(JsonElement element)
+    private static IReadOnlyList<string>? ReadPolicyRoleNames(JsonElement element, string policyName, string? schemaName, string? tableName)
     {
-        if (!TryGetDirectProperty(element, "roles", out var rolesElement) || rolesElement.ValueKind != JsonValueKind.Array)
+        if (!TryGetDirectProperty(element, "roles", out var rolesElement) || rolesElement.ValueKind != JsonValueKind.Array || rolesElement.GetArrayLength() == 0)
         {
             return ["PUBLIC"];
         }
 
         var roles = new List<string>();
+        var refused = false;
         foreach (var entry in rolesElement.EnumerateArray())
         {
-            if (!TryGetDirectProperty(entry, "RoleSpec", out var role))
-            {
-                continue;
-            }
-
+            var role = Unwrap(entry, "RoleSpec");
             var name = TryGetDirectStringProperty(role, "roletype") switch
             {
                 "ROLESPEC_PUBLIC" => "PUBLIC",
@@ -697,12 +720,58 @@ public sealed partial class PgQueryParser
                 _ => null,
             };
 
-            if (!string.IsNullOrWhiteSpace(name))
+            if (string.IsNullOrWhiteSpace(name))
             {
-                roles.Add(name);
+                ReportPolicyRoleNotNamed(role, policyName, schemaName, tableName);
+                refused = true;
+                continue;
             }
+
+            roles.Add(name);
         }
 
-        return roles.Count == 0 ? ["PUBLIC"] : roles;
+        return refused ? null : roles;
+    }
+
+    /// <summary>
+    /// The error for a policy role that is not a named role (G-361), on the word as written (<c>current_user</c>, <c>SESSION_USER</c>), or on the statement
+    /// when the parse tree gives no place for it.
+    /// </summary>
+    private static void ReportPolicyRoleNotNamed(JsonElement role, string policyName, string? schemaName, string? tableName)
+    {
+        if (s_context is not { } context)
+        {
+            return;
+        }
+
+        var start = context.StatementOffset;
+        var end = context.StatementOffset + context.StatementSql.TrimEnd().TrimEnd(';').TrimEnd().Length;
+        var written = TryGetDirectStringProperty(role, "roletype") switch
+        {
+            "ROLESPEC_CURRENT_ROLE" => "current_role",
+            "ROLESPEC_SESSION_USER" => "session_user",
+            "ROLESPEC_CURRENT_USER" => "current_user",
+            _ => "a role pgproj cannot read by name",
+        };
+
+        if (LocationOf(role, "RoleSpec") is { } location
+            && location - context.StatementOffset is var position and >= 0
+            && position < context.StatementSql.Length
+            && SourceText.TokensFrom(context.StatementSql, position).Select(static token => ((int Start, int End)?)token).FirstOrDefault() is { } token
+            && token.Start == position)
+        {
+            start = location;
+            end = context.StatementOffset + token.End;
+            written = context.StatementSql[token.Start..token.End];
+        }
+
+        var table = string.IsNullOrEmpty(schemaName) ? tableName : $"{schemaName}.{tableName}";
+        context.Diagnostics.Add(LocatedAt(
+            SqlDiagnosticSeverity.Error,
+            $"The policy {policyName} on {table} is for {written}, which names whoever runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).",
+            nameof(PgQueryParser),
+            context.Sql,
+            start,
+            end));
     }
 }

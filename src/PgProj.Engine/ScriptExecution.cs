@@ -264,6 +264,6 @@ internal static class ScriptExecution
     {
         var code = string.Join('\n', statement.Split('\n').Where(static line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal)));
         var line = System.Text.RegularExpressions.Regex.Replace(SecretRedactor.Redact(code), @"\s+", " ").Trim();
-        return line.Length > 120 ? string.Concat(line.AsSpan(0, 120), "...") : line;
+        return PgProj.Parser.TextClipping.Shorten(line, 120);
     }
 }

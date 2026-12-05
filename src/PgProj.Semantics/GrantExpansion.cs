@@ -73,6 +73,19 @@ public static class GrantExpansion
         => RoutineObjectName(procedure.Name, ArgumentTypes(procedure.Signature));
 
     /// <summary>
+    /// The <see cref="RoutineObjectName(string, IEnumerable{string?})"/> of a declared aggregate, which a grant names as a function (<c>ON FUNCTION app.ag(int)</c>,
+    /// G-369): its argument types, without <c>VARIADIC</c>.
+    /// </summary>
+    public static string RoutineObjectName(AggregateDefinition aggregate)
+    {
+        ArgumentNullException.ThrowIfNull(aggregate);
+
+        return RoutineObjectName(
+            aggregate.Name,
+            aggregate.Arguments.Select(static argument => argument.StartsWith("VARIADIC ", StringComparison.OrdinalIgnoreCase) ? argument["VARIADIC ".Length..].Trim() : argument));
+    }
+
+    /// <summary>
     /// The atoms <paramref name="grant"/> stands for in <paramref name="model"/>, which supplies the objects an <c>ALL ... IN SCHEMA</c>
     /// grant covers. Default privileges without <c>FOR ROLE</c> are the connected role's, so <c>FOR ROLE</c> naming
     /// <paramref name="connectedRole"/> is the same grant as none.
@@ -187,8 +200,8 @@ public static class GrantExpansion
 
             // A schema's own grant names the schema; any other object's target is "kind:schema.name".
             var rest = atom.Target[(separator + 1)..];
-            var dot = rest.IndexOf('.', StringComparison.Ordinal);
-            var schema = kind == "schemas" ? null : dot < 0 ? null : rest[..dot];
+            // The schema is the target's first name, quoted there when it has a dot in it (G-376).
+            var schema = kind == "schemas" ? null : PgProj.Parser.SqlIdentifiers.TrySplitFirstKeyPart(rest, out var first, out _) ? first : null;
             return given.Contains((kind, null, atom.Grantee, atom.Privilege, atom.WithGrantOption))
                 || (schema is not null && given.Contains((kind, schema, atom.Grantee, atom.Privilege, atom.WithGrantOption)));
         };
@@ -223,6 +236,12 @@ public static class GrantExpansion
             foreach (var function in model.Functions.Values.Where(function => SameSchema(function.SchemaName, schemaName)))
             {
                 yield return (ObjectTarget("function", function.SchemaName, RoutineObjectName(function)), RoutinePrivileges);
+            }
+
+            // ALL FUNCTIONS covers aggregates too, as PostgreSQL does (G-388); they are granted as functions, and not procedures.
+            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => SameSchema(aggregate.SchemaName, schemaName)))
+            {
+                yield return (ObjectTarget("function", aggregate.SchemaName, RoutineObjectName(aggregate)), RoutinePrivileges);
             }
         }
         else if (objectKey.StartsWith("default ", StringComparison.OrdinalIgnoreCase))
@@ -294,13 +313,13 @@ public static class GrantExpansion
             .Concat(model.Views.Values.Select(static view => ObjectTarget("table", view.SchemaName, view.Name)));
 
     private static string ObjectTarget(string kind, string? schemaName, string name)
-        => $"{kind}:{schemaName ?? DefaultSchema}.{name}";
+        => $"{kind}:{DatabaseModel.CreateKey(schemaName ?? DefaultSchema, name)}";
 
     private static bool InSchema(string target, string kind, string schemaName)
-        => target.StartsWith($"{kind}:{schemaName}.", StringComparison.Ordinal);
+        => target.StartsWith($"{kind}:{PgProj.Parser.SqlIdentifiers.KeyPart(schemaName)}.", StringComparison.Ordinal);
 
     private static bool SameSchema(string? candidate, string schemaName)
-        => string.Equals(candidate ?? DefaultSchema, schemaName, StringComparison.OrdinalIgnoreCase);
+        => string.Equals(candidate ?? DefaultSchema, schemaName, StringComparison.Ordinal);
 
     private static IEnumerable<string?> ArgumentTypes(PgProj.Parser.RoutineSignature? signature)
         => signature is null

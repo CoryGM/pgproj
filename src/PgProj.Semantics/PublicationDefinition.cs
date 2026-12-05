@@ -23,6 +23,13 @@ public sealed record PublicationTableDefinition(string? SchemaName, string Table
     /// <summary>The comparison form of the row filter, built from its tree against the table's column types; null when there is none.</summary>
     public string? NormalizedFilter { get; init; }
 
+    /// <summary>
+    /// The row filter as PostgreSQL renders it (<c>pg_get_expr</c> of <c>pg_publication_rel.prqual</c>), or null (G-366). Set on both sides by
+    /// <c>ServerPublicationFilterRenderer</c> during <c>diff</c>/<c>publish</c> when the server rendered both: the live table's as stored, the project's in a scratch
+    /// publication. Comparison only.
+    /// </summary>
+    public string? ServerRenderedFilter { get; init; }
+
     private readonly PgProj.Parser.PlaceSlot<SemanticLocation> _location = PgProj.Parser.PlaceSlot<SemanticLocation>.Empty;
 
     /// <summary>

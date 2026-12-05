@@ -16,6 +16,19 @@ public sealed class CompareAsyncTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
+    public async Task ALockTimeoutThatIsNotADurationIsRefusedBeforeTheProjectIsRead()
+    {
+        // G-358: the wait of each rendering, as publish's --lock-timeout takes it.
+        var fixture = new ProjectFixture();
+
+        var result = await new PgProjEngine().CompareAsync(new CompareRequest { Files = fixture.InMemory(), ProjectFilePath = fixture.ProjectFile, LockTimeout = "soon" }, TestContext.CancellationToken);
+
+        Assert.AreEqual(CompareStatus.Refused, result.Status);
+        Assert.AreEqual("--lock-timeout takes a duration such as 5s, 500ms, or 2min (0 to wait as long as the server allows, otherwise at least 1ms and at most about 24 days), not 'soon'.", result.Message);
+        Assert.IsEmpty(result.Documents, "nothing was read");
+    }
+
+    [TestMethod]
     public async Task AMissingProjectFileIsAStatus()
     {
         var fixture = new ProjectFixture();

@@ -26,11 +26,36 @@ public sealed class CollationDependencyTests
     }
 
     [TestMethod]
+    public void AnExclusionElementDependsOnItsCollation()
+    {
+        // G-354: an exclusion element's COLLATE names the collation as an index key's does.
+        var graph = Analyze(Collation + "CREATE TABLE app.t (n text, CONSTRAINT t_ex EXCLUDE USING btree (n COLLATE app.ci WITH =));");
+
+        Assert.IsTrue(graph.GetDependencies("app.t.t_ex").Any(static node => node.NodeId == "collation:app.ci"), string.Join(", ", graph.Nodes.Keys));
+    }
+
+    [TestMethod]
     public void ABuiltInCollationAddsNoEdge()
     {
         var graph = Analyze(Collation + "CREATE TABLE app.t (n text COLLATE \"C\");");
 
         Assert.IsFalse(graph.GetDependencies("app.t").Any(static node => node.NodeId == "collation:app.ci"));
+    }
+
+    [TestMethod]
+    public void ACopyDependsOnItsProjectSourceWhateverTheOrderOfTheFiles()
+    {
+        var graph = Analyze("CREATE COLLATION app.copy FROM app.ci; " + Collation);
+
+        Assert.IsTrue(graph.GetDependencies("collation:app.copy").Any(static node => node.NodeId == "collation:app.ci"), string.Join(", ", graph.Nodes.Keys));
+    }
+
+    [TestMethod]
+    public void ACopyOfABuiltInCollationAddsNoEdge()
+    {
+        var graph = Analyze("CREATE COLLATION app.copy FROM \"C\";");
+
+        Assert.AreEqual(0, graph.GetDependencies("collation:app.copy").Count());
     }
 
     private static DependencyGraph Analyze(string sql)

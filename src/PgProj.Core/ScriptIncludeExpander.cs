@@ -49,7 +49,7 @@ public sealed record ScriptPart(string FilePath, string? RunWhen, int RunWhenLin
         {
             if (piece is ScriptInclude include)
             {
-                text.Append(include.Marker).Append('\n').Append(include.Part.Render(runs).TrimEnd('\r', '\n'));
+                text.Append(include.Marker).Append('\n').Append(ScriptIncludeExpander.Included(include.Part.Render(runs)));
             }
             else
             {
@@ -139,7 +139,7 @@ public static class ScriptIncludeExpander
 
             var marker = $"-- :r {pathText}";
             var (includedText, includedPart) = ExpandFile(includePath, chain, files, pathComparer, source);
-            var included = includedText.TrimEnd('\r', '\n');
+            var included = Included(includedText);
 
             expanded.Append(content, copiedTo, directive.Start - copiedTo).Append(marker).Append('\n').Append(included);
             own.Append(content, copiedTo, directive.Start - copiedTo).Append(marker);
@@ -162,6 +162,13 @@ public static class ScriptIncludeExpander
 
         return (expanded.ToString(), new ScriptPart(fullPath, runWhen, runWhenLine, pieces));
     }
+
+    /// <summary>
+    /// An included file's text as the script holds it: its last statement given a <c>;</c> when it has none (G-379), since <c>build</c> checks the file on
+    /// its own and psql ends a file's last statement at its end, while here the including file's next line follows; and its final line breaks taken off.
+    /// </summary>
+    internal static string Included(string text)
+        => PgProj.Parser.ScriptStatementEnd.Terminate(text).TrimEnd('\r', '\n');
 
     /// <summary>
     /// A file's <c>-- pgproj: run when=value</c> marker (G-290e): a line comment among the comment and blank lines at the top of the file, before its

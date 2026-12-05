@@ -32,6 +32,9 @@ internal static class QueryAstReader
     {
         /// <summary>Operator names as written (<c>===</c> or <c>schema.===</c>), from each operator expression (G-138).</summary>
         public IReadOnlyList<string> Operators { get; init; } = [];
+
+        /// <summary>Each operator expression with its operands (G-407), so the operator can be matched by their types.</summary>
+        public IReadOnlyList<OperatorUse> OperatorUses { get; init; } = [];
     }
 
     public static References Collect(string? astJson)
@@ -73,11 +76,12 @@ internal static class QueryAstReader
         private readonly List<string> _functions = [];
         private readonly List<string> _operators = [];
         private readonly HashSet<string> _seenOperators = new(StringComparer.Ordinal);
+        private readonly List<OperatorUse> _operatorUses = [];
         private readonly HashSet<string> _seenFunctions = new(StringComparer.Ordinal);
         private readonly List<string> _types = [];
         private readonly HashSet<string> _seenTypes = new(StringComparer.Ordinal);
 
-        public References ToReferences() => new(_relations, _columns, _functions, _types) { Operators = _operators };
+        public References ToReferences() => new(_relations, _columns, _functions, _types) { Operators = _operators, OperatorUses = _operatorUses };
 
         public void Walk(JsonElement element)
         {
@@ -140,6 +144,10 @@ internal static class QueryAstReader
                     if (ReadNames(value, "name") is { Count: > 0 } operatorName)
                     {
                         Add(_operators, _seenOperators, string.Join('.', operatorName));
+                        if (OperatorUses.Read(value, string.Join('.', operatorName), ReadColumnOperand) is { } use)
+                        {
+                            _operatorUses.Add(use);
+                        }
                     }
 
                     Walk(value);
@@ -365,6 +373,40 @@ internal static class QueryAstReader
             if (_seenColumns.Add(column))
             {
                 _columns.Add(column);
+            }
+        }
+
+        /// <summary>
+        /// A column operand of an operator (G-407): a qualified one with the relation its qualifier names in scope (none when no scope has it, so it may still be
+        /// the expression's own table or <c>NEW</c>), an unqualified one with every <c>FROM</c> item in scope, innermost first.
+        /// </summary>
+        private OperatorOperand ReadColumnOperand(JsonElement columnRef)
+        {
+            if (ReadNames(columnRef, "fields") is not { Count: >= 1 and <= 3 } parts)
+            {
+                return OperatorOperand.Unknown;
+            }
+
+            switch (parts.Count)
+            {
+                case 1:
+                    var items = new List<Relation?>();
+                    for (var index = _scopes.Count - 1; index >= 0; index--)
+                    {
+                        items.AddRange(_scopes[index].Items.Values);
+                    }
+
+                    return new OperatorOperand { ColumnParts = parts, ScopeItems = items };
+                case 2:
+                    if (FindItem(parts[0], out var item))
+                    {
+                        // A subquery's, a function's, or a WITH name's column has no known type.
+                        return item is null ? OperatorOperand.Unknown : new OperatorOperand { ColumnParts = parts, Relation = item };
+                    }
+
+                    return new OperatorOperand { ColumnParts = parts };
+                default:
+                    return new OperatorOperand { ColumnParts = parts, Relation = new Relation(parts[0], parts[1]) };
             }
         }
 

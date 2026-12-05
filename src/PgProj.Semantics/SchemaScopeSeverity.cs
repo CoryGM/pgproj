@@ -83,7 +83,7 @@ public static class SchemaScopeSeverity
     {
         foreach (var schema in schemas)
         {
-            if (string.Equals(schema.Trim(), schemaName.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (SqlIdentifiers.NameComparer.Equals(schema.Trim(), schemaName.Trim()))
             {
                 return true;
             }

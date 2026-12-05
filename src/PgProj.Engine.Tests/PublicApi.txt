@@ -98,6 +98,7 @@ enum PgProj.Engine.BuildStatus
   ProjectInvalid
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.CompareRequest
   PgProj.Core.IProjectFileSource Files
   PgProj.Core.ProjectSettings Settings
@@ -107,6 +108,7 @@ sealed class PgProj.Engine.CompareRequest
   System.Nullable`1[System.Boolean] ExcludeGrants
   System.Nullable`1[System.Boolean] ExcludeOwners
   System.Nullable`1[System.Boolean] ExcludeRoleMemberships
+  System.String LockTimeout
   System.String ProjectFilePath
   System.String RootDirectory
   System.String SourceConnectionString
@@ -131,6 +133,7 @@ sealed class PgProj.Engine.CompareResult
   System.Collections.Generic.IReadOnlyList`1[PgProj.Engine.DocumentInfo] TemplateDocuments
   System.Collections.Generic.IReadOnlyList`1[PgProj.Engine.EngineDiagnostic] Diagnostics
   System.Collections.Generic.IReadOnlyList`1[PgProj.Engine.PlpgsqlBodyNote] BodyNotes
+  System.Collections.Generic.IReadOnlyList`1[System.String] RenderingLockWaits
   System.Collections.Generic.IReadOnlyList`1[System.String] UndroppedSchemas
   System.String Message
   System.String ProjectFilePath
@@ -145,6 +148,7 @@ enum PgProj.Engine.CompareStatus
   ProjectInvalid
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.DatabaseEnd
   Int32 Port
   System.String Database
@@ -254,6 +258,7 @@ enum PgProj.Engine.DocumentStatus
   ProjectInvalid
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.EngineDiagnostic
   PgProj.Engine.EngineDiagnostic From(PgProj.Semantics.SemanticDiagnostic)
   PgProj.Engine.EngineSeverity Severity
@@ -298,6 +303,7 @@ enum PgProj.Engine.EngineEventKind
   ScriptPlanned
   Notice
   DocumentationBuilt
+  RenderingLockWait
 enum PgProj.Engine.EngineEventLevel
   Detail
   Information
@@ -362,6 +368,7 @@ enum PgProj.Engine.InitStatus
   Succeeded
   Refused
   ConnectionFailed
+  Locked
 sealed class PgProj.Engine.InitTenantDifference
   Int32 Added
   Int32 Modified
@@ -438,6 +445,7 @@ enum PgProj.Engine.PublishNoticeKind
   ServerNotice
   Variables
   PublicGrant
+  RenderingLockWait
 sealed class PgProj.Engine.PublishPart
   Boolean HasStatements
   PgProj.Diff.ChangeSet Changes
@@ -492,6 +500,7 @@ enum PgProj.Engine.PublishStatus
   Refused
   ConnectionFailed
   ExecutionFailed
+  Locked
 sealed class PgProj.Engine.PublishStep
   System.String Description
   System.String Sql

@@ -27,7 +27,7 @@ contents:
 
 # What a self-contained .NET application needs from the system: the C++ runtime, OpenSSL (TLS to PostgreSQL), ICU (culture data), and Kerberos
 # (GSSAPI, which PostgreSQL connections use; without it .NET prints 'Cannot load library libgssapi_krb5.so.2', G-324). .NET lists the same.
-# OpenSSL 4 (Ubuntu 26.10's libssl4, Fedora 45's openssl-libs) needs a .NET 10 runtime with OpenSSL 4 support in the build (expected in 10.0.15; G-334).
+# OpenSSL 4 (Ubuntu 26.10's libssl4, Fedora 45's openssl-libs) needs a .NET runtime with OpenSSL 4 support in the build (10.0.15 or later, or 11; G-334).
 overrides:
   deb:
     depends:

@@ -121,7 +121,7 @@ public sealed class ViewDependentColumnChangeTests
             + " CREATE TRIGGER tr BEFORE UPDATE OF score ON s.c FOR EACH ROW EXECUTE FUNCTION s.tf();"
             + " CREATE TRIGGER other BEFORE INSERT ON s.c FOR EACH ROW EXECUTE FUNCTION s.tf();";
         var live = Build(Table + Rest);
-        live.LiveDependencies = [new LiveDependency("policy", "s.c.p", "s.c", "score"), new LiveDependency("trigger", "s.c.tr", "s.c", "score")];
+        live.LiveDependencies = [new LiveDependency("policy", "policy:s.c.p", "s.c", "score"), new LiveDependency("trigger", "trigger:s.c.tr", "s.c", "score")];
 
         var statements = Statements(live, Build(Table.Replace("score int", "score bigint", StringComparison.Ordinal) + Rest));
 
@@ -156,6 +156,45 @@ public sealed class ViewDependentColumnChangeTests
         var batch = Batch(live, Build("CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, a bigint);"));
 
         Assert.IsEmpty(batch.GetUnsupportedOperations());
+    }
+
+    [TestMethod]
+    public void AGeneratedColumnRetypedWithTheColumnItUsesIsRefusedAsWhenItKeepsItsType()
+    {
+        // G-401: a retyped generated column is still there when its column changes type, so PostgreSQL refuses the change (0A000) as it does when the generated
+        // column keeps its type; it was taken for one the alter drops or regenerates, and the publish failed on the server.
+        const string Before = "CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, a int DEFAULT 1, g int GENERATED ALWAYS AS (a * 2) STORED);";
+        var live = Build(Before);
+        live.LiveDependencies = [new LiveDependency("generated column", "s.t.g", "s.t", "a")];
+        var keepsItsType = Batch(live, Build(Before.Replace("a int ", "a bigint ", StringComparison.Ordinal))).GetUnsupportedOperations().Single().GenerateSql();
+
+        var unsupported = Batch(live, Build(Before.Replace("a int ", "a bigint ", StringComparison.Ordinal).Replace("g int", "g bigint", StringComparison.Ordinal))).GetUnsupportedOperations();
+
+        Assert.HasCount(1, unsupported);
+        Assert.AreEqual(keepsItsType, unsupported.Single().GenerateSql());
+    }
+
+    [TestMethod]
+    public void AGeneratedColumnWhoseExpressionChangesIsNotInTheWayEvenWhenRetyped()
+    {
+        const string Before = "CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, a int, g int GENERATED ALWAYS AS (a * 2) STORED);";
+        var live = Build(Before);
+        live.LiveDependencies = [new LiveDependency("generated column", "s.t.g", "s.t", "a")];
+
+        var regenerated = Batch(live, Build("CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, a bigint, g int GENERATED ALWAYS AS (a * 3) STORED);"));
+        var regeneratedAndRetyped = Batch(live, Build("CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, a bigint, g bigint GENERATED ALWAYS AS (a * 3) STORED);"));
+
+        Assert.IsEmpty(regenerated.GetUnsupportedOperations());
+        Assert.IsEmpty(regeneratedAndRetyped.GetUnsupportedOperations());
+
+        // The generated column is dropped before the column it uses changes type, which PostgreSQL refuses while it is there, and added again after.
+        var sql = regeneratedAndRetyped.Operations.OfType<AlterOperation>().Single().GenerateSql().ReplaceLineEndings("\n");
+        StringAssert.Contains(
+            sql,
+            "ALTER TABLE \"s\".\"t\" DROP COLUMN \"g\";\n"
+            + "ALTER TABLE \"s\".\"t\" ALTER COLUMN \"a\" TYPE bigint USING \"a\"::bigint;\n"
+            + "ALTER TABLE \"s\".\"t\" ADD COLUMN \"g\" bigint GENERATED ALWAYS AS (a * 3) STORED;",
+            sql);
     }
 
     [TestMethod]

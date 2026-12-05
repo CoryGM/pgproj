@@ -27,8 +27,10 @@ echo "== 1. contents of $(basename "$nupkg")"
 "$python" - "$(winpath "$nupkg")" <<'PY'
 import sys, zipfile
 names = set(zipfile.ZipFile(sys.argv[1]).namelist())
-expected = {f"lib/net10.0/PgProj.{name}.dll" for name in ["Engine", "Core", "Parser", "Semantics", "Dependencies", "Diff", "Deploy"]} | {
-    "lib/net10.0/PgProj.Engine.xml",
+# The engine targets .NET 10 and 11 (G-357): each framework's folder holds the seven assemblies and the documentation.
+frameworks = ["net10.0", "net11.0"]
+expected = {f"lib/{tfm}/PgProj.{name}.dll" for tfm in frameworks for name in ["Engine", "Core", "Parser", "Semantics", "Dependencies", "Diff", "Deploy"]} | {
+    f"lib/{tfm}/PgProj.Engine.xml" for tfm in frameworks} | {
     "runtimes/win-x64/native/libpg_query.dll", "runtimes/win-arm64/native/libpg_query.dll",
     "runtimes/linux-x64/native/libpg_query.so", "runtimes/linux-arm64/native/libpg_query.so",
     "runtimes/osx-arm64/native/libpg_query.dylib",
@@ -64,16 +66,19 @@ cat > "$work/NuGet.config" <<EOF
 EOF
 project="$(winpath "$work/Consumer.csproj")"
 
-echo "== 2. build for no runtime in particular, and run"
-dotnet run --project "$project" -c Release -p:PgProjEngineVersion="$version"
-
-echo "== 3. publish for this machine's runtime, and run"
+# Steps 2 and 3 run once for each framework the package targets, so each needs its runtime installed (G-357).
 rid="$(dotnet --info | sed -n 's/^ *RID: *//p' | head -n 1)"
-echo "runtime: $rid"
-dotnet publish "$project" -c Release -r "$rid" --self-contained false -p:PgProjEngineVersion="$version" -o "$(winpath "$work/published")" -nologo
-exe="$work/published/Consumer"
-[[ -f "$exe.exe" ]] && exe="$exe.exe"
-"$exe"
+for tfm in net10.0 net11.0; do
+    echo "== 2. $tfm: build for no runtime in particular, and run"
+    dotnet run --project "$project" -c Release -p:ConsumerFramework="$tfm" -p:PgProjEngineVersion="$version"
+
+    echo "== 3. $tfm: publish for this machine's runtime ($rid), and run"
+    # Framework-dependent, so it runs on the installed runtime of that framework.
+    dotnet publish "$project" -c Release -p:ConsumerFramework="$tfm" -r "$rid" --self-contained false -p:PgProjEngineVersion="$version" -o "$(winpath "$work/published-$tfm")" -nologo
+    exe="$work/published-$tfm/Consumer"
+    [[ -f "$exe.exe" ]] && exe="$exe.exe"
+    "$exe"
+done
 
 echo "== 4. a runtime the package does not support fails the build"
 if output="$(dotnet build "$project" -c Release -r osx-x64 -p:PgProjEngineVersion="$version" -nologo 2>&1)"; then

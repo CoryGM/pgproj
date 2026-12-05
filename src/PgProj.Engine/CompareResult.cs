@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using PgProj.Diff;
+using PgProj.Semantics;
 
 namespace PgProj.Engine;
 
@@ -22,8 +23,14 @@ public enum CompareStatus
     /// <summary>The request cannot be run as it stands (no target connection string, a bad one, the source being the target, <c>--tenants</c> on a project without tenants, a tenant query that returns bad rows): <see cref="CompareResult.Message"/> says why.</summary>
     Refused,
 
-    /// <summary>A database could not be connected to: <see cref="CompareResult.Message"/> is what the driver said.</summary>
+    /// <summary>A database could not be connected to: <see cref="CompareResult.Message"/> is what the driver said. Also a source database (<see cref="CompareRequest.SourceConnectionString"/>) that changed while it was read (G-413): the message says to run it again.</summary>
     ConnectionFailed,
+
+    /// <summary>
+    /// Reading a database waited out the lock timeout (<see cref="CompareRequest.LockTimeout"/>) behind a table another session holds (G-399): nothing was
+    /// compared. <see cref="CompareResult.Message"/> names the tables; running it again once the lock is released, or with a longer timeout, can succeed.
+    /// </summary>
+    Locked,
 }
 
 
@@ -103,6 +110,12 @@ public sealed record CompareResult
     /// <summary>The schemas a publish would leave behind, since pgproj never drops a schema (G-166).</summary>
     public IReadOnlyList<string> UndroppedSchemas { get; init; } = [];
 
+    /// <summary>
+    /// The objects compared without the server's rendering because another session held a lock for longer than the rendering waits (G-358), such as
+    /// <c>trigger t on "public"."meet"</c>: they can read as changed when they are not.
+    /// </summary>
+    public IReadOnlyList<string> RenderingLockWaits { get; init; } = [];
+
     /// <summary>The tenants' side of a project with tenants; null otherwise.</summary>
     public TenantsComparison? Tenants { get; init; }
 
@@ -173,6 +186,7 @@ internal static class CompareResultJson
 
         json.WriteEndArray();
         WriteNames(json, "undroppedSchemas", result.UndroppedSchemas);
+        WriteNames(json, "renderingLockWaits", result.RenderingLockWaits);
         json.WriteStartObject("summary");
         json.WriteNumber("added", result.AddedCount);
         json.WriteNumber("removed", result.RemovedCount);
@@ -220,7 +234,7 @@ internal static class CompareResultJson
         json.WriteStartArray("added");
         foreach (var change in changeSet.Added)
         {
-            WriteObject(json, change.Node.Kind, display(change.NodeId));
+            WriteObject(json, change.Node.Kind, display(DatabaseModel.ShownKey(change.NodeId)));
         }
 
         json.WriteEndArray();
@@ -228,7 +242,7 @@ internal static class CompareResultJson
         json.WriteStartArray("removed");
         foreach (var change in changeSet.Removed)
         {
-            WriteObject(json, change.Node.Kind, display(change.NodeId));
+            WriteObject(json, change.Node.Kind, display(DatabaseModel.ShownKey(change.NodeId)));
         }
 
         json.WriteEndArray();
@@ -238,7 +252,7 @@ internal static class CompareResultJson
         {
             json.WriteStartObject();
             json.WriteString("kind", change.NewNode.Kind);
-            json.WriteString("id", display(change.NodeId));
+            json.WriteString("id", display(DatabaseModel.ShownKey(change.NodeId)));
             json.WriteStartArray("changes");
             foreach (var detail in change.Details)
             {

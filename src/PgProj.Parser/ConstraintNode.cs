@@ -7,6 +7,21 @@ public sealed record ConstraintExclusionElementNode(
 {
     /// <summary>The pg_query JSON of the expression, for the comparison (G-208); null for a column.</summary>
     public string? ExpressionAst { get; init; }
+
+    /// <summary>The element's <c>COLLATE</c>, as written (<c>C</c> or <c>app.ci</c>); null when it states none (G-354).</summary>
+    public string? CollationName { get; init; }
+
+    /// <summary>The element's operator class (<c>text_pattern_ops</c>), null when it states none (G-354).</summary>
+    public string? OperatorClassName { get; init; }
+
+    /// <summary>The operator class's options, each <c>name = value</c> as written, as for an index key (G-239, G-354).</summary>
+    public IReadOnlyList<string> OperatorClassOptions { get; init; } = [];
+
+    /// <summary>True for <c>DESC</c> (G-354).</summary>
+    public bool IsDescending { get; init; }
+
+    /// <summary><c>NULLS FIRST</c> (true), <c>NULLS LAST</c> (false), or neither stated (null) (G-354).</summary>
+    public bool? NullsFirst { get; init; }
 }
 
 public sealed record ConstraintNode(
@@ -92,6 +107,9 @@ public sealed record ConstraintNode(
 
     /// <summary>Raw SQL text of an EXCLUDE constraint's WHERE predicate, if any.</summary>
     public string? RawExclusionPredicateExpression { get; init; }
+
+    /// <summary>The pg_query JSON of an EXCLUDE constraint's WHERE predicate, for its comparison form (G-366) and so what it names can be read from it (G-371); null when it has none.</summary>
+    public string? ExclusionPredicateAst { get; init; }
 
     /// <summary>True for <c>CHECK (...) NO INHERIT</c>: the check is the table's alone, not its children's (G-194).</summary>
     public bool IsNoInherit { get; init; }

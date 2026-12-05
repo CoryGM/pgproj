@@ -224,7 +224,7 @@ internal sealed class ColumnPass
             var columnIndex = -1;
             for (var i = 0; i < table.Columns.Count; i++)
             {
-                if (string.Equals(table.Columns[i].Name, commentNode.ColumnName, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(table.Columns[i].Name, commentNode.ColumnName, StringComparison.Ordinal))
                 {
                     columnIndex = i;
                     break;
@@ -263,13 +263,12 @@ internal sealed class ColumnPass
     {
         var columnName = columnNode.Name ?? "unknown_column";
         var tableName = columnNode.TableName;
-        var qualifiedColumnName = tableName is null ? columnName : $"{tableName}.{columnName}";
         var schemaName = columnNode.SchemaName;
         var rawType = columnNode.RawType ?? columnNode.DataType;
         var storageParameters = columnNode.StorageParameters is null
             ? null
             : new Dictionary<string, string>(columnNode.StorageParameters, StringComparer.OrdinalIgnoreCase);
-        var key = DatabaseModel.CreateKey(schemaName, qualifiedColumnName);
+        var key = DatabaseModel.CreateColumnKey(schemaName, tableName, columnName);
 
         // TODO: Capture richer PostgreSQL collation semantics once collation definitions participate in semantic binding.
         // TODO: Capture structured storage-parameter semantics beyond shallow key/value copying when downstream consumers are defined.

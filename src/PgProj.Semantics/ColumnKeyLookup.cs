@@ -26,7 +26,7 @@ internal sealed class ColumnKeyLookup
         {
             var column = _columns[index];
             _byKey.TryAdd(column.Key, index);
-            _byTableQualifiedName.TryAdd(column.TableName is null ? column.Name : $"{column.TableName}.{column.Name}", index);
+            _byTableQualifiedName.TryAdd(DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name), index);
         }
 
         if (s_indexed.Value is { } indexed)

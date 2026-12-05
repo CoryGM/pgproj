@@ -43,6 +43,11 @@ public sealed partial class PgProjEngine
     private static async Task<CompareResult> CompareOrStopAsync(CompareRequest request, bool sourceMode, CancellationToken cancellationToken)
     {
         var state = new CompareState();
+        if (request.LockTimeout is not null && !PublishTexts.IsDuration(request.LockTimeout))
+        {
+            return state.ToResult(CompareStatus.Refused, PublishTexts.LockTimeoutProblem(request.LockTimeout));
+        }
+
         try
         {
             return await RunCompareAsync(request, sourceMode, state, cancellationToken);
@@ -59,6 +64,15 @@ public sealed partial class PgProjEngine
         {
             return state.ToResult(CompareStatus.Refused, exception.Message);
         }
+        catch (LiveReadLockedException exception)
+        {
+            return state.ToResult(CompareStatus.Locked, exception.Message);
+        }
+        catch (SourceChangedException exception)
+        {
+            // A source that changed while it was read (G-413) ends as a failed read does: the source database could not be read.
+            return state.ToResult(CompareStatus.ConnectionFailed, exception.Message);
+        }
         catch (NpgsqlException exception) when (state.Connecting)
         {
             return state.ToResult(CompareStatus.ConnectionFailed, exception.Message);
@@ -71,7 +85,7 @@ public sealed partial class PgProjEngine
 
     private static async Task<CompareResult> RunCompareAsync(CompareRequest request, bool sourceMode, CompareState state, CancellationToken cancellationToken)
     {
-        var live = new LiveComparison();
+        var live = new LiveComparison { RenderingLockTimeout = request.LockTimeout?.Trim() ?? RenderingTransaction.DefaultLockTimeout, LockTimeoutOption = "--lock-timeout" };
         var progress = request.Progress;
         var opened = await OpenProjectAsync(
             request.Files,
@@ -152,6 +166,7 @@ public sealed partial class PgProjEngine
                 RemovedCount = comparison.SharedChanges.Removed.Count + removed,
                 ModifiedCount = comparison.SharedChanges.Modified.Count + modified,
                 UndroppedSchemas = UndroppedSchemas.Find(comparison.SharedLiveModel, comparison.SharedModel),
+                RenderingLockWaits = WarnRenderingLockWaits(live, progress),
             };
         }
 
@@ -203,7 +218,20 @@ public sealed partial class PgProjEngine
             ModifiedCount = changeSet.Modified.Count,
             BodyNotes = PlpgsqlBodyNotes.Find(changeSet, model),
             UndroppedSchemas = UndroppedSchemas.Find(liveModel, model),
+            RenderingLockWaits = WarnRenderingLockWaits(live, progress),
         };
+    }
+
+    /// <summary>Reports the objects <paramref name="live"/> compared without the server's rendering for a lock (G-358), as a warning, and returns them.</summary>
+    private static IReadOnlyList<string> WarnRenderingLockWaits(LiveComparison live, IProgress<EngineEvent>? progress)
+    {
+        var objects = live.LockWaits.Objects.ToArray();
+        if (objects.Length > 0)
+        {
+            progress?.Report(new EngineEvent(EngineEventKind.RenderingLockWait, null, 0, RenderingLockNotes.Describe(objects, live.RenderingLockTimeout), EngineEventLevel.Warning));
+        }
+
+        return objects;
     }
 
     /// <summary>A project opened for a run: its files read into a snapshot and built, and in source mode the database it was scaffolded from.</summary>

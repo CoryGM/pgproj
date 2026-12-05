@@ -1670,7 +1670,7 @@ public sealed class PublishRollbackReDiffTests
     {
         var schemaPrefix = schema + ".";
         return source
-            .Where(kvp => kvp.Key.StartsWith(schemaPrefix, StringComparison.Ordinal))
+            .Where(kvp => PgProj.Semantics.DatabaseModel.ShownKey(kvp.Key).StartsWith(schemaPrefix, StringComparison.Ordinal))
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
     }
 

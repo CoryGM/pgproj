@@ -14,6 +14,28 @@ public sealed record IndexKeyElementDefinition(
     /// <summary>The comparison form of a key expression, built from its parsed tree (G-73). Null for a column or when there is no tree.</summary>
     public string? NormalizedExpression { get; init; }
 
+    /// <summary>
+    /// Whether the key's expression has a top-level <c>COLLATE</c>, which PostgreSQL stores as the key's collation (G-351); <see cref="CollatedColumnName"/> and
+    /// <see cref="CollatedCollationName"/> are then the key as PostgreSQL stores it, for comparison only: the key is deployed as written.
+    /// </summary>
+    public bool HasTopLevelCollate { get; init; }
+
+    /// <summary>The column a key such as <c>(name COLLATE "C")</c> is stored as (G-351); null when an expression is left under the <c>COLLATE</c>.</summary>
+    public string? CollatedColumnName { get; init; }
+
+    /// <summary>
+    /// The collation of a key with a top-level <c>COLLATE</c>, as PostgreSQL stores it (G-351): the one after the parentheses, else the outermost one inside;
+    /// left out, as <c>CollationName</c> is, when it is the indexed column's own (G-155).
+    /// </summary>
+    public string? CollatedCollationName { get; init; }
+
+    /// <summary>
+    /// For a key read from a live database, the operator class it uses, default or not (<c>pg_index.indclass</c>), named as the live read names a class (its schema
+    /// left out in <c>pg_catalog</c> or <c>public</c>); null otherwise (G-354). PostgreSQL leaves a default class out of the definition, so a project key that writes
+    /// a class is compared with this one. Comparison only.
+    /// </summary>
+    public string? ServerOperatorClassName { get; init; }
+
     private readonly PgProj.Parser.PlaceSlot<SemanticLocation> _location = PgProj.Parser.PlaceSlot<SemanticLocation>.Empty;
 
     /// <summary>
@@ -63,6 +85,14 @@ public sealed record IndexDefinition(
 
     /// <summary>True for <c>NULLS NOT DISTINCT</c> on a unique index (G-262).</summary>
     public bool NullsNotDistinct { get; init; }
+
+    /// <summary>
+    /// True for an index created <c>ON ONLY</c> its table (G-412). A project index has it as written, and it is deployed so. A live index has it only while PostgreSQL
+    /// shows it: an index on a partitioned table that is invalid because some partition has no index attached to it; once every partition's is attached, the index is
+    /// a whole one and this is false. So it is compared one way: a live index built <c>ON ONLY</c> differs from a project index without it (some partitions have no
+    /// index, and a unique one is not enforced on them), while a whole live index satisfies a project that says <c>ON ONLY</c>.
+    /// </summary>
+    public bool IsOnly { get; init; }
 
     /// <summary>True when the project states <c>ALTER TABLE t CLUSTER ON</c> this one (G-256).</summary>
     public bool IsClustered { get; init; }
