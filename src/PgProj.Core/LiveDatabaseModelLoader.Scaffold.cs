@@ -90,7 +90,7 @@ public sealed partial class LiveDatabaseModelLoader
             await Step(() => ReadTablesAsync(connection, scope, cancellationToken)));
         var constraints = await Step(() => ReadConstraintsAsync(connection, scope, cancellationToken));
         // An INVALID index of a plain table, left by a failed CREATE INDEX CONCURRENTLY, is left out as pg_dump leaves it out, and reported (G-271). An index ON ONLY a partitioned
-        // table, which is invalid until every partition's index is attached, is read as valid and kept, as pg_dump keeps it (G-405).
+        // table, which is invalid until every partition's index is attached, is read as valid and kept, as pg_dump keeps it (G-405), and written ON ONLY (G-412).
         var allIndexes = await Step(() => ReadIndexesAsync(connection, scope, cancellationToken));
         var indexes = allIndexes.Where(static index => index.IsValid).ToArray();
         var views = await Step(() => ReadViewsAsync(connection, scope, cancellationToken));

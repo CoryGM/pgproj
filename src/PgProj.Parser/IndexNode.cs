@@ -26,6 +26,12 @@ public sealed record IndexNode(
     /// <summary>True for <c>NULLS NOT DISTINCT</c> on a unique index (PostgreSQL 15; G-262): a NULL is equal to another NULL.</summary>
     public bool NullsNotDistinct { get; init; }
 
+    /// <summary>
+    /// True for <c>CREATE INDEX ... ON ONLY t</c> (G-412: the relation's <c>inh</c> is false): on a partitioned table the index is made on the parent alone, and stays
+    /// invalid until an index of each partition is attached to it. On another table <c>ONLY</c> changes nothing. Deployed as written.
+    /// </summary>
+    public bool IsOnly { get; init; }
+
     /// <summary>True when the project states <c>ALTER TABLE t CLUSTER ON</c> this one (G-256).</summary>
     public bool IsClustered { get; init; }
 

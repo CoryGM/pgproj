@@ -19,7 +19,8 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 /// takes.
 /// <list type="bullet">
 /// <item>A new index on such a table is built with <c>CREATE INDEX CONCURRENTLY</c>. On a partitioned table, where PostgreSQL refuses that, it is created <c>ON ONLY</c> the
-/// parent in the transaction, then built concurrently on each partition and attached to it, partition by partition.</item>
+/// parent in the transaction, then built concurrently on each partition and attached to it, partition by partition. One the project itself writes <c>ON ONLY</c> the
+/// partitioned table (G-412) builds nothing and stays in the transaction as written.</item>
 /// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed.</item>
 /// <item>A new foreign key or <c>CHECK</c> is added <c>NOT VALID</c> in the transaction and validated after it (a foreign key on a partitioned table stays in the
 /// transaction before PostgreSQL 18, which is the first to accept <c>NOT VALID</c> for one).</item>
@@ -101,6 +102,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
                     if (liveTables.TryGetValue(table, out var liveTable) && liveTable.PartitionStrategy is not null)
                     {
+                        // An index the project creates ON ONLY the partitioned table (G-412) builds nothing, and PostgreSQL refuses CONCURRENTLY for it: it stays in the
+                        // transaction as written, and no partition gets an index.
+                        if (index.IsOnly)
+                        {
+                            break;
+                        }
+
                         // A changed index on a partitioned table is dropped in the transaction (its partitions' indexes go with it) and made again as a new one.
                         if (PartitionSteps(index, create.NodeId, liveModel, newTables, takenNames) is not { } partitionSteps)
                         {

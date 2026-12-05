@@ -844,7 +844,8 @@ public sealed class DependencyAnalyzer
 
     /// <summary>
     /// An index on a partitioned table is made on every partition too, under the first free name PostgreSQL finds there. A partition's own index with such a name is created first,
-    /// so the clone takes another and the two do not collide (G-250): the parent's index is created after the indexes of its partitions.
+    /// so the clone takes another and the two do not collide (G-250): the parent's index is created after the indexes of its partitions. An index
+    /// <c>ON ONLY</c> the parent is created after its partitions too (G-412).
     /// </summary>
     private static void AddPartitionIndexDependencies(DatabaseModel model, IndexDefinition index, ISet<string> dependencyIds)
     {
@@ -879,6 +880,15 @@ public sealed class DependencyAnalyzer
                 && descendants.Contains(otherTableKey))
             {
                 dependencyIds.Add(other.Key);
+            }
+        }
+
+        // An index ON ONLY the partitioned table (G-412) is made on the parent alone only if its partitions exist first: a partition created after it gets a clone of it.
+        if (index.IsOnly)
+        {
+            foreach (var descendant in descendants)
+            {
+                dependencyIds.Add(descendant);
             }
         }
     }

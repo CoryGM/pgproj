@@ -989,6 +989,9 @@ internal sealed class SemanticDiffNormalizationPass
                         element,
                         index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null))
                     .ToArray(),
+
+                // IsOnly (G-412) is a flag with nothing to canonicalize: it is kept as written, even on a table that is not partitioned (where ONLY changes nothing), and
+                // DiffEngine compares it one way, so a whole live index satisfies a project that says ON ONLY.
             })
             .ToArray();
 

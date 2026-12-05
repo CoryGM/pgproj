@@ -86,6 +86,14 @@ public sealed record IndexDefinition(
     /// <summary>True for <c>NULLS NOT DISTINCT</c> on a unique index (G-262).</summary>
     public bool NullsNotDistinct { get; init; }
 
+    /// <summary>
+    /// True for an index created <c>ON ONLY</c> its table (G-412). A project index has it as written, and it is deployed so. A live index has it only while PostgreSQL
+    /// shows it: an index on a partitioned table that is invalid because some partition has no index attached to it; once every partition's is attached, the index is
+    /// a whole one and this is false. So it is compared one way: a live index built <c>ON ONLY</c> differs from a project index without it (some partitions have no
+    /// index, and a unique one is not enforced on them), while a whole live index satisfies a project that says <c>ON ONLY</c>.
+    /// </summary>
+    public bool IsOnly { get; init; }
+
     /// <summary>True when the project states <c>ALTER TABLE t CLUSTER ON</c> this one (G-256).</summary>
     public bool IsClustered { get; init; }
 

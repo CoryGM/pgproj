@@ -1446,6 +1446,13 @@ public sealed class DiffEngine
         AddOrderedListDifference(details, nameof(IndexDefinition.IncludeColumns), oldIndex.IncludeColumns, newIndex.IncludeColumns);
         // An index a failed CREATE INDEX CONCURRENTLY left INVALID is not finished, whatever its definition (G-271): it is rebuilt.
         AddValueDifference(details, nameof(IndexDefinition.IsValid), oldIndex.IsValid, newIndex.IsValid);
+        // ON ONLY is how the index was built (G-412): a whole index satisfies a project that says ON ONLY (a live index reads as ON ONLY only while some partition has
+        // no index attached), but one built ON ONLY is not the whole index a project without it states: some partitions have none, and a unique one is not enforced there.
+        if (oldIndex.IsOnly && !newIndex.IsOnly)
+        {
+            AddValueDifference(details, nameof(IndexDefinition.IsOnly), oldIndex.IsOnly, newIndex.IsOnly);
+        }
+
         // An unordered list; the database prints each value quoted (fillfactor='70'), which is the same option (G-195).
         // Only what the project states, and only that it becomes so (G-255, G-256).
         if (newIndex.IsClustered && !oldIndex.IsClustered)

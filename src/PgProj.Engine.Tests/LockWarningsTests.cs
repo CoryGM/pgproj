@@ -83,6 +83,23 @@ public sealed class LockWarningsTests
         Assert.IsEmpty(Find(Table + function, Table + function + "ALTER TABLE public.t ADD COLUMN b int DEFAULT public.fixed_code();"));
     }
 
+    [TestMethod]
+    public void AnIndexOnOnlyAPartitionedTableIsNotNamed()
+    {
+        // G-412: it is made on the parent alone and builds nothing.
+        const string partitioned = "CREATE TABLE public.p (a int) PARTITION BY RANGE (a); CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);";
+
+        Assert.IsEmpty(Find(partitioned, partitioned + "CREATE INDEX p_a ON ONLY public.p (a);"));
+        StringAssert.Contains(LockWarnings.Describe(Find(partitioned, partitioned + "CREATE INDEX p_a ON public.p (a);")), "public.p: CREATE INDEX p_a blocks writes");
+    }
+
+    [TestMethod]
+    public void AnIndexOnOnlyAPlainTableIsStillNamed()
+    {
+        // ONLY changes nothing on a table that is not partitioned: the index is built.
+        StringAssert.Contains(LockWarnings.Describe(Find(Table, Table + "CREATE INDEX t_a ON ONLY public.t (a);")), "public.t: CREATE INDEX t_a blocks writes");
+    }
+
     private static IReadOnlyList<LockWarning> Find(string liveSql, string projectSql)
     {
         var live = Build(liveSql);

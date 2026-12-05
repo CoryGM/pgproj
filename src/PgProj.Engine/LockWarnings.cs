@@ -16,7 +16,7 @@ internal sealed record LockWarning(string TableKey, string Operation, string Eff
 /// <c>SET LOGGED|UNLOGGED</c>, and an added column that is an identity, a serial, a stored generated column, or has a default that calls a volatile function.</description></item>
 /// <item><description>Scans the whole table under its lock: <c>SET NOT NULL</c> (<c>ACCESS EXCLUSIVE</c>), an added <c>CHECK</c> (<c>ACCESS EXCLUSIVE</c>), and an added foreign key
 /// (<c>SHARE ROW EXCLUSIVE</c> on both tables), unless written <c>NOT VALID</c>.</description></item>
-/// <item><description>Blocks writes while an index is built: a new index (<c>SHARE</c>), and a new primary key, unique, or exclusion constraint.</description></item>
+/// <item><description>Blocks writes while an index is built: a new index (<c>SHARE</c>; not one <c>ON ONLY</c> a partitioned table, which builds nothing, G-412), and a new primary key, unique, or exclusion constraint.</description></item>
 /// <item><description>Rebuilds a column's indexes under <c>ACCESS EXCLUSIVE</c>: a column given another collation that keeps its type, or widens it without a rewrite (G-356).</description></item>
 /// </list>
 /// </summary>
@@ -45,7 +45,8 @@ internal static partial class LockWarnings
                 case AlterOperation { Change: { OldNode: TableDefinition { IsForeign: false } oldTable, NewNode: TableDefinition { IsForeign: false } newTable } } alter:
                     AddTableChanges(warnings, oldTable, newTable, project, alter.RecollatedColumns);
                     break;
-                case CreateOperation { Node: IndexDefinition index, OnlyParent: false } when Exists(live, index.SchemaName, index.TableName):
+                // An index ON ONLY a partitioned table (G-412) is made on the parent alone and builds nothing, so it holds its lock only for a moment.
+                case CreateOperation { Node: IndexDefinition index, OnlyParent: false } when Exists(live, index.SchemaName, index.TableName) && !(index.IsOnly && IsPartitioned(live, index.SchemaName, index.TableName)):
                     warnings.Add(new LockWarning(Key(index.SchemaName, index.TableName), $"CREATE INDEX {index.Name}", "blocks writes to the table while the index is built"));
                     break;
                 case CreateOperation { Node: ConstraintDefinition constraint } when Exists(live, constraint.SchemaName, constraint.TableName):
@@ -257,7 +258,10 @@ internal static partial class LockWarnings
     private static bool Exists(DatabaseModel live, string? schemaName, string? tableName)
         => tableName is not null && live.Tables.TryGetValue(Key(schemaName, tableName), out var table) && !table.IsForeign;
 
-    private static string Key(string? schemaName, string? tableName) => DatabaseModel.CreateKey(schemaName, tableName ?? string.Empty);
+    private static bool IsPartitioned(DatabaseModel live, string? schemaName, string? tableName)
+        => tableName is not null && live.Tables.TryGetValue(Key(schemaName, tableName), out var table) && table.PartitionStrategy is not null;
+
+    private static string Key(string? schemaName, string? tableName) =>DatabaseModel.CreateKey(schemaName, tableName ?? string.Empty);
 
     [GeneratedRegex(@"(?<name>(?:""[^""]+""|[A-Za-z_][\w$]*)(?:\.(?:""[^""]+""|[A-Za-z_][\w$]*))?)\s*\(")]
     private static partial Regex FunctionCall();

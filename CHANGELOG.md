@@ -31,6 +31,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 ### Commands
 
 - **A child table's own generated column over a plain parent column is read back on PostgreSQL 14 and 15:** those versions let a child make a column generated (`b int GENERATED ALWAYS AS (a * 2) STORED ... INHERITS (parent)`) when the parent's column is plain. `pgproj` read such a column as if it only repeated a parent's expression, so `init` scaffolded it as a plain column, and a project that stated it showed `Generated: 'False' -> 'True'` on every `diff`. It is now read, compared, and scaffolded as the child's own. A child that inherits a generated parent column is unchanged.
+- **An index written `CREATE INDEX ... ON ONLY` a partitioned table is published `ON ONLY`:** `publish` left the `ONLY` out, so PostgreSQL built
+  the index on every partition at once, a long build that blocks writes on a large table, which the project did not ask for. The index is now made on
+  the parent alone, as written, and stays `INVALID` until you attach each partition's index to it; `diff` does not report that, and once every
+  partition's index is attached the whole index still satisfies the project. `init` writes `ON ONLY` for an index that is invalid because some
+  partition's index is not attached. A project that states the index without `ONLY` against one built `ON ONLY` is a change (`ON ONLY: 'True' ->
+  'False'`), and `publish` rebuilds it on every partition. `ALTER INDEX ... ATTACH PARTITION` in the project, as `pg_dump` writes it, still makes
+  the parent's index whole. Under `--concurrently` such an index is created in the transaction (PostgreSQL refuses `CONCURRENTLY` for it, and it
+  builds nothing), and `publish` no longer warns that it blocks writes. See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
 - **`init` keeps an index created `ON ONLY` a partitioned table:** such an index is `INVALID` until every partition's index is attached, which is normal, but `init` left it out as if a failed `CREATE INDEX CONCURRENTLY` had left it, and a `diff` of the new project then reported it as removed. `init` now keeps it, `diff` and `publish` take it for finished, and the warning about an index left out says it is about an index of a plain table.
 - **Reading a source database no longer blocks changes to it for the whole read:** `diff`, `publish`, and `build` with `--source-connection` (and the
   library's requests with a `SourceConnectionString`) read the source in one transaction, and every table lock that reading took (from the server functions that print a view, a trigger, a rule, ...) was held

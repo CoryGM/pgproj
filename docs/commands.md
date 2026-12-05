@@ -120,7 +120,7 @@ Run 'pgproj build' to validate the scaffolded project.
 
 The list of kinds pgproj does not read is also in `pgproj init --help`; `--quiet` leaves it out of the output. Everything else a database
 can hold is scaffolded, including event triggers, casts, operators, aggregates, collations, text search dictionaries and
-configurations, publications, rules, extended statistics, foreign data wrappers, servers and user mappings, and foreign tables (in `Schema/<schema>/ForeignTable/`). See [What is supported](notes/supported-objects.md). A base type is written with its shell and its support functions in its own file ([base types](notes/base-types.md)); a shell left without a definition is left out, and `init` names it. An index of a plain table that PostgreSQL marks `INVALID` (left by a failed `CREATE INDEX CONCURRENTLY`) is left out, as `pg_dump` leaves it out, and `init` names it; an index `ON ONLY` a partitioned table, invalid until its partitions' indexes are attached, is kept.
+configurations, publications, rules, extended statistics, foreign data wrappers, servers and user mappings, and foreign tables (in `Schema/<schema>/ForeignTable/`). See [What is supported](notes/supported-objects.md). A base type is written with its shell and its support functions in its own file ([base types](notes/base-types.md)); a shell left without a definition is left out, and `init` names it. An index of a plain table that PostgreSQL marks `INVALID` (left by a failed `CREATE INDEX CONCURRENTLY`) is left out, as `pg_dump` leaves it out, and `init` names it; an index `ON ONLY` a partitioned table, invalid until its partitions' indexes are attached, is kept and written `ON ONLY`.
 
 #### The report
 
@@ -322,7 +322,7 @@ Options:
   for each lock taken while the server renders the project's objects to compare them, and while `publish` reads the database, before anything
   is written, as `diff --lock-timeout` does (`2s` when not given).
 - `--concurrently` - after the transaction commits, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
-  (a partitioned table's on each partition, then attached), swap in a changed index built under a temporary name, build a new unique key
+  (a partitioned table's on each partition, then attached; an index the project writes `ON ONLY` a partitioned table stays in the transaction), swap in a changed index built under a temporary name, build a new unique key
   (or a primary key on columns already `NOT NULL`) as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK`,
   added `NOT VALID` in the transaction. One statement at a time; a failed one has what it built dropped, and running it again does the
   rest. A printed or written script has these after a marked line (see [Locks and large tables](notes/locks.md#--concurrently)).

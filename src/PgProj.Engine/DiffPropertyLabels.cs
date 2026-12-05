@@ -75,6 +75,8 @@ internal static class DiffPropertyLabels
         ["ForeignKeyMatchType"] = "Match",
         ["IsInitiallyDeferred"] = "Initially deferred",
         ["IsRowLevel"] = "For each row",
+        // An index built ON ONLY its partitioned table (G-412).
+        ["IsOnly"] = "ON ONLY",
         ["EnumLabels"] = "Labels",
         // A base type's CREATE TYPE (...) options (G-267).
         ["BaseTypeOptions"] = "Options",

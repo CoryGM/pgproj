@@ -1010,6 +1010,7 @@ internal sealed class DeclarationPass
             KeyColumns = indexNode.KeyColumns,
             IsUnique = indexNode.IsUnique,
             NullsNotDistinct = indexNode.NullsNotDistinct,
+            IsOnly = indexNode.IsOnly,
             KeyElements = indexNode.KeyElements
                 .Select(static element => new IndexKeyElementDefinition(
                     element.Name,

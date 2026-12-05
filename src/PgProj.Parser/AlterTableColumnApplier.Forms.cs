@@ -98,10 +98,22 @@ public static partial class AlterTableColumnApplier
 
     /// <summary>
     /// <c>ALTER INDEX parent_idx ATTACH PARTITION child_idx</c> (G-236): the partition's own index (or key constraint) is the parent's, which PostgreSQL makes on every partition, so the
-    /// statement written for the partition is dropped from the model. One that is no partition's index or constraint is left alone.
+    /// statement written for the partition is dropped from the model. One that is no partition's index or constraint is left alone. The parent's index, which <c>pg_dump</c>
+    /// writes <c>ON ONLY</c>, is then the whole index the statements make together, so its <c>ONLY</c> is taken off (G-412): created <c>ON ONLY</c>, no partition would get its index.
     /// </summary>
     private static void ApplyAttachIndex(AlterIndexAttachPartitionNode attach, List<List<SqlNode>> nodesByTree)
     {
+        foreach (var nodes in nodesByTree)
+        {
+            var parent = nodes.FindIndex(node => node is IndexNode { IsOnly: true, Name: { } parentName } parentIndex
+                && string.Equals(parentName, attach.IndexName, StringComparison.Ordinal)
+                && string.Equals(parentIndex.SchemaName, attach.SchemaName, StringComparison.Ordinal));
+            if (parent >= 0)
+            {
+                nodes[parent] = ((IndexNode)nodes[parent]) with { IsOnly = false };
+            }
+        }
+
         var partitions = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var tree in nodesByTree)
         {

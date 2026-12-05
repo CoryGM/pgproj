@@ -1844,7 +1844,10 @@ public sealed partial class LiveDatabaseModelLoader
                    -- CONCURRENTLY, which a partitioned table does not allow (G-405). Only an index on another kind of relation is unfinished.
                    (ind.indisvalid or tbl.relkind = 'p') as is_valid,
                    -- Each key as PostgreSQL renders it, which a project's expression key is compared with (G-344).
-                   array(select pg_catalog.pg_get_indexdef(idx.oid, k, true) from pg_catalog.generate_series(1, ind.indnkeyatts) k order by k) as key_renderings
+                   array(select pg_catalog.pg_get_indexdef(idx.oid, k, true) from pg_catalog.generate_series(1, ind.indnkeyatts) k order by k) as key_renderings,
+                   -- pg_get_indexdef writes ON ONLY for every index on a partitioned table; the index shows it was made ON ONLY only while it is invalid (G-412).
+                   (not ind.indisvalid and tbl.relkind = 'p') as is_only,
+                   pg_catalog.quote_ident(idx.relname) as quoted_index_name
             from pg_catalog.pg_index ind
             inner join pg_catalog.pg_class idx on idx.oid = ind.indexrelid
             inner join pg_catalog.pg_class tbl on tbl.oid = ind.indrelid
@@ -1878,7 +1881,7 @@ public sealed partial class LiveDatabaseModelLoader
                 reader.GetString(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                reader.GetString(3),
+                WithOnlyAsShown(reader.GetString(3), reader.GetString(11), reader.GetBoolean(10)),
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.GetBoolean(6),
@@ -1890,6 +1893,28 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         return indexes;
+    }
+
+    /// <summary>
+    /// The index's definition (<c>pg_get_indexdef</c>) with <c>ON ONLY</c> when <paramref name="isOnly"/>, and without it otherwise (G-412). PostgreSQL writes <c>ON ONLY</c>
+    /// for every index on a partitioned table, whole or not; only an invalid one, with some partition's index not attached, was made <c>ON ONLY</c> and is read so. A
+    /// definition that does not start as <c>pg_get_indexdef</c> starts one (<c>CREATE [UNIQUE] INDEX name ON </c>) is returned as it is.
+    /// </summary>
+    internal static string WithOnlyAsShown(string definition, string quotedIndexName, bool isOnly)
+    {
+        foreach (var head in (string[])[$"CREATE INDEX {quotedIndexName} ON ", $"CREATE UNIQUE INDEX {quotedIndexName} ON "])
+        {
+            if (!definition.StartsWith(head, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var rest = definition[head.Length..];
+            var hasOnly = rest.StartsWith("ONLY ", StringComparison.Ordinal);
+            return isOnly == hasOnly ? definition : head + (isOnly ? "ONLY " + rest : rest["ONLY ".Length..]);
+        }
+
+        return definition;
     }
 
     /// <summary>

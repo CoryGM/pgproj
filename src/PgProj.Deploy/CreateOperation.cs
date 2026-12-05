@@ -1387,7 +1387,8 @@ public sealed record class CreateOperation : SqlOperation
         var indexName = name is not null ? $"{QuoteIdentifier(name)} " : index.IsNameGenerated ? string.Empty : $"{QuoteIdentifier(index.Name)} ";
         var nullsClause = index.NullsNotDistinct ? " NULLS NOT DISTINCT" : string.Empty;
         var concurrentlyClause = concurrently ? "CONCURRENTLY " : string.Empty;
-        var onlyClause = onlyParent ? "ONLY " : string.Empty;
+        // ON ONLY as the project wrote it (G-412), but not on a partition the index is built on (tableName), which is a whole index of its own.
+        var onlyClause = onlyParent || (index.IsOnly && tableName is null) ? "ONLY " : string.Empty;
         return $"CREATE {(index.IsUnique ? "UNIQUE " : string.Empty)}INDEX {concurrentlyClause}{indexName}ON {onlyClause}{FormatQualifiedName(index.SchemaName, tableName ?? index.TableName ?? "<table>")}{accessMethodClause} ({keyElementSql}){includeClause}{nullsClause}{BuildIndexStorageClause(index.StorageOptions)}{whereClause};";
     }
 

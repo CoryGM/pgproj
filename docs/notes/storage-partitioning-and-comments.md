@@ -78,6 +78,24 @@ CREATE TABLE child PARTITION OF parent (
 with its own NOT NULL names is created with its columns and attached ([`NOT NULL`](not-null.md)). A partition column that is NOT NULL while its parent's
 is not is written in the list (`PARTITION OF parent (a NOT NULL)`), since before PostgreSQL 18 nothing else says so.
 
+**An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
+nothing, and leaves it `INVALID`, with no partition given an index, until you attach an index of each partition to it yourself (`CREATE INDEX` on the
+partition, then `ALTER INDEX p_a ATTACH PARTITION ...`, in a script). pgproj does not model the partitions' indexes or the attaching:
+
+- `diff` does not report the index for being invalid, and once every partition's index is attached, the whole index still satisfies the project: nothing
+  is reported or rebuilt.
+- A project that states the index without `ONLY` against one the database built `ON ONLY` is a change (`ON ONLY: 'True' -> 'False'`): some partitions
+  have no index, and a unique one is not enforced on them. `publish` drops it and creates it on every partition.
+- A changed `ON ONLY` index is dropped (its partitions' attached indexes go with it) and created again `ON ONLY`, with no partition index.
+- The index is created after the table's partitions, since a partition created after it would get an index of it.
+- `init` writes `ON ONLY` for an index that is invalid because some partition's index is not attached; an index whose partitions' indexes are all attached
+  is written without it, since PostgreSQL cannot tell it from one created whole.
+- `ALTER INDEX p_a ATTACH PARTITION p1_a_idx` in the project, as `pg_dump` writes it, ties the partition's index to the parent's, and the parent's is
+  then created whole, without `ONLY` ([`ALTER TABLE` in project SQL](alter-table.md)).
+- On a table that is not partitioned (an inheritance parent too), `ONLY` changes nothing: the index is deployed with it, built as usual, and never reported.
+- `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it and it builds
+  nothing, and `publish` does not warn that it blocks writes ([locks](locks.md)).
+
 ## Comments
 
 Most comments are compared like any other property. These follow their own rules:

@@ -21,6 +21,8 @@ public sealed partial class PgQueryParser
             KeyColumns = ExtractIndexKeyColumns(element),
             IsUnique = TryGetDirectBooleanProperty(element, "unique", out var isUnique) && isUnique,
             NullsNotDistinct = TryGetDirectBooleanProperty(element, "nulls_not_distinct", out var indexNullsNotDistinct) && indexNullsNotDistinct,
+            // ON ONLY t: the RangeVar's inh is false, which pg_query leaves out (G-412).
+            IsOnly = TryGetDirectProperty(element, "relation", out var relation) && !(TryGetDirectBooleanProperty(relation, "inh", out var inherits) && inherits),
             KeyElements = ExtractIndexKeyElements(element, statementSql, statementOffset),
             IncludeColumns = ExtractIndexIncludeColumns(element),
             // The predicate is sliced from the statement as written; the renderer drops what it does not know (G-73). The tree is

@@ -57,7 +57,7 @@ Copilot must preserve:
   past it ends with the result status `Locked` (`BuildStatus`, `CompareStatus`, `PublishStatus`, `InitStatus`, `DocumentStatus`; `locked` in the JSON), its
   message naming the table; `init`, `document`, and `build --source-connection` have no option and wait 2s)
 - --concurrently (`publish`: after the transaction commits, one statement at a time, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
-  (a partitioned table: `ON ONLY` the parent in the transaction, then each partition's built and attached), swap in a changed plain index built under `<name>_pgproj_new`,
+  (a partitioned table: `ON ONLY` the parent in the transaction, then each partition's built and attached; an index the project writes `ON ONLY` a partitioned table stays in the transaction), swap in a changed plain index built under `<name>_pgproj_new`,
   build a new unique key or a primary key on columns already `NOT NULL` as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK` added
   `NOT VALID` (a foreign key on a partitioned table only from PostgreSQL 18); a failed step has what it built dropped, is named, and exits `1`; a printed or written
   script puts these below the line `-- pgproj --concurrently: ...`; not with `--comments-only`; no `pgproj.json` setting — G-271, design approved with corrections
