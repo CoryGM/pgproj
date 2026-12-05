@@ -36,7 +36,7 @@ public sealed partial class ScriptGenerator
         Dictionary<string, string> refusals,
         ColumnTextCasts textCasts)
     {
-        var swaps = new Dictionary<string, TypeSwap>(StringComparer.OrdinalIgnoreCase);
+        var swaps = new Dictionary<string, TypeSwap>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
             if (!inUse.ContainsKey(change.NodeId) || change.OldNode is not TypeDefinition { IsEnum: true } oldType || change.NewNode is not TypeDefinition { IsEnum: true } newType)

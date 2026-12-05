@@ -15,7 +15,7 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static Dictionary<string, TypeSwap> FindCompositeSwaps(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph, List<SqlOperation> blocked, ColumnTextCasts types)
     {
-        var swaps = new Dictionary<string, TypeSwap>(StringComparer.OrdinalIgnoreCase);
+        var swaps = new Dictionary<string, TypeSwap>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
             if (!IsAlterSafeCompositeChange(change)

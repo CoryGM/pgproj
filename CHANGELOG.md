@@ -70,6 +70,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance
   chain, an operator's search path and the other places that matched object names without regard to case now tell `t` and `"T"` apart.
+- **Two enum types, or two composite types, whose names differ only in letter case can be rebuilt in one publish:** with `mood` and `"Mood"` both
+  losing or reordering a label while columns use them (or `addr` and `"Addr"` both retyping a field), the script renamed one type twice, created the
+  other while it still existed, and never moved the other's columns, so `publish --execute` failed and rolled back. Each type is now rebuilt under its
+  own columns. (Publishing the two changes one after the other was the workaround.)
 - **A sequence that is not on the search path is reported by `build`:** `DEFAULT nextval('q')`, where `q` is in a schema that is not on the project's
   `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
   rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now
