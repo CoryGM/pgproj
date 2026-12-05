@@ -47,7 +47,8 @@ internal static class ScriptComposition
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        var script = new ScriptGenerator().GenerateSqlScript(batch);
+        // The path an element of CREATE SCHEMA hands back after its statements (G-415).
+        var script = new ScriptGenerator().GenerateSqlScript(batch with { SessionSearchPath = project.HasConfiguredSearchPath ? project.SearchPath : null });
         return project.HasConfiguredSearchPath && SqlStatementSplitter.Split(script).Count > 0
             ? "SET search_path TO " + string.Join(", ", project.SearchPath.Select(SqlIdentifiers.QuoteName)) + ";" + "\n\n" + script
             : script;

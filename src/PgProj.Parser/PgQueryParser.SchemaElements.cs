@@ -109,6 +109,11 @@ public sealed partial class PgQueryParser
                 }
 
                 node = DefaultSchema.ApplyToSchemaElement(node, schemaName);
+
+                // PostgreSQL creates the element with the schema first on the search path (G-415): the names it writes are resolved there first.
+                node = node is TableNode table
+                    ? table with { SchemaElementOf = schemaName, Columns = table.Columns.Select(column => column with { SchemaElementOf = schemaName }).ToArray() }
+                    : node with { SchemaElementOf = schemaName };
             }
 
             if (node.Range is null && range is not null)

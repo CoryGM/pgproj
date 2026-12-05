@@ -70,7 +70,7 @@ public sealed class ServerViewRenderer
                     foreach (var index in pending.ToArray())
                     {
                         var subject = $"view {SqlIdentifiers.Quote(candidates[index].SchemaName ?? "public")}.{SqlIdentifiers.Quote(candidates[index].Name)}";
-                        var rendering = await TryRenderAsync(connection, transaction, candidates[index].RawBodyExpression!, candidates[index].ColumnAliases, index, subject, lockWaits, cancellationToken);
+                        var rendering = await TryRenderAsync(connection, transaction, candidates[index].RawBodyExpression!, candidates[index].ColumnAliases, index, subject, lockWaits, SchemaElementSearchPath.SchemaOf(candidates[index]), cancellationToken);
                         if (rendering is null)
                         {
                             // A view that waited out the lock timeout is not tried again in a later round (G-358): each try would wait as long, while the
@@ -307,6 +307,7 @@ public sealed class ServerViewRenderer
         int index,
         string subject,
         RenderingLockWaits? lockWaits,
+        string? schemaElementOf,
         CancellationToken cancellationToken)
     {
         var viewName = $"pgproj_render_{index}";
@@ -325,7 +326,8 @@ public sealed class ServerViewRenderer
             cancellationToken,
             lockWaits,
             subject,
-            null);
+            null,
+            schemaElementOf);
         if (rendering is null)
         {
             return null;

@@ -30,6 +30,8 @@ internal sealed class QueryBodyBindingPass
         {
             foreach (var node in syntaxTree.Nodes)
             {
+                // A view written as an element of CREATE SCHEMA s finds its names in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
                 switch (node)
                 {
                     case ViewNode { QueryAst: { } queryAst } viewNode

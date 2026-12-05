@@ -82,15 +82,14 @@ public sealed class CreateSchemaElementSemanticsTests
     }
 
     [TestMethod]
-    public void AnUnqualifiedNameInAnElementsQueryThatOnlyTheSchemaHasIsAnError()
+    public void AnUnqualifiedNameInAnElementsQueryThatOnlyTheSchemaHasIsFoundThere()
     {
-        // PostgreSQL finds it, since the schema is first on the search path while the elements are created; publish runs a view's query as written on the
-        // project's searchPath, where it is not found, so build says so instead of letting publish fail.
+        // PostgreSQL finds it, since the schema is first on the search path while the elements are created, and publish now creates the element so (G-415,
+        // which replaced G-360's test that this was a build error).
         var model = Build("CREATE SCHEMA s CREATE TABLE a (id int) CREATE VIEW v AS SELECT id FROM a;");
 
-        var error = model.Diagnostics.Single(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error);
-        StringAssert.Contains(error.Message, "s.v");
-        StringAssert.Contains(error.Message, "s.a");
+        Assert.IsEmpty(model.Diagnostics, Dump(model));
+        CollectionAssert.Contains(model.Views["s.v"].ReferencedTables.ToArray(), "s.a");
     }
 
     private static string[] Columns(DatabaseModel model)

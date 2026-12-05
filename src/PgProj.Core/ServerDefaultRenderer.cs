@@ -172,7 +172,8 @@ public sealed class ServerDefaultRenderer
             cancellationToken,
             lockWaits,
             $"the default of {SqlIdentifiers.Quote(liveTable.SchemaName ?? "public")}.{SqlIdentifiers.Quote(liveTable.Name)}.{SqlIdentifiers.Quote(column.Name)}",
-            null);
+            null,
+            SchemaElementSearchPath.SchemaOf(column));
         return rendering?.Trim();
     }
 

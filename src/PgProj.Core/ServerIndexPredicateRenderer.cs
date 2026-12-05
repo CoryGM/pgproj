@@ -132,7 +132,8 @@ public sealed class ServerIndexPredicateRenderer
             cancellationToken,
             lockWaits,
             $"index {SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.Name)}",
-            liveTable);
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(index));
         return rendering?.Trim();
     }
 
@@ -287,7 +288,8 @@ public sealed class ServerIndexPredicateRenderer
             cancellationToken,
             lockWaits,
             $"index {SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.Name)}",
-            liveTable);
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(index));
         return rendering?.Trim();
     }
 

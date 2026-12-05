@@ -42,8 +42,8 @@ internal sealed class SemanticDiffNormalizationPass
 
         var resolved = sequences.Values.Select(sequence =>
         {
-            // A tenant's sequence finds its table along the tenant's own path (G-290).
-            var path = model.SearchPathFor(sequence.SchemaName) is { Count: > 0 } ownPath ? ownPath : [PgProj.Parser.DefaultSchema.Name];
+            // A tenant's sequence finds its table along the tenant's own path (G-290), an element of CREATE SCHEMA s in s first (G-415).
+            var path = model.SearchPathFor(sequence) is { Count: > 0 } ownPath ? ownPath : [PgProj.Parser.DefaultSchema.Name];
             if (sequence.OwnedByTable is not { Length: > 0 } table || PgProj.Parser.SqlIdentifiers.FirstSeparator(table) >= 0)
             {
                 return sequence;

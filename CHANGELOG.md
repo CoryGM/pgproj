@@ -138,7 +138,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `searchPath` (or nowhere in the project), passed `build` and the publish plan, and `publish --execute` failed with "relation "q" does not exist" and
   rolled back. A sequence named in `nextval`, `currval` or `setval`, or a relation named by a `'q'::regclass` literal, that PostgreSQL cannot find, is now
   "references missing sequence" (or "missing relation"): found as PostgreSQL finds it, a qualified name in its schema and an unqualified one on the search
-  path (not in the object's own schema), and reported as any missing reference is: a warning, or an error when the project lists its `schemas`, unless the
+  path (not in the object's own schema, unless the object is written inside `CREATE SCHEMA` that schema), and reported as any missing reference is: a warning, or an error when the project lists its `schemas`, unless the
   name is qualified to a schema outside them. A serial or identity column's own sequence is never reported. Writing `nextval('s.q')` or adding `s` to
   `searchPath` fixes it.
 - **A trigger, event trigger, rule or policy that calls a function the project does not declare is reported by `build`:** a mistyped or forgotten trigger
@@ -293,8 +293,15 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   (...) CREATE INDEX ... CREATE VIEW ...`, the tables, views, indexes, sequences, triggers and grants were put in `public`; a second element took the
   first one's `DEFAULT`, generated expression, index key or trigger `WHEN`; an index's `WHERE` or a view's query ran on to the end of the statement,
   taking in the elements after it; and a trigger was deployed as the whole `CREATE SCHEMA`. Each element is now read as a statement of its own, in `s`
-  (one that names another schema is an error, as in PostgreSQL), and a trigger is deployed with its table qualified. A name inside a view's query, a
-  `DEFAULT` or a trigger's function that only `s` has must still be written `s.name`, which `build` says; see the schemas note.
+  (one that names another schema is an error, as in PostgreSQL), and a trigger is deployed with its table qualified.
+- **A name written without a schema inside `CREATE SCHEMA s ...` is found in `s` first, as PostgreSQL finds it:** PostgreSQL creates each element
+  with `s` first on the search path, so `nextval('q')`, `REFERENCES a`, a column of type `mood`, a view's `FROM a`, a function a `DEFAULT`, `CHECK`,
+  index or trigger calls, and a grant's target are `s`'s when `s` has the name, and otherwise are looked up along the rest of the path. pgproj looked
+  them up along the project's `searchPath` alone: a name only `s` had was a `build` error (or, in `nextval('q')`, a `references missing sequence`
+  warning), and one in both `s` and `public` was taken to be `public`'s, so `publish` bound the element to the other object. `build`, the dependency
+  order and `diff` now follow the object PostgreSQL picks, and `publish` deploys the elements as written with `s` put first on the search path
+  around them (`SET search_path TO s, ...`, then the session's path back), so a database created by running the file and one created by `publish` are
+  the same.
 - **`diff` no longer stalls a busy database:** to compare what PostgreSQL rewrites, `diff` and `publish` create the project's objects on the target in a
   transaction that is rolled back, and rendering a rule or a policy locked its table until the whole comparison ended, waiting as long as it took to get
   the lock. Each rule, policy, and trigger is now rendered in a transaction of its own, and every rendering waits at most 2 seconds for a lock; an object

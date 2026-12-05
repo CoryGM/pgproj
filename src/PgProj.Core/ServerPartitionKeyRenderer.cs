@@ -151,7 +151,8 @@ public sealed class ServerPartitionKeyRenderer
             cancellationToken,
             lockWaits,
             $"the partition key of {liveTable}",
-            liveTable);
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(table));
         return rendering?.Trim();
     }
 

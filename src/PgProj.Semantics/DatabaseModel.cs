@@ -171,8 +171,17 @@ public sealed record DatabaseModel
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> SchemaSearchPaths { get; set; } = new Dictionary<string, IReadOnlyList<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
-    /// <summary>The search path an object in <paramref name="schemaName"/> resolves its unqualified names along: its schema's own (G-290), else <see cref="SearchPath"/>.</summary>
+    /// <summary>
+    /// The search path an object in <paramref name="schemaName"/> resolves its unqualified names along: its schema's own (G-290), else <see cref="SearchPath"/>;
+    /// with the schema first while an element of <c>CREATE SCHEMA</c> that schema is resolving its names (G-415, <see cref="SchemaElementSearchPath"/>).
+    /// </summary>
     public IReadOnlyList<string> SearchPathFor(string? schemaName)
+        => SchemaElementSearchPath.Current is { } element && schemaName is not null && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(element, schemaName)
+            ? SchemaElementSearchPath.Prepend(element, OwnSearchPathFor(schemaName))
+            : OwnSearchPathFor(schemaName);
+
+    /// <summary>The path of <paramref name="schemaName"/> without an element's schema put first: its own (G-290), else <see cref="SearchPath"/>.</summary>
+    internal IReadOnlyList<string> OwnSearchPathFor(string? schemaName)
         => schemaName is not null && SchemaSearchPaths.TryGetValue(schemaName, out var path) ? path : SearchPath;
 
     /// <summary>

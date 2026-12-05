@@ -15,6 +15,13 @@ public abstract record class SqlOperation
     /// </summary>
     public string? Reason { get; init; }
 
+    /// <summary>
+    /// The schema of the <c>CREATE SCHEMA</c> the object was written in as an element (G-415), or null. PostgreSQL creates an element with that schema first
+    /// on the search path, so the script puts it there before the statement (<see cref="ScriptWriter"/>) and the project's path back after: a name the
+    /// project wrote without a schema is then found where <c>build</c> found it. The statement is the one written.
+    /// </summary>
+    public string? SchemaElementOf { get; init; }
+
     public abstract string GenerateSql();
 
     /// <summary>

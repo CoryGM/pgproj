@@ -3,7 +3,8 @@ namespace PgProj.Semantics;
 /// <summary>
 /// Reports a sequence named in a string literal that PostgreSQL cannot find (G-386). <c>nextval('q')</c>, <c>currval</c>, <c>setval</c> and a <c>'q'::regclass</c>
 /// literal are resolved when the statement holding them is created: a qualified name in its schema, an unqualified one in the first schema of the search path that has
-/// it (and nowhere else: the object's own schema is not looked in). A name that is not found is "references missing sequence" (or "relation", for a <c>::regclass</c>
+/// it (and nowhere else: the object's own schema is not looked in, unless the object is an element of <c>CREATE SCHEMA</c> that schema, which PostgreSQL puts first
+/// on the path, G-415). A name that is not found is "references missing sequence" (or "relation", for a <c>::regclass</c>
 /// literal, which may name any relation), with the severity of any other missing reference (<see cref="SchemaScopeSeverity"/>): a warning without the project's
 /// <c>schemas</c>, an error with them unless the name is qualified to a schema outside them. A SQL routine's body is read, a PL/pgSQL body is not (PostgreSQL resolves it only
 /// when it runs). The text is read as the dependency graph reads it (<see cref="ObjectNameLiterals"/>), so what orders a publish and what is reported are one reading.
@@ -84,11 +85,13 @@ internal static class SequenceLiteralCheck
     private static IEnumerable<SemanticDiagnostic> CheckTexts(DatabaseModel model, ISemanticNode owner, IEnumerable<string?> texts, SemanticLocation? fallbackLocation = null)
     {
         var reported = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        // An element of CREATE SCHEMA s finds the name in s first (G-415).
+        var path = model.SearchPathFor(owner);
         foreach (var text in texts)
         {
             foreach (var name in ObjectNameLiterals.SequenceCalls(text))
             {
-                if (reported.Add(name) && Missing(model, owner.SchemaName, name, sequencesOnly: true))
+                if (reported.Add(name) && Missing(model, path, name, sequencesOnly: true))
                 {
                     yield return Report(model, owner, "sequence", name, fallbackLocation, lenientForExtensions: false);
                 }
@@ -97,7 +100,7 @@ internal static class SequenceLiteralCheck
             foreach (var (kind, name) in ObjectNameLiterals.Identifiers(text))
             {
                 // A '...'::regclass literal may name a table, a view or an index as well as a sequence; the other identifier types are not checked here.
-                if (kind == "regclass" && reported.Add(name) && Missing(model, owner.SchemaName, name, sequencesOnly: false))
+                if (kind == "regclass" && reported.Add(name) && Missing(model, path, name, sequencesOnly: false))
                 {
                     yield return Report(model, owner, "relation", name, fallbackLocation, lenientForExtensions: true);
                 }
@@ -121,7 +124,7 @@ internal static class SequenceLiteralCheck
             : SemanticDiagnostics.Error(message, location, nameof(SequenceLiteralCheck));
     }
 
-    private static bool Missing(DatabaseModel model, string? ownerSchema, string name, bool sequencesOnly)
+    private static bool Missing(DatabaseModel model, IReadOnlyList<string> path, string name, bool sequencesOnly)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -141,7 +144,7 @@ internal static class SequenceLiteralCheck
 
         var keys = parts.Length > 1
             ? [name]
-            : model.SearchPathFor(ownerSchema).Select(schema => DatabaseModel.CreateKey(schema, name)).ToArray();
+            : path.Select(schema => DatabaseModel.CreateKey(schema, name)).ToArray();
         foreach (var key in keys)
         {
             if (model.TryGetSequence(key, out _)

@@ -20,7 +20,8 @@ internal static class RolledBackRendering
         CancellationToken cancellationToken,
         RenderingLockWaits? lockWaits = null,
         string? subject = null,
-        string? table = null)
+        string? table = null,
+        string? schemaElementOf = null)
     {
         // A table whose lock was not granted for another rendering in this run is not waited for again (G-358): the object is compared without the
         // rendering, and the run's warning names it.
@@ -33,6 +34,9 @@ internal static class RolledBackRendering
         await ExecuteAsync(connection, transaction, $"SAVEPOINT {savepointName};", cancellationToken);
         try
         {
+            // An object written as an element of CREATE SCHEMA s is created, as PostgreSQL creates it, with s first on the path (G-415), and the path is put
+            // back once it is read: a released savepoint keeps the setting.
+            var pathBeforeElement = schemaElementOf is null ? null : await PutFirstOnPathAsync(connection, transaction, schemaElementOf, cancellationToken);
             foreach (var statement in setupStatements)
             {
                 await ExecuteAsync(connection, transaction, statement, cancellationToken);
@@ -44,6 +48,7 @@ internal static class RolledBackRendering
             await using var command = new NpgsqlCommand(renderingQuery, connection, transaction);
             var rendering = await command.ExecuteScalarAsync(cancellationToken) as string;
             await LiveReadSearchPath.RestoreAsync(connection, transaction, previousSearchPath, cancellationToken);
+            await LiveReadSearchPath.RestoreAsync(connection, transaction, pathBeforeElement, cancellationToken);
             await ExecuteAsync(connection, transaction, $"RELEASE SAVEPOINT {savepointName};", cancellationToken);
             return rendering;
         }
@@ -59,6 +64,18 @@ internal static class RolledBackRendering
 
             return null;
         }
+    }
+
+    /// <summary>Puts <paramref name="schema"/> ahead of the session's path, as PostgreSQL does for an element of <c>CREATE SCHEMA</c>; returns the path it had.</summary>
+    private static async Task<string?> PutFirstOnPathAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string schema, CancellationToken cancellationToken)
+    {
+        await using var read = new NpgsqlCommand("select pg_catalog.current_setting('search_path')", connection, transaction);
+        var previous = (string?)await read.ExecuteScalarAsync(cancellationToken);
+        var quoted = PgProj.Parser.SqlIdentifiers.QuoteName(schema);
+        await using var command = new NpgsqlCommand("select pg_catalog.set_config('search_path', @path, true)", connection, transaction);
+        command.Parameters.AddWithValue("path", string.IsNullOrWhiteSpace(previous) ? quoted : quoted + ", " + previous);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return previous;
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, CancellationToken cancellationToken)

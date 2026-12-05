@@ -75,6 +75,42 @@ public sealed class CreateSchemaElementTests
     }
 
     [TestMethod]
+    public void EveryNodeAnElementMakes_IsMarkedWithTheSchema_SoItsNamesAreFoundThereFirst()
+    {
+        // G-415: PostgreSQL creates each element with the schema first on the search path.
+        var tree = Parse("""
+            CREATE SCHEMA s
+                CREATE TABLE a (id int PRIMARY KEY, n text DEFAULT f(), CHECK (id > 0))
+                CREATE SEQUENCE q
+                CREATE VIEW v AS SELECT 1 AS x
+                CREATE INDEX ia ON a (n)
+                CREATE TRIGGER tr BEFORE INSERT ON a FOR EACH ROW EXECUTE FUNCTION f()
+                GRANT SELECT ON a TO PUBLIC;
+            CREATE TABLE s.b (id int);
+            """);
+
+        var element = tree.Nodes.Where(static node => node is not SchemaNode && node is not TableNode { Name: "b" } && node is not ColumnNode { TableName: "b" }).ToArray();
+        Assert.IsNotEmpty(element);
+        Assert.IsTrue(element.All(static node => node.SchemaElementOf == "s"), string.Join("\n", element.Where(static node => node.SchemaElementOf != "s").Select(static node => node.GetType().Name)));
+        Assert.IsTrue(tree.Tables.Single(static table => table.Name == "a").Columns.All(static column => column.SchemaElementOf == "s"));
+        Assert.IsTrue(tree.Nodes.OfType<GrantNode>().Single().SchemaElementOf == "s");
+
+        var separate = tree.Tables.Single(static table => table.Name == "b");
+        Assert.IsNull(separate.SchemaElementOf);
+        Assert.IsTrue(separate.Columns.All(static column => column.SchemaElementOf is null));
+    }
+
+    [TestMethod]
+    public void AStatementWithoutElements_AndAnAuthorizationOnlySchemaOfTheCurrentUser_MarkNothing()
+    {
+        Assert.IsTrue(Parse("CREATE SCHEMA s; CREATE TABLE s.a (id int);").Nodes.All(static node => node.SchemaElementOf is null));
+
+        // The schema is named after whoever runs the script, so the elements go to the default schema (G-360) and are not given a schema to look in first.
+        Assert.IsTrue(Parse("CREATE SCHEMA AUTHORIZATION CURRENT_USER CREATE TABLE a (id int);").Nodes.All(static node => node.SchemaElementOf is null));
+        Assert.AreEqual("app", Parse("CREATE SCHEMA AUTHORIZATION app CREATE TABLE a (id int);").Tables.Single().SchemaElementOf);
+    }
+
+    [TestMethod]
     public void EachTableKeepsItsOwnDefaultAndGeneratedExpression()
     {
         var tree = Parse("""

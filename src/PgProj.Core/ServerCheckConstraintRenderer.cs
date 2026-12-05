@@ -142,7 +142,8 @@ public sealed class ServerCheckConstraintRenderer
             cancellationToken,
             lockWaits,
             $"check {SqlIdentifiers.Quote(constraint.Name)} on {liveTable}",
-            liveTable);
+            liveTable,
+            SchemaElementSearchPath.SchemaOf(constraint));
         return rendering?.Trim();
     }
 

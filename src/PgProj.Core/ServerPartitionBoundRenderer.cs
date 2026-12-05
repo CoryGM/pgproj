@@ -149,7 +149,8 @@ public sealed class ServerPartitionBoundRenderer
             cancellationToken,
             lockWaits,
             $"the bounds of partition {SqlIdentifiers.Quote(partition.SchemaName ?? "public")}.{SqlIdentifiers.Quote(partition.Name)}",
-            parent);
+            parent,
+            SchemaElementSearchPath.SchemaOf(partition));
         return rendering?.Trim();
     }
 

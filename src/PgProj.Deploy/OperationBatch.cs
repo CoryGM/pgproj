@@ -22,6 +22,13 @@ public sealed record class OperationBatch
 
     public IReadOnlyList<string> PostDeploymentScripts { get; init; } = [];
 
+    /// <summary>
+    /// The search path the script's statements run under, which <see cref="ScriptWriter"/> puts back after the statements of an element of
+    /// <c>CREATE SCHEMA</c> (<see cref="SqlOperation.SchemaElementOf"/>, G-415): the project's <c>searchPath</c>, or a tenant's. Null when the script sets
+    /// none: the path is then <c>public</c> to <c>build</c>, and <c>RESET search_path</c> gives the session its own back.
+    /// </summary>
+    public IReadOnlyList<string>? SessionSearchPath { get; init; }
+
     public OperationBatch MergePreDeploymentScript(string script)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(script);

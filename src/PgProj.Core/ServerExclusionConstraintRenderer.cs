@@ -171,7 +171,8 @@ public sealed class ServerExclusionConstraintRenderer
             cancellationToken,
             lockWaits,
             $"exclusion constraint {SqlIdentifiers.Quote(constraint.Name)} on {liveTable}",
-            liveTable);
+            liveTable,
+            project ? SchemaElementSearchPath.SchemaOf(constraint) : null);
         return json is null ? null : Rendering.Read(json);
     }
 

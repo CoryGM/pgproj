@@ -420,8 +420,30 @@ public sealed partial class ScriptGenerator
 
         return new OperationBatch
         {
-            Operations = AppendInternalTriggerStates(DeferSequenceOwnership(BreakViewCycles(operations, graph)), changes, graph),
+            Operations = MarkSchemaElements(AppendInternalTriggerStates(DeferSequenceOwnership(BreakViewCycles(operations, graph)), changes, graph), graph),
         };
+    }
+
+    /// <summary>
+    /// Marks each statement that creates or changes an object written as an element of <c>CREATE SCHEMA s</c> (G-415), so it runs with <c>s</c> first on the
+    /// search path, where <c>build</c> resolved the names it writes; a drop names its object in full and is left alone.
+    /// </summary>
+    private static List<SqlOperation> MarkSchemaElements(List<SqlOperation> operations, DependencyGraph graph)
+    {
+        for (var index = 0; index < operations.Count; index++)
+        {
+            var operation = operations[index];
+            if (operation is not DropOperation
+                && operation.SchemaElementOf is null
+                && graph.IsTargetNode(operation.NodeId)
+                && graph.Nodes.TryGetValue(operation.NodeId, out var node)
+                && SchemaElementSearchPath.SchemaOf(node.SemanticNode) is { } schema)
+            {
+                operations[index] = operation with { SchemaElementOf = schema };
+            }
+        }
+
+        return operations;
     }
 
     /// <summary>

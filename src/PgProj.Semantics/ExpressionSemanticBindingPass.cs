@@ -52,7 +52,7 @@ internal sealed class ExpressionSemanticBindingPass
             ? column
             : column with
             {
-                DefaultExpressionNode = BindExpression(column.DefaultExpressionNode, column, _model),
+                DefaultExpressionNode = BindOwnedExpression(column.DefaultExpressionNode, column),
             };
 
     private ViewDefinition BindViewExpressions(ViewDefinition view)
@@ -60,7 +60,7 @@ internal sealed class ExpressionSemanticBindingPass
             ? view
             : view with
             {
-                SelectExpressionNode = BindExpression(view.SelectExpressionNode, view, _model),
+                SelectExpressionNode = BindOwnedExpression(view.SelectExpressionNode, view),
             };
 
     private FunctionDefinition BindFunctionExpressions(FunctionDefinition function)
@@ -68,7 +68,7 @@ internal sealed class ExpressionSemanticBindingPass
             ? function
             : function with
             {
-                BodyExpressionNode = BindExpression(function.BodyExpressionNode, function, _model),
+                BodyExpressionNode = BindOwnedExpression(function.BodyExpressionNode, function),
             };
 
     private IndexDefinition BindIndexExpressions(IndexDefinition index)
@@ -76,7 +76,7 @@ internal sealed class ExpressionSemanticBindingPass
             ? index
             : index with
             {
-                PredicateExpressionNode = BindExpression(index.PredicateExpressionNode, index, _model),
+                PredicateExpressionNode = BindOwnedExpression(index.PredicateExpressionNode, index),
             };
 
     private ConstraintDefinition BindConstraintExpressions(ConstraintDefinition constraint)
@@ -84,8 +84,15 @@ internal sealed class ExpressionSemanticBindingPass
             ? constraint
             : constraint with
             {
-                CheckExpressionNode = BindExpression(constraint.CheckExpressionNode, constraint, _model),
+                CheckExpressionNode = BindOwnedExpression(constraint.CheckExpressionNode, constraint),
             };
+
+    /// <summary>The expression of <paramref name="context"/>, its names found in its schema first when it is an element of <c>CREATE SCHEMA</c> (G-415).</summary>
+    private ExpressionNode BindOwnedExpression(ExpressionNode node, ISemanticNode context)
+    {
+        using var resolving = SchemaElementSearchPath.ResolvingNamesOf(context);
+        return BindExpression(node, context, _model);
+    }
 
     private ExpressionNode BindExpression(ExpressionNode node, ISemanticNode context, DatabaseModel model)
     {

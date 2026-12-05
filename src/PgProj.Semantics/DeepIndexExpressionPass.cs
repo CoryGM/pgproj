@@ -42,6 +42,8 @@ internal sealed class DeepIndexExpressionPass
                     continue;
                 }
 
+                // An index written in an element of CREATE SCHEMA s finds its names in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(indexNode);
                 _currentTable = TryResolveTableDefinition(indexNode.SchemaName, AsReference(indexNode.TableName));
                 // The columns of a materialized view are its query's output columns, which are not modeled, so none can be checked (G-171).
                 _ownerIsMaterializedView = _currentTable is null && _model.FindMaterializedView(indexNode.SchemaName, AsReference(indexNode.TableName)) is not null;

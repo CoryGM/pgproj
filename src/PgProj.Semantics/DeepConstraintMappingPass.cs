@@ -30,6 +30,8 @@ internal sealed class DeepConstraintMappingPass
                     continue;
                 }
 
+                // An element of CREATE SCHEMA s looks in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(constraintNode);
                 var visitor = new SqlDependencyVisitor();
                 var mappedConstraint = MapConstraint(constraintNode, constraint, visitor);
                 mappedConstraint = AttachDependencies(mappedConstraint, visitor.Info);
@@ -40,6 +42,7 @@ internal sealed class DeepConstraintMappingPass
         }
 
         ResolveImplicitForeignKeyTargets(constraints, diagnostics);
+        QualifyFunctionsOfSchemaElements(constraints);
 
         return model with
         {
@@ -296,6 +299,31 @@ internal sealed class DeepConstraintMappingPass
 
     private string ResolveFunctionKey(string? schemaName, string? name)
         => ResolveKey<FunctionDefinition>(name, schemaName, _model.TryGetFunction);
+
+    /// <summary>
+    /// A constraint written as an element of <c>CREATE SCHEMA s</c> calls <c>s</c>'s function when <c>s</c> has one of the name, since <c>s</c> is first on
+    /// its path (G-415); the database reads the call back qualified (<c>s.f</c>), so the name is qualified here too. Any other name is left as it was.
+    /// </summary>
+    private void QualifyFunctionsOfSchemaElements(IDictionary<string, ConstraintDefinition> constraints)
+    {
+        foreach (var key in constraints.Keys.ToArray())
+        {
+            var constraint = constraints[key];
+            if (SchemaElementSearchPath.SchemaOf(constraint) is not { } schema || constraint.ReferencedFunctions.Count == 0)
+            {
+                continue;
+            }
+
+            var functions = constraint.ReferencedFunctions
+                .Select(name => PgProj.Parser.SqlIdentifiers.FirstSeparator(name) < 0
+                    && _model.Functions.Values.Any(function => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(function.SchemaName, schema) && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(function.Name, name))
+                        ? DatabaseModel.CreateKey(schema, name)
+                        : name)
+                .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                .ToArray();
+            constraints[key] = constraint with { ReferencedFunctions = functions };
+        }
+    }
 
     private string ResolveTypeKey(string? schemaName, string? name)
         => ResolveKey<TypeDefinition>(name, schemaName, _model.TryGetType);

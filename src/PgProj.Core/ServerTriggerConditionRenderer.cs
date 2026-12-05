@@ -116,7 +116,8 @@ public sealed class ServerTriggerConditionRenderer
             cancellationToken,
             lockWaits,
             $"trigger {SqlIdentifiers.Quote(trigger.Name)} on {table}",
-            table);
+            table,
+            SchemaElementSearchPath.SchemaOf(trigger));
 
         // Read out of the statement the way the live model reads it, so the same tree gives the same text.
         return definition is null ? null : _parser.Parse(definition).Triggers.FirstOrDefault()?.RawWhenCondition?.Trim();

@@ -176,7 +176,8 @@ public sealed class ServerGeneratedExpressionRenderer
             cancellationToken,
             lockWaits,
             $"the generated column {liveName}.{SqlIdentifiers.Quote(column.Name)}",
-            liveName);
+            liveName,
+            SchemaElementSearchPath.SchemaOf(column));
         return rendering?.Trim();
     }
 

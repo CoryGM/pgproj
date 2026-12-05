@@ -171,7 +171,7 @@ internal static class ViewOutputColumns
 
     private static List<(string Name, string? Type)>? ColumnsOf(Relation relation, ViewDefinition view, DatabaseModel model, HashSet<string> inProgress)
     {
-        foreach (var schema in relation.Schema is { } named ? new[] { named } : model.SearchPathFor(view.SchemaName).ToArray())
+        foreach (var schema in relation.Schema is { } named ? new[] { named } : model.SearchPathFor(view).ToArray())
         {
             var key = $"{schema}.{relation.Name}";
             if (model.TryGetTable(key, out var table) && table is not null)

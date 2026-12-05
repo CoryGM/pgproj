@@ -9,6 +9,12 @@ public abstract record SqlNode(string Kind, string? Name, string? SchemaName)
     /// </summary>
     public bool IsSchemaDefaulted { get; init; }
 
+    /// <summary>
+    /// The schema of the <c>CREATE SCHEMA</c> statement that made this node as one of its elements (G-415), or null. PostgreSQL creates each element with that
+    /// schema put first on the search path, so a name the element writes without a schema is found there before anywhere else on the path.
+    /// </summary>
+    public string? SchemaElementOf { get; init; }
+
     private readonly PlaceSlot<SourceRange> _range = PlaceSlot<SourceRange>.Empty;
 
     /// <summary>

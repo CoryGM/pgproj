@@ -31,7 +31,9 @@ internal static class SearchPathQualifier
         ArgumentNullException.ThrowIfNull(searchPath);
 
         var paths = schemaSearchPaths ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        if (paths.Values.Prepend(searchPath).All(static path => path.All(static schema => string.Equals(schema, "public", StringComparison.Ordinal) || string.Equals(schema, "pg_catalog", StringComparison.Ordinal))))
+        // An element of CREATE SCHEMA s finds its names in s first (G-415), whatever the project's path is.
+        if (paths.Values.Prepend(searchPath).All(static path => path.All(static schema => string.Equals(schema, "public", StringComparison.Ordinal) || string.Equals(schema, "pg_catalog", StringComparison.Ordinal)))
+            && !trees.Any(static tree => tree.Nodes.Any(static node => node.SchemaElementOf is not null)))
         {
             return trees;
         }
@@ -87,7 +89,7 @@ internal static class SearchPathQualifier
             // An index is in its table's schema, so an unqualified index is where its table is found.
             foreach (var index in trees.SelectMany(static tree => tree.Nodes).OfType<IndexNode>().Where(static index => index.Name is not null))
             {
-                _searchPath = PathFor(index.SchemaName);
+                _searchPath = PathFor(index);
                 if (ResolveReference(index.SchemaName, index.IsSchemaDefaulted, index.TableName, _relationSchemas) is { } schema)
                 {
                     Add(_indexSchemas, index.Name!, schema);
@@ -97,12 +99,16 @@ internal static class SearchPathQualifier
 
         public SqlNode Apply(SqlNode node)
         {
-            _searchPath = PathFor(node.SchemaName);
+            _searchPath = PathFor(node);
             return Qualify(node);
         }
 
         private IReadOnlyList<string> PathFor(string? schemaName)
             => schemaName is not null && _schemaSearchPaths.TryGetValue(schemaName, out var path) ? path : _projectSearchPath;
+
+        /// <summary>An element of <c>CREATE SCHEMA s</c> resolves along <c>s</c> and then the path of its schema (G-415); any other node along the latter.</summary>
+        private IReadOnlyList<string> PathFor(SqlNode node)
+            => node.SchemaElementOf is { } element ? SchemaElementSearchPath.Prepend(element, PathFor(element)) : PathFor(node.SchemaName);
 
         private SqlNode Qualify(SqlNode node)
             => node switch

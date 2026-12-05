@@ -206,10 +206,12 @@ public sealed class DependencyAnalyzer
                     continue;
                 }
 
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
                 var targets = CastTypesNamed(model, node)
                     .Select(type => CastTypeIdentity(model, node.SchemaName, type))
                     .OfType<string>()
-                    .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer);
+                    .Distinct(PgProj.Parser.SqlIdentifiers.NameComparer)
+                    .ToArray();
                 foreach (var target in targets)
                 {
                     if (!castsByTarget.TryGetValue(target, out var castKeys))
@@ -342,6 +344,8 @@ public sealed class DependencyAnalyzer
 
         var dependencyIds = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
+        // An object written as an element of CREATE SCHEMA s finds the names it writes in s first, as PostgreSQL does (G-415).
+        using var resolving = SchemaElementSearchPath.ResolvingNamesOf(semanticNode);
         switch (semanticNode)
         {
             case TableDefinition table:

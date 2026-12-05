@@ -146,6 +146,7 @@ internal sealed class SemanticBinder
             .Concat(model.Rules.Values)
             .Concat(model.Policies.Values))
         {
+            using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
             ResolveFunctionReferences(node);
         }
 
@@ -231,6 +232,8 @@ internal sealed class SemanticBinder
         _currentOwner = node;
         _currentOwningTable = owningTable;
 
+        // An element of CREATE SCHEMA s finds the names it writes in s first (G-415).
+        using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
         try
         {
             var resolvedTables = ResolveTableReferences(node);

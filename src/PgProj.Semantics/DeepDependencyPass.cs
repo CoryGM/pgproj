@@ -26,7 +26,12 @@ internal sealed class DeepDependencyPass
             .Select(index => MapIndex(index, diagnostics))
             .ToDictionary(static definition => definition.Key, PgProj.Parser.SqlIdentifiers.NameComparer);
         var constraints = model.Constraints.Values
-            .Select(constraint => MapConstraint(constraint, diagnostics))
+            .Select(constraint =>
+            {
+                // A constraint written in an element of CREATE SCHEMA s finds its names in s first (G-415).
+                using var resolving = SchemaElementSearchPath.ResolvingNamesOf(constraint);
+                return MapConstraint(constraint, diagnostics);
+            })
             .ToDictionary(static definition => definition.Key, PgProj.Parser.SqlIdentifiers.NameComparer);
 
         return model with

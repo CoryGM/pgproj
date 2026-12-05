@@ -60,6 +60,8 @@ internal sealed class DeepColumnDefaultPass
 
                     _qualifiedColumnErrors.Clear();
 
+                    // A column written in an element of CREATE SCHEMA s finds its names in s first (G-415).
+                    using var resolving = SchemaElementSearchPath.ResolvingNamesOf(columnNode);
                     var visitor = new SqlDependencyVisitor();
                     columnsByKey[columnKey] = MapDefaultExpression(columnNode, columnDefinition, visitor);
 
