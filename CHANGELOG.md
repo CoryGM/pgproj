@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Installing
 
 - **pgproj runs on .NET 11:** the self-contained builds (the installers, archives, and Linux packages) now carry the .NET 11 runtime, which needs an
