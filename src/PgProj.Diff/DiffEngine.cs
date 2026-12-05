@@ -935,7 +935,7 @@ public sealed class DiffEngine
     private static bool IsPublicSchemaCreateRevoke(GrantDefinition grant)
         => grant.ObjectKey == "schema:public" && grant.Privileges.Contains("CREATE", StringComparer.Ordinal);
 
-    /// <summary>Whether <paramref name="model"/> has the type, function, or procedure a revoked default names.</summary>
+    /// <summary>Whether <paramref name="model"/> has the type, function (or aggregate), or procedure a revoked default names.</summary>
     private static bool ProjectHasObject(DatabaseModel model, GrantDefinition revoked)
     {
         var objectKey = revoked.ObjectKey ?? string.Empty;
@@ -944,7 +944,9 @@ public sealed class DiffEngine
         {
             _ when objectKey.StartsWith("type:", StringComparison.Ordinal) => model.Types.ContainsKey(DatabaseModel.CreateKey(revoked.SchemaName, revoked.ObjectName!)),
             _ when objectKey.StartsWith("function:", StringComparison.Ordinal)
-                => model.Functions.Values.Any(function => InSchema(function.SchemaName) && GrantExpansion.RoutineObjectName(function) == revoked.ObjectName),
+                // An aggregate is granted and revoked as a function (G-400).
+                => model.Functions.Values.Any(function => InSchema(function.SchemaName) && GrantExpansion.RoutineObjectName(function) == revoked.ObjectName)
+                   || model.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName) && GrantExpansion.RoutineObjectName(aggregate) == revoked.ObjectName),
             _ when objectKey.StartsWith("procedure:", StringComparison.Ordinal)
                 => model.Procedures.Values.Any(procedure => InSchema(procedure.SchemaName) && GrantExpansion.RoutineObjectName(procedure) == revoked.ObjectName),
             _ => true,

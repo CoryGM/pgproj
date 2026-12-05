@@ -84,4 +84,42 @@ public sealed class AggregateGrantOrderTests
 
         Assert.IsTrue(batch.GetDestructiveOperations().Any(static operation => operation.Reasons.Any(static reason => reason.Contains("FROM PUBLIC", StringComparison.Ordinal))));
     }
+
+    [TestMethod]
+    public void AnAggregateWhoseRevokeTheDatabaseHasAndTheProjectStatesNeedsNothing()
+    {
+        // G-400: the database's revoke is read back, so the project's is not a change. Before, it was written on every publish, and was destructive.
+        var statements = DependencyOrderAssert.Statements(DependencyOrderAssert.Build(Base + Aggregate + Grants), DependencyOrderAssert.Build(Base + Aggregate + Grants));
+        Assert.IsEmpty(statements, string.Join("\n---\n", statements));
+    }
+
+    [TestMethod]
+    public void GivingAnAggregatesDefaultBackIsAGrantToPublicAndTakesNothingAway()
+    {
+        // The database has the revoke, the project does not state it: as for a routine, PUBLIC gets EXECUTE back (publish warns), which takes nothing away.
+        var batch = DependencyOrderAssert.Generate(DependencyOrderAssert.Build(Base + Aggregate + " REVOKE ALL ON FUNCTION app.ag(int) FROM PUBLIC;"), DependencyOrderAssert.Build(Base + Aggregate));
+        var statements = batch.Operations.Select(static operation => operation.GenerateSql().Trim()).ToList();
+
+        CollectionAssert.AreEqual(new[] { "GRANT ALL PRIVILEGES ON FUNCTION \"app\".\"ag\"(pg_catalog.int4) TO PUBLIC;" }, statements);
+        Assert.IsEmpty(batch.GetDestructiveOperations());
+    }
+
+    [TestMethod]
+    public void ARecreatedAggregateOfAProjectThatLeavesGrantsOutGetsTheDatabasesPrivilegesBack()
+    {
+        // G-400: with excludeGrants the privileges the database had on a routine come back when it is dropped and created again; an aggregate is a routine here.
+        var live = DependencyOrderAssert.Build(Base + Aggregate);
+        live.UnmodeledPrivileges =
+        [
+            new PgProj.Semantics.UnmodeledPrivilege("function", "app", "ag", "GRANT EXECUTE ON FUNCTION app.ag(integer) TO app_reader"),
+            new PgProj.Semantics.UnmodeledPrivilege("function", "app", "other", "GRANT EXECUTE ON FUNCTION app.other(integer) TO app_reader"),
+        ];
+
+        var statements = DependencyOrderAssert.Statements(live, DependencyOrderAssert.Build(Base + Changed));
+
+        var create = statements.FindIndex(static statement => statement.StartsWith("CREATE AGGREGATE", StringComparison.Ordinal));
+        var restored = statements.FindIndex(static statement => statement.EndsWith("GRANT EXECUTE ON FUNCTION app.ag(integer) TO app_reader;", StringComparison.Ordinal));
+        Assert.IsTrue(create >= 0 && restored > create, string.Join("\n---\n", statements));
+        Assert.IsFalse(statements.Any(static statement => statement.Contains("app.other", StringComparison.Ordinal)), "Only the aggregate's own name.");
+    }
 }

@@ -32,18 +32,27 @@ An aggregate cannot be altered, so any change is a drop and a create.
 
 A grant or revoke on an aggregate names it as a function (`GRANT EXECUTE ON FUNCTION app.ag(int) TO reader`, `REVOKE ALL ON FUNCTION app.ag(int) FROM
 PUBLIC`), and is written after `CREATE AGGREGATE`, whatever order the files are in. When the aggregate is dropped and created again, its grants and revokes are
-written again, so a revoke from `PUBLIC` still holds; on an aggregate the script creates, a revoke from `PUBLIC` takes nothing away and needs no
-`--allow-destructive`. A revoke from `PUBLIC` on an aggregate is not read from the database (below), so one on an aggregate that exists is written on every
-`publish`, and needs `--allow-destructive`. `GRANT ... ON ALL FUNCTIONS IN SCHEMA`, which PostgreSQL applies to aggregates too, is written after them, and
-covers them as it does in PostgreSQL (see [routine privileges](routine-privileges.md#aggregates)).
+written again, so a revoke from `PUBLIC` still holds. `GRANT ... ON ALL FUNCTIONS IN SCHEMA`, which PostgreSQL applies to aggregates too, is written after
+them, and covers them as it does in PostgreSQL (see [routine privileges](routine-privileges.md#aggregates)).
+
+An aggregate's privileges are read back from the database in full, as a function's are: its grants to roles, and `PUBLIC`'s default `EXECUTE`. A project that
+states them converges (`diff` reports nothing, a second `publish` does nothing), and `init` writes them in the aggregate's own file, after `CREATE
+AGGREGATE`. `PUBLIC`'s default is handled as a routine's is (see [routine privileges](routine-privileges.md)):
+
+- A `REVOKE ... FROM PUBLIC` on an aggregate the script creates takes nothing away and needs no `--allow-destructive`; on one that exists it is a revoke, and
+  needs it.
+- When the database has it revoked and the project does not, `publish` gives `PUBLIC` its `EXECUTE` back after a warning (it takes nothing away, so it needs
+  no `--allow-destructive`), and the warning names the aggregate as a function with the statement that keeps it revoked. An aggregate is never described as
+  `SECURITY DEFINER`: it has no such property, and `CREATE AGGREGATE` no such option.
+- With `excludeGrants`, an aggregate that is dropped and created again gets back the privileges the database had on it.
 
 ## Not the project's, and limits
 
 - The aggregates PostgreSQL ships and one an extension owns are left alone. When `schemas` is set, only the aggregates in one of those schemas are
   managed.
-- `DROP AGGREGATE`, `ALTER AGGREGATE`, and `COMMENT ON AGGREGATE` are warned about and ignored, and an aggregate's comment is not read. Its `GRANT`s are
-  read (`ON ALL FUNCTIONS IN SCHEMA` covers aggregates: see [routine privileges](routine-privileges.md#aggregates)); a `REVOKE ... FROM PUBLIC` on one is not.
-  Its owner is read too: see [Owners](owners.md).
+- `DROP AGGREGATE`, `ALTER AGGREGATE`, and `COMMENT ON AGGREGATE` are warned about and ignored, and an aggregate's comment is not read. Its privileges are
+  read (see Privileges above, and [routine privileges](routine-privileges.md#aggregates)); `REVOKE ... ON ALL FUNCTIONS IN SCHEMA` is not modeled, as for
+  functions. Its owner is read too: see [Owners](owners.md).
 - A hypothetical-set aggregate needs a function written in C, which pgproj does not deploy, so this kind is not tested against a server.
 
 ---

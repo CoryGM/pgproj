@@ -144,13 +144,14 @@ public sealed partial class LiveDatabaseModelLoader
             group by ns.nspname;
             """;
 
-        // object_arguments is the argument types of a routine as PostgreSQL writes them ("integer, text[]"), null for the rest.
+        // object_arguments is the argument types of a routine as PostgreSQL writes them ("integer, text[]"), null for the rest; identity_arguments is the list `init` files the routine by (with the argument names, and ORDER BY for an ordered-set aggregate), which names the file a grant is written beside (G-400).
         const string objectGrantSql =
             """
             select ns.nspname as schema_name,
                    case when cls.relkind = 'S' then 'sequences' else 'tables' end as object_kind,
                    cls.relname as object_name,
                    null::text as object_arguments,
+                   null::text as identity_arguments,
                    cls.oid::text as object_id,
                    case when acl.grantee = 0 then 'PUBLIC' else pg_catalog.pg_get_userbyid(acl.grantee) end as grantee,
                    upper(acl.privilege_type) as privilege_type,
@@ -169,6 +170,7 @@ public sealed partial class LiveDatabaseModelLoader
                    case when proc.prokind = 'p' then 'procedures' else 'functions' end as object_kind,
                    proc.proname as object_name,
                    pg_catalog.oidvectortypes(proc.proargtypes) as object_arguments,
+                   pg_catalog.pg_get_function_identity_arguments(proc.oid) as identity_arguments,
                    proc.oid::text as object_id,
                    case when acl.grantee = 0 then 'PUBLIC' else pg_catalog.pg_get_userbyid(acl.grantee) end as grantee,
                    upper(acl.privilege_type) as privilege_type,
@@ -198,27 +200,27 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         // One entry per grantee, kind, and grant option in a schema, holding the privileges it has on each object.
-        var privilegesByObject = new Dictionary<(string SchemaName, string ObjectKind, string Grantee, bool GrantOption), Dictionary<string, (string Name, string? Arguments, HashSet<string> Privileges)>>();
+        var privilegesByObject = new Dictionary<(string SchemaName, string ObjectKind, string Grantee, bool GrantOption), Dictionary<string, (string Name, string? Arguments, string? IdentityArguments, HashSet<string> Privileges)>>();
         await using (var grantCommand = CreateCommand(objectGrantSql, connection, scopeSchemas))
         await using (var reader = await grantCommand.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
             {
-                var key = (reader.GetString(0), reader.GetString(1), reader.GetString(5), reader.GetBoolean(7));
+                var key = (reader.GetString(0), reader.GetString(1), reader.GetString(6), reader.GetBoolean(8));
                 if (!privilegesByObject.TryGetValue(key, out var objects))
                 {
-                    objects = new Dictionary<string, (string, string?, HashSet<string>)>(StringComparer.Ordinal);
+                    objects = new Dictionary<string, (string, string?, string?, HashSet<string>)>(StringComparer.Ordinal);
                     privilegesByObject[key] = objects;
                 }
 
-                var objectId = reader.GetString(4);
+                var objectId = reader.GetString(5);
                 if (!objects.TryGetValue(objectId, out var entry))
                 {
-                    entry = (reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                    entry = (reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                     objects[objectId] = entry;
                 }
 
-                entry.Privileges.Add(reader.GetString(6));
+                entry.Privileges.Add(reader.GetString(7));
             }
         }
 
@@ -272,9 +274,10 @@ public sealed partial class LiveDatabaseModelLoader
                     _ => ("table", $"TABLE {RenderIdentifier(schemaName)}.{RenderIdentifier(entry.Name)}"),
                 };
 
+                // The key is the one a routine's file is registered under (its identity arguments), so the grant is written beside it, an aggregate included (G-400).
                 grants.Add(new LiveGrantSnapshot(
                     schemaName,
-                    $"{keyKind}:{schemaName}.{entry.Name}({entry.Arguments})",
+                    $"{keyKind}:{schemaName}.{entry.Name}({entry.IdentityArguments ?? entry.Arguments})",
                     grantee,
                     $"GRANT {NormalizePrivilegeArray(remaining, fullSet)} ON {target} TO {RenderGrantee(grantee)}{grantOption}"));
             }
@@ -372,7 +375,7 @@ public sealed partial class LiveDatabaseModelLoader
     /// Functions and procedures without <c>PUBLIC</c>'s <c>EXECUTE</c> (G-338), as <c>REVOKE ALL ON FUNCTION|PROCEDURE ... FROM PUBLIC</c>, the form <c>pg_dump</c>
     /// writes. A routine whose list is null has PostgreSQL's default; once a grant or revoke has written the list out, one without <c>PUBLIC</c> was revoked. The
     /// other entries are read with the other objects' privileges. The same routines are read as there: not an extension's, a range type's constructors, or a base
-    /// type's support functions; aggregates are not read. The key names the routine as <c>init</c> files it (by its identity arguments), and the statement by its
+    /// type's support functions; aggregates are read as functions (G-400, <c>REVOKE ALL ON FUNCTION</c>, which is how PostgreSQL names them). The key names the routine as <c>init</c> files it (by its identity arguments), and the statement by its
     /// argument types.
     /// </summary>
     private static async Task<IReadOnlyList<LiveGrantSnapshot>> ReadRoutineRevokedDefaultsAsync(NpgsqlConnection connection, IReadOnlyList<string> scopeSchemas, CancellationToken cancellationToken)
@@ -386,7 +389,8 @@ public sealed partial class LiveDatabaseModelLoader
                    pg_catalog.pg_get_function_identity_arguments(proc.oid) as identity_arguments
             from pg_catalog.pg_proc proc
             inner join pg_catalog.pg_namespace ns on ns.oid = proc.pronamespace
-            where proc.prokind in ('f', 'w', 'p')
+            -- An aggregate is a function in pg_proc and keeps PUBLIC's EXECUTE the same way (G-400).
+            where proc.prokind in ('f', 'w', 'a', 'p')
               and proc.proacl is not null
               and not exists (select 1 from pg_catalog.aclexplode(proc.proacl) acl where acl.grantee = 0 and acl.privilege_type = 'EXECUTE')
               and not exists (select 1 from pg_catalog.pg_depend ext_dep where ext_dep.classid = 'pg_catalog.pg_proc'::regclass and ext_dep.objid = proc.oid and ext_dep.deptype = 'e')

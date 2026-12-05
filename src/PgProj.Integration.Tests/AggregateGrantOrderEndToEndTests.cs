@@ -41,9 +41,9 @@ public sealed class AggregateGrantOrderEndToEndTests
             Assert.AreEqual("true", await ScalarTextAsync(connectionString, ReaderCanRun));
 
             WriteSchema(projectDirectory, Grants + Changed);
-            // An aggregate's privileges are not read from the database (a documented limit), so the project's revoke from PUBLIC is written as new on an
-            // aggregate that exists, which needs --allow-destructive.
-            var recreated = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--allow-destructive");
+            // The aggregate is dropped and created again, so its revoke from PUBLIC is put back, which takes nothing away: no --allow-destructive (G-400 reads the
+            // database's revoke, so it is not written as new on an aggregate that exists).
+            var recreated = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, recreated.ExitCode, recreated.Output);
             Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT agginitval FROM pg_aggregate WHERE aggfnoid = 'app.ag(int)'::regprocedure"));
             Assert.AreEqual("false", await ScalarTextAsync(connectionString, PublicCanRun));

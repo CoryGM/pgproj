@@ -107,6 +107,43 @@ public sealed class LiveAggregateTests
     }
 
     [TestMethod]
+    public void AnAggregatesGrantsAndRevokeAreWrittenBesideIt()
+    {
+        // G-400: a grant or revoke on an aggregate is keyed as a function by its identity arguments, which is how the aggregate's own file is found.
+        var grants = new[]
+        {
+            new LiveGrantSnapshot("public", "function:public.mysum(integer)", "PUBLIC", "REVOKE ALL ON FUNCTION \"public\".\"mysum\"(integer) FROM PUBLIC"),
+            new LiveGrantSnapshot("public", "function:public.mysum(integer)", "reader", "GRANT EXECUTE ON FUNCTION \"public\".\"mysum\"(integer) TO \"reader\""),
+        };
+
+        var files = LiveDatabaseModelLoader.BuildScaffoldFiles([new LiveSchemaSnapshot("public")], [], [], [], [], [Step], [], grants, [], [], [], aggregates: [Sum()]);
+
+        var aggregateFile = files.Single(static f => f.RelativePath == "Schema/public/Aggregate/mysum.sql").Content;
+        StringAssert.Contains(aggregateFile, "CREATE AGGREGATE public.mysum");
+        StringAssert.Contains(aggregateFile, "REVOKE ALL ON FUNCTION \"public\".\"mysum\"(integer) FROM PUBLIC;");
+        StringAssert.Contains(aggregateFile, "TO \"reader\";");
+        Assert.IsFalse(files.Single(static f => f.RelativePath == "Schema/public/public.sql").Content.Contains("REVOKE", StringComparison.Ordinal), "Nothing is left in the schema's file.");
+        Assert.IsEmpty(new LiveDatabaseModelLoader(new PgQueryParser(), new SemanticBuilder()).FindUnparseableFiles(files));
+    }
+
+    [TestMethod]
+    public void AnAggregatesRevokeReadFromTheDatabaseIsTheRevokedDefaultAProjectStatesIt()
+    {
+        var sql = LiveDatabaseModelLoader.GenerateSnapshotSql(
+            [new LiveSchemaSnapshot("public")], [], [], [], functions: [Step], aggregates: [Sum()],
+            grants: [new LiveGrantSnapshot("public", "function:public.mysum(integer)", "PUBLIC", "REVOKE ALL ON FUNCTION \"public\".\"mysum\"(integer) FROM PUBLIC")]);
+        var live = new LiveDatabaseModelLoader(new PgQueryParser(), new SemanticBuilder()).BuildModelFromSnapshotSql(sql);
+        var project = new SemanticPipeline().Execute([new PgQueryParser().Parse(
+            "CREATE FUNCTION public.step(s integer, x integer) RETURNS integer LANGUAGE sql AS $$ SELECT s $$; "
+            + "CREATE AGGREGATE public.mysum (integer) (SFUNC = public.step, STYPE = integer, INITCOND = '0'); REVOKE EXECUTE ON FUNCTION public.mysum(int) FROM PUBLIC;")]);
+
+        var revoke = live.Grants.Values.Single();
+        Assert.IsTrue(revoke.RevokesDefault);
+        Assert.AreEqual(project.Grants.Values.Single().Key, revoke.Key, "The same grant a project states, so the diff pairs them.");
+        Assert.AreEqual(project.Grants.Values.Single().ObjectKey, revoke.ObjectKey);
+    }
+
+    [TestMethod]
     public void ADatabaseWithoutAggregatesScaffoldsNoAggregateFile()
     {
         var files = LiveDatabaseModelLoader.BuildScaffoldFiles([new LiveSchemaSnapshot("public")], [], [], [], [], [Step], [], [], [], [], []);

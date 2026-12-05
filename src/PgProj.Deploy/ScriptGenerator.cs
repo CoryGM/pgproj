@@ -505,7 +505,8 @@ public sealed partial class ScriptGenerator
         {
             TableDefinition or ViewDefinition => "table",
             SequenceDefinition => "sequence",
-            FunctionDefinition => "function",
+            // An aggregate is granted as a function (G-400).
+            FunctionDefinition or AggregateDefinition => "function",
             ProcedureDefinition => "procedure",
             TypeDefinition type when !SqlOperation.IsExtension(type) => "type",
             _ => null,

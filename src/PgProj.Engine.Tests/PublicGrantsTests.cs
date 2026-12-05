@@ -88,6 +88,34 @@ public sealed class PublicGrantsTests
     }
 
     [TestMethod]
+    public void AnAggregatesDefaultGivenBackIsNamedAsAFunctionAndNeverAsSecurityDefiner()
+    {
+        // G-400: an aggregate is a function to GRANT and REVOKE, so the warning names it, and gives the statement that keeps it revoked. An aggregate has no
+        // SECURITY DEFINER of its own (PostgreSQL has no such option for CREATE AGGREGATE), so that wording never applies.
+        const string aggregate = "CREATE SCHEMA app; CREATE AGGREGATE app.ag(int) (SFUNC = int4pl, STYPE = int); ";
+        const string revoke = "REVOKE ALL ON FUNCTION app.ag(int) FROM PUBLIC;";
+        var found = PublicGrants.Find(Batch(aggregate + revoke, aggregate), Build(aggregate + revoke));
+
+        Assert.AreEqual("GRANT ALL PRIVILEGES ON FUNCTION \"app\".\"ag\"(pg_catalog.int4) TO PUBLIC;", found.Single().Statement);
+        Assert.AreEqual(PublicGrantReason.DefaultGivenBack, found.Single().Reason);
+        var warning = PublicGrants.Describe(found);
+        StringAssert.Contains(warning, "function app.ag(int4): every role can execute it.");
+        StringAssert.Contains(warning, "REVOKE ALL PRIVILEGES ON FUNCTION \"app\".\"ag\"(pg_catalog.int4) FROM PUBLIC;");
+        Assert.IsFalse(warning.Contains("SECURITY DEFINER", StringComparison.Ordinal), warning);
+    }
+
+    [TestMethod]
+    public void AGrantToPublicOnAnAggregateThatExistsIsNamedAndOneOnANewAggregateIsNot()
+    {
+        const string aggregate = "CREATE SCHEMA app; CREATE AGGREGATE app.ag(int) (SFUNC = int4pl, STYPE = int); ";
+        var found = Find(aggregate, aggregate + "GRANT EXECUTE ON FUNCTION app.ag(int) TO PUBLIC WITH GRANT OPTION;");
+        Assert.AreEqual(1, found.Count, string.Join(" | ", found));
+
+        Assert.IsEmpty(Find("CREATE SCHEMA app; ", aggregate + "GRANT EXECUTE ON FUNCTION app.ag(int) TO PUBLIC;"), "The aggregate is created by the script.");
+        Assert.IsEmpty(Find(aggregate + "GRANT EXECUTE ON FUNCTION app.ag(int) TO PUBLIC WITH GRANT OPTION;", aggregate + "GRANT EXECUTE ON FUNCTION app.ag(int) TO PUBLIC WITH GRANT OPTION;"), "The database already had it.");
+    }
+
+    [TestMethod]
     public void ARulesDefaultGivenBackIsNamedForWhatIsCreatedFromNowOn()
     {
         const string rule = "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;";

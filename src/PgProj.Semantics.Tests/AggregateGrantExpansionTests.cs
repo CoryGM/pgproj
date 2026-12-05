@@ -70,6 +70,34 @@ public sealed class AggregateGrantExpansionTests
         }
     }
 
+    [TestMethod]
+    [DataRow("app.ag(integer)", "app.ag(int4)")]
+    [DataRow("app.\"Mixed\"(integer, text[])", "app.Mixed(int4,text[])")]
+    public void ARevokeFromPublicOnAnAggregateIsOneRevokedDefaultKeyedAsTheAggregateIs(string target, string key)
+    {
+        // G-400: the live loader writes REVOKE ALL ON FUNCTION name(argument types) FROM PUBLIC for an aggregate; it is keyed as the aggregate's own name is, so the diff pairs them.
+        var model = Build($"REVOKE ALL ON FUNCTION {target} FROM PUBLIC;");
+
+        var revoke = model.Grants.Values.Single();
+        Assert.IsTrue(revoke.RevokesDefault);
+        Assert.AreEqual($"function:{key}", revoke.ObjectKey);
+        Assert.AreEqual(key.Substring(key.IndexOf('.') + 1), revoke.ObjectName);
+        Assert.IsTrue(model.Aggregates.Values.Any(aggregate => GrantExpansion.RoutineObjectName(aggregate) == revoke.ObjectName), "The revoke names a declared aggregate.");
+    }
+
+    [TestMethod]
+    public void AnOrderedSetAggregateIsNamedByItsDirectAndAggregatedArgumentTypes()
+    {
+        // PostgreSQL names an ordered-set aggregate in a GRANT or REVOKE by the argument types of pg_proc.proargtypes (direct arguments, then aggregated ones), which is how
+        // the live loader writes it (oidvectortypes).
+        var model = new SemanticPipeline().Execute([new PgQueryParser().Parse(
+            "CREATE SCHEMA app; CREATE AGGREGATE app.pct(double precision ORDER BY double precision) (SFUNC = ordered_set_transition, STYPE = internal, FINALFUNC = percentile_disc_final); "
+            + "REVOKE ALL ON FUNCTION app.pct(double precision, double precision) FROM PUBLIC;")]);
+
+        var revoke = model.Grants.Values.Single();
+        Assert.IsTrue(model.Aggregates.Values.Any(aggregate => GrantExpansion.RoutineObjectName(aggregate) == revoke.ObjectName), $"{revoke.ObjectName} against {string.Join(", ", model.Aggregates.Values.Select(GrantExpansion.RoutineObjectName))}");
+    }
+
     private static string[] Targets(string sql)
     {
         var model = Build(sql);

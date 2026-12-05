@@ -68,6 +68,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   it to functions only, so what it knew of who may run an aggregate differed from the database's. A grant on an aggregate is now read from the database
   too, so after `publish` the aggregate has the grant, `diff` reports no change, and a second `publish` does nothing; the grant is written after the
   aggregates it covers. `ON ALL PROCEDURES` and `ON ALL ROUTINES` are still not read, and a warning says so.
+- **An aggregate's privileges are read back from the database in full:** a `REVOKE ... FROM PUBLIC` on an aggregate (`REVOKE ALL ON FUNCTION app.ag(int) FROM
+  PUBLIC`) was not read, so `diff` reported it on every run, and `publish` wrote it again every time and refused without `--allow-destructive`. It is now
+  read, as a function's is: a project that states it converges (`diff` reports nothing, a second `publish` does nothing), and the warning `publish` gives when
+  it would give `PUBLIC` privileges back, or a grant to `PUBLIC` on an existing aggregate, names the aggregate. A revoke on an aggregate that `publish` creates
+  or drops and creates again still needs no `--allow-destructive`; on one that exists it does, as for a function. `init` writes an aggregate's grants and
+  its revoke in the aggregate's own file, after `CREATE AGGREGATE`, and with `excludeGrants` an aggregate that is dropped and created again gets back the
+  privileges the database had on it.
 - **A default that names a type whose name differs only in letter case no longer loses its dependency:** a column of `mood` whose default is
   `'a'::"Mood"::text::mood` (with a type `"Mood"` beside `mood`) was created before `"Mood"`, so `publish` failed with `type "Mood" does not exist`.
   The table now depends on every type its columns' defaults name, and the references of an object, the columns of an index or a comment, an inheritance

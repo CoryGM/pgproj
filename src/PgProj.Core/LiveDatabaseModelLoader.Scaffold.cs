@@ -737,6 +737,8 @@ public sealed partial class LiveDatabaseModelLoader
             var relativePath = MakeUniquePath($"Schema/{SanitizeSegment(aggregate.SchemaName)}/Aggregate/{SanitizeSegment(aggregate.Name)}.sql", usedPaths);
             GetOrCreateFile(relativePath).AppendLine(BuildCreateAggregateStatement(aggregate));
             pathByOwnerKey.TryAdd(OwnerKey("aggregate", aggregate.SchemaName, aggregate.Name, string.Empty), relativePath);
+            // A grant and a revoke name an aggregate as a function (G-400): they are written beside it, as a function's are beside its own.
+            pathByObjectKey[$"function:{aggregate.SchemaName}.{aggregate.Name}({aggregate.Arguments})"] = relativePath;
             Record(aggregate.SchemaName, "Aggregate", $"{aggregate.Name}({aggregate.Arguments})", relativePath);
         }
 
