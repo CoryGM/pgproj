@@ -221,10 +221,10 @@ public sealed partial class PgProjEngine
             messages.Add(new(EngineEventLevel.Warning, $"Wrote each user mapping's password as a variable, since pgproj never reads one: {string.Join(", ", passwordVariables.Select(static name => $":'{name}'"))}. Set {string.Join(", ", passwordVariables.Select(static name => $"PGPROJ_VAR_{name}"))} before publish --execute creates the mapping."));
         }
 
-        // An INVALID index is left out as pg_dump leaves it out (G-271): it is not used by queries, and the project should state the index it was meant to be.
+        // An INVALID index of a plain table is left out as pg_dump leaves it out (G-271; one ON ONLY a partitioned table is kept, G-405): it is not used by queries, and the project should state the index it was meant to be.
         if (scaffold.UnsupportedObjects.Where(static item => item.ObjectType == UnsupportedObject.InvalidIndex).Select(static item => $"{item.SchemaName}.{item.Name}").ToArray() is { Length: > 0 } invalidIndexes)
         {
-            messages.Add(new(EngineEventLevel.Warning, $"Left out {(invalidIndexes.Length == 1 ? "an index" : "indexes")} PostgreSQL marks INVALID (left by a failed CREATE INDEX CONCURRENTLY), as pg_dump does: {string.Join(", ", invalidIndexes)}. Add {(invalidIndexes.Length == 1 ? "it" : "them")} to the project if {(invalidIndexes.Length == 1 ? "it is" : "they are")} wanted; publish rebuilds an invalid index the project states."));
+            messages.Add(new(EngineEventLevel.Warning, $"Left out {(invalidIndexes.Length == 1 ? "an index" : "indexes")} PostgreSQL marks INVALID (left by a failed CREATE INDEX CONCURRENTLY), as pg_dump does for an index of a plain table: {string.Join(", ", invalidIndexes)}. Add {(invalidIndexes.Length == 1 ? "it" : "them")} to the project if {(invalidIndexes.Length == 1 ? "it is" : "they are")} wanted; publish rebuilds an invalid index the project states."));
         }
 
         // A table whose internal (foreign-key) triggers are in mixed states cannot be stated by TRIGGER ALL (G-261): the most common state is written.

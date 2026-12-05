@@ -30,6 +30,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **`init` keeps an index created `ON ONLY` a partitioned table:** such an index is `INVALID` until every partition's index is attached, which is normal, but `init` left it out as if a failed `CREATE INDEX CONCURRENTLY` had left it, and a `diff` of the new project then reported it as removed. `init` now keeps it, `diff` and `publish` take it for finished, and the warning about an index left out says it is about an index of a plain table.
 - **`publish --execute` runs every deploy script `build` accepts:** it runs the script one statement at a time, and three valid pre- or post-deploy
   scripts were cut in the wrong place, so a fragment reached the server and the publish rolled back: a block comment holding another (PostgreSQL nests
   them), a dollar-quoted body whose tag has a non-ASCII letter (`$é$`), and a script or `:r`-included file whose last statement had no `;`, which ran

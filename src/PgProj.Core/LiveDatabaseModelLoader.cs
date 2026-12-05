@@ -1836,7 +1836,9 @@ public sealed partial class LiveDatabaseModelLoader
                    pg_catalog.pg_get_expr(ind.indpred, ind.indrelid) as index_predicate,
                    ind.indisclustered as is_clustered,
                    ind.indisreplident as is_replica_identity,
-                   ind.indisvalid as is_valid,
+                   -- An index on a partitioned table is INVALID only while some partition's index is not yet attached to it (CREATE INDEX ... ON ONLY): normal, not a failed CREATE INDEX
+                   -- CONCURRENTLY, which a partitioned table does not allow (G-405). Only an index on another kind of relation is unfinished.
+                   (ind.indisvalid or tbl.relkind = 'p') as is_valid,
                    -- Each key as PostgreSQL renders it, which a project's expression key is compared with (G-344).
                    array(select pg_catalog.pg_get_indexdef(idx.oid, k, true) from pg_catalog.generate_series(1, ind.indnkeyatts) k order by k) as key_renderings
             from pg_catalog.pg_index ind

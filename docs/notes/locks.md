@@ -126,7 +126,9 @@ A `CREATE INDEX CONCURRENTLY` that fails, whoever ran it, can leave an index Pos
 
 - `diff` reports it (`Valid: 'False' -> 'True'`), so it is never taken for finished.
 - `publish` rebuilds it: concurrently with `--concurrently`, in the transaction without it (with the warning above).
-- `init` leaves it out, as `pg_dump` does, and warns with its name; add it to the project if you want it.
+- `init` leaves it out, as `pg_dump` does for an index of a plain table, and warns with its name; add it to the project if you want it.
+
+An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `pgproj` reads it as finished: `init` keeps it (as `pg_dump` does), and `diff` and `publish` do not report or rebuild it. A project that states `CREATE INDEX ... ON ONLY p (a)` is deployed as an index on the parent and every partition (the `ONLY` is not kept), so it comes back valid.
 
 ## The lock table and `--allow-lock-limit`
 

@@ -42,7 +42,7 @@ These are reported by `build` when a project states them, and not read from a da
 - comments on event triggers, rules, operators, aggregates, casts, publications, and a domain's constraints;
 - the `ALTER` forms the [statements page](unmodeled-statements.md) lists: a project states each object's final form in its `CREATE`.
 
-An index PostgreSQL marks `INVALID` is reported by `diff` and rebuilt by `publish`, but `init` leaves it out, as `pg_dump` does.
+An index of a plain table that PostgreSQL marks `INVALID` is reported by `diff` and rebuilt by `publish`, but `init` leaves it out, as `pg_dump` does. An index `ON ONLY` a partitioned table, which is `INVALID` until its partitions' indexes are attached, is kept ([locks](locks.md)).
 
 Each kind's limits are on its page in the [notes](README.md), and the [changelog](../../CHANGELOG.md) lists what each release adds.
 
