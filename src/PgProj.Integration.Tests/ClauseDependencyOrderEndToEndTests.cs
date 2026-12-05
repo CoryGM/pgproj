@@ -37,10 +37,9 @@ public sealed class ClauseDependencyOrderEndToEndTests
 
         """;
 
-    // Each of these publishes in order now, but the next diff reports it modified: a partition key written as an expression is compared by its text,
-    // with its parentheses, and an exclusion constraint's WHERE with a COLLATE is printed differently by PostgreSQL. Those comparisons are not part of G-371,
-    // so these are checked for the order of the publish and of the removal only.
-    private const string UsersWithoutConvergence = """
+    // A partition key written as an expression and an exclusion constraint's WHERE with a COLLATE: each publishes in order, and the next diff finds nothing
+    // (G-365 and G-366 made those comparisons agree with what PostgreSQL prints).
+    private const string PartitionKeysAndExclusion = """
         CREATE TABLE app.pk_op (id int) PARTITION BY LIST ((id OPERATOR(app.===) 1));
         ALTER TABLE app.t ADD CONSTRAINT t_ex_ci EXCLUDE USING btree (id WITH =) WHERE (n COLLATE app.ci <> '');
         CREATE TABLE app.pt_cfg (n text) PARTITION BY LIST ((to_tsvector('app.cfg'::regconfig, n)));
@@ -97,12 +96,13 @@ public sealed class ClauseDependencyOrderEndToEndTests
         {
             var connectionString = ConnectionStringFor(databaseName);
             var projectFile = ProjectFile(projectDirectory);
-            WriteSchema(projectDirectory, Base + UsersWithoutConvergence + Used);
+            WriteSchema(projectDirectory, Base + PartitionKeysAndExclusion + Used);
 
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
             Assert.AreEqual("2", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_partitioned_table"));
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_constraint WHERE conname = 't_ex_ci'"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             WriteSchema(projectDirectory, Base);
             var dropped = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--allow-destructive");
