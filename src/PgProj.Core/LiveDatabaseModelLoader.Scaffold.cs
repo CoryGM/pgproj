@@ -48,48 +48,70 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         // Read as LoadAsync reads, under the pinned path (G-93) and lock timeout (G-399), so what init writes is what the live model reads back.
-        return await ReadPinnedAsync(connection, () => ScaffoldPinnedAsync(connection, options, cancellationToken), cancellationToken);
+        return await ScaffoldAsync(connection, cancellationToken, options, null);
     }
 
-    private async Task<ScaffoldResult> ScaffoldPinnedAsync(NpgsqlConnection connection, ScaffoldOptions options, CancellationToken cancellationToken)
+    /// <summary>
+    /// <see cref="ScaffoldAsync(NpgsqlConnection, CancellationToken, ScaffoldOptions)"/> in the state of <paramref name="snapshot"/> (G-404): each kind of object is read
+    /// on <paramref name="connection"/> in a short transaction that imports the exported snapshot, so the whole read is one consistent state while each lock the read
+    /// takes lasts one step. With no snapshot, each statement runs as the connection runs it (on its own, or in the caller's transaction).
+    /// </summary>
+    public async Task<ScaffoldResult> ScaffoldAsync(NpgsqlConnection connection, CancellationToken cancellationToken, ScaffoldOptions options, LiveReadSnapshot? snapshot)
     {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.IncludeSchemas is not null && options.ExcludeSchemas is not null)
+        {
+            throw new InvalidOperationException("--schemas and --exclude-schemas cannot be used together.");
+        }
+
+        // Read as LoadAsync reads, under the pinned path (G-93) and lock timeout (G-399), so what init writes is what the live model reads back.
+        return await ReadPinnedAsync(connection, () => ScaffoldPinnedAsync(connection, options, snapshot, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ScaffoldResult> ScaffoldPinnedAsync(NpgsqlConnection connection, ScaffoldOptions options, LiveReadSnapshot? snapshot, CancellationToken cancellationToken)
+    {
+        // Each kind of object is one step: with a snapshot, a short transaction that imports it, so a lock a rendering takes lasts that step only (G-404).
+        Task<T> Step<T>(Func<Task<T>> read) => snapshot is null ? read() : snapshot.ReadAsync(connection, read, cancellationToken);
+
         // Every schema the database has (the system ones are never returned), so a choice can be checked and what it leaves out can be named.
-        var allSchemaNames = (await ReadSchemasAsync(connection, [], cancellationToken)).Select(static schema => schema.SchemaName).ToArray();
+        var allSchemaNames = (await Step(() => ReadSchemasAsync(connection, [], cancellationToken))).Select(static schema => schema.SchemaName).ToArray();
         var included = ChooseSchemas(allSchemaNames, options);
         var excludedSchemas = allSchemaNames.Where(name => !included.Contains(name, StringComparer.Ordinal)).ToArray();
 
         // Without a choice the whole database is read (an empty scope), including what belongs to no schema, as before; with one, the readers scope by schema.
         IReadOnlyList<string> scope = options.IsScoped ? included : [];
 
-        var schemas = await ReadSchemasAsync(connection, scope, cancellationToken);
-        var types = await ReadTypesAsync(connection, scope, cancellationToken);
+        var schemas = await Step(() => ReadSchemasAsync(connection, scope, cancellationToken));
+        var types = await Step(() => ReadTypesAsync(connection, scope, cancellationToken));
         var (sequences, tables) = AttachIdentitySequences(
-            await ReadSequencesAsync(connection, scope, cancellationToken),
-            await ReadTablesAsync(connection, scope, cancellationToken));
-        var constraints = await ReadConstraintsAsync(connection, scope, cancellationToken);
+            await Step(() => ReadSequencesAsync(connection, scope, cancellationToken)),
+            await Step(() => ReadTablesAsync(connection, scope, cancellationToken)));
+        var constraints = await Step(() => ReadConstraintsAsync(connection, scope, cancellationToken));
         // An INVALID index of a plain table, left by a failed CREATE INDEX CONCURRENTLY, is left out as pg_dump leaves it out, and reported (G-271). An index ON ONLY a partitioned
         // table, which is invalid until every partition's index is attached, is read as valid and kept, as pg_dump keeps it (G-405).
-        var allIndexes = await ReadIndexesAsync(connection, scope, cancellationToken);
+        var allIndexes = await Step(() => ReadIndexesAsync(connection, scope, cancellationToken));
         var indexes = allIndexes.Where(static index => index.IsValid).ToArray();
-        var views = await ReadViewsAsync(connection, scope, cancellationToken);
-        var functions = await ReadFunctionsAsync(connection, scope, cancellationToken);
-        var triggers = await ReadTriggersAsync(connection, scope, cancellationToken);
-        var policies = await ReadPoliciesAsync(connection, scope, cancellationToken);
-        var eventTriggers = await ReadEventTriggersAsync(connection, scope, cancellationToken);
-        var casts = await ReadCastsAsync(connection, scope, cancellationToken);
-        var operators = await ReadOperatorsAsync(connection, scope, cancellationToken);
-        var rules = await ReadRulesAsync(connection, scope, cancellationToken);
-        var aggregates = await ReadAggregatesAsync(connection, scope, cancellationToken);
-        var collations = await ReadCollationsAsync(connection, scope, cancellationToken);
-        var statistics = await ReadStatisticsAsync(connection, scope, cancellationToken);
-        var textSearch = await ReadTextSearchAsync(connection, scope, cancellationToken);
-        var publications = await ReadPublicationsAsync(connection, scope, cancellationToken);
-        var foreignData = await ReadForeignDataAsync(connection, cancellationToken);
-        var allGrants = WithoutServerDefaultRevokes(await ReadGrantsAsync(connection, scope, cancellationToken), connection.PostgreSqlVersion.Major);
+        var views = await Step(() => ReadViewsAsync(connection, scope, cancellationToken));
+        var functions = await Step(() => ReadFunctionsAsync(connection, scope, cancellationToken));
+        var triggers = await Step(() => ReadTriggersAsync(connection, scope, cancellationToken));
+        var policies = await Step(() => ReadPoliciesAsync(connection, scope, cancellationToken));
+        var eventTriggers = await Step(() => ReadEventTriggersAsync(connection, scope, cancellationToken));
+        var casts = await Step(() => ReadCastsAsync(connection, scope, cancellationToken));
+        var operators = await Step(() => ReadOperatorsAsync(connection, scope, cancellationToken));
+        var rules = await Step(() => ReadRulesAsync(connection, scope, cancellationToken));
+        var aggregates = await Step(() => ReadAggregatesAsync(connection, scope, cancellationToken));
+        var collations = await Step(() => ReadCollationsAsync(connection, scope, cancellationToken));
+        var statistics = await Step(() => ReadStatisticsAsync(connection, scope, cancellationToken));
+        var textSearch = await Step(() => ReadTextSearchAsync(connection, scope, cancellationToken));
+        var publications = await Step(() => ReadPublicationsAsync(connection, scope, cancellationToken));
+        var foreignData = await Step(() => ReadForeignDataAsync(connection, cancellationToken));
+        var allGrants = WithoutServerDefaultRevokes(await Step(() => ReadGrantsAsync(connection, scope, cancellationToken)), connection.PostgreSqlVersion.Major);
         var grants = FilterGrantsForScaffold(allGrants, options.ExcludeGrants, options.ExcludeRoleMemberships);
 
         // Owners are always read, for the report (who owns what was modeled, and how many an option left out); they go into the files unless excluded.
-        var allOwners = BuildOwnerSnapshots(await ReadOwnerRowsAsync(connection, cancellationToken), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
+        var allOwners = BuildOwnerSnapshots(await Step(() => ReadOwnerRowsAsync(connection, cancellationToken)), schemas, tables, views, sequences, functions, types, operators, aggregates, eventTriggers, publications, collations, statistics, textSearch, foreignData);
         var owners = options.ExcludeOwners ? [] : allOwners;
 
         var modeled = new List<ScaffoldedObject>();
@@ -102,11 +124,11 @@ public sealed partial class LiveDatabaseModelLoader
             throw CreateUnparseableException("scaffolded", unparseable, []);
         }
 
-        var unsupported = (await ReadUnsupportedObjectsAsync(connection, scope, cancellationToken))
+        var unsupported = (await Step(() => ReadUnsupportedObjectsAsync(connection, scope, cancellationToken)))
             .Concat(allIndexes.Where(static index => !index.IsValid).Select(static index => new UnsupportedObject(index.SchemaName, UnsupportedObject.InvalidIndex, index.IndexName)))
             .Concat(tables.Where(static table => table.InternalTriggerStatesAreMixed).Select(static table => new UnsupportedObject(table.SchemaName, UnsupportedObject.MixedInternalTriggerStates, table.TableName)))
             .ToArray();
-        var clusterWide = await ReadClusterWideObjectsAsync(connection, allOwners, allGrants, tables, cancellationToken);
+        var clusterWide = await Step(() => ReadClusterWideObjectsAsync(connection, allOwners, allGrants, tables, cancellationToken));
         return new ScaffoldResult(
             files,
             [.. schemas.Select(static schema => schema.SchemaName)],

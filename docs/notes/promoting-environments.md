@@ -13,7 +13,8 @@ A connection has a direction.
 | **Source** | the desired state: the database that is right | `--source-connection` | `PGPROJ_SOURCE_CONNECTION` | `sourceConnectionString` (not used by `diff` and `publish`) |
 | **Target** | the database that is compared and, for `publish`, changed | `--target-connection` | `PGPROJ_TARGET_CONNECTION` | `targetConnectionString` |
 
-- **Only the target is ever changed.** The source is read in a read-only transaction.
+- **Only the target is ever changed.** The source is read in read-only transactions: one consistent snapshot, exported on one connection and read in short
+  transactions on a second, so an `ALTER TABLE` on the source waits for one step of the read at most, not the whole read ([Reading the database](locks.md#reading-the-database)).
 - **Only the option on the command line turns source mode on.** A bare `--source-connection` takes the variable. The variable alone, and `sourceConnectionString` (which
   `init` writes), never switch `diff` or `publish` away from the project's SQL files, so an exported variable cannot change what an everyday run does.
 - **The first line of output says which way it goes**: `Source shop_dev (localhost:5432) -> Target shop_qa (localhost:5432)`. `diff` adds what its marks mean: `+` is in

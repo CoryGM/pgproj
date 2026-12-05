@@ -174,8 +174,8 @@ Options:
   header and the problems' text included, goes to standard error. The exit code is the same.
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override `excludeGrants`, `excludeRoleMemberships`, or
   `excludeOwners` for this run, either way (`--exclude-grants false` brings grants back).
-- `--source-connection [<connection-string>]` - build a live database in place of the project's SQL files: it is scaffolded as `init` does, in a read-only transaction, so
-  `--dump-model` and `--erd` describe the database and the diagnostics say whether what `init` would write builds. With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the
+- `--source-connection [<connection-string>]` - build a live database in place of the project's SQL files: it is scaffolded as `init` does, in one consistent snapshot read in
+  short read-only transactions ([Reading the database](notes/locks.md#reading-the-database)), so `--dump-model` and `--erd` describe the database and the diagnostics say whether what `init` would write builds. With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the
   option on the command line turns the mode on. `pgproj.json` is optional and still supplies `schemas`, `searchPath`, and the `exclude*` settings; not for a project with tenants.
   `build` never connects to a target.
 - `--erd [path]` and the other ERD options - also draw the tables.
@@ -489,7 +489,8 @@ pgproj about --target-connection "Host=localhost;Database=app;Username=postgres"
 `--source-connection` on `diff` and `publish` (and on `build`) makes a live database the desired state in place of the project's SQL files; see
 [workflow 3](../README.md#3-promote-one-database-to-another) and the full guide, [Promoting between environments](notes/promoting-environments.md). The rules, in short:
 
-- **The target is the only database changed.** The source is read in a read-only transaction and must not be the target (the same host, port, and database, or the same server
+- **The target is the only database changed.** The source is read in one consistent snapshot, in short read-only transactions that hold no
+  lock for the whole read ([Reading the database](notes/locks.md#reading-the-database)), and must not be the target (the same host, port, and database, or the same server
   reached under another name, is refused). Every check `publish` makes runs against the target.
 - **The direction is stated**: the first line of output is `Source A -> Target B`. `diff` marks `+` for the source only, `-` for the target only, `~` for both with a difference;
   what only the target has is dropped by `publish`, which needs `--allow-destructive`. `--format json` names both databases.

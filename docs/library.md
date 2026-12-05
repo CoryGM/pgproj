@@ -153,8 +153,8 @@ if (check.Status == DocumentCheckStatus.Succeeded)
 }
 ```
 
-**From a database** (`BuildRequest.SourceConnectionString`): what `pgproj build --source-connection` does. The database is read in a read-only transaction and
-scaffolded in memory, as `pgproj init` would write it, and that is built in place of the project's files, so the model and the diagnostics describe the database
+**From a database** (`BuildRequest.SourceConnectionString`): what `pgproj build --source-connection` does. The database is read in one consistent snapshot, in short read-only
+transactions, and scaffolded in memory, as `pgproj init` would write it, and that is built in place of the project's files, so the model and the diagnostics describe the database
 and say whether what `init` writes builds. Nothing is written. The files are named `source:/...`, and `Source` says which database was read. A project, when the
 request names one, still supplies `schemas`, `searchPath`, and the `exclude*` settings; it is optional, and a project with tenants is `Refused`, as is a malformed
 connection string. A server that cannot be reached is `ConnectionFailed`; a read that waited out its lock timeout behind a table another session holds is `Locked`, its `Message` naming the

@@ -163,15 +163,19 @@ public sealed partial class LiveDatabaseModelLoader
         }
         finally
         {
-            try
+            // A connection the read's error broke has no session left to put back; trying would hide that error behind "Connection is not open".
+            if (completed || connection.State == System.Data.ConnectionState.Open)
             {
-                await LiveReadLockTimeout.RestoreAsync(connection, previousLockTimeout, CancellationToken.None);
-                await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
-                await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
-            }
-            catch (PostgresException exception) when (!completed && exception.SqlState == PostgresErrorCodes.InFailedSqlTransaction)
-            {
-                // The read's own error is the one to report.
+                try
+                {
+                    await LiveReadLockTimeout.RestoreAsync(connection, previousLockTimeout, CancellationToken.None);
+                    await LiveReadJit.RestoreAsync(connection, previousJit, CancellationToken.None);
+                    await LiveReadSearchPath.RestoreAsync(connection, null, previousSearchPath, CancellationToken.None);
+                }
+                catch (PostgresException exception) when (!completed && exception.SqlState == PostgresErrorCodes.InFailedSqlTransaction)
+                {
+                    // The read's own error is the one to report.
+                }
             }
         }
     }

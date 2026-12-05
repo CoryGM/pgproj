@@ -357,7 +357,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 
 ### `build`
 
-- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in a read-only transaction) and built, so `--dump-model` and `--erd` describe it. `pgproj.json` is optional; `tenants` is an error. `build` takes no target.
+- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in one consistent snapshot, read in short read-only transactions) and built, so `--dump-model` and `--erd` describe it. `pgproj.json` is optional; `tenants` is an error. `build` takes no target.
 - Loads the project and prints diagnostics from the semantic model.
 - Does **not** use `targetConnectionString` or `sourceConnectionString` — no database connection is made.
 - Exits with code `0` if the model has no errors, otherwise `1`.
@@ -372,7 +372,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 
 ### `diff`
 
-- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in a read-only transaction) into an in-memory project (nothing is written to disk; a diagnostic names its files as `source:/...`), which stands in for the project in everything below. The `pgproj.json` is optional here; when present it still supplies `schemas`, `searchPath`, the `exclude*` settings, and `predeploy`/`postdeploy` (run against the target), and a `tenants` block is an error. See [Promoting between environments](docs/commands.md#promoting-between-environments).
+- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in one consistent snapshot, read in short read-only transactions) into an in-memory project (nothing is written to disk; a diagnostic names its files as `source:/...`), which stands in for the project in everything below. The `pgproj.json` is optional here; when present it still supplies `schemas`, `searchPath`, the `exclude*` settings, and `predeploy`/`postdeploy` (run against the target), and a `tenants` block is an error. See [Promoting between environments](docs/commands.md#promoting-between-environments).
 - Loads the project; stops (exit code `1`) if the semantic model has errors.
 - Resolves the target connection string via `--target-connection`, then `PGPROJ_TARGET_CONNECTION`, then
   `targetConnectionString` from `pgproj.json` (see [Overrides](#--project-and-the-connection-overrides)).

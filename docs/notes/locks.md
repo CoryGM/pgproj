@@ -79,7 +79,16 @@ that calls the library gets the status `Locked` ([Using pgproj as a library](../
 
 Unlike a rendering, a definition that cannot be read is not left out with a warning: the table would be missing from what was read, and `publish`
 would try to create it again. Each statement of the read runs on its own, so the read holds no lock between statements, and none is left held or
-waited for once it stops (with `--source-connection`, the source is read in one read-only transaction, and its locks are held until the read ends).
+waited for once it stops.
+
+With `--source-connection`, the source is read as one consistent state all the same, without holding its locks for the whole read: one connection
+exports a snapshot (`pg_export_snapshot()`) in a read-only transaction that takes no lock on any table, and a second connection, opened with the same
+connection string, reads each kind of object (the tables, the constraints, the views, the triggers, ...) in a short read-only transaction that imports
+it. A lock the read takes lasts as long as reading that kind of object, well under a second on a database of 2,000 tables, not the whole read, so an
+`ALTER TABLE` on the source waits for one step at most. A change committed on the source during the read is not seen: the read describes the source as it
+was when it began. As with `pg_dump`, an object dropped or altered on the source in the middle of the read can still trouble it, since the functions that
+print a definition read the catalog as it is now: the read can fail with the server's error (`could not open relation with OID ...`), or describe that
+object as it now is. Run it again. Each short transaction waits at most the lock timeout, as above.
 
 ## `--concurrently`
 

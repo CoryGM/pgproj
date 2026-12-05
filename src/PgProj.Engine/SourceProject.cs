@@ -13,8 +13,8 @@ public sealed record DatabaseEnd(string Database, string Host, int Port)
 
 /// <summary>
 /// A live database as the desired state (G-304b): <c>diff</c> and <c>publish</c> with <c>--source-connection</c> compare and change the target
-/// to match a source database instead of the project's SQL files. The source is read the way <c>init</c> reads a database, in a
-/// <c>REPEATABLE READ</c>, <c>READ ONLY</c> transaction, and scaffolded into an in-memory project (G-309b: no temporary folder) that the ordinary path then loads, so every comparison
+/// to match a source database instead of the project's SQL files. The source is read the way <c>init</c> reads a database, in one
+/// consistent state (a snapshot exported on one connection and imported by a short <c>READ ONLY</c> transaction per kind of object on a second, G-404), and scaffolded into an in-memory project (G-309b: no temporary folder) that the ordinary path then loads, so every comparison
 /// PostgreSQL renders, <c>searchPath</c>, and "deployed as written" apply unchanged. The project carries the real project's settings (<c>schemas</c>, <c>searchPath</c>,
 /// the <c>exclude*</c> flags, <c>predeploy</c> and <c>postdeploy</c>, which run against the target); the real project's SQL files are not read.
 /// </summary>
@@ -115,29 +115,21 @@ internal sealed class SourceProject
         var systemId = await ReadSystemIdentifierAsync(connection, cancellationToken);
         var source = new DatabaseEnd(connection.Database ?? "database", connection.Host ?? string.Empty, connection.Port);
 
-        // One consistent, read-only snapshot of the source: nothing it does can change the database, and the files describe one moment.
-        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, cancellationToken);
-        await using (var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction))
-        {
-            await readOnly.ExecuteNonQueryAsync(cancellationToken);
-        }
-
+        // One consistent, read-only state of the source, without holding its locks for the whole read (G-404): this connection exports a snapshot and holds no table
+        // lock; a second one, opened with the same connection string, reads each kind of object in a short transaction that imports it.
         stopwatch.Restart();
         var includeSchemas = original is { Schemas.Count: > 0 } ? original.Schemas.Select(SqlIdentifiers.QuoteName).ToArray() : null;
         ScaffoldResult scaffold;
-        try
+        await using (var snapshot = await LiveReadSnapshot.ExportAsync(connection, cancellationToken))
+        await using (var reader = await LiveComparison.OpenConnectionAsync(sourceConnectionString, cancellationToken))
         {
             scaffold = await live.Loader.ScaffoldAsync(
-                connection,
+                reader,
                 cancellationToken,
-                new ScaffoldOptions(includeSchemas, null, excludeGrants, excludeRoleMemberships, excludeOwners, CaseSensitivePaths: false));
+                new ScaffoldOptions(includeSchemas, null, excludeGrants, excludeRoleMemberships, excludeOwners, CaseSensitivePaths: false),
+                snapshot);
         }
-        catch (LiveReadLockedException locked) when (locked.TablesUnknown)
-        {
-            // The lock timeout aborted the snapshot's transaction, so the locked tables are looked up once it is rolled back (G-399).
-            await transaction.RollbackAsync(CancellationToken.None);
-            throw await LiveReadLockedException.CreateAsync(connection, locked.LockTimeout, locked.LockTimeoutOption, locked.InnerException, CancellationToken.None);
-        }
+
         progress?.Report(new EngineEvent(EngineEventKind.SourceRead, null, stopwatch.ElapsedMilliseconds, $"Read the source and grouped it into {scaffold.Files.Count} file(s) in {stopwatch.ElapsedMilliseconds} ms."));
 
         var files = new OverlayFileSource(originalFiles, caseSensitive: false);
@@ -146,8 +138,6 @@ internal sealed class SourceProject
         {
             files.Set(Path.Combine(VirtualRoot, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)), file.Content);
         }
-
-        await transaction.RollbackAsync(cancellationToken);
 
         // The project's own path wins; otherwise the schemas the source's functions and types need, as init writes them.
         IReadOnlyList<string>? searchPath = original is { HasConfiguredSearchPath: true } ? original.SearchPath : scaffold.SearchPath is { Count: > 0 } ? [.. scaffold.SearchPath, "public"] : null;

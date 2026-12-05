@@ -202,7 +202,7 @@ public sealed class LiveReadLockEndToEndTests
     [TestMethod]
     public async Task DiffFromASourceDatabaseWithALockedTableFailsAndNamesTheTable()
     {
-        // The source is read in a read-only transaction, which the lock timeout aborts: the table is still named.
+        // The source is read in short read-only transactions that import one exported snapshot (G-404); the lock timeout aborts one, which is rolled back, and the table is still named.
         var targetName = await CreateDatabaseAsync("g399t");
         try
         {
