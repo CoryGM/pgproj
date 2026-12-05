@@ -402,6 +402,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **The README and the destructive-changes note say plainly that pgproj comes with no warranty:** a publish can drop objects and their data,
   pgproj is provided "as is" under the Apache License 2.0 (sections 7 and 8), and they advise a `--dry-run` first, a copy to try changes on, and backups.
 
+### Contributing
+
+- **The CLA check on pull requests runs on pgproj's own workflow,** in place of a third-party action that was archived and no longer gets fixes. Signing
+  is unchanged: reply to the bot's comment with the sentence in [`CLA.md`](CLA.md). A comment saying `recheck` runs the check again.
+
 ## [0.3.0] - 2026-11-10
 
 ### Installing
