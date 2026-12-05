@@ -729,7 +729,17 @@ internal sealed class DeclarationPass
 
         foreach (var domainNode in tree.Domains)
         {
-            AddDefinition(types, CreateTypeDefinition(domainNode.SchemaName, domainNode.Name ?? "unknown_domain", "domain") with { Location = Place(tree, domainNode) }, diagnostics);
+            // The base type is known from the start (DeepTypeStructurePass fills in the rest of the domain, the base type again): the passes before it match an
+            // operator used on a domain's value through its base type (G-407).
+            AddDefinition(
+                types,
+                CreateTypeDefinition(domainNode.SchemaName, domainNode.Name ?? "unknown_domain", "domain") with
+                {
+                    Location = Place(tree, domainNode),
+                    DomainBaseType = domainNode.BaseType,
+                    DomainBaseTypeArrayDimensions = domainNode.BaseTypeArrayDimensions,
+                },
+                diagnostics);
         }
 
         foreach (var extensionNode in tree.Extensions)

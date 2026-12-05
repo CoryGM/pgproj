@@ -87,7 +87,7 @@ internal sealed class DeepTypeStructurePass
         foreach (var check in domainNode.CheckConstraints)
         {
             var checkReferences = ExpressionAstReader.Collect(check.ExpressionAst);
-            referencedOperators.AddRange(OperatorReferences.Resolve(model, checkReferences.Operators, typeDefinition.SchemaName));
+            referencedOperators.AddRange(OperatorReferences.Resolve(model, checkReferences.OperatorUses, typeDefinition.SchemaName, OperandScope.ForDomain(typeDefinition)));
             foreach (var function in checkReferences.Functions)
             {
                 referencedFunctions.Add(function);

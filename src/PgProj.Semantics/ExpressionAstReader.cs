@@ -19,6 +19,9 @@ internal static class ExpressionAstReader
     {
         /// <summary>Operator names as written (<c>===</c> or <c>schema.===</c>), from each operator expression (G-138).</summary>
         public IReadOnlyList<string> Operators { get; init; } = [];
+
+        /// <summary>Each operator expression with its operands (G-407), so the operator can be matched by their types.</summary>
+        public IReadOnlyList<OperatorUse> OperatorUses { get; init; } = [];
     }
 
     public static References Collect(string? astJson)
@@ -27,16 +30,17 @@ internal static class ExpressionAstReader
         var functions = new List<string>();
         var types = new List<string>();
         var operators = new List<string>();
+        var uses = new List<OperatorUse>();
 
         if (TryParse(astJson, out var document))
         {
             using (document)
             {
-                CollectFrom(document.RootElement, columns, functions, types, operators);
+                CollectFrom(document.RootElement, columns, functions, types, operators, uses);
             }
         }
 
-        return new References(columns, functions, types) { Operators = operators };
+        return new References(columns, functions, types) { Operators = operators, OperatorUses = uses };
     }
 
     /// <summary>
@@ -83,14 +87,14 @@ internal static class ExpressionAstReader
         }
     }
 
-    private static void CollectFrom(JsonElement element, List<IReadOnlyList<string>> columns, List<string> functions, List<string> types, List<string> operators)
+    private static void CollectFrom(JsonElement element, List<IReadOnlyList<string>> columns, List<string> functions, List<string> types, List<string> operators, List<OperatorUse> uses)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Array:
                 foreach (var item in element.EnumerateArray())
                 {
-                    CollectFrom(item, columns, functions, types, operators);
+                    CollectFrom(item, columns, functions, types, operators, uses);
                 }
 
                 break;
@@ -112,7 +116,7 @@ internal static class ExpressionAstReader
                                 functions.Add(string.Join('.', name));
                             }
 
-                            CollectFrom(property.Value, columns, functions, types, operators);
+                            CollectFrom(property.Value, columns, functions, types, operators, uses);
                             break;
                         case "TypeCast":
                             if (property.Value.TryGetProperty("typeName", out var typeName)
@@ -121,21 +125,25 @@ internal static class ExpressionAstReader
                                 types.Add(string.Join('.', typeParts.Where(static part => !string.Equals(part, "pg_catalog", StringComparison.OrdinalIgnoreCase))));
                             }
 
-                            CollectFrom(property.Value, columns, functions, types, operators);
+                            CollectFrom(property.Value, columns, functions, types, operators, uses);
                             break;
                         case "A_Expr":
                             if (ReadNames(property.Value, "name") is { Count: > 0 } operatorName)
                             {
                                 operators.Add(string.Join('.', operatorName));
+                                if (OperatorUses.Read(property.Value, string.Join('.', operatorName), ReadColumnOperand) is { } use)
+                                {
+                                    uses.Add(use);
+                                }
                             }
 
-                            CollectFrom(property.Value, columns, functions, types, operators);
+                            CollectFrom(property.Value, columns, functions, types, operators, uses);
                             break;
                         case "SubLink":
                             // A subquery has its own scope; PostgreSQL does not allow one in a CHECK or an index anyway.
                             break;
                         default:
-                            CollectFrom(property.Value, columns, functions, types, operators);
+                            CollectFrom(property.Value, columns, functions, types, operators, uses);
                             break;
                     }
                 }
@@ -143,6 +151,9 @@ internal static class ExpressionAstReader
                 break;
         }
     }
+
+    private static OperatorOperand ReadColumnOperand(JsonElement columnRef)
+        => ReadNames(columnRef, "fields") is { Count: > 0 } parts ? new OperatorOperand { ColumnParts = parts } : OperatorOperand.Unknown;
 
     private static void Build(JsonElement element, List<ExpressionNode> into)
     {

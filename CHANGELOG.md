@@ -329,6 +329,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   later. `build` now warns, naming the publication and the table, for each table a `FOR TABLE`, `FOR TABLES IN SCHEMA` or `FOR ALL TABLES` publication covers
   (unlogged and foreign tables, which are not published, are left out). Insert-only and truncate-only publications, and tables with a primary key, `FULL`, or
   `USING INDEX`, stay quiet. A keyless table with a row filter gets this one warning instead of the filter's. Partitioned tables and partitions are not checked.
+- **An operator symbol the project also defines for another type no longer causes a false dependency cycle:** pgproj matched an operator used in an
+  expression or a SQL body to the project's operators by its symbol alone, so a project that defined `<` for a domain over `int8`, run by a SQL function
+  comparing two `int8` values with `<`, failed `publish` and `diff` with `A cycle was detected in the dependency graph`, though PostgreSQL runs the script as
+  written. An operator is now matched by its operand types where they are known (a cast, a typed or numeric literal, a column, a routine's parameter), as
+  PostgreSQL resolves it: an operator that takes exactly those types wins, a built-in one too. Where they are not known, every operator of the name is still
+  used for ordering, as before. And an operator's own functions (`FUNCTION`/`PROCEDURE`, `RESTRICT`, `JOIN`) are never ordered after it, whatever their
+  bodies use. The workarounds (`int8lt($1, $2)`, or `OPERATOR(pg_catalog.<)`) are no longer needed.
 
 ### Documentation
 

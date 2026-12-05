@@ -124,9 +124,13 @@ internal sealed class DeepDependencyPass
         var merged = (ConstraintDefinition)MergeDependencies(constraint, info);
         return merged with
         {
-            ReferencedOperators = OperatorReferences.Merge(merged.ReferencedOperators, OperatorReferences.Resolve(_model, ExpressionAstReader.Collect(constraint.DeclarationNode?.CheckExpressionAst).Operators, constraint.SchemaName)),
+            ReferencedOperators = OperatorReferences.Merge(merged.ReferencedOperators, OperatorReferences.Resolve(_model, ExpressionAstReader.Collect(constraint.DeclarationNode?.CheckExpressionAst).OperatorUses, constraint.SchemaName, OperandScope.ForTable(TableOf(constraint)))),
         };
     }
+
+    /// <summary>The table a constraint is on, so its columns' types are known to the operators its <c>CHECK</c> uses (G-407).</summary>
+    private TableDefinition? TableOf(ConstraintDefinition constraint)
+        => constraint.TableName is { Length: > 0 } tableName && _model.TryGetTable(DatabaseModel.CreateKey(constraint.SchemaName, tableName), out var table) ? table : null;
 
     private void ExtractFromExpression(
         ExpressionNode node,

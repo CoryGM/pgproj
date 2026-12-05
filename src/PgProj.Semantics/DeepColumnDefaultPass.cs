@@ -123,7 +123,7 @@ internal sealed class DeepColumnDefaultPass
 
         return AttachDependencies(definition, visitor.Info) with
         {
-            ReferencedOperators = OperatorReferences.Merge(definition.ReferencedOperators, OperatorReferences.Resolve(_model, references.Operators, definition.SchemaName)),
+            ReferencedOperators = OperatorReferences.Merge(definition.ReferencedOperators, OperatorReferences.Resolve(_model, references.OperatorUses, definition.SchemaName, OperandScope.ForTable(_currentTable))),
         };
     }
 

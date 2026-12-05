@@ -15,7 +15,7 @@ internal sealed class DeepIndexExpressionPass
     private ColumnKeyLookup? _columns;
     private bool _ownerIsMaterializedView;
     private readonly HashSet<string> _qualifiedColumnErrors = new(PgProj.Parser.SqlIdentifiers.NameComparer);
-    private readonly List<string> _operatorNames = [];
+    private readonly List<OperatorUse> _operatorUses = [];
 
     public DatabaseModel Execute(DatabaseModel model, IEnumerable<SqlSyntaxTree> syntaxTrees)
     {
@@ -46,7 +46,7 @@ internal sealed class DeepIndexExpressionPass
                 // The columns of a materialized view are its query's output columns, which are not modeled, so none can be checked (G-171).
                 _ownerIsMaterializedView = _currentTable is null && _model.FindMaterializedView(indexNode.SchemaName, indexNode.TableName) is not null;
                 _qualifiedColumnErrors.Clear();
-                _operatorNames.Clear();
+                _operatorUses.Clear();
 
                 var visitor = new SqlDependencyVisitor();
                 visitor.Visit(indexNode);
@@ -59,7 +59,7 @@ internal sealed class DeepIndexExpressionPass
 
                 indexes[indexKey] = AttachDependencies(indexDefinition, visitor.Info) with
                 {
-                    ReferencedOperators = OperatorReferences.Merge(indexDefinition.ReferencedOperators, OperatorReferences.Resolve(_model, _operatorNames, indexDefinition.SchemaName)),
+                    ReferencedOperators = OperatorReferences.Merge(indexDefinition.ReferencedOperators, OperatorReferences.Resolve(_model, _operatorUses, indexDefinition.SchemaName, OperandScope.ForTable(_currentTable))),
                 };
                 var placedFrom = diagnostics.Count;
                 AddDiagnostics(indexNode, diagnostics);
@@ -140,7 +140,7 @@ internal sealed class DeepIndexExpressionPass
             }
         }
 
-        _operatorNames.AddRange(references.Operators);
+        _operatorUses.AddRange(references.OperatorUses);
 
         foreach (var function in references.Functions)
         {

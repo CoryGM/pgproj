@@ -580,8 +580,42 @@ public sealed class DependencyAnalyzer
             }
         }
 
+        // An operator's own function (PROCEDURE, RESTRICT, JOIN) is created before the operator, which needs it, so it never depends on that operator (G-407):
+        // a use in its body that was matched to it (by name, or by operand types that could reach it) is one PostgreSQL resolves to another operator, or one
+        // it could not create the function with anyway. The edge from the function is the one that goes, as for a base type's support function.
+        if (semanticNode is FunctionDefinition supportCandidate)
+        {
+            foreach (var operatorKey in OperatorsSupportedBy(model, supportCandidate, dependencyIds))
+            {
+                dependencyIds.Remove(operatorKey);
+            }
+        }
+
         dependencyIds.Remove(semanticNode.Key);
         return dependencyIds.ToArray();
+    }
+
+    /// <summary>The operators among <paramref name="dependencyIds"/> that run <paramref name="function"/> or estimate with it (G-407).</summary>
+    private static IReadOnlyList<string> OperatorsSupportedBy(DatabaseModel model, FunctionDefinition function, IEnumerable<string> dependencyIds)
+    {
+        var supported = new List<string>();
+        foreach (var key in dependencyIds)
+        {
+            if (!model.Operators.TryGetValue(key, out var definition))
+            {
+                continue;
+            }
+
+            // The operator's functions found as its own edges are (AddFunctionDependencies), so the two always agree.
+            var functions = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+            AddFunctionDependencies(model, definition.SchemaName, definition.ReferencedFunctions, functions);
+            if (functions.Contains(function.Key))
+            {
+                supported.Add(key);
+            }
+        }
+
+        return supported;
     }
 
     /// <summary>
@@ -1151,7 +1185,8 @@ public sealed class DependencyAnalyzer
         var schemaName = node.SchemaName;
 
         // A policy's expression may hold a subquery, and PostgreSQL resolves what it names, the relations it reads too, when the policy is created.
-        var names = node is PolicyDefinition ? ExpressionReferences.OfQueries(model, schemaName, trees) : ExpressionReferences.Of(model, schemaName, trees);
+        var scope = OperandScopeOf(model, node);
+        var names = node is PolicyDefinition ? ExpressionReferences.OfQueries(model, schemaName, trees, scope) : ExpressionReferences.Of(model, schemaName, trees, scope);
         AddFunctionDependencies(model, schemaName, names.Functions, dependencyIds);
         AddOperatorDependencies(model, names.OperatorKeys, dependencyIds);
         foreach (var type in names.Types)
@@ -1177,6 +1212,30 @@ public sealed class DependencyAnalyzer
                 return false;
             });
         }
+    }
+
+    /// <summary>What the names in a node's clauses stand for (G-407): the columns of the table the clause is on, or a domain's <c>VALUE</c>.</summary>
+    private static OperandScope OperandScopeOf(DatabaseModel model, ISemanticNode node)
+    {
+        var (schemaName, tableName) = node switch
+        {
+            TableDefinition table => (table.SchemaName, table.Name),
+            IndexDefinition index => (index.SchemaName, index.TableName),
+            ConstraintDefinition constraint => (constraint.SchemaName, constraint.TableName),
+            PolicyDefinition policy => (policy.SchemaName, policy.TableName),
+            TriggerDefinition trigger => (trigger.SchemaName, trigger.TableName),
+            StatisticsDefinition statistics => (statistics.SchemaName, statistics.TableName),
+            _ => (null, null),
+        };
+
+        if (node is TypeDefinition type)
+        {
+            return OperandScope.ForDomain(type);
+        }
+
+        return !string.IsNullOrWhiteSpace(tableName) && TryResolveTableKey(model, schemaName, tableName, out var key) && model.TryGetTable(key, out var found)
+            ? OperandScope.ForTable(found)
+            : OperandScope.None;
     }
 
     private static IEnumerable<string?> ClauseTrees(ISemanticNode node)
