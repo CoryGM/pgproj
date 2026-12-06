@@ -43,7 +43,7 @@ at `/work`, and reaches the server by its container name. `psql` and `pg_dump` r
    - what each path lost, by kind of statement;
    - the not-modeled warnings, by message.
 
-4. **Remove the server** when done (the network goes with the last one): `DIFFQA_VERSION=18 tools/diffqa/setup.sh down`.
+4. **Remove the server** when done, with its volume (the network goes with the last one): `DIFFQA_VERSION=18 tools/diffqa/setup.sh down`.
 
 Each run directory holds:
 - `input.sql`, `psql.out`;

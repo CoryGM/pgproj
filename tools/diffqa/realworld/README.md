@@ -31,7 +31,7 @@ No server publishes a host port. The servers and pgproj share a Docker network o
 with `work/realworld` mounted at `/work`, so the sweep also tests the Linux build that is shipped. `psql` and `pg_dump` run in the server's container.
 
 ```sh
-tools/diffqa/realworld/runall.sh        # fetches, builds, makes the network and servers, runs everything, removes them (KEEP=1 keeps them)
+tools/diffqa/realworld/runall.sh        # fetches, builds, makes the network and servers, runs everything, removes them and their volumes (KEEP=1 keeps them)
 ```
 
 Run only one at a time: every run deletes `work/realworld/rw-out`. For one schema, after a `runall.sh` with `KEEP=1` (or with the network, a server on it, and

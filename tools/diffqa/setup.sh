@@ -6,13 +6,13 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/config.sh"
 if [ "${1:-}" = down ]; then
-  docker rm -f "$DIFFQA_CONTAINER" >/dev/null 2>&1
+  docker rm -f -v "$DIFFQA_CONTAINER" >/dev/null 2>&1
   docker network rm "$DIFFQA_NETWORK" >/dev/null 2>&1 || echo "the network $DIFFQA_NETWORK is still in use, or already gone"
   exit 0
 fi
 docker network inspect "$DIFFQA_NETWORK" >/dev/null 2>&1 || docker network create "$DIFFQA_NETWORK" >/dev/null
 if [ "${1:-}" != build ] || ! docker exec "$DIFFQA_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; then
-docker rm -f "$DIFFQA_CONTAINER" >/dev/null 2>&1
+docker rm -f -v "$DIFFQA_CONTAINER" >/dev/null 2>&1
 docker run -d --name "$DIFFQA_CONTAINER" --network "$DIFFQA_NETWORK" -e POSTGRES_PASSWORD="$DIFFQA_PASSWORD" "postgres:$DIFFQA_VERSION-alpine" >/dev/null
 until docker exec "$DIFFQA_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; do sleep 2; done
 fi

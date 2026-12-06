@@ -25,7 +25,7 @@ dotnet publish "$repo/src/PgProj.Cli" -f net11.0 -c Release -r linux-x64 --self-
 pgproj() { docker run --rm --network "$net" -v "$work:/work" -w /work "$image" /work/rw-tools/pgproj-linux/pgproj "$@"; }
 
 rm -rf "$work/rw-out"
-docker rm -f rwqa90 rwqa91 rwqa92 >/dev/null 2>&1
+docker rm -f -v rwqa90 rwqa91 rwqa92 >/dev/null 2>&1
 docker network rm "$net" >/dev/null 2>&1
 docker network create "$net" >/dev/null
 echo "pgproj: $(pgproj --version 2>&1 | head -1)"
@@ -56,5 +56,5 @@ docker cp "$data/synapse54.sql" rwqa90:/tmp/s54.sql >/dev/null; docker exec rwqa
 pj="/work/rw-out/synapse/init/pgproj.json"; c=$(cs syn_up rwqa90)
 pgproj publish --project "$pj" --target-connection "$c" --execute --concurrently --lock-timeout 5s --allow-destructive 2>&1 | tail -2
 pgproj diff --project "$pj" --target-connection "$c" --exit-code 2>&1 | grep -E '^(Added|Removed|Modified):' | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}"
-[ "${KEEP:-}" = 1 ] || { docker rm -f rwqa90 rwqa91 rwqa92 >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1; }
+[ "${KEEP:-}" = 1 ] || { docker rm -f -v rwqa90 rwqa91 rwqa92 >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1; }
 echo ALLDONE
