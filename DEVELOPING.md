@@ -173,7 +173,7 @@ All non-trivial changes must include tests.
 
 To find gaps rather than test a change, use the differential QA harness in [`tools/diffqa`](tools/diffqa/README.md). It loads PostgreSQL's own
 regression SQL into a database, round-trips it through `init`/`publish` and through its `pg_dump`, and compares the dumps. It writes a triage
-report grouping every failure and difference. The real-world sweep, which runs pgproj over the schemas of GitLab, Synapse, MusicBrainz, and other projects (fetched, not stored here), is [`tools/diffqa/realworld`](tools/diffqa/realworld/README.md).
+report grouping every failure and difference. The real-world sweep, which runs pgproj over the schemas of GitLab, Synapse, MusicBrainz, and other projects (fetched, not stored here), is [`tools/diffqa/realworld`](tools/diffqa/realworld/README.md). Its `history.sh` replays real schema histories (Discourse, OpenStreetMap, GitLab) to test `publish` over a database that already exists, with rows in it.
 
 ---
 
