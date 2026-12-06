@@ -94,6 +94,20 @@ public sealed class LockWarningsTests
     }
 
     [TestMethod]
+    public void AnAttachedPartitionIndexIsNamedWhenBuiltAndNotWhenAttachedOrRenamed()
+    {
+        // G-414: a declared partition index on a partition the database has is built there, which blocks its writes; attaching or renaming one in place, or renaming
+        // the clone PostgreSQL makes on a new partition, takes its lock only for a moment.
+        const string partitioned = "CREATE TABLE public.p (a int) PARTITION BY RANGE (a); CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);\n";
+        const string parent = partitioned + "CREATE INDEX p_a ON ONLY public.p (a);\n";
+
+        StringAssert.Contains(LockWarnings.Describe(Find(parent, parent + "CREATE INDEX p1_a ON public.p1 (a);\nALTER INDEX public.p_a ATTACH PARTITION public.p1_a;")), "public.p1: CREATE INDEX p1_a blocks writes");
+        Assert.IsEmpty(Find(parent + "CREATE INDEX p1_a ON public.p1 (a);", parent + "CREATE INDEX p1_a ON public.p1 (a);\nALTER INDEX public.p_a ATTACH PARTITION public.p1_a;"));
+        Assert.IsEmpty(Find(parent + "CREATE INDEX p1_a ON public.p1 (a);\nALTER INDEX public.p_a ATTACH PARTITION public.p1_a;", parent + "CREATE INDEX p1_own ON public.p1 (a);\nALTER INDEX public.p_a ATTACH PARTITION public.p1_own;"));
+        Assert.IsEmpty(Find(parent, parent + "CREATE TABLE public.p2 PARTITION OF public.p FOR VALUES FROM (10) TO (20);\nCREATE INDEX p2_own ON public.p2 (a);\nALTER INDEX public.p_a ATTACH PARTITION public.p2_own;"));
+    }
+
+    [TestMethod]
     public void AnIndexOnOnlyAPlainTableIsStillNamed()
     {
         // ONLY changes nothing on a table that is not partitioned: the index is built.

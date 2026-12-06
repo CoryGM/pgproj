@@ -122,9 +122,9 @@ public sealed class OnOnlyIndexDeployTests
     }
 
     [TestMethod]
-    public void AnOnOnlyIndexThePartitionsIndexesAreAttachedToIsCreatedWhole()
+    public void AnOnOnlyIndexThePartitionsIndexesAreAttachedToIsDeployedAsWritten()
     {
-        // The shape pg_dump writes: the partition's index is folded into the parent's (G-236), so the parent's is the whole index the statements make together.
+        // The shape pg_dump writes: since G-414 the partitions' indexes are their own objects, attached to the parent's, which stays ON ONLY; together they make it whole.
         var model = Build(Partitioned + """
             CREATE INDEX p_a ON ONLY public.p USING btree (a);
             CREATE INDEX p1_a_idx ON public.p1 USING btree (a);
@@ -133,27 +133,30 @@ public sealed class OnOnlyIndexDeployTests
             ALTER INDEX public.p_a ATTACH PARTITION public.p2_a_idx;
             """);
 
-        Assert.IsFalse(model.Indexes["public.p_a"].IsOnly);
+        Assert.IsTrue(model.Indexes["public.p_a"].IsOnly);
+        Assert.AreEqual("public.p_a", model.Indexes["public.p1_a_idx"].AttachedTo);
+        Assert.AreEqual("public.p_a", model.Indexes["public.p2_a_idx"].AttachedTo);
         var script = Script(DatabaseModel.Empty, model);
-        StringAssert.Contains(script, "CREATE INDEX \"p_a\" ON \"public\".\"p\" USING btree (\"a\");");
-        Assert.DoesNotContain("ONLY", script);
+        StringAssert.Contains(script, "CREATE INDEX \"p_a\" ON ONLY \"public\".\"p\" USING btree (\"a\");");
+        StringAssert.Contains(script, "ALTER INDEX \"public\".\"p_a\" ATTACH PARTITION \"public\".\"p1_a_idx\";");
+        StringAssert.Contains(script, "ALTER INDEX \"public\".\"p_a\" ATTACH PARTITION \"public\".\"p2_a_idx\";");
     }
 
     [TestMethod]
-    public void AnAttachInAnotherFileTakesTheOnlyOffToo()
+    public void AnAttachInAnotherFileAttachesTheIndex()
     {
         var model = new SemanticPipeline().Execute([
             new PgQueryParser().Parse(Partitioned + "CREATE INDEX p_a ON ONLY public.p (a);\nCREATE INDEX p1_own ON public.p1 (a);"),
             new PgQueryParser().Parse("ALTER INDEX public.p_a ATTACH PARTITION public.p1_own;"),
         ]);
 
-        // A partition index with a name of its own is kept and created first, for the parent's to adopt it (G-237): the parent's must not be ON ONLY for that.
-        Assert.IsFalse(model.Indexes["public.p_a"].IsOnly);
-        Assert.IsTrue(model.Indexes.ContainsKey("public.p1_own"), string.Join(", ", model.Indexes.Keys));
+        // G-414: the attach ties the partition's index to the parent's, whichever file it is in; the parent stays ON ONLY as written.
+        Assert.IsTrue(model.Indexes["public.p_a"].IsOnly);
+        Assert.AreEqual("public.p_a", model.Indexes["public.p1_own"].AttachedTo);
     }
 
     [TestMethod]
-    public void AnAttachToAnotherIndexLeavesTheOnlyAlone()
+    public void AnAttachToAnotherIndexAttachesToThatOneOnly()
     {
         var model = Build(Partitioned + """
             CREATE INDEX p_a ON ONLY public.p (a);
@@ -163,7 +166,9 @@ public sealed class OnOnlyIndexDeployTests
             """);
 
         Assert.IsTrue(model.Indexes["public.p_a"].IsOnly);
-        Assert.IsFalse(model.Indexes["public.p_b"].IsOnly);
+        Assert.IsTrue(model.Indexes["public.p_b"].IsOnly);
+        Assert.AreEqual("public.p_b", model.Indexes["public.p1_b_idx"].AttachedTo);
+        Assert.IsFalse(model.Indexes.Values.Any(static index => index.AttachedTo == "public.p_a"));
     }
 
     private static string Script(DatabaseModel oldModel, DatabaseModel newModel)

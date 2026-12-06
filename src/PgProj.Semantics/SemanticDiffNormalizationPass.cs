@@ -992,6 +992,8 @@ internal sealed class SemanticDiffNormalizationPass
 
                 // IsOnly (G-412) is a flag with nothing to canonicalize: it is kept as written, even on a table that is not partitioned (where ONLY changes nothing), and
                 // DiffEngine compares it one way, so a whole live index satisfies a project that says ON ONLY.
+                // AttachedTo (G-414) is a key built from the names as PostgreSQL stores them, on both sides (SearchPathQualifier resolved the project's schema before the
+                // applier set it; the live snapshot writes every name qualified), so it has no other canonical form; DiffEngine compares it one way.
             })
             .ToArray();
 

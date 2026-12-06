@@ -46,7 +46,8 @@ internal static partial class LockWarnings
                     AddTableChanges(warnings, oldTable, newTable, project, alter.RecollatedColumns);
                     break;
                 // An index ON ONLY a partitioned table (G-412) is made on the parent alone and builds nothing, so it holds its lock only for a moment.
-                case CreateOperation { Node: IndexDefinition index, OnlyParent: false } when Exists(live, index.SchemaName, index.TableName) && !(index.IsOnly && IsPartitioned(live, index.SchemaName, index.TableName)):
+                // One renamed from the clone PostgreSQL made on a new partition (G-414) builds nothing either.
+                case CreateOperation { Node: IndexDefinition index, OnlyParent: false, CloneOf: null } when Exists(live, index.SchemaName, index.TableName) && !(index.IsOnly && IsPartitioned(live, index.SchemaName, index.TableName)):
                     warnings.Add(new LockWarning(Key(index.SchemaName, index.TableName), $"CREATE INDEX {index.Name}", "blocks writes to the table while the index is built"));
                     break;
                 case CreateOperation { Node: ConstraintDefinition constraint } when Exists(live, constraint.SchemaName, constraint.TableName):

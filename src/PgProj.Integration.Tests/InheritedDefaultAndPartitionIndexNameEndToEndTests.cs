@@ -43,10 +43,12 @@ public sealed class InheritedDefaultAndPartitionIndexNameEndToEndTests
             var built = await RunAsync("build", "--project", projectFile);
             Assert.AreEqual(0, built.ExitCode, built.Output);
             Assert.IsFalse(built.Output.Contains("ignored", StringComparison.Ordinal), built.Output);
+            // G-414: p_b is ON ONLY with p0's index attached and none of p1's, so it is deployed as written, invalid, and p1 gets no index of it (it got a clone, p1_b_idx, before).
+            Assert.Contains("not of the partition public.p1", built.Output, StringComparison.Ordinal);
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
             var state = await ScalarTextAsync(connectionString, Query);
-            Assert.AreEqual("c1=42,p0=7|p0_custom,p0_pkey,p1_b_idx,p1_custom_pk,p_b,p_pkey", state);
+            Assert.AreEqual("c1=42,p0=7|p0_custom,p0_pkey,p1_custom_pk,p_b,p_pkey", state);
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
@@ -62,7 +64,7 @@ public sealed class InheritedDefaultAndPartitionIndexNameEndToEndTests
             WriteSchema(projectDirectory, Objects.Replace("SET DEFAULT 42", "SET DEFAULT 43", StringComparison.Ordinal));
             var changed = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, changed.ExitCode, changed.Output);
-            Assert.AreEqual("c1=43,p0=7|p0_custom,p0_pkey,p1_b_idx,p1_custom_pk,p_b,p_pkey", await ScalarTextAsync(connectionString, Query));
+            Assert.AreEqual("c1=43,p0=7|p0_custom,p0_pkey,p1_custom_pk,p_b,p_pkey", await ScalarTextAsync(connectionString, Query));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
         }
         finally

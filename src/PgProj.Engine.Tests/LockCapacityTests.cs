@@ -44,6 +44,37 @@ public sealed class LockCapacityTests
         Assert.AreEqual(6, partitioned, "the index and the parent, and each partition with its copy of the index");
     }
 
+    private const string TwoPartitions = """
+        CREATE TABLE public.p (id int) PARTITION BY RANGE (id);
+        CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);
+        CREATE TABLE public.p2 PARTITION OF public.p FOR VALUES FROM (10) TO (20);
+
+        """;
+
+    [TestMethod]
+    public void AnOnOnlyIndexMakesNoCopiesAndAnAttachedIndexLocksItsParent()
+    {
+        // G-414: ON ONLY builds nothing on the partitions; each attached partition index is its own relation and its ATTACH locks the parent's index.
+        Assert.AreEqual(2, Estimate(TwoPartitions, TwoPartitions + "CREATE INDEX p_id ON ONLY public.p (id);"), "the index and the parent");
+        Assert.AreEqual(4, Estimate(TwoPartitions + "CREATE INDEX p_id ON ONLY public.p (id);", TwoPartitions + """
+            CREATE INDEX p_id ON ONLY public.p (id);
+            CREATE INDEX p1_id ON public.p1 (id);
+            ALTER INDEX public.p_id ATTACH PARTITION public.p1_id;
+            """), "the partition's index and its partition, the parent's index, and the parent its ATTACH locks");
+    }
+
+    [TestMethod]
+    public void ADroppedIndexTakesTheIndexesAttachedToIt()
+    {
+        Assert.AreEqual(4, Estimate(TwoPartitions + """
+            CREATE INDEX p_id ON public.p (id);
+            CREATE INDEX p1_id ON public.p1 (id);
+            CREATE INDEX p2_id ON public.p2 (id);
+            ALTER INDEX public.p_id ATTACH PARTITION public.p1_id;
+            ALTER INDEX public.p_id ATTACH PARTITION public.p2_id;
+            """, TwoPartitions), "the index, the two attached to it, and the table whose index list changes");
+    }
+
     [TestMethod]
     public void ANewKeyOnATableIsTheTableAndTheKeysIndex()
     {

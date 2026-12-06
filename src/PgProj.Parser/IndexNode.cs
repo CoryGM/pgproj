@@ -32,6 +32,12 @@ public sealed record IndexNode(
     /// </summary>
     public bool IsOnly { get; init; }
 
+    /// <summary>
+    /// The key of the partitioned table's index this partition's index is attached to (<c>ALTER INDEX parent ATTACH PARTITION child</c>, G-414); null for an index attached
+    /// to none. Set by <see cref="AlterTableColumnApplier"/>; a sub-partition's index attached to its partition's is a chain of such links.
+    /// </summary>
+    public string? AttachedTo { get; init; }
+
     /// <summary>True when the project states <c>ALTER TABLE t CLUSTER ON</c> this one (G-256).</summary>
     public bool IsClustered { get; init; }
 

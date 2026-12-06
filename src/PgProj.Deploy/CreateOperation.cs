@@ -36,6 +36,20 @@ public sealed record class CreateOperation : SqlOperation
     public bool OnlyParent { get; init; }
 
     /// <summary>
+    /// For a partition's index attached to a partitioned table's index (G-414): the parent index, which this index is attached to with <c>ALTER INDEX ... ATTACH PARTITION</c>
+    /// right after it is created; null when the parent's own <c>CREATE INDEX</c>, later in the script, adopts it.
+    /// </summary>
+    public IndexDefinition? AttachParent { get; init; }
+
+    /// <summary>
+    /// For a partition's index on a partition this script creates while its parent index already exists (G-414): the parent index. PostgreSQL makes the index itself,
+    /// as a clone of the parent's, so it is not created: the clone, found in the catalog by the index it is attached to and its table (PostgreSQL clones every parent
+    /// index, in an order the script cannot know, so its name is not guessed), is renamed to the project's name, and given the storage parameters, comment, and flags
+    /// the parent's clone lacks.
+    /// </summary>
+    public IndexDefinition? CloneOf { get; init; }
+
+    /// <summary>
     /// True for a grant (or a revoked default, G-337) issued again on an object that was dropped and created above (<c>InsertRegrants</c>, G-116): it puts back
     /// what the object had, so it takes nothing away.
     /// </summary>
@@ -54,7 +68,8 @@ public sealed record class CreateOperation : SqlOperation
             TriggerDefinition trigger => GenerateCreateTrigger(trigger) + (trigger.EnabledState is null or "ENABLE" ? string.Empty : "\n" + CommentSqlHelper.GenerateTriggerState(trigger.SchemaName, trigger.TableName ?? "<table>", trigger.Name, trigger.EnabledState))
                 + string.Concat(CommentSqlHelper.GeneratePartitionTriggerStates(trigger.Name, trigger.PartitionStates).Select(static statement => "\n" + statement)),
             TypeDefinition type => GenerateCreateType(type),
-            IndexDefinition index => GenerateCreateIndex(index, OnlyParent) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity),
+            IndexDefinition index when CloneOf is not null => GenerateRenameClone(index, CloneOf),
+            IndexDefinition index => GenerateCreateIndex(index, OnlyParent, AttachParent) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity),
             ConstraintDefinition constraint => GenerateCreateConstraint(constraint) + IndexFlagStatements(constraint.SchemaName, constraint.TableName, constraint.Name, constraint.IsClustered, constraint.IsReplicaIdentity),
             SequenceDefinition sequence => GenerateCreateSequence(sequence),
             PolicyDefinition policy => GenerateCreatePolicy(policy),
@@ -1354,11 +1369,51 @@ public sealed record class CreateOperation : SqlOperation
             + (isReplicaIdentity ? "\n" + CommentSqlHelper.GenerateReplicaIdentityUsingIndex(schemaName, table, indexName) : string.Empty);
     }
 
-    private static string GenerateCreateIndex(IndexDefinition index, bool onlyParent)
+    private static string GenerateCreateIndex(IndexDefinition index, bool onlyParent, IndexDefinition? attachParent)
     {
         var indexSql = CreateIndexStatement(index, onlyParent: onlyParent);
+        if (attachParent is not null)
+        {
+            indexSql += "\n" + CommentSqlHelper.GenerateAttachPartitionIndex(attachParent.SchemaName, attachParent.Name, index.SchemaName, index.Name);
+        }
+
         var indexComment = CommentSqlHelper.GenerateIndexComment(index.SchemaName, index.Name, index.Comment);
         return indexComment is null ? indexSql : $"{indexSql}\n{indexComment}";
+    }
+
+    /// <summary>
+    /// A partition's index that PostgreSQL makes itself when the partition is created under an existing parent index (G-414): the clone of <paramref name="cloneOf"/> on the
+    /// index's table, found through <c>pg_inherits</c>, renamed to the project's name when it has another; then the storage parameters the project gives it rather than
+    /// the parent's, its comment, and its flags.
+    /// </summary>
+    private static string GenerateRenameClone(IndexDefinition index, IndexDefinition cloneOf)
+    {
+        var parent = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(cloneOf.SchemaName, cloneOf.Name));
+        var table = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(index.SchemaName, index.TableName ?? "<table>"));
+        var name = CommentSqlHelper.QuoteLiteral(index.Name);
+        var statements = new List<string>
+        {
+            "DO $pgproj$\n"
+                + "DECLARE\n"
+                + $"    clone regclass := (SELECT inh.inhrelid::regclass FROM pg_catalog.pg_inherits inh JOIN pg_catalog.pg_index ind ON ind.indexrelid = inh.inhrelid WHERE inh.inhparent = {parent}::regclass AND ind.indrelid = {table}::regclass);\n"
+                + "BEGIN\n"
+                + "    IF clone IS NULL THEN\n"
+                + $"        RAISE EXCEPTION 'pgproj: PostgreSQL made no index of % for %', {table}, {parent};\n"
+                + "    END IF;\n"
+                + $"    IF (SELECT relname FROM pg_catalog.pg_class WHERE oid = clone) <> {name} THEN\n"
+                + $"        EXECUTE format('ALTER INDEX %s RENAME TO %I', clone, {name});\n"
+                + "    END IF;\n"
+                + "END\n"
+                + "$pgproj$;",
+        };
+
+        statements.AddRange(AlterOperation.GenerateStorageChanges("INDEX " + FormatQualifiedName(index.SchemaName, index.Name), cloneOf.StorageOptions, index.StorageOptions));
+        if (CommentSqlHelper.GenerateIndexComment(index.SchemaName, index.Name, index.Comment) is { } comment)
+        {
+            statements.Add(comment);
+        }
+
+        return string.Join("\n", statements) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity);
     }
 
     /// <summary>

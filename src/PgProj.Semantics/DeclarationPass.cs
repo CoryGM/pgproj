@@ -1011,6 +1011,7 @@ internal sealed class DeclarationPass
             IsUnique = indexNode.IsUnique,
             NullsNotDistinct = indexNode.NullsNotDistinct,
             IsOnly = indexNode.IsOnly,
+            AttachedTo = indexNode.AttachedTo,
             KeyElements = indexNode.KeyElements
                 .Select(static element => new IndexKeyElementDefinition(
                     element.Name,

@@ -11,6 +11,20 @@ public sealed class DependencyAnalyzer
         return AnalyzeCore([model]);
     }
 
+    /// <summary>The relation names of <paramref name="model"/> (G-414): its tables, views, sequences, indexes, and the indexes of its keys.</summary>
+    private static HashSet<(string Schema, string Name)> RelationNames(DatabaseModel model)
+    {
+        static (string, string) Name(string? schema, string name) => (schema ?? "public", name);
+        return model.Tables.Values.Select(static table => Name(table.SchemaName, table.Name))
+            .Concat(model.Views.Values.Select(static view => Name(view.SchemaName, view.Name)))
+            .Concat(model.Sequences.Values.Select(static sequence => Name(sequence.SchemaName, sequence.Name)))
+            .Concat(model.Indexes.Values.Select(static index => Name(index.SchemaName, index.Name)))
+            .Concat(model.Constraints.Values
+                .Where(static constraint => constraint.ConstraintType is { } type && (type.Contains("PRIMARY", StringComparison.OrdinalIgnoreCase) || type.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) || type.Contains("EXCLU", StringComparison.OrdinalIgnoreCase)))
+                .Select(static constraint => Name(constraint.SchemaName, constraint.Name)))
+            .ToHashSet();
+    }
+
     /// <summary>
     /// Builds a single dependency graph covering the union of nodes from both the current
     /// (old/live) and desired (new/source) models. A node present in both models keeps the
@@ -30,6 +44,8 @@ public sealed class DependencyAnalyzer
         graph.ReplacedUnmodeledPrivileges = oldModel.UnmodeledPrivileges;
         graph.ReplacedDependencies = oldModel.LiveDependencies;
         graph.ReplacedTables = oldModel.Tables;
+        graph.ReplacedIndexes = oldModel.Indexes;
+        graph.ReplacedRelationNames = RelationNames(oldModel);
         graph.ReplacedOwners = oldModel.LiveOwners;
         graph.ReplacedConnectedRole = oldModel.ConnectedRole;
         graph.ReplacedComments = oldModel.Constraints.Values
@@ -853,6 +869,13 @@ public sealed class DependencyAnalyzer
     /// </summary>
     private static void AddPartitionIndexDependencies(DatabaseModel model, IndexDefinition index, ISet<string> dependencyIds)
     {
+        // A partition's index attached to an index ON ONLY the parent (G-414) is attached once both exist; one attached to a whole parent is made first, for the parent's
+        // CREATE INDEX to adopt it, which the parent's own dependencies below order.
+        if (index.AttachedTo is { } attachedTo && model.Indexes.TryGetValue(attachedTo, out var parentIndex) && parentIndex.IsOnly)
+        {
+            dependencyIds.Add(parentIndex.Key);
+        }
+
         if (!TryResolveTableKey(model, index.SchemaName, index.TableName, out var tableKey)
             || !model.TryGetTable(tableKey, out var table) || table is null || table.PartitionStrategy is null)
         {
@@ -877,6 +900,18 @@ public sealed class DependencyAnalyzer
             }
         }
 
+        // An index ON ONLY the partitioned table (G-412) is made on the parent alone only if its partitions exist first: a partition created after it gets a clone of it.
+        // It makes no clone, so no partition's index can collide with one: it need not wait for them, and the indexes attached to it wait for it instead (G-414).
+        if (index.IsOnly)
+        {
+            foreach (var descendant in descendants)
+            {
+                dependencyIds.Add(descendant);
+            }
+
+            return;
+        }
+
         foreach (var other in model.Indexes.Values)
         {
             if (!string.Equals(other.Key, index.Key, StringComparison.Ordinal)
@@ -884,15 +919,6 @@ public sealed class DependencyAnalyzer
                 && descendants.Contains(otherTableKey))
             {
                 dependencyIds.Add(other.Key);
-            }
-        }
-
-        // An index ON ONLY the partitioned table (G-412) is made on the parent alone only if its partitions exist first: a partition created after it gets a clone of it.
-        if (index.IsOnly)
-        {
-            foreach (var descendant in descendants)
-            {
-                dependencyIds.Add(descendant);
             }
         }
     }

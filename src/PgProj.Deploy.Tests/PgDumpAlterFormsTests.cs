@@ -90,7 +90,7 @@ public sealed class PgDumpAlterFormsTests
     }
 
     [TestMethod]
-    public void APartitionsOwnIndexAndKeyAttachedToTheParentsAreTheParentsAndNotCreatedTwice()
+    public void APartitionsOwnIndexIsAttachedToTheParentsAndItsKeyIsTheParents()
     {
         var model = new SemanticPipeline().Execute([new PgQueryParser().Parse("""
             CREATE TABLE public.pt (a integer NOT NULL, b integer) PARTITION BY RANGE (a);
@@ -105,7 +105,8 @@ public sealed class PgDumpAlterFormsTests
             """)]);
 
         Assert.IsTrue(model.Indexes.ContainsKey("public.pt_b_idx"), string.Join(", ", model.Indexes.Keys));
-        Assert.IsFalse(model.Indexes.Keys.Any(static key => key.EndsWith("pt_1_b_idx", StringComparison.Ordinal)), string.Join(", ", model.Indexes.Keys));
+        // G-414: the partition's index is its own object, attached to the parent's; a key constraint's (G-237) is still the parent's.
+        Assert.AreEqual("public.pt_b_idx", model.Indexes["public.pt_1_b_idx"].AttachedTo, string.Join(", ", model.Indexes.Keys));
         Assert.IsFalse(model.Constraints.Keys.Any(static key => key.EndsWith("pt_1_pkey", StringComparison.Ordinal)), string.Join(", ", model.Constraints.Keys));
         Assert.IsTrue(model.Constraints.Keys.Any(static key => key.EndsWith("pt_pkey", StringComparison.Ordinal)), string.Join(", ", model.Constraints.Keys));
     }

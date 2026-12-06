@@ -363,6 +363,13 @@ public sealed record class AlterOperation : SqlOperation
             statements.Add($"ALTER INDEX {FormatQualifiedName(oldIndex.SchemaName, oldIndex.Name)} RENAME TO {QuoteIdentifier(newIndex.Name)};");
         }
 
+        // A live partition's index the project attaches to its partitioned table's index (G-414, Q3): attached in place, under the name it now has.
+        if (oldIndex.AttachedTo is null && newIndex.AttachedTo is { } parent && details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.AttachedTo)))
+        {
+            var parentName = PgProj.Parser.SqlIdentifiers.SplitKey(parent);
+            statements.Add(CommentSqlHelper.GenerateAttachPartitionIndex(parentName.Count > 1 ? parentName[0] : null, parentName[^1], newIndex.SchemaName, newIndex.Name));
+        }
+
         if (details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.IsClustered)))
         {
             statements.Add(CommentSqlHelper.GenerateClusterOn(newIndex.SchemaName, newIndex.TableName ?? "<table>", newIndex.Name));
@@ -439,7 +446,7 @@ public sealed record class AlterOperation : SqlOperation
     /// <c>ALTER INDEX ... SET (...)</c> for each option added or changed, as written, and <c>ALTER INDEX ... RESET (...)</c> for each the project no longer states
     /// (G-195); the same for a materialized view, with <c>ALTER MATERIALIZED VIEW</c> as <paramref name="alterTarget"/> (G-215). Neither rebuilds the index; a changed <c>fillfactor</c> applies to pages written from then on.
     /// </summary>
-    private static IEnumerable<string> GenerateStorageChanges(string alterTarget, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> oldOptions, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> newOptions)
+    internal static IEnumerable<string> GenerateStorageChanges(string alterTarget, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> oldOptions, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> newOptions)
     {
         static string Name(PgProj.Parser.TableStorageOptionNode option) => option.Name.Trim().ToLowerInvariant();
 

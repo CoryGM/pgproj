@@ -108,8 +108,16 @@ internal static class LockCapacity
             case ViewDefinition or SequenceDefinition:
                 relations.Add(node.Key);
                 break;
+            // An index ON ONLY a partitioned table is made on the parent alone (G-412). One attached to a partitioned table's index (G-414) is its own relation,
+            // and its ATTACH locks the parent's index and table too.
+            case IndexDefinition { IsOnly: true } onlyIndex when IsPartitioned(project, onlyIndex.SchemaName, onlyIndex.TableName):
+                relations.Add(onlyIndex.Key);
+                relations.Add(DatabaseModel.CreateKey(onlyIndex.SchemaName, onlyIndex.TableName ?? string.Empty));
+                AddAttachParent(relations, onlyIndex, project);
+                break;
             case IndexDefinition index:
                 AddIndex(relations, index.Key, index.SchemaName, index.TableName, project);
+                AddAttachParent(relations, index, project);
                 break;
             case ConstraintDefinition constraint when HasIndex(constraint):
                 AddIndex(relations, constraint.Key, constraint.SchemaName, constraint.TableName, project);
@@ -145,7 +153,22 @@ internal static class LockCapacity
             case ViewDefinition { IsMaterialized: true } view:
                 AddWithToast(relations, view.Key);
                 break;
-            case ViewDefinition or SequenceDefinition or IndexDefinition:
+            // A dropped index takes the partitions' indexes attached to it with it, at any depth (G-414).
+            case IndexDefinition dropped:
+                relations.Add(dropped.Key);
+                for (var pending = new Queue<string>([dropped.Key]); pending.TryDequeue(out var parentKey);)
+                {
+                    foreach (var child in live.Indexes.Values.Where(index => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(index.AttachedTo, parentKey)))
+                    {
+                        if (relations.Add(child.Key))
+                        {
+                            pending.Enqueue(child.Key);
+                        }
+                    }
+                }
+
+                break;
+            case ViewDefinition or SequenceDefinition:
                 relations.Add(node.Key);
                 break;
             case ConstraintDefinition constraint when HasIndex(constraint):
@@ -167,6 +190,22 @@ internal static class LockCapacity
             relations.Add(partition + "#index:" + key);
         }
     }
+
+    /// <summary>The parent index an index is attached to, and its table, which <c>ALTER INDEX ... ATTACH PARTITION</c> locks (G-414).</summary>
+    private static void AddAttachParent(HashSet<string> relations, IndexDefinition index, DatabaseModel project)
+    {
+        if (index.AttachedTo is { } parentKey)
+        {
+            relations.Add(parentKey);
+            if (project.Indexes.TryGetValue(parentKey, out var parent))
+            {
+                relations.Add(DatabaseModel.CreateKey(parent.SchemaName, parent.TableName ?? string.Empty));
+            }
+        }
+    }
+
+    private static bool IsPartitioned(DatabaseModel model, string? schemaName, string? tableName)
+        => tableName is not null && model.Tables.TryGetValue(DatabaseModel.CreateKey(schemaName, tableName), out var table) && table.PartitionStrategy is not null;
 
     /// <summary>Every partition below <paramref name="tableKey"/>, at any depth.</summary>
     private static IEnumerable<string> Partitions(DatabaseModel model, string tableKey)

@@ -17,6 +17,18 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   after it, in the script `publish` prints or writes and in the one it runs; and a column's (and an index key's) `COLLATE` without a schema is `s`'s
   collation when `s` has one.
 
+- **A partition's index attached with `ALTER INDEX ... ATTACH PARTITION` is its own object, deployed as written:** it was folded into the
+  partitioned table's index, which was then created whole, so the `pg_dump` form lost a partition index's name unless it differed from the one
+  PostgreSQL gives a clone. Now each partition's index keeps its name and is attached to the parent's, renamed or attached in place when the database
+  has it, and never dropped on its own. **Behaviour change:** an index `ON ONLY` a partitioned table with the indexes of only some partitions attached
+  is now deployed so, and stays invalid, where it was created whole before; `build` and `publish` warn, naming the partitions left without an index.
+  Fixed with it: dropping a partition (or a partition index the project no longer names) whose index was attached under a name of its own failed,
+  since PostgreSQL refused the separate `DROP INDEX`; `publish --concurrently` built a second index on a partition the project gave an attached index of
+  its own; and `init` lost the partition indexes of an index left `ON ONLY`, so the scaffold deployed the parent with none. `build` refuses an attach
+  PostgreSQL would refuse (an index not equivalent to the parent's, on a table that is not its partition, naming an index the project does not declare,
+  or a second index of one partition), and `publish` refuses moving an attached index to another parent while its old parent stays. A parent the database left invalid after its
+  uncovered partition was dropped or detached is validated in place. See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing

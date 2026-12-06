@@ -257,6 +257,17 @@ public sealed partial class ScriptGenerator
             orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         }
 
+        // Partition indexes attached to a parent index (G-414): a move to another parent refused, a parent made valid in place, and what PostgreSQL drops with a parent
+        // or a table left out of the drops (it refuses DROP INDEX of an attached one) and created again when the project keeps it.
+        RefuseReattachedPartitionIndexes(operations, modifiedByNodeId, removedByNodeId, graph);
+        var revalidations = ValidatePartitionedIndexesInPlace(graph, modifiedByNodeId, removedByNodeId);
+        CascadePartitionIndexDrops(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, cascadedFunctions, supportReasons, Recreates);
+        // An attach again of a parent the cascade rebuilds after all would name an index its drop took with it.
+        revalidations.RemoveAll(revalidation => modifiedByNodeId.TryGetValue(revalidation.NodeId, out var rebuilt) && Recreates(rebuilt));
+        // A removed index that partitions' indexes are attached to is dropped with the other drops, not after: those of them the project keeps are created again after it.
+        deferredRemovals.RemoveWhere(nodeId => removedByNodeId.TryGetValue(nodeId, out var removedIndex) && removedIndex.Node is IndexDefinition removedParent
+            && graph.ReplacedIndexes.Values.Any(index => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(index.AttachedTo, removedParent.Key)));
+
         bool Recreates(ModifiedChange change) => forcedRebuilds.Contains(change.NodeId) || typeSwaps.ContainsKey(change.NodeId) || supportReasons.ContainsKey(change.NodeId) || IsDropAndRecreate(change, replaceInPlace);
         string? DropReason(string nodeId)
             => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
@@ -373,6 +384,7 @@ public sealed partial class ScriptGenerator
             }
         }
 
+        operations.AddRange(revalidations);
         operations.AddRange(reattaches);
 
         // Phase 3: the drops that had to wait for an alter (G-52), still dependent-first among themselves.
@@ -416,7 +428,7 @@ public sealed partial class ScriptGenerator
         // A dropped and recreated object loses its privileges; the grants the project keeps on it are issued again after it is created
         // (G-116). A grant being added, removed, or changed in this publish already has its own operation.
         var changedGrantIds = addedByNodeId.Keys.Concat(removedByNodeId.Keys).Concat(modifiedByNodeId.Keys).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        operations = InsertRegrants(InsertBaseTypeShells(operations), graph, changedGrantIds);
+        operations = InsertRegrants(InsertBaseTypeShells(AttachPartitionIndexCreates(operations, graph)), graph, changedGrantIds);
 
         return new OperationBatch
         {
@@ -1143,8 +1155,8 @@ public sealed partial class ScriptGenerator
     private static bool IsDropAndRecreateObject(ModifiedChange modified)
         => modified.NodeKind switch
         {
-            // A change to only the storage parameters (and the comment) is made in place with ALTER INDEX ... SET/RESET (G-195).
-            ChangeNodeKind.Index => !IsChangeOnlyTo<IndexDefinition>(modified, nameof(IndexDefinition.Name), nameof(IndexDefinition.Comment), nameof(IndexDefinition.StorageOptions), nameof(IndexDefinition.IsClustered), nameof(IndexDefinition.IsReplicaIdentity)),
+            // A change to only the storage parameters (and the comment) is made in place with ALTER INDEX ... SET/RESET (G-195), and an attach with ALTER INDEX ... ATTACH PARTITION (G-414).
+            ChangeNodeKind.Index => !IsChangeOnlyTo<IndexDefinition>(modified, nameof(IndexDefinition.Name), nameof(IndexDefinition.Comment), nameof(IndexDefinition.StorageOptions), nameof(IndexDefinition.IsClustered), nameof(IndexDefinition.IsReplicaIdentity), nameof(IndexDefinition.AttachedTo)),
             // A constraint is dropped and added again for any change but its comment, which COMMENT ON CONSTRAINT changes in place (G-161).
             // A name a column rename changed (G-289) is renamed in place too.
             ChangeNodeKind.Constraint => !IsChangeOnlyTo<ConstraintDefinition>(modified, nameof(ConstraintDefinition.Name), nameof(ConstraintDefinition.Comment), nameof(ConstraintDefinition.IndexComment), nameof(ConstraintDefinition.IndexStorageOptions), nameof(ConstraintDefinition.IsNotValid), nameof(ConstraintDefinition.IsClustered), nameof(ConstraintDefinition.IsReplicaIdentity)),

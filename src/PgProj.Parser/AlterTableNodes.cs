@@ -162,8 +162,8 @@ public sealed record AlterSequenceOwnedByNode(
 
 /// <summary>
 /// <c>ALTER INDEX parent_idx ATTACH PARTITION child_idx</c> (G-236), the way <c>pg_dump</c> ties a partition's own index (or primary key or unique constraint) to the parent's. A
-/// transient marker: PostgreSQL makes a partition's index from the parent's, so the applier drops the partition's separately written one from the model, and the parent's
-/// index (written <c>ON ONLY</c> by <c>pg_dump</c>) is created on every partition. <see cref="IndexName"/> is the parent's index.
+/// transient marker: the applier sets the partition's index's <see cref="IndexNode.AttachedTo"/> to the parent's (G-414); a partition's key constraint keeps G-236's
+/// handling. <see cref="IndexName"/> is the parent's index.
 /// </summary>
 public sealed record AlterIndexAttachPartitionNode(
     string? IndexName,

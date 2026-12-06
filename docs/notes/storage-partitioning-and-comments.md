@@ -79,22 +79,39 @@ with its own NOT NULL names is created with its columns and attached ([`NOT NULL
 is not is written in the list (`PARTITION OF parent (a NOT NULL)`), since before PostgreSQL 18 nothing else says so.
 
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
-nothing, and leaves it `INVALID`, with no partition given an index, until you attach an index of each partition to it yourself (`CREATE INDEX` on the
-partition, then `ALTER INDEX p_a ATTACH PARTITION ...`, in a script). pgproj does not model the partitions' indexes or the attaching:
+nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 
-- `diff` does not report the index for being invalid, and once every partition's index is attached, the whole index still satisfies the project: nothing
-  is reported or rebuilt.
-- A project that states the index without `ONLY` against one the database built `ON ONLY` is a change (`ON ONLY: 'True' -> 'False'`): some partitions
-  have no index, and a unique one is not enforced on them. `publish` drops it and creates it on every partition.
-- A changed `ON ONLY` index is dropped (its partitions' attached indexes go with it) and created again `ON ONLY`, with no partition index.
-- The index is created after the table's partitions, since a partition created after it would get an index of it.
-- `init` writes `ON ONLY` for an index that is invalid because some partition's index is not attached; an index whose partitions' indexes are all attached
-  is written without it, since PostgreSQL cannot tell it from one created whole.
-- `ALTER INDEX p_a ATTACH PARTITION p1_a_idx` in the project, as `pg_dump` writes it, ties the partition's index to the parent's, and the parent's is
-  then created whole, without `ONLY` ([`ALTER TABLE` in project SQL](alter-table.md)).
+**A partition's index attached to its partitioned table's index** (`ALTER INDEX p_a ATTACH PARTITION p1_a_idx`, as `pg_dump` writes it) is its own object,
+deployed as written, whatever its name:
+
+- The `pg_dump` form (the parent's index `ON ONLY`, each partition's index, and the attaches) is created in that order: the parent's index after the
+  partitions, each partition's index after it, then attached. The parent's index is then valid, and it is the same index as one created whole: `diff`
+  reports nothing between the two.
+- A partial attach (some partition has no index attached) is deployed as written too, and the parent's index stays invalid; `build` and `publish` warn,
+  naming the partitions left without an index. Before G-414 such an index was created whole instead.
+- A partition's index attached to a parent created whole (without `ONLY`) is created first, and the parent's `CREATE INDEX` adopts it.
+- A sub-partitioned table's indexes are a chain: the middle index `ON ONLY` its own table, attached to the top one, with the leaves' indexes attached to it.
+- A partition's index the project does not name, under a parent index it has, is left alone: it is the one PostgreSQL made, or one the database has.
+  A plain `CREATE INDEX` on a partitioned table stays one object, and PostgreSQL makes the partitions' indexes.
+- `build` refuses an attach PostgreSQL would refuse: a partition's index not equivalent to the parent's (its keys, by column name or expression, its
+  predicate, access method, uniqueness, `INCLUDE` columns, operator classes, collations), one on a table that is not a partition of the parent's table,
+  one that names an index the project does not declare, and two indexes of one partition attached to one parent.
+- A live index the project names otherwise, under the same parent and on the same partition, is renamed in place (`ALTER INDEX ... RENAME`). A live
+  index the project attaches is attached in place (or, when the publish creates its parent whole, adopted by it). One the database has attached to
+  another parent that the publish keeps is refused: PostgreSQL cannot detach a partition's index. When that parent is dropped or rebuilt, the index goes
+  with it and is created again under its new parent. One the project writes on its own, where the database has it attached, is no change.
+- A live attached index is never dropped on its own (PostgreSQL refuses it): it goes with its parent or its partition, and one the project keeps is
+  created again after a parent dropped above. One the project changes so that it must be built again takes its parent with it.
+- A partition the publish creates under an existing parent index gets its index from PostgreSQL, a clone of each parent index; the one the project
+  declares is found in the catalog by the index it is attached to, and renamed to the project's name.
+- A parent the database has left invalid with an index attached on every partition (its uncovered partition dropped or detached) is validated in place,
+  by attaching one of them again (PostgreSQL 14 to 18 validate it so); one with a partition still uncovered is dropped and created again.
+- `init` writes a partition's index with its attach when nothing else would make it: one with a name of its own, every partition index of a parent left
+  invalid (written `ON ONLY`), and each index above such one in a chain. A whole parent's clones, with the names PostgreSQL gives them, are left to it.
+- A primary key or unique constraint of a partition attached to the parent's keeps its earlier handling ([`ALTER TABLE`](alter-table.md)).
 - On a table that is not partitioned (an inheritance parent too), `ONLY` changes nothing: the index is deployed with it, built as usual, and never reported.
-- `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it and it builds
-  nothing, and `publish` does not warn that it blocks writes ([locks](locks.md)).
+- `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it, and builds a
+  declared partition's index on a partition the database has concurrently after the commit, then attaches it ([locks](locks.md)).
 
 ## Comments
 

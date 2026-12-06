@@ -97,23 +97,15 @@ public static partial class AlterTableColumnApplier
     }
 
     /// <summary>
-    /// <c>ALTER INDEX parent_idx ATTACH PARTITION child_idx</c> (G-236): the partition's own index (or key constraint) is the parent's, which PostgreSQL makes on every partition, so the
-    /// statement written for the partition is dropped from the model. One that is no partition's index or constraint is left alone. The parent's index, which <c>pg_dump</c>
-    /// writes <c>ON ONLY</c>, is then the whole index the statements make together, so its <c>ONLY</c> is taken off (G-412): created <c>ON ONLY</c>, no partition would get its index.
+    /// <c>ALTER INDEX parent_idx ATTACH PARTITION child_idx</c> (G-236, G-414). A partition's index is an index of its own, tied to the parent's: the applier sets its
+    /// <see cref="IndexNode.AttachedTo"/> to the parent index's key and leaves both as written, so an index <c>ON ONLY</c> the parent stays so and is deployed with each
+    /// partition's index and its attach (a sub-partition's index attached to its partition's is a chain of such links). Whether the two are equivalent, and the child's
+    /// table a partition of the parent's, is checked once the model is built (<c>PartitionIndexCheckPass</c>). A partition's primary key or unique constraint tied to the
+    /// parent's keeps the handling it had (G-236, G-237): one with the name PostgreSQL gives a clone is dropped from the model, one with a name of its own is kept. An
+    /// attach that names no index or key of the project is an error: what it ties cannot be deployed.
     /// </summary>
-    private static void ApplyAttachIndex(AlterIndexAttachPartitionNode attach, List<List<SqlNode>> nodesByTree)
+    private static void ApplyAttachIndex(AlterIndexAttachPartitionNode attach, int treeIndex, List<List<SqlNode>> nodesByTree, List<List<SqlDiagnostic>> diagnosticsByTree)
     {
-        foreach (var nodes in nodesByTree)
-        {
-            var parent = nodes.FindIndex(node => node is IndexNode { IsOnly: true, Name: { } parentName } parentIndex
-                && string.Equals(parentName, attach.IndexName, StringComparison.Ordinal)
-                && string.Equals(parentIndex.SchemaName, attach.SchemaName, StringComparison.Ordinal));
-            if (parent >= 0)
-            {
-                nodes[parent] = ((IndexNode)nodes[parent]) with { IsOnly = false };
-            }
-        }
-
         var partitions = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var tree in nodesByTree)
         {
@@ -123,30 +115,68 @@ public static partial class AlterTableColumnApplier
             }
         }
 
+        var statement = $"ALTER INDEX {Describe(attach.SchemaName, attach.IndexName)} ATTACH PARTITION {Describe(attach.ChildSchemaName, attach.ChildIndexName)}";
+        var parentKey = Key(attach.SchemaName, attach.IndexName ?? string.Empty);
         foreach (var nodes in nodesByTree)
         {
             var index = nodes.FindIndex(node =>
-                (node is IndexNode { Name: { } indexName, TableName: { } indexTable } candidate
+                (node is IndexNode { Name: { } indexName } candidate
                     && string.Equals(indexName, attach.ChildIndexName, StringComparison.Ordinal)
-                    && string.Equals(candidate.SchemaName, attach.ChildSchemaName, StringComparison.Ordinal)
-                    && partitions.Contains(Key(candidate.SchemaName, indexTable)))
-                || (node is ConstraintNode { Name: { } constraintName, TableName: { } constraintTable } constraint
+                    && string.Equals(candidate.SchemaName, attach.ChildSchemaName, StringComparison.Ordinal))
+                || (node is ConstraintNode { Name: { } constraintName, TableName: not null } constraint
                     && string.Equals(constraintName, attach.ChildIndexName, StringComparison.Ordinal)
                     && string.Equals(constraint.SchemaName, attach.ChildSchemaName, StringComparison.Ordinal)
-                    && partitions.Contains(Key(constraint.SchemaName, constraintTable))));
-            if (index >= 0)
+                    && IsKeyConstraint(constraint)));
+            if (index < 0)
             {
-                // PostgreSQL makes a partition's index from the parent's under a generated name, so only an index with that name is dropped. One with another name was created on the partition
-                // first and is adopted by the parent's index, so it is kept to be created first (G-237).
-                if (IsGeneratedPartitionIndexName(nodes[index]))
+                continue;
+            }
+
+            if (nodes[index] is IndexNode child)
+            {
+                if (child.AttachedTo is { } earlier && !PgProj.Parser.SqlIdentifiers.NameComparer.Equals(earlier, parentKey))
                 {
-                    nodes.RemoveAt(index);
+                    diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
+                        SqlDiagnosticSeverity.Error,
+                        $"{statement}: the index is attached to {earlier} already, and a partition's index can be attached to one parent index only.",
+                        DiagnosticSource));
+                    return;
                 }
 
+                nodes[index] = child with { AttachedTo = parentKey };
                 return;
             }
+
+            var key = (ConstraintNode)nodes[index];
+            if (!partitions.Contains(Key(key.SchemaName, key.TableName!)))
+            {
+                diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
+                    SqlDiagnosticSeverity.Error,
+                    $"{statement}: {Describe(key.SchemaName, key.TableName)} is not a partition, so its key cannot be attached to a partitioned table's index.",
+                    DiagnosticSource));
+                return;
+            }
+
+            // A partition's key constraint (G-237): PostgreSQL makes it from the parent's under a generated name, so only one with that name is dropped. One with another
+            // name was created on the partition first and is adopted by the parent's key, so it is kept to be created first.
+            if (IsGeneratedPartitionIndexName(key))
+            {
+                nodes.RemoveAt(index);
+            }
+
+            return;
         }
+
+        diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
+            SqlDiagnosticSeverity.Error,
+            $"{statement}: the project declares no index {Describe(attach.ChildSchemaName, attach.ChildIndexName)}, nor a partition's primary key or unique constraint of that name, to attach.",
+            DiagnosticSource));
     }
+
+    /// <summary>True for a primary key, unique, or exclusion constraint, which has an index a partitioned table's key can adopt.</summary>
+    private static bool IsKeyConstraint(ConstraintNode constraint)
+        => constraint.ConstraintType is { } type
+            && (type.Contains("PRIMARY", StringComparison.OrdinalIgnoreCase) || type.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) || type.Contains("EXCLU", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>True when the partition's index or key has the name PostgreSQL would give it (its table, columns, and <c>idx</c>/<c>pkey</c>/<c>key</c>, with a number while the name is taken).</summary>
     private static bool IsGeneratedPartitionIndexName(SqlNode node)
