@@ -1185,7 +1185,7 @@ public sealed class DiffEngine
             AddOrUpdateDetail(details, nameof(ColumnDefinition.GeneratedExpression), oldColumn.GeneratedExpression, newColumn.GeneratedExpression);
         }
         // The database names a built-in collation pg_catalog."C" and a project writes "C" (G-156): compared as the same collation, not as text.
-        if (!CollationNames.Same(oldColumn.CollationName, _oldModel, oldColumn.SchemaName, newColumn.CollationName, _newModel, newColumn.SchemaName))
+        if (!CollationNames.Same(oldColumn.CollationName, _oldModel, oldColumn.SchemaName, SchemaElementSearchPath.SchemaOf(oldColumn), newColumn.CollationName, _newModel, newColumn.SchemaName, SchemaElementSearchPath.SchemaOf(newColumn)))
         {
             // Recorded even when both are written alike: ci found in two schemas is two collations (G-355).
             AddOrUpdateDetail(details, nameof(ColumnDefinition.CollationName), oldColumn.CollationName, newColumn.CollationName);
@@ -1314,7 +1314,7 @@ public sealed class DiffEngine
         }
 
         var (oldExclusionElements, newExclusionElements) = WithRenderedExclusionKeys(oldConstraint, newConstraint);
-        if (!ExclusionElementsEqual(oldExclusionElements, newExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName))
+        if (!ExclusionElementsEqual(oldExclusionElements, newExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName, SchemaElementSearchPath.SchemaOf(oldConstraint), SchemaElementSearchPath.SchemaOf(newConstraint)))
         {
             AddOrUpdateDetail(
                 details,
@@ -1400,7 +1400,7 @@ public sealed class DiffEngine
         return (oldElements, newElements);
     }
 
-    private bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements, string? oldSchema, string? newSchema)
+    private bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements, string? oldSchema, string? newSchema, string? oldElementOf, string? newElementOf)
     {
         if (oldElements.Count != newElements.Count)
         {
@@ -1411,7 +1411,7 @@ public sealed class DiffEngine
         for (var i = 0; i < oldElements.Count; i++)
         {
             if (!string.Equals(oldElements[i].OperatorName, newElements[i].OperatorName, StringComparison.Ordinal)
-                || !KeyElementsEqual([oldElements[i].AsKeyElement()], [newElements[i].AsKeyElement()], oldSchema, newSchema))
+                || !KeyElementsEqual([oldElements[i].AsKeyElement()], [newElements[i].AsKeyElement()], oldSchema, newSchema, oldElementOf, newElementOf))
             {
                 return false;
             }
@@ -1474,7 +1474,7 @@ public sealed class DiffEngine
         // G-344: when PostgreSQL rendered both sides' keys, an expression key is compared by its rendering, which types each literal as the stored
         // expression does (c = 'r' on an enum is c = 'r'::color); a column, its order, class, and collation are compared as before.
         var (oldKeys, newKeys) = WithRenderedKeys(oldIndex, newIndex);
-        if (!KeyElementsEqual(oldKeys, newKeys, oldIndex.SchemaName, newIndex.SchemaName))
+        if (!KeyElementsEqual(oldKeys, newKeys, oldIndex.SchemaName, newIndex.SchemaName, SchemaElementSearchPath.SchemaOf(oldIndex), SchemaElementSearchPath.SchemaOf(newIndex)))
         {
             AddOrUpdateDetail(
                 details,
@@ -1557,7 +1557,7 @@ public sealed class DiffEngine
                 .ToArray()
             : index.KeyColumns;
 
-    private bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements, string? oldSchema, string? newSchema)
+    private bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements, string? oldSchema, string? newSchema, string? oldElementOf, string? newElementOf)
     {
         if (oldElements.Count != newElements.Count)
         {
@@ -1573,7 +1573,7 @@ public sealed class DiffEngine
             if (!string.Equals(ComparedName(oldElement), ComparedName(newElement), StringComparison.Ordinal)
                 || !string.Equals(ComparedExpression(oldElement), ComparedExpression(newElement), StringComparison.Ordinal)
                 // pg_catalog."C" and "C" are one collation (G-354), resolved as PostgreSQL resolves it (G-355).
-                || !CollationNames.Same(ComparedCollation(oldElement), _oldModel, oldSchema, ComparedCollation(newElement), _newModel, newSchema)
+                || !CollationNames.Same(ComparedCollation(oldElement), _oldModel, oldSchema, oldElementOf, ComparedCollation(newElement), _newModel, newSchema, newElementOf)
                 // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278); a default class is the same as none (G-354).
                 || !OperatorClassesSame(oldElement, newElement)
                 || oldElement.IsDescending != newElement.IsDescending

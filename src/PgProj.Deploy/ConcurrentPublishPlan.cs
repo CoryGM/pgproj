@@ -11,7 +11,15 @@ namespace PgProj.Deploy;
 /// <param name="Sql">The statement, with its semicolon.</param>
 /// <param name="Description">What it does, for the progress line and a failure (<c>build index s.i concurrently</c>).</param>
 /// <param name="CleanupSql">What undoes a failed <paramref name="Sql"/>: <c>DROP INDEX CONCURRENTLY IF EXISTS</c> of the index it was building.</param>
-public sealed record AfterCommitStep(string Sql, string Description, string? CleanupSql = null);
+public sealed record AfterCommitStep(string Sql, string Description, string? CleanupSql = null)
+{
+    /// <summary>
+    /// The schema of the <c>CREATE SCHEMA</c> the object this step builds was written in (G-416; <see cref="SqlOperation.SchemaElementOf"/>): the step runs with that schema
+    /// first on the search path (<see cref="SchemaElementSession"/>), so a name its text writes without a schema is bound where PostgreSQL would have bound it. Null for an object
+    /// written on its own.
+    /// </summary>
+    public string? SchemaElementOf { get; init; }
+}
 
 /// <summary>
 /// <c>publish --concurrently</c> (G-271, design approved with corrections on 2026-10-14): the script split into the part that runs in one transaction and the statements
@@ -116,8 +124,8 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         }
 
                         replaced[create] = create with { OnlyParent = true };
-                        indexSteps.AddRange(partitionSteps.AfterCommit);
-                        transactionalTail.AddRange(partitionSteps.InTransaction);
+                        indexSteps.AddRange(InElement(partitionSteps.AfterCommit, create.SchemaElementOf));
+                        transactionalTail.AddRange(partitionSteps.InTransaction.Select(operation => create.SchemaElementOf is null ? operation : operation with { SchemaElementOf = create.SchemaElementOf }));
                         break;
                     }
 
@@ -125,7 +133,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     {
                         moved.Add(create);
                         movedNodes.Add((create.NodeId, create.NodeKind));
-                        indexSteps.AddRange(NewIndexSteps(index));
+                        indexSteps.AddRange(InElement(NewIndexSteps(index), create.SchemaElementOf));
                         break;
                     }
 
@@ -140,7 +148,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     moved.Add(create);
                     moved.Add(drop);
                     movedNodes.Add((create.NodeId, create.NodeKind));
-                    indexSteps.AddRange(ChangedIndexSteps(oldIndex, index));
+                    indexSteps.AddRange(InElement(ChangedIndexSteps(oldIndex, index), create.SchemaElementOf));
                     break;
                 }
 
@@ -194,11 +202,51 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         return new ConcurrentPublishPlan(transactional, [.. indexSteps, .. followerSteps, .. validationSteps]);
     }
 
-    /// <summary>The statements after the commit as a script: each on its own, with its semicolon, under <see cref="Marker"/>; empty when there are none.</summary>
-    public string AfterCommitScript()
-        => AfterCommit.Count == 0
-            ? string.Empty
-            : Marker + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, AfterCommit.Select(static step => step.Sql));
+    /// <summary>
+    /// The statements after the commit as a script: each on its own, with its semicolon, under <see cref="Marker"/>; empty when there are none. A run of statements for
+    /// objects written inside <c>CREATE SCHEMA s</c> (G-416) is wrapped in <c>SET search_path TO s, ...</c> and the session's path put back, as the transaction's script
+    /// does; <paramref name="sessionSearchPath"/> is the path the session has by then (the project's <c>searchPath</c>, or a tenant's), null when none is set.
+    /// </summary>
+    public string AfterCommitScript(IReadOnlyList<string>? sessionSearchPath = null)
+    {
+        if (AfterCommit.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>();
+        string? elementSchema = null;
+        foreach (var step in AfterCommit)
+        {
+            if (!string.Equals(step.SchemaElementOf, elementSchema, StringComparison.Ordinal))
+            {
+                if (elementSchema is not null)
+                {
+                    parts.Add(SchemaElementSession.LeaveStatement(sessionSearchPath));
+                }
+
+                if (step.SchemaElementOf is { } schema)
+                {
+                    parts.Add(SchemaElementSession.EnterScript(schema, sessionSearchPath));
+                }
+
+                elementSchema = step.SchemaElementOf;
+            }
+
+            parts.Add(step.Sql);
+        }
+
+        if (elementSchema is not null)
+        {
+            parts.Add(SchemaElementSession.LeaveStatement(sessionSearchPath));
+        }
+
+        return Marker + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, parts);
+    }
+
+    /// <summary>The steps marked as built for an object written in <c>CREATE SCHEMA <paramref name="schema"/></c>; unchanged when it is null.</summary>
+    private static IEnumerable<AfterCommitStep> InElement(IEnumerable<AfterCommitStep> steps, string? schema)
+        => schema is null ? steps : steps.Select(step => step with { SchemaElementOf = schema });
 
     private static IEnumerable<AfterCommitStep> NewIndexSteps(IndexDefinition index)
     {

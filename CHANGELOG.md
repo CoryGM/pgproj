@@ -6,6 +6,17 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Commands
+
+- **`publish --concurrently` builds an index written inside `CREATE SCHEMA s ...` with `s` first on the search path, and a `COLLATE` there is `s`'s:** the
+  last release made `publish` run the objects written inside `CREATE SCHEMA s` with `s` first on the search path, as PostgreSQL creates them, but two
+  cases still looked past `s`. An index of such a table that `--concurrently` builds after the commit named a function without a schema, and when `s` and
+  the project's `searchPath` both had one, PostgreSQL bound it to the one on the path. And a column's `COLLATE c`, written without a schema, was taken
+  to be the collation on the path, so a deployed `s.c` was reported by `diff` as a change (and a changed one as none). Each statement `--concurrently`
+  runs after the commit for such an index (the build, a swap, its comment) now runs after `SET search_path TO s, ...`, with the session's path put back
+  after it, in the script `publish` prints or writes and in the one it runs; and a column's (and an index key's) `COLLATE` without a schema is `s`'s
+  collation when `s` has one.
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing

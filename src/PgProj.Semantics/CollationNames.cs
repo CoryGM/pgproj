@@ -56,9 +56,18 @@ public static class CollationNames
     /// read prints unqualified is the project's <c>public.ci</c>. No collation and <c>default</c> are the same.
     /// </summary>
     public static bool Same(string? first, DatabaseModel? firstModel, string? firstSchema, string? second, DatabaseModel? secondModel, string? secondSchema)
+        => Same(first, firstModel, firstSchema, null, second, secondModel, secondSchema, null);
+
+    /// <summary>
+    /// As above, for objects that may have been written inside <c>CREATE SCHEMA s ...</c> (G-416): <paramref name="firstElementOf"/> and <paramref name="secondElementOf"/> are
+    /// that schema (<see cref="SchemaElementSearchPath.SchemaOf"/>), or null for an object written on its own. PostgreSQL creates an element with <c>s</c> first on the
+    /// search path, so an unqualified name it writes is <c>s</c>'s collation when <c>s</c> has one, ahead of the path its schema would otherwise use (G-415).
+    /// </summary>
+    public static bool Same(
+        string? first, DatabaseModel? firstModel, string? firstSchema, string? firstElementOf, string? second, DatabaseModel? secondModel, string? secondSchema, string? secondElementOf)
     {
-        var a = Resolve(first, firstModel, firstSchema);
-        var b = Resolve(second, secondModel, secondSchema);
+        var a = Resolve(first, firstModel, firstSchema, firstElementOf);
+        var b = Resolve(second, secondModel, secondSchema, secondElementOf);
         if (!string.Equals(a.Name, b.Name, StringComparison.Ordinal))
         {
             return false;
@@ -69,21 +78,25 @@ public static class CollationNames
             return string.Equals(a.Schema, b.Schema, StringComparison.Ordinal);
         }
 
-        return (a.Schema is null && Reaches(firstModel, firstSchema, b.Schema)) || (b.Schema is null && Reaches(secondModel, secondSchema, a.Schema));
+        return (a.Schema is null && Reaches(firstModel, firstSchema, firstElementOf, b.Schema)) || (b.Schema is null && Reaches(secondModel, secondSchema, secondElementOf, a.Schema));
     }
 
+    // The path an object's unqualified names are resolved along: an element of CREATE SCHEMA s has s first (G-415, G-416), then the path of its schema.
+    private static IReadOnlyList<string> PathOf(DatabaseModel model, string? objectSchema, string? elementOf)
+        => elementOf is null ? model.SearchPathFor(objectSchema) : SchemaElementSearchPath.Prepend(elementOf, model.OwnSearchPathFor(elementOf));
+
     // An unresolved name reaches a qualified one in pg_catalog, or in a schema on its object's path; without a model, any schema.
-    private static bool Reaches(DatabaseModel? model, string? objectSchema, string? schema)
+    private static bool Reaches(DatabaseModel? model, string? objectSchema, string? elementOf, string? schema)
         => schema is null
             || string.Equals(schema, "pg_catalog", StringComparison.Ordinal)
             || model is null
-            || model.SearchPathFor(objectSchema).Contains(schema, StringComparer.Ordinal);
+            || PathOf(model, objectSchema, elementOf).Contains(schema, StringComparer.Ordinal);
 
     /// <summary>
     /// The collation a name resolves to: its schema (null when it is unqualified and the model finds it in no schema on the path) and its name, both exact. No collation
     /// and <c>default</c> resolve to <c>pg_catalog.default</c>.
     /// </summary>
-    private static (string? Schema, string Name) Resolve(string? name, DatabaseModel? model, string? objectSchema)
+    private static (string? Schema, string Name) Resolve(string? name, DatabaseModel? model, string? objectSchema, string? elementOf = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -104,7 +117,7 @@ public static class CollationNames
 
         if (model is not null)
         {
-            foreach (var schema in model.SearchPathFor(objectSchema))
+            foreach (var schema in PathOf(model, objectSchema, elementOf))
             {
                 if (model.TryGetCollation(DatabaseModel.CreateKey(schema, last), out var found) && found is not null)
                 {

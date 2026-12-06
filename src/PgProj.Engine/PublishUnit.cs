@@ -33,6 +33,9 @@ internal sealed record PublishUnit(
     /// <summary>True when the part has something to run.</summary>
     public bool HasStatements => StatementCount > 0;
 
+    /// <summary>The <c>search_path</c> the session has when the transaction ends (G-416): what the <c>--concurrently</c> statements of an object written in <c>CREATE SCHEMA</c> put back after theirs; null when the part sets none.</summary>
+    public IReadOnlyList<string>? SessionSearchPath { get; init; }
+
     /// <summary>How many statements the part runs: the transaction's and those after the commit, not the <c>BEGIN</c> and <c>COMMIT</c> of <see cref="Script"/>.</summary>
     public int StatementCount => SqlStatementSplitter.Split(TransactionalScript).Count + AfterCommit.Count;
 
@@ -89,6 +92,8 @@ internal sealed record PublishUnit(
         var body = searchPath is null
             ? ScriptComposition.GenerateSqlScript(transactional, project)
             : WithSearchPath(ScriptComposition.GenerateSqlScript(transactional with { SessionSearchPath = searchPath }), searchPath);
+        // The path the session has once the transaction is done (its SET is not LOCAL): a tenant's, or the project's searchPath when it sets one; null when neither.
+        var sessionSearchPath = searchPath ?? (project.HasConfiguredSearchPath ? project.SearchPath : null);
         var header = global::PgProj.Engine.SuperuserStatements.ScriptHeader(superuserStatements);
         var transactionalScript = header + body;
 
@@ -98,10 +103,10 @@ internal sealed record PublishUnit(
             : header + "BEGIN;" + Environment.NewLine + Environment.NewLine + body.TrimEnd() + Environment.NewLine + Environment.NewLine + "COMMIT;" + Environment.NewLine;
         if (afterCommit.Count > 0)
         {
-            script = script.TrimEnd() + Environment.NewLine + Environment.NewLine + plan!.AfterCommitScript() + Environment.NewLine;
+            script = script.TrimEnd() + Environment.NewLine + Environment.NewLine + plan!.AfterCommitScript(sessionSearchPath) + Environment.NewLine;
         }
 
-        return new PublishUnit(label, projectModel, liveModel, changes, fullBatch, batch, transactional, afterCommit, superuserStatements, transactionalScript, script);
+        return new PublishUnit(label, projectModel, liveModel, changes, fullBatch, batch, transactional, afterCommit, superuserStatements, transactionalScript, script) { SessionSearchPath = sessionSearchPath };
     }
 
     /// <summary>A tenant's script starts by putting its schema first on the path, so the template's unqualified names are deployed as <c>build</c> resolved them.</summary>

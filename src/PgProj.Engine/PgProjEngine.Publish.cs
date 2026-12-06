@@ -405,7 +405,7 @@ public sealed partial class PgProjEngine
             if (unit.AfterCommit.Count > 0)
             {
                 Say(progress, EngineEventKind.AfterCommitStarted, $"Running {unit.AfterCommit.Count} statement(s) outside the transaction (--concurrently):");
-                await ScriptExecution.ExecuteAfterCommitAsync(connection, unit.AfterCommit, lockTimeout, message => Say(progress, EngineEventKind.AfterCommitStep, "  " + message), cancellationToken);
+                await ScriptExecution.ExecuteAfterCommitAsync(connection, unit.AfterCommit, lockTimeout, unit.SessionSearchPath, message => Say(progress, EngineEventKind.AfterCommitStep, "  " + message), cancellationToken);
                 Say(progress, EngineEventKind.AfterCommitDone, "Ran the statements outside the transaction.");
             }
         }

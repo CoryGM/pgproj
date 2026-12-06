@@ -22,13 +22,13 @@ public sealed class ScriptWriter
                 if (elementSchema is not null)
                 {
                     AppendSeparator(builder);
-                    builder.AppendLine(LeaveSchemaElement(batch.SessionSearchPath));
+                    builder.AppendLine(SchemaElementSession.LeaveStatement(batch.SessionSearchPath));
                 }
 
                 if (operation.SchemaElementOf is { } schema)
                 {
                     AppendSeparator(builder);
-                    builder.AppendLine(EnterSchemaElement(schema, batch.SessionSearchPath));
+                    builder.AppendLine(SchemaElementSession.EnterScript(schema, batch.SessionSearchPath));
                 }
 
                 elementSchema = operation.SchemaElementOf;
@@ -46,7 +46,7 @@ public sealed class ScriptWriter
         if (elementSchema is not null)
         {
             AppendSeparator(builder);
-            builder.AppendLine(LeaveSchemaElement(batch.SessionSearchPath));
+            builder.AppendLine(SchemaElementSession.LeaveStatement(batch.SessionSearchPath));
         }
 
         AppendScripts(builder, batch.PostDeploymentScripts);
@@ -61,20 +61,6 @@ public sealed class ScriptWriter
             builder.AppendLine();
         }
     }
-
-    /// <summary>The schema of the <c>CREATE SCHEMA</c> first on the path, then the session's (<c>public</c> when the script sets none), as PostgreSQL does.</summary>
-    private static string EnterSchemaElement(string schema, IReadOnlyList<string>? sessionSearchPath)
-    {
-        IReadOnlyList<string> path = [schema, .. (sessionSearchPath ?? [PgProj.Parser.DefaultSchema.Name]).Where(entry => !PgProj.Parser.SqlIdentifiers.NameComparer.Equals(entry, schema))];
-        return $"-- Written in CREATE SCHEMA {PgProj.Parser.SqlIdentifiers.QuoteName(schema)}: created with that schema first on the search path, as PostgreSQL creates it."
-            + Environment.NewLine
-            + $"SET search_path TO {string.Join(", ", path.Select(PgProj.Parser.SqlIdentifiers.QuoteName))};";
-    }
-
-    private static string LeaveSchemaElement(IReadOnlyList<string>? sessionSearchPath)
-        => sessionSearchPath is { Count: > 0 }
-            ? $"SET search_path TO {string.Join(", ", sessionSearchPath.Select(PgProj.Parser.SqlIdentifiers.QuoteName))};"
-            : "RESET search_path;";
 
     /// <summary>
     /// Each pre- or post-deploy script, its last statement given a <c>;</c> when it has none (G-379): <c>build</c> checked the script on its own, where the
