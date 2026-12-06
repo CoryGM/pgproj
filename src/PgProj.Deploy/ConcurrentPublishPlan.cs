@@ -29,7 +29,8 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 /// <item>A new index on such a table is built with <c>CREATE INDEX CONCURRENTLY</c>. On a partitioned table, where PostgreSQL refuses that, it is created <c>ON ONLY</c> the
 /// parent in the transaction, then built concurrently on each partition and attached to it, partition by partition. One the project itself writes <c>ON ONLY</c> the
 /// partitioned table (G-412) builds nothing and stays in the transaction as written.</item>
-/// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed.</item>
+/// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed. One a whole index created in the
+/// transaction on a table it is a partition of would adopt (G-422) is dropped in the transaction instead, before that index, and built concurrently after.</item>
 /// <item>A new foreign key or <c>CHECK</c> is added <c>NOT VALID</c> in the transaction and validated after it (a foreign key on a partitioned table stays in the
 /// transaction before PostgreSQL 18, which is the first to accept <c>NOT VALID</c> for one).</item>
 /// <item>A new unique constraint, and a primary key whose columns are already <c>NOT NULL</c>, are built as a unique index concurrently and then added
@@ -119,6 +120,14 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             }
         }
 
+        // The whole indexes on a partitioned table created in the transaction as written (not made ON ONLY): PostgreSQL's CREATE INDEX on one adopts an equivalent index
+        // a partition has that is attached to nothing (G-422).
+        var wholeParentsInTransaction = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<IndexDefinition>()
+            .Where(index => index is { CopiedByLike: null, IsOnly: false } && !onlyParents.ContainsKey(index.Key)
+                && (liveTables.TryGetValue(TableId(index.SchemaName, index.TableName), out var table) ? table.PartitionStrategy is not null
+                    : newTables.Any(newTable => TableId(newTable.SchemaName, newTable.Name) == TableId(index.SchemaName, index.TableName) && newTable.PartitionStrategy is not null)))
+            .ToList();
+
         foreach (var operation in operations)
         {
             if (operation is not CreateOperation create)
@@ -204,6 +213,16 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     var oldIndex = (IndexDefinition)drop.Node;
                     if ((changedColumns.TryGetValue(table, out var changed) && UsesAny(oldIndex, changed)) || oldIndex.IsReplicaIdentity)
                     {
+                        break;
+                    }
+
+                    // One a whole index created in the transaction on a table it is a partition of would adopt (G-422): the old one must be gone before that index is
+                    // created, so its drop stays in the transaction and only the new one is built after the commit.
+                    if (oldIndex.AttachedTo is null && index.AttachedTo is null && AdoptedInTransaction(index, liveTables, wholeParentsInTransaction))
+                    {
+                        moved.Add(create);
+                        movedNodes.Add((create.NodeId, create.NodeKind));
+                        indexSteps.AddRange(InElement(NewIndexSteps(index), create.SchemaElementOf));
                         break;
                     }
 
@@ -436,6 +455,28 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         }
 
         return statement;
+    }
+
+    /// <summary>
+    /// True when one of <paramref name="wholeParents"/> is on a table <paramref name="index"/>'s table is a partition of, at any depth, and equivalent to it: its
+    /// <c>CREATE INDEX</c> would adopt <paramref name="index"/>'s old self as its own index on the partition (G-422).
+    /// </summary>
+    private static bool AdoptedInTransaction(IndexDefinition index, IReadOnlyDictionary<(string, string), TableDefinition> liveTables, IReadOnlyList<IndexDefinition> wholeParents)
+    {
+        if (wholeParents.Count == 0)
+        {
+            return false;
+        }
+
+        var ancestors = new HashSet<(string, string)>();
+        for (var tableId = TableId(index.SchemaName, index.TableName);
+            liveTables.TryGetValue(tableId, out var table) && table.PartitionOfTableName is { } parentName
+                && ancestors.Add(TableId(table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
+        {
+            tableId = TableId(table.PartitionOfSchemaName ?? table.SchemaName, parentName);
+        }
+
+        return wholeParents.Any(parent => ancestors.Contains(TableId(parent.SchemaName, parent.TableName)) && PartitionIndexEquivalence.AreEquivalent(parent, index));
     }
 
     /// <summary>The columns of a table that a change drops or gives another type or collation (G-356).</summary>

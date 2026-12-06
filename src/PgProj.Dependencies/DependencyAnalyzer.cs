@@ -865,7 +865,8 @@ public sealed class DependencyAnalyzer
     /// <summary>
     /// An index on a partitioned table is made on every partition too, under the first free name PostgreSQL finds there. A partition's own index with such a name is created first,
     /// so the clone takes another and the two do not collide (G-250): the parent's index is created after the indexes of its partitions. An index
-    /// <c>ON ONLY</c> the parent is created after its partitions too (G-412).
+    /// <c>ON ONLY</c> the parent is created after its partitions too (G-412). A partition's index equivalent to the parent's and attached to nothing is the exception: the
+    /// parent's would adopt it, so it is created after the parent's instead (G-422).
     /// </summary>
     private static void AddPartitionIndexDependencies(DatabaseModel model, IndexDefinition index, ISet<string> dependencyIds)
     {
@@ -876,8 +877,22 @@ public sealed class DependencyAnalyzer
             dependencyIds.Add(parentIndex.Key);
         }
 
-        if (!TryResolveTableKey(model, index.SchemaName, index.TableName, out var tableKey)
-            || !model.TryGetTable(tableKey, out var table) || table is null || table.PartitionStrategy is null)
+        if (!TryResolveTableKey(model, index.SchemaName, index.TableName, out var tableKey))
+        {
+            return;
+        }
+
+        // A whole index on an ancestor adopts an equivalent index of this partition that is attached to nothing (G-422): this one is created after it, so PostgreSQL makes
+        // the ancestor's own index here and leaves this one apart, as written.
+        if (index.AttachedTo is null)
+        {
+            foreach (var ancestor in WholeAncestorIndexesThatWouldAdopt(model, tableKey, index))
+            {
+                dependencyIds.Add(ancestor.Key);
+            }
+        }
+
+        if (!model.TryGetTable(tableKey, out var table) || table is null || table.PartitionStrategy is null)
         {
             return;
         }
@@ -916,11 +931,41 @@ public sealed class DependencyAnalyzer
         {
             if (!string.Equals(other.Key, index.Key, StringComparison.Ordinal)
                 && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
-                && descendants.Contains(otherTableKey))
+                && descendants.Contains(otherTableKey)
+                && !(other.AttachedTo is null && PartitionIndexEquivalence.AreEquivalent(index, other)))
             {
                 dependencyIds.Add(other.Key);
             }
         }
+    }
+
+    /// <summary>
+    /// The whole indexes (not <c>ON ONLY</c>) on the tables <paramref name="tableKey"/> is a partition of, at any depth, that are equivalent to <paramref name="index"/>: each
+    /// would adopt it if it existed first (G-422).
+    /// </summary>
+    private static IEnumerable<IndexDefinition> WholeAncestorIndexesThatWouldAdopt(DatabaseModel model, string tableKey, IndexDefinition index)
+    {
+        var ancestors = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var current = tableKey;
+        while (model.TryGetTable(current, out var table) && table?.PartitionOfTableName is { } parentName
+            && TryResolveTableKey(model, table.PartitionOfSchemaName ?? table.SchemaName, parentName, out var parentKey)
+            && ancestors.Add(parentKey))
+        {
+            current = parentKey;
+        }
+
+        if (ancestors.Count == 0)
+        {
+            return [];
+        }
+
+        return model.Indexes.Values
+            .Where(other => !other.IsOnly
+                && !string.Equals(other.Key, index.Key, StringComparison.Ordinal)
+                && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
+                && ancestors.Contains(otherTableKey)
+                && PartitionIndexEquivalence.AreEquivalent(other, index))
+            .ToArray();
     }
 
     /// <summary>

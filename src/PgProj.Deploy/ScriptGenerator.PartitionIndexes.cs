@@ -234,6 +234,63 @@ public sealed partial class ScriptGenerator
     }
 
     /// <summary>
+    /// A live partition's index attached to nothing that the project keeps so, and that is equivalent to a whole index this publish creates on a table it is a partition of
+    /// (at any depth), is dropped before that index and created again after it (G-422): PostgreSQL's <c>CREATE INDEX</c> on the partitioned table would adopt it as its own
+    /// index on the partition, and leave the parent invalid where it was <c>ON ONLY</c>. A reason in <paramref name="supportReasons"/>; the dependency graph creates it
+    /// after the parent.
+    /// </summary>
+    private static void RebuildAdoptablePartitionIndexes(
+        DependencyGraph graph,
+        Dictionary<string, ModifiedChange> modifiedByNodeId,
+        IReadOnlyDictionary<string, AddedChange> addedByNodeId,
+        IReadOnlyDictionary<string, RemovedChange> removedByNodeId,
+        Dictionary<string, string> supportReasons,
+        Func<ModifiedChange, bool> recreates)
+    {
+        var targetTables = graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && node.SemanticNode is TableDefinition)
+            .Select(static node => (TableDefinition)node.SemanticNode)
+            .GroupBy(static table => table.Key, SqlIdentifiers.NameComparer)
+            .ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
+        var targetIndexes = TargetIndexes(graph);
+        var created = targetIndexes.Values
+            .Where(index => !index.IsOnly && targetTables.TryGetValue(TableKey(index), out var table) && table.PartitionStrategy is not null
+                && (addedByNodeId.ContainsKey(index.Key) || modifiedByNodeId.TryGetValue(index.Key, out var change) && recreates(change)))
+            .ToArray();
+        if (created.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var live in graph.ReplacedIndexes.Values.Where(static index => index.AttachedTo is null).OrderBy(static index => index.Key, StringComparer.Ordinal))
+        {
+            if (removedByNodeId.ContainsKey(live.Key) || addedByNodeId.ContainsKey(live.Key)
+                || (modifiedByNodeId.TryGetValue(live.Key, out var existing) && recreates(existing))
+                || !targetIndexes.TryGetValue(live.Key, out var target) || target.AttachedTo is not null)
+            {
+                continue;
+            }
+
+            var ancestors = new HashSet<string>(SqlIdentifiers.NameComparer);
+            for (var tableKey = TableKey(target);
+                targetTables.TryGetValue(tableKey, out var table) && table.PartitionOfTableName is { } parentName
+                    && ancestors.Add(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
+            {
+                tableKey = DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parentName);
+            }
+
+            if (created.FirstOrDefault(parent => ancestors.Contains(TableKey(parent)) && PartitionIndexEquivalence.AreEquivalent(parent, target)) is not { } adopting)
+            {
+                continue;
+            }
+
+            supportReasons.TryAdd(live.Key, $"the index {DatabaseModel.ShownKey(adopting.Key)} created on {DatabaseModel.ShownKey(TableKey(adopting))} would take it over as its own index on the partition, since it is equivalent and attached to nothing");
+            modifiedByNodeId[live.Key] = existing ?? new ModifiedChange { NodeId = live.Key, NodeKind = ChangeNodeKind.Index, OldNode = live, NewNode = target, Details = [] };
+        }
+
+        static string TableKey(IndexDefinition index) => DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
+    }
+
+    /// <summary>
     /// Ties each partition's index this script creates to its parent (G-414): attached right after it is created, unless the parent's own <c>CREATE INDEX</c>, later,
     /// adopts it; on a partition this script creates under a parent index that exists by then, PostgreSQL makes it, so it is renamed from that parent's clone instead.
     /// A live index attached in place to a parent this script creates whole is not attached: the parent's <c>CREATE INDEX</c> adopts it (review finding 2).

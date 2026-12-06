@@ -90,6 +90,11 @@ deployed as written, whatever its name:
 - A partial attach (some partition has no index attached) is deployed as written too, and the parent's index stays invalid; `build` and `publish` warn,
   naming the partitions left without an index. Before G-414 such an index was created whole instead.
 - A partition's index attached to a parent created whole (without `ONLY`) is created first, and the parent's `CREATE INDEX` adopts it.
+- A partition's index equivalent to a whole parent index and attached to nothing (an extra index on a leaf, or one `ON ONLY` a sub-partitioned
+  partition) is left apart, as written: it is created after the parent's index. Created first, PostgreSQL's `CREATE INDEX` on the parent would adopt
+  it as the parent's index on that partition, leaving the parent invalid and the partitions below without an index. One the database has is dropped
+  before a parent index the publish creates and created again after it; the script says why (under `--concurrently` the drop stays in the
+  transaction and the index is built again concurrently after it, [locks](locks.md)). Before G-422 the parent adopted it.
 - A sub-partitioned table's indexes are a chain: the middle index `ON ONLY` its own table, attached to the top one, with the leaves' indexes attached to it.
 - A partition's index the project does not name, under a parent index it has, is left alone: it is the one PostgreSQL made, or one the database has.
   A plain `CREATE INDEX` on a partitioned table stays one object, and PostgreSQL makes the partitions' indexes.

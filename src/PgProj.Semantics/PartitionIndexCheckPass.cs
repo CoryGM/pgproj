@@ -55,7 +55,7 @@ internal sealed class PartitionIndexCheckPass
                 continue;
             }
 
-            if (Difference(parent, child) is { } difference)
+            if (PartitionIndexEquivalence.Difference(parent, child) is { } difference)
             {
                 diagnostics.Add(SemanticDiagnostics.Error(
                     $"{statement}: the index is not equivalent to the one it is attached to ({difference}), so PostgreSQL refuses to attach it. A partition's index must have the parent index's keys, access method, uniqueness, INCLUDE columns, predicate, operator classes, and collations.",
@@ -106,77 +106,4 @@ internal sealed class PartitionIndexCheckPass
         => table.PartitionOfTableName is { } parent ? DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent) : null;
 
     private static string TableKey(IndexDefinition index) => DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
-
-    /// <summary>What makes <paramref name="child"/> not equivalent to <paramref name="parent"/>, as PostgreSQL compares them to attach one to the other; null when it is.</summary>
-    private static string? Difference(IndexDefinition parent, IndexDefinition child)
-    {
-        if (!string.Equals(Method(parent), Method(child), StringComparison.Ordinal))
-        {
-            return $"access method {Method(child)}, not {Method(parent)}";
-        }
-
-        if (parent.IsUnique != child.IsUnique || parent.NullsNotDistinct != child.NullsNotDistinct)
-        {
-            return child.IsUnique == parent.IsUnique ? "NULLS NOT DISTINCT differs" : child.IsUnique ? "unique, while the parent's is not" : "not unique, while the parent's is";
-        }
-
-        var parentKeys = parent.KeyElements;
-        var childKeys = child.KeyElements;
-        if (parentKeys.Count != childKeys.Count || parentKeys.Zip(childKeys).Any(static pair => !SameKey(pair.First, pair.Second)))
-        {
-            return $"keys ({Describe(childKeys)}), not ({Describe(parentKeys)})";
-        }
-
-        for (var position = 0; position < parentKeys.Count; position++)
-        {
-            if (!SameStated(OperatorClass(parentKeys[position].OperatorClassName), OperatorClass(childKeys[position].OperatorClassName)))
-            {
-                return $"operator class {childKeys[position].OperatorClassName ?? "default"} of key {position + 1}, not {parentKeys[position].OperatorClassName ?? "default"}";
-            }
-
-            if (parentKeys[position].CollationName is { } parentCollation && childKeys[position].CollationName is { } childCollation && !CollationNames.Same(parentCollation, childCollation))
-            {
-                return $"collation {childCollation} of key {position + 1}, not {parentCollation}";
-            }
-        }
-
-        if (!parent.IncludeColumns.SequenceEqual(child.IncludeColumns, StringComparer.Ordinal))
-        {
-            return $"include ({string.Join(", ", child.IncludeColumns)}), not ({string.Join(", ", parent.IncludeColumns)})";
-        }
-
-        if (!string.Equals(Predicate(parent), Predicate(child), StringComparison.Ordinal))
-        {
-            return $"predicate {(child.RawPredicateExpression is null ? "none" : $"WHERE {child.RawPredicateExpression}")}, not {(parent.RawPredicateExpression is null ? "none" : $"WHERE {parent.RawPredicateExpression}")}";
-        }
-
-        return null;
-    }
-
-    private static string Method(IndexDefinition index) => string.IsNullOrWhiteSpace(index.AccessMethod) ? "btree" : index.AccessMethod.Trim().ToLowerInvariant();
-
-    private static bool SameKey(IndexKeyElementDefinition parent, IndexKeyElementDefinition child)
-        => parent.Name is not null || child.Name is not null
-            ? string.Equals(parent.Name, child.Name, StringComparison.Ordinal)
-            : string.Equals(parent.NormalizedExpression ?? parent.RawExpression, child.NormalizedExpression ?? child.RawExpression, StringComparison.Ordinal);
-
-    private static string Describe(IReadOnlyList<IndexKeyElementDefinition> keys) => string.Join(", ", keys.Select(static key => key.Name ?? $"({key.RawExpression})"));
-
-    private static string? Predicate(IndexDefinition index)
-        => string.IsNullOrWhiteSpace(index.RawPredicateExpression) ? null : index.NormalizedPredicateExpression ?? index.RawPredicateExpression;
-
-    /// <summary>An operator class's name for comparison: without quotes, and without a <c>pg_catalog</c> or <c>public</c> schema; null when none is stated.</summary>
-    private static string? OperatorClass(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return null;
-        }
-
-        var parts = PgProj.Parser.SqlIdentifiers.SplitKey(name);
-        return parts.Count == 2 && parts[0] is "pg_catalog" or "public" ? parts[1] : string.Join('.', parts);
-    }
-
-    /// <summary>Two values the same when both are stated; one left unstated may be the default the other names, which only the server knows.</summary>
-    private static bool SameStated(string? first, string? second) => first is null || second is null || string.Equals(first, second, StringComparison.Ordinal);
 }

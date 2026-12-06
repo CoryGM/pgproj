@@ -262,6 +262,8 @@ public sealed partial class ScriptGenerator
         RefuseReattachedPartitionIndexes(operations, modifiedByNodeId, removedByNodeId, graph);
         var revalidations = ValidatePartitionedIndexesInPlace(graph, modifiedByNodeId, removedByNodeId);
         CascadePartitionIndexDrops(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, cascadedFunctions, supportReasons, Recreates);
+        // A live partition's index the project keeps attached to nothing, which a whole parent index created here would adopt, is built again after it (G-422).
+        RebuildAdoptablePartitionIndexes(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, supportReasons, Recreates);
         // An attach again of a parent the cascade rebuilds after all would name an index its drop took with it.
         revalidations.RemoveAll(revalidation => modifiedByNodeId.TryGetValue(revalidation.NodeId, out var rebuilt) && Recreates(rebuilt));
         // A removed index that partitions' indexes are attached to is dropped with the other drops, not after: those of them the project keeps are created again after it.

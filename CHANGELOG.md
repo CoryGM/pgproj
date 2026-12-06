@@ -29,6 +29,15 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   or a second index of one partition), and `publish` refuses moving an attached index to another parent while its old parent stays. A parent the database left invalid after its
   uncovered partition was dropped or detached is validated in place. See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
 
+- **`publish` no longer leaves a partitioned table's index invalid when a partition has its own equivalent index:** with an index on the whole tree,
+  and a partition with an index of its own on the same columns attached to nothing (an extra index on a leaf, or one `ON ONLY` a sub-partitioned
+  partition, as `init` scaffolds from such a database), `publish` created the partition's index first, so PostgreSQL's `CREATE INDEX` on the
+  partitioned table took it over as its own: the parent's index was left invalid and the partitions below it without an index, and `diff` reported
+  both as changed. The parent's index is now created first, and PostgreSQL makes its own index on each partition. A partition's index the database
+  already has is dropped before a parent index the publish creates and created again after it (under `--concurrently`, built again
+  concurrently after the commit), and the script says why. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing
