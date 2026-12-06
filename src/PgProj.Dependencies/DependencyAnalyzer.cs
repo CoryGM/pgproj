@@ -927,16 +927,46 @@ public sealed class DependencyAnalyzer
             return;
         }
 
+        // A partition's index attached to nothing matters to the parent's CREATE INDEX only by its name: one equivalent to the parent's waits for it instead (G-422), and one
+        // whose name the parent's clone there cannot take need not be first. Leaving those out keeps two such pairs on one partition from waiting on each other in a cycle.
+        var cloneKeys = CloneKeyElements(index);
         foreach (var other in model.Indexes.Values)
         {
             if (!string.Equals(other.Key, index.Key, StringComparison.Ordinal)
                 && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
                 && descendants.Contains(otherTableKey)
-                && !(other.AttachedTo is null && PartitionIndexEquivalence.AreEquivalent(index, other)))
+                && !(other.AttachedTo is null && PartitionIndexEquivalence.AreEquivalent(index, other))
+                && !(other.AttachedTo is null && cloneKeys is not null && !CloneCouldBeNamed(model, index, cloneKeys, other)))
             {
                 dependencyIds.Add(other.Key);
             }
         }
+    }
+
+    /// <summary>The key elements PostgreSQL names a clone of <paramref name="index"/> from: those it was declared with, or its columns; null for an expression read without its tree.</summary>
+    private static IReadOnlyList<PgProj.Parser.IndexKeyElementNode>? CloneKeyElements(IndexDefinition index)
+        => index.DeclarationNode?.KeyElements is { Count: > 0 } declared && declared.Count == index.KeyElements.Count
+            ? declared
+            : index.KeyElements.Count > 0 && index.KeyElements.All(static element => element.Name is not null)
+                ? index.KeyElements.Select(static element => new PgProj.Parser.IndexKeyElementNode(element.Name, null, null, null, [], false, null)).ToList()
+                : null;
+
+    /// <summary>
+    /// True when the clone of <paramref name="parent"/> PostgreSQL makes on <paramref name="partitionIndex"/>'s table could be given <paramref name="partitionIndex"/>'s name: it
+    /// is one of the names <c>ChooseIndexName</c> tries there (<c>t_a_idx</c>, <c>t_a_idx1</c>, ...), as far as the relations of the schema could push the number (G-250, G-422).
+    /// </summary>
+    private static bool CloneCouldBeNamed(DatabaseModel model, IndexDefinition parent, IReadOnlyList<PgProj.Parser.IndexKeyElementNode> keys, IndexDefinition partitionIndex)
+    {
+        if (partitionIndex.TableName is null)
+        {
+            return true;
+        }
+
+        var limit = model.Tables.Count + model.Indexes.Count + model.Views.Count + model.Sequences.Count + 2;
+        var tried = 0;
+        var chosen = PgProj.Parser.GeneratedIndexNames.Choose(partitionIndex.TableName, keys, parent.IncludeColumns,
+            candidate => !PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate, partitionIndex.Name) && ++tried < limit);
+        return PgProj.Parser.SqlIdentifiers.NameComparer.Equals(chosen, partitionIndex.Name);
     }
 
     /// <summary>

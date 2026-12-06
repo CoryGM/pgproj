@@ -53,6 +53,41 @@ public sealed class UnattachedEquivalentPartitionIndexEndToEndTests
     }
 
     [TestMethod]
+    public async Task TwoCrossingPairsOnOnePartitionArePublishedAsWritten()
+    {
+        // The regression suite's indexing case, as init scaffolds it: each parent index has an equivalent index on idxpart1 attached to nothing. The project used to be
+        // refused with a dependency cycle.
+        const string Schema = """
+            CREATE TABLE public.idxpart (a integer, b integer, c text) PARTITION BY RANGE (a);
+            CREATE TABLE public.idxpart1 PARTITION OF public.idxpart FOR VALUES FROM (0) TO (1000);
+            CREATE INDEX idxpart_a_b_idx ON public.idxpart (a, b);
+            CREATE UNIQUE INDEX idxpart_a_idx9 ON public.idxpart (a);
+            CREATE INDEX idxpart1_2_a_b ON public.idxpart1 (a, b);
+            CREATE UNIQUE INDEX idxpart1_a_idx14 ON public.idxpart1 (a);
+
+            """;
+        await WithProjectAsync("g422e", async (connectionString, projectFile, projectDirectory) =>
+        {
+            WriteSchema(projectDirectory, Schema);
+
+            await PublishAsync(projectFile, connectionString);
+
+            foreach (var parent in new[] { "idxpart_a_b_idx", "idxpart_a_idx9" })
+            {
+                Assert.AreEqual("true", await ScalarTextAsync(connectionString, ValidityQuery(parent)), $"{parent} is valid");
+            }
+
+            Assert.AreEqual(string.Empty, await ScalarTextAsync(connectionString, ParentQuery("idxpart1_2_a_b")), "idxpart1_2_a_b is attached to nothing");
+            Assert.AreEqual(string.Empty, await ScalarTextAsync(connectionString, ParentQuery("idxpart1_a_idx14")), "idxpart1_a_idx14 is attached to nothing");
+            Assert.AreEqual("idxpart_a_b_idx,idxpart_a_idx9", await ScalarTextAsync(connectionString,
+                "SELECT string_agg(i.inhparent::regclass::text, ',' ORDER BY i.inhparent::regclass::text) FROM pg_index x JOIN pg_inherits i ON i.inhrelid = x.indexrelid WHERE x.indrelid = 'public.idxpart1'::regclass"),
+                "idxpart1 has an index of each parent's own");
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+            await AssertRepublishKeepsAsync(projectFile, connectionString, "idxpart_a_b_idx", "idxpart_a_idx9", "idxpart1_2_a_b", "idxpart1_a_idx14");
+        });
+    }
+
+    [TestMethod]
     public async Task ALiveEquivalentIndexIsBuiltAgainAroundANewParentIndex()
     {
         await WithProjectAsync("g422b", async (connectionString, projectFile, projectDirectory) =>

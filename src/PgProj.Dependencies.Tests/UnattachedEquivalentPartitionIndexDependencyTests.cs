@@ -41,21 +41,52 @@ public sealed class UnattachedEquivalentPartitionIndexDependencyTests
     }
 
     [TestMethod]
-    public void AnIndexOfAPartitionThatIsNotEquivalentIsStillCreatedFirst()
+    public void AnIndexOfAPartitionThatIsNotEquivalentIsStillCreatedFirstWhenTheCloneCouldTakeItsName()
     {
         var order = Order("""
             CREATE TABLE public.p (a integer, b integer) PARTITION BY LIST (a);
             CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES IN (1);
             CREATE INDEX p_b ON public.p (b);
             CREATE INDEX p1_b_idx ON public.p1 (b) WHERE a > 0;
-            CREATE UNIQUE INDEX p1_b_key ON public.p1 (b);
-            CREATE INDEX p1_b_hash ON public.p1 USING hash (b);
+            CREATE UNIQUE INDEX p1_b_idx1 ON public.p1 (b);
+            CREATE INDEX p1_b_idx2 ON public.p1 USING hash (b);
             """);
 
-        foreach (var index in new[] { "public.p1_b_idx", "public.p1_b_key", "public.p1_b_hash" })
+        foreach (var index in new[] { "public.p1_b_idx", "public.p1_b_idx1", "public.p1_b_idx2" })
         {
             Assert.IsLessThan(order.IndexOf("public.p_b"), order.IndexOf(index), $"{index}: {string.Join(",", order)}");
         }
+    }
+
+    [TestMethod]
+    public void AnIndexOfAPartitionWhoseNameTheCloneCannotTakeIsNotWaitedFor()
+    {
+        var graph = new DependencyAnalyzer().Analyze(Build("""
+            CREATE TABLE public.p (a integer, b integer) PARTITION BY LIST (a);
+            CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES IN (1);
+            CREATE INDEX p_b ON public.p (b);
+            CREATE UNIQUE INDEX p1_b_key ON public.p1 (b);
+            """));
+
+        Assert.DoesNotContain("public.p1_b_key", graph.GetDependencies("public.p_b").Select(static node => node.NodeId).ToList());
+    }
+
+    [TestMethod]
+    public void TwoCrossingPairsOnOnePartitionDoNotWaitOnEachOther()
+    {
+        // The regression suite's indexing case: each parent index has an equivalent index on idxpart1 attached to nothing, so each of those waits for its parent (G-422);
+        // neither parent may then wait for the other's, whose name its clone cannot take, or the four make a cycle.
+        var order = Order("""
+            CREATE TABLE public.idxpart (a integer, b integer, c text) PARTITION BY RANGE (a);
+            CREATE TABLE public.idxpart1 PARTITION OF public.idxpart FOR VALUES FROM (0) TO (1000);
+            CREATE INDEX idxpart_a_b_idx ON public.idxpart (a, b);
+            CREATE UNIQUE INDEX idxpart_a_idx9 ON public.idxpart (a);
+            CREATE INDEX idxpart1_2_a_b ON public.idxpart1 (a, b);
+            CREATE UNIQUE INDEX idxpart1_a_idx14 ON public.idxpart1 (a);
+            """);
+
+        Assert.IsLessThan(order.IndexOf("public.idxpart1_2_a_b"), order.IndexOf("public.idxpart_a_b_idx"), string.Join(",", order));
+        Assert.IsLessThan(order.IndexOf("public.idxpart1_a_idx14"), order.IndexOf("public.idxpart_a_idx9"), string.Join(",", order));
     }
 
     [TestMethod]
