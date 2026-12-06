@@ -18,6 +18,7 @@ public sealed class RoutineGrantWithoutArgumentsEndToEndTests
         CREATE FUNCTION public.hook(event jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT event $$;
         REVOKE EXECUTE ON FUNCTION public.hook FROM PUBLIC;
         CREATE PROCEDURE public.tidy(a integer) LANGUAGE sql AS $$ SELECT 1 $$;
+        CREATE FUNCTION public.tidy(a text) RETURNS text LANGUAGE sql AS $$ SELECT a $$;
         GRANT EXECUTE ON PROCEDURE tidy TO {role};
 
         """;
@@ -47,7 +48,9 @@ public sealed class RoutineGrantWithoutArgumentsEndToEndTests
             var hook = await ScalarTextAsync(connectionString, Acl("public.hook(jsonb)"));
             StringAssert.Contains(hook, $"{role}=X/");
             Assert.DoesNotContain(",=X/", "," + hook, "PUBLIC's EXECUTE was revoked");
+            // A function and a procedure of one name are not ambiguous to ON PROCEDURE, as PostgreSQL narrows by kind first (G-427's correction).
             StringAssert.Contains(await ScalarTextAsync(connectionString, Acl("public.tidy(integer)")), $"{role}=X/");
+            Assert.DoesNotContain(role, await ScalarTextAsync(connectionString, Acl("public.tidy(text)")));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             var again = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");

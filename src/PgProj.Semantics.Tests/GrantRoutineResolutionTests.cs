@@ -79,16 +79,18 @@ public sealed class GrantRoutineResolutionTests
     }
 
     [TestMethod]
-    public void AFunctionAndAProcedureOfThatNameAreAnError()
+    public void AFunctionAndAProcedureOfThatNameAreEachFoundByTheKindNamed()
     {
+        // PostgreSQL narrows by the kind named first (checked on 18): ON FUNCTION h is the function, ON PROCEDURE h the procedure; only ON ROUTINE h is not unique.
         var model = Build("""
-            create function public.f(a integer) returns integer language sql as $$ select a $$;
-            create procedure public.f(a text) language sql as $$ select 1 $$;
-            grant execute on function public.f to r;
+            create function public.h(a text) returns text language sql as $$ select a $$;
+            create procedure public.h(a integer) language sql as $$ select 1 $$;
+            grant execute on function public.h to r;
+            grant execute on procedure public.h to s;
             """);
 
-        Assert.IsEmpty(model.Grants);
-        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error && diagnostic.Message.Contains("is not unique", StringComparison.Ordinal)), Messages(model));
+        CollectionAssert.AreEqual(new[] { "function:public.h(text)->r", "procedure:public.h(int4)->s" }, Describe(model));
+        Assert.IsFalse(model.Diagnostics.Any(static diagnostic => diagnostic.Severity >= SemanticDiagnosticSeverity.Warning), Messages(model));
     }
 
     [TestMethod]
@@ -100,7 +102,16 @@ public sealed class GrantRoutineResolutionTests
             """);
 
         Assert.IsEmpty(model.Grants);
-        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error && diagnostic.Message.Contains("is a procedure, not a function", StringComparison.Ordinal)), Messages(model));
+        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error && diagnostic.Message.Contains("could not find a function named \"public.p\"", StringComparison.Ordinal)), Messages(model));
+    }
+
+    [TestMethod]
+    public void OnProcedureNamingAFunctionIsAnError()
+    {
+        var model = Build(Hook + "grant execute on procedure public.hook to r;");
+
+        Assert.IsEmpty(model.Grants);
+        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error && diagnostic.Message.Contains("could not find a procedure named \"public.hook\"", StringComparison.Ordinal)), Messages(model));
     }
 
     [TestMethod]

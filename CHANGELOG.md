@@ -64,8 +64,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   ON FUNCTION app.hook TO r` when `app.hook` is the schema's only routine of that name, as Supabase's examples write it, but pgproj took it to mean
   `app.hook()`, the routine with no arguments. `build` said nothing, and `publish` granted on a function that does not exist and failed (`42883`), or
   planned a `REVOKE ... FROM PUBLIC` of a privilege the function never had. Such a name now means the schema's one function (aggregate) or procedure of that
-  name, wherever the project declares it. As in PostgreSQL, `build` refuses the statement when the name is not unique, or when `ON FUNCTION` names a
-  procedure; a routine the project does not declare is a warning, asking for its argument types. See
+  kind and name, wherever the project declares it: `ON FUNCTION` looks among functions and aggregates, `ON PROCEDURE` among procedures. As in PostgreSQL,
+  `build` refuses the statement when two routines of that kind have the name, or when only one of the other kind has it; a routine the project does not
+  declare is a warning, asking for its argument types. See
   [privileges on functions and procedures](docs/notes/routine-privileges.md#naming-the-routine-without-its-argument-types).
 
 ## [0.4.0] - 2026-12-05
