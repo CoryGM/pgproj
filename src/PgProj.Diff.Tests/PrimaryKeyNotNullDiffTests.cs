@@ -72,6 +72,35 @@ public sealed class PrimaryKeyNotNullDiffTests
         Assert.IsTrue(result.ModifiedColumns.Any(static change => change.NodeId == "public.t.id"));
     }
 
+    [TestMethod]
+    public void APrimaryKeyColumnWrittenNullDoesNotDiffAgainstDeployedForm()
+    {
+        // G-425: the deployed column is NOT NULL; before, diff reported Nullable False -> True and publish planned a DROP NOT NULL PostgreSQL refuses.
+        var project = BuildModel("create table public.t (a integer, b integer null, primary key (a, b));");
+        var live = BuildModel("""
+            create table public.t (a integer not null, b integer not null);
+            alter table public.t add constraint t_pkey primary key (a, b);
+            """);
+
+        AssertNoColumnChanges(new DiffEngine().Execute(live, project));
+        AssertNoColumnChanges(new DiffEngine().Execute(project, project));
+    }
+
+    [TestMethod]
+    public void AColumnWrittenNullOutsideThePrimaryKeyStillDiffsAgainstNotNull()
+    {
+        var project = BuildModel("create table public.t (a integer, b integer null, primary key (a));");
+        var live = BuildModel("""
+            create table public.t (a integer not null, b integer not null);
+            alter table public.t add constraint t_pkey primary key (a);
+            """);
+
+        var result = new DiffEngine().Execute(live, project);
+
+        Assert.HasCount(1, result.ModifiedColumns);
+        Assert.AreEqual("public.t.b", result.ModifiedColumns[0].NodeId);
+    }
+
     private static void AssertNoColumnChanges(DiffResult result)
     {
         Assert.IsEmpty(result.AddedColumns);

@@ -2,6 +2,8 @@
 
 `NOT NULL`: a column's `NOT NULL` is its nullability. `CONSTRAINT nn NOT NULL` on a column, and the table forms PostgreSQL 18 adds (`CONSTRAINT nn NOT NULL a` in `CREATE TABLE`, `ALTER TABLE ... ADD CONSTRAINT nn NOT NULL a`), all make the column `NOT NULL` and give the constraint the name `nn`.
 
+A column in the table's primary key is `NOT NULL`, as PostgreSQL makes it, however the key is declared (on the column, as a table constraint, or by a later `ALTER TABLE ... ADD PRIMARY KEY`) and even when the column is written `NULL` (`b integer NULL` beside `PRIMARY KEY (a, b)`, which PostgreSQL accepts). So `diff` reports no change for it, and `publish` never plans a `DROP NOT NULL` PostgreSQL would refuse.
+
 **The name and the comment (PostgreSQL 18).** From 18 on, the server stores a column's `NOT NULL` as a constraint, named `<table>_<column>_not_null` unless it was named. pgproj deploys the name as written (`a int CONSTRAINT nn NOT NULL`; an older server accepts the name and forgets it), reads it back, scaffolds it with `init` when it is not the default, and compares it:
 
 - Only a name the project **states** is compared, and only against a name the database **has**. A `NOT NULL` with no name in the project is not compared, whatever the database calls it, and on a server before 18, which has no name, nothing is compared. A project that never names a `NOT NULL` is as before.

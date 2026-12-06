@@ -54,6 +54,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `CLUSTER` or replica identity mark); otherwise `init` writes it with its `ALTER INDEX ... ATTACH PARTITION`, and `diff` compares it. See
   [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
 
+- **A column written `NULL` in a primary key no longer makes every publish after the first fail:** PostgreSQL accepts `l integer NULL` beside a
+  table-level `PRIMARY KEY (s, l)` (or a later `ALTER TABLE ... ADD PRIMARY KEY`) and makes the column `NOT NULL` all the same, as listmonk's schema
+  does, but pgproj kept it nullable. The first `publish` worked; after that `diff` reported the column changed every time, and every `publish` planned
+  `ALTER COLUMN ... DROP NOT NULL`, which PostgreSQL refuses for a key column, so nothing could be published again. A column in the primary key is now
+  `NOT NULL`, written `NULL` or not. See [`NOT NULL`](docs/notes/not-null.md).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing
