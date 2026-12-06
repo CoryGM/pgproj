@@ -25,6 +25,21 @@ sources=(
 "synapse|$(gh_raw element-hq/synapse 98735bc6db96a67542e52278f74f38b1480e329a synapse/storage/schema/main/full_schemas/72/full.sql.postgres)|93ee08d4584d15a23b0cc08e903dfed50818f559e4a66642a756cc204fbb8d37"
 "synapse54|$(gh_raw element-hq/synapse v1.30.0 synapse/storage/databases/main/schema/full_schemas/54/full.sql.postgres)|cadfbe06c6cddbbeb6753fa12f554881a880ca410d39997ca9a4cade0b7f4171"
 "temporal|$(gh_raw temporalio/temporal 1872297dceb4f82309ef3ba0922c688212417e34 schema/postgresql/v12/temporal/schema.sql)|1b0d5e8f40a26fce3e355802ebffc9fe917b121b7af095784135bb5eb8873fa6"
+# Small hand-written schemas (added 2026-12-06): an application's own SQL, not a pg_dump file.
+"starter|$(gh_raw graphile/starter 5f377879c06cf26b36946d23a31d885abc82dfc6 @app/db/migrations/committed/000001.sql)|9fcd0f4d588fa23277969d8cd68e7c4edfa313d6d57ba6d508d49ddd98f837da"
+"sbslack|$(gh_raw supabase/supabase 9140cc71a49e5d90fd83ce740655bb5c661ec2ff examples/slack-clone/nextjs-slack-clone/full-schema.sql)|61708544d7eb0abc68e5abb75ca25d34b1da52f45934ad86f4cb6c5bb3ad4a23"
+"sbtodo|$(gh_raw supabase/supabase 9140cc71a49e5d90fd83ce740655bb5c661ec2ff examples/todo-list/nextjs-todo-list/supabase/migrations/20230712094349_init.sql)|9845b3a3b5d7afb18681244dc5a662d31bdcb23f2f66ff802978f0fc5d0b0c6b"
+"listmonk|$(gh_raw knadh/listmonk 185b0a6fd2a939bb8590900f16f2e3aa7b2e0e48 schema.sql)|215cfaf6b657da9a3620a3cffb0dd0cae23b7519d2c63e1fc51e7628c65d8cc2"
+"guacamole|$(gh_raw apache/guacamole-client ea4a4b50d8447b0973d9643ec7a8fb09744d2e48 extensions/guacamole-auth-jdbc/modules/guacamole-auth-jdbc-postgresql/schema/001-create-schema.sql)|eb76aa7ff5da08bb6e4ec48af01c1368dda93134f570a926e1fc820c086ab62f"
+"pdns|$(gh_raw PowerDNS/pdns b018089af8f7fdd9b3cfbaa8ec5026ba597f93b1 modules/gpgsqlbackend/schema.pgsql.sql)|7d518cc69e3fe0bc9337ff83d98b33e033d9ac73b8f12deae7616b936cb7ed64"
+"ttrss|$(gh_raw tt-rss/tt-rss 26d6e7710029be8c71f250e53aadfd68b8f01488 sql/pgsql/schema.sql)|16c5b4cba38e3523adb1e194f9e433e1b82d61b5acc694450f1d2dc4c653251d"
+"quartz|$(gh_raw quartz-scheduler/quartz 741ccc3cff96a32e4ab07d69624eaaa534624245 quartz/src/main/resources/org/quartz/impl/jdbcjobstore/tables_postgres.sql)|60d22e05e00203702f18f835916c75270aeb6828e7051bb81dd87ebd7bf6a943"
+"springbatch|$(gh_raw spring-projects/spring-batch ad544a2afd9553e4a8659ee86a152451cd607bb5 spring-batch-core/src/main/resources/org/springframework/batch/core/schema-postgresql.sql)|f2ac75cae966e4eb1cd97ee6b11f130495b7109153754a7983befb87614d6e38"
+)
+# Schemas kept in several files, each joined in the order given with a blank line after each: name | repository | commit | directory | files | sha256.
+joined=(
+"forum|graphile/examples|67d34c4d22b72544fa134eb714610adb0ed73d3d|db|100_jobs 200_schemas 300_utils 400_users 700_forum|0e8763ecc290b34aad4371140ec787df5fad93437eb76688e28f76573c6632cc"
+"sbpartitions|supabase/supabase|9140cc71a49e5d90fd83ce740655bb5c661ec2ff|examples/enterprise-patterns/partitions/supabase/migrations|20000101003625_sales 20000101003626_customers 20000101003627_products|acf57b9bb7fb6a6f7d5a59d4ca294185892ab183f4eecce2a45ffcc04a33b1cb"
 )
 # MusicBrainz has no single file: its admin/sql files, joined in this order with a blank line after each.
 mb_commit=7224306c92bbc23dfd2ee2cbc78977a9f91fafee
@@ -44,6 +59,14 @@ for row in "${sources[@]}"; do
   selected "$name" || continue
   if [ -s "$data/$name.sql" ] && [ "$(sha256sum "$data/$name.sql" | cut -d' ' -f1)" = "$sha" ]; then echo "ok $name.sql (already there)"; continue; fi
   curl -sfL -m 120 -o "$data/$name.sql" "$url" && check "$data/$name.sql" "$sha"
+done
+for row in "${joined[@]}"; do
+  IFS='|' read -r name repo commit dir files sha <<<"$row"
+  selected "$name" || continue
+  if [ -s "$data/$name.sql" ] && [ "$(sha256sum "$data/$name.sql" | cut -d' ' -f1)" = "$sha" ]; then echo "ok $name.sql (already there)"; continue; fi
+  : > "$data/$name.sql"
+  for f in $files; do curl -sfL -m 120 "$(gh_raw "$repo" "$commit" "$dir/$f.sql")" >> "$data/$name.sql"; echo >> "$data/$name.sql"; done
+  check "$data/$name.sql" "$sha"
 done
 if selected musicbrainz; then
   if [ -s "$data/musicbrainz.sql" ] && [ "$(sha256sum "$data/musicbrainz.sql" | cut -d' ' -f1)" = "$mb_sha" ]; then echo "ok musicbrainz.sql (already there)"; else
@@ -83,6 +106,33 @@ if s is not None:
     body = ''.join(l for l in s.splitlines(True) if l.strip() not in ('BEGIN;', 'COMMIT;'))
     body = body.replace('SET search_path = musicbrainz, public;', 'SET search_path = public;').replace('COLLATE musicbrainz.musicbrainz', 'COLLATE public.musicbrainz')
     wr('musicbrainz2.sql', pre + body, '94655927b304b1de31aa031128b0598e30213c6d2fd3a9cc07c2bdfc339e19ce')
+# Graphile Starter: graphile-migrate fills in the roles (:DATABASE_OWNER, :DATABASE_VISITOR), which runall.sh creates on the server as starter_owner and
+# starter_visitor, and its afterReset.sql creates the extensions before the migration.
+s = rd('starter.sql')
+if s is not None:
+    pre = ('CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public;\nCREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;\n'
+           'CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;\n')
+    wr('starter2.sql', pre + s.replace(':DATABASE_OWNER', 'starter_owner').replace(':DATABASE_VISITOR', 'starter_visitor'), '3ead2193a72aab4e0c3131c88f397ff740af9bc8fe06ed7bab33bdc8af9d9d36')
+# The Supabase examples use Supabase's auth schema and the extensions schema, which a Supabase project has before them: a stub of what they use.
+auth = ("CREATE SCHEMA auth;\nCREATE TABLE auth.users (id uuid PRIMARY KEY, email text);\n"
+        "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;\n"
+        "CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $$;\n"
+        "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;\n"
+        'CREATE SCHEMA extensions;\nCREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;\n')
+# The slack example's last policy lacks its semicolon (`using (true)` then the next `create`), which PostgreSQL refuses as pgproj does: it is put back, so the
+# rest of the file is tested too. runall.sh creates the roles they grant to (authenticated, anon, supabase_auth_admin).
+for name, sha, fix in (('sbslack', 'a5a4ae5e1de6166f8aead9d9f0f6abf9ddffecd68ca8c510fcb2b5b89416a6d6', ('using (true)\n\n\n/**', 'using (true);\n\n\n/**')),
+                       ('sbtodo', '3a6e375c4f64b35b3683f0a5ff2837c9f5565a65b002840d35e9705601f19e85', None)):
+    s = rd(name + '.sql')
+    if s is not None:
+        if fix is not None:
+            assert fix[0] in s, name + ': the line to repair was not found'
+            s = s.replace(fix[0], fix[1])
+        wr(name + '2.sql', auth + s, sha)
+# The PostGraphile forum example's tables use citext, which its setup creates before these files.
+s = rd('forum.sql')
+if s is not None:
+    wr('forum2.sql', 'CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;\n' + s, 'e7ddcbf59ac6235daee309c24faccc39d5381c92f070bec76a69e334e1da9682')
 # Supabase: the vault extension is not in the pgvector image.
 s = rd('supabase.sql')
 if s is not None:

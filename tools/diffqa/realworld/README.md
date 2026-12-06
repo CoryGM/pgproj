@@ -13,14 +13,28 @@ extension's view, a pgvector operator class, a schema too big for the server's l
 | `supabase`, `plausible`, `gitlab` | Large production schemas (GitLab's is 2,700 files and 4,000 indexes once scaffolded) | `supabase/postgres`, `plausible/analytics`, `gitlabhq/gitlabhq` |
 | `musicbrainz` | The MusicBrainz database, 730 objects | `metabrainz/musicbrainz-server` `admin/sql`, eight files joined (see `fetch.sh`) |
 | `osm` | The OpenStreetMap website's Rails schema (it needs PostGIS, so it runs on that image) | `openstreetmap/openstreetmap-website` |
+| `starter`, `forum` | Hand-written application schemas in the PostGraphile style: policies, `SECURITY DEFINER` functions, triggers, roles and grants | `graphile/starter` (its first committed migration), `graphile/examples` (`db/100_jobs.sql` to `700_forum.sql`, joined) |
+| `sbslack`, `sbtodo`, `sbpartitions` | Supabase's example apps: policies, auth triggers, a publication, declarative partitions | `supabase/supabase` `examples/` |
+| `listmonk`, `guacamole`, `pdns`, `ttrss` | Small hand-written schemas that applications ship: enums, materialized views, partial indexes, triggers | `knadh/listmonk`, `apache/guacamole-client`, `PowerDNS/pdns`, `tt-rss/tt-rss` |
+| `quartz`, `springbatch` | The table scripts two Java libraries ship | `quartz-scheduler/quartz`, `spring-projects/spring-batch` |
 
 The files are other projects' work, under their own licences, so they are **not** in this repository. `fetch.sh` downloads them into `tools/diffqa/work/realworld/rw-data`
-(not tracked). Each source is pinned to a commit or tag and each file is checked against its SHA-256, so a later run tests the same bytes. Three files are made from the
+(not tracked). Each source is pinned to a commit or tag and each file is checked against its SHA-256, so a later run tests the same bytes. Seven files are made from the
 downloads and loaded in place of them, because the originals do not load into the test database:
 
 - `chinook_fixed.sql`: the script does `DROP/CREATE DATABASE chinook` and `\c chinook`, so it loads into a database of its own and leaves the test database empty.
 - `musicbrainz2.sql`: adds the `cube` and `earthdistance` extensions and the collation its installer creates outside SQL, and drops its `BEGIN`/`COMMIT` and schema names.
 - `supabase2.sql`: without the `supabase_vault` extension, which the pgvector image lacks.
+- `starter2.sql`: the roles graphile-migrate fills in (`:DATABASE_OWNER`, `:DATABASE_VISITOR`) named `starter_owner` and `starter_visitor`, and the extensions its
+  `afterReset.sql` creates first.
+- `forum2.sql`: the `citext` extension, which the example's setup creates before its files.
+- `sbslack2.sql`, `sbtodo2.sql`: a stub of what they use of a Supabase project (the `auth` schema's `users` table and `uid()`, `role()`, `jwt()`, and `uuid-ossp`
+  in the `extensions` schema) before the example's own SQL. The slack example's last policy lacks its semicolon, which PostgreSQL refuses as pgproj does; it is
+  put back, so the rest of the file is tested.
+
+`runall.sh` creates the roles the Graphile schemas and the Supabase examples grant to (`starter_owner`, `starter_visitor`, `graphiledemo`, `graphiledemo_visitor`,
+`authenticated`, `anon`, `supabase_auth_admin`) on the server first, as their installers would. `ttrss` reports one load error that is not one: a `NOTICE` that
+names its table `ttrss_error_log`.
 
 ## Running it
 
