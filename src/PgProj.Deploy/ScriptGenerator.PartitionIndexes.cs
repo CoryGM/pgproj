@@ -17,11 +17,16 @@ public sealed partial class ScriptGenerator
 {
     /// <summary>
     /// Refuses moving a live attached index to another parent (Q7), which PostgreSQL cannot do: it has no <c>DETACH</c> for an index. The change is taken out of
-    /// <paramref name="modifiedByNodeId"/>.
+    /// <paramref name="modifiedByNodeId"/>. One a whole parent's <c>CREATE INDEX</c> attached to that parent's rival (G-423) is moved by building the parent it is attached to
+    /// again instead (a reason in <paramref name="supportReasons"/>): the parent is created <c>ON ONLY</c> this time, and the index, dropped with it, is created again under
+    /// the parent the project gives it.
     /// </summary>
     private static void RefuseReattachedPartitionIndexes(
-        List<SqlOperation> operations, Dictionary<string, ModifiedChange> modifiedByNodeId, IReadOnlyDictionary<string, RemovedChange> removedByNodeId, DependencyGraph graph)
+        List<SqlOperation> operations, Dictionary<string, ModifiedChange> modifiedByNodeId, IReadOnlyDictionary<string, RemovedChange> removedByNodeId, DependencyGraph graph,
+        Dictionary<string, string> supportReasons)
     {
+        var targetIndexes = TargetIndexes(graph);
+        var targetTables = TargetTables(graph);
         // An old parent this publish drops (removed, rebuilt by its own change, or with its table; or one it is attached to in turn) takes the index with it, which is
         // then created again under its new parent (review finding 4).
         var modifiedByOldKey = modifiedByNodeId.Values.Where(static change => change.OldNode is IndexDefinition)
@@ -40,6 +45,18 @@ public sealed partial class ScriptGenerator
                 && !SqlIdentifiers.NameComparer.Equals(oldParent, newParent)
                 && !IsDropped(oldParent, 0))
             {
+                if (targetIndexes.TryGetValue(oldParent, out var oldParentTarget) && targetIndexes.TryGetValue(newParent, out var newParentTarget)
+                    && graph.ReplacedIndexes.TryGetValue(oldParent, out var oldParentLive)
+                    && RivalPartitionIndexes.IsCreatedOnOnly(oldParentTarget, targetTables, targetIndexes.Values)
+                    && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(oldParentTarget.SchemaName, oldParentTarget.TableName ?? string.Empty), DatabaseModel.CreateKey(newParentTarget.SchemaName, newParentTarget.TableName ?? string.Empty))
+                    && PartitionIndexEquivalence.AreEquivalent(oldParentTarget, newParentTarget))
+                {
+                    supportReasons.TryAdd(oldParent, $"{DatabaseModel.ShownKey(oldIndex.Key)} is attached to it in the database, and the project attaches it to {DatabaseModel.ShownKey(newParent)}, which is equivalent to it: "
+                        + "PostgreSQL cannot detach a partition's index, so the index is created again with it, and both are created ON ONLY their tables with their partitions' indexes attached by name");
+                    modifiedByNodeId.TryAdd(oldParent, new ModifiedChange { NodeId = oldParent, NodeKind = ChangeNodeKind.Index, OldNode = oldParentLive, NewNode = oldParentTarget, Details = [] });
+                    continue;
+                }
+
                 modifiedByNodeId.Remove(modified.NodeId);
                 operations.Add(new BlockedOperation
                 {
@@ -297,21 +314,28 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static List<SqlOperation> AttachPartitionIndexCreates(List<SqlOperation> operations, DependencyGraph graph)
     {
-        if (!operations.Any(static operation => operation is CreateOperation { Node: IndexDefinition { AttachedTo: not null } } or AlterOperation { Change.NewNode: IndexDefinition { AttachedTo: not null } }))
+        var newIndexes = TargetIndexes(graph);
+        var newTables = TargetTables(graph);
+        var createdIndexes = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<IndexDefinition>()
+            .GroupBy(static index => index.Key, SqlIdentifiers.NameComparer).ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
+
+        // A whole index with a rival on its partitioned table is created ON ONLY it and adopts nothing (G-423): its partitions' indexes are attached to it by name.
+        var createdOnOnly = createdIndexes.Values.Where(index => RivalPartitionIndexes.IsCreatedOnOnly(index, newTables, newIndexes.Values))
+            .Select(static index => index.Key).ToHashSet(SqlIdentifiers.NameComparer);
+        if (createdOnOnly.Count == 0
+            && !operations.Any(static operation => operation is CreateOperation { Node: IndexDefinition { AttachedTo: not null } } or AlterOperation { Change.NewNode: IndexDefinition { AttachedTo: not null } }))
         {
             return operations;
         }
 
-        var newIndexes = TargetIndexes(graph);
-        var createdIndexes = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<IndexDefinition>()
-            .GroupBy(static index => index.Key, SqlIdentifiers.NameComparer).ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
+        bool Adopts(IndexDefinition parent) => !parent.IsOnly && !createdOnOnly.Contains(parent.Key);
         var createdTables = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<TableDefinition>().Select(static table => table.Key).ToHashSet(SqlIdentifiers.NameComparer);
         var cloned = new Dictionary<string, IndexDefinition>(SqlIdentifiers.NameComparer);
         var result = new List<SqlOperation>(operations.Count);
         foreach (var operation in operations)
         {
             if (operation is AlterOperation { Change: { OldNode: IndexDefinition { AttachedTo: null }, NewNode: IndexDefinition { AttachedTo: { } adoptingKey } } change } alter
-                && createdIndexes.TryGetValue(adoptingKey, out var adopting) && !adopting.IsOnly
+                && createdIndexes.TryGetValue(adoptingKey, out var adopting) && Adopts(adopting)
                 && change.Details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.AttachedTo)))
             {
                 var details = change.Details.Where(static detail => detail.PropertyName != nameof(IndexDefinition.AttachedTo)).ToList();
@@ -323,23 +347,28 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            if (operation is not CreateOperation { Node: IndexDefinition { AttachedTo: { } parentKey } index } create || !newIndexes.TryGetValue(parentKey, out var parent))
+            if (operation is not CreateOperation { Node: IndexDefinition index } create)
             {
                 result.Add(operation);
                 continue;
             }
 
-            var tableKey = DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
-            var existingParent = !createdIndexes.ContainsKey(parentKey) && graph.ReplacedIndexes.TryGetValue(parentKey, out var liveParent) ? liveParent : cloned.GetValueOrDefault(parentKey);
-            if (createdTables.Contains(tableKey) && existingParent is not null)
+            if (index.AttachedTo is { } parentKey && newIndexes.TryGetValue(parentKey, out var parent))
             {
-                cloned[index.Key] = index;
-                result.Add(create with { CloneOf = existingParent });
-                continue;
+                var tableKey = DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
+                var existingParent = !createdIndexes.ContainsKey(parentKey) && graph.ReplacedIndexes.TryGetValue(parentKey, out var liveParent) ? liveParent : cloned.GetValueOrDefault(parentKey);
+                if (createdTables.Contains(tableKey) && existingParent is not null)
+                {
+                    cloned[index.Key] = index;
+                    result.Add(create with { CloneOf = existingParent });
+                    continue;
+                }
+
+                var adopted = createdIndexes.TryGetValue(parentKey, out var createdParent) && Adopts(createdParent);
+                create = adopted ? create : create with { AttachParent = parent };
             }
 
-            var adopted = createdIndexes.TryGetValue(parentKey, out var createdParent) && !createdParent.IsOnly;
-            result.Add(adopted ? create : create with { AttachParent = parent });
+            result.Add(createdOnOnly.Contains(index.Key) ? create with { PartitionSites = PartitionSites(index, newTables, newIndexes) } : create);
         }
 
         return result;
@@ -352,6 +381,32 @@ public sealed partial class ScriptGenerator
             : index.KeyElements.All(static element => element.Name is not null)
                 ? index.KeyElements.Select(static element => new IndexKeyElementNode(element.Name, null, null, null, [], false, null)).ToList()
                 : null;
+
+    /// <summary>
+    /// The partitions of <paramref name="index"/>'s table that get an index of it other than one the project declares attached to it (G-423): each partition without such
+    /// an index, and, under one that is itself partitioned, every partition of it at any depth (the index PostgreSQL names there is none of the project's, so nothing the
+    /// project declares is attached to it).
+    /// </summary>
+    private static List<PartitionIndexSite> PartitionSites(IndexDefinition index, IReadOnlyDictionary<string, TableDefinition> tables, IReadOnlyDictionary<string, IndexDefinition> indexes)
+    {
+        var declaredOn = indexes.Values.Where(child => SqlIdentifiers.NameComparer.Equals(child.AttachedTo, index.Key))
+            .Select(static child => DatabaseModel.CreateKey(child.SchemaName, child.TableName ?? string.Empty))
+            .ToHashSet(SqlIdentifiers.NameComparer);
+        var seen = new HashSet<string>(SqlIdentifiers.NameComparer);
+        List<PartitionIndexSite> Sites(string tableKey, bool skipDeclared)
+            => RivalPartitionIndexes.PartitionsOf(tableKey, tables)
+                .Where(partition => seen.Add(partition.Key) && !(skipDeclared && declaredOn.Contains(partition.Key)))
+                .Select(partition => new PartitionIndexSite(partition.SchemaName, partition.Name, partition.PartitionStrategy is not null,
+                    partition.PartitionStrategy is null ? [] : Sites(partition.Key, skipDeclared: false)))
+                .ToList();
+        return Sites(DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty), skipDeclared: true);
+    }
+
+    private static Dictionary<string, TableDefinition> TargetTables(DependencyGraph graph)
+        => graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && node.SemanticNode is TableDefinition)
+            .Select(static node => (TableDefinition)node.SemanticNode)
+            .GroupBy(static table => table.Key, SqlIdentifiers.NameComparer)
+            .ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
 
     private static Dictionary<string, IndexDefinition> TargetIndexes(DependencyGraph graph)
         => graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && node.SemanticNode is IndexDefinition)

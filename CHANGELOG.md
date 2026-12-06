@@ -38,6 +38,15 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   concurrently after the commit), and the script says why. See
   [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
 
+- **`publish` attaches a partition's indexes to the right parent when two of the table's indexes differ only in key order:** with two indexes on a
+  partitioned table that are the same but for `ASC`/`DESC` (or `NULLS FIRST`/`LAST`), each with an index of its own on a partition attached to it,
+  `publish` created the partition's indexes first and let each parent's `CREATE INDEX` take one over. PostgreSQL does not compare key order when it
+  does, so it could take the other's: the database then differed from the project, and `diff` reported the indexes and their tables as changed every
+  time. Such indexes are now created `ON ONLY` the table, each partition's index is attached to its parent by name, and a partition without one of the
+  project's gets an index PostgreSQL names, attached to it. A tree the database already has attached the wrong way is built again (both parent indexes
+  dropped and created so), where `publish` refused it before; the script says why. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing

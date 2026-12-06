@@ -259,7 +259,7 @@ public sealed partial class ScriptGenerator
 
         // Partition indexes attached to a parent index (G-414): a move to another parent refused, a parent made valid in place, and what PostgreSQL drops with a parent
         // or a table left out of the drops (it refuses DROP INDEX of an attached one) and created again when the project keeps it.
-        RefuseReattachedPartitionIndexes(operations, modifiedByNodeId, removedByNodeId, graph);
+        RefuseReattachedPartitionIndexes(operations, modifiedByNodeId, removedByNodeId, graph, supportReasons);
         var revalidations = ValidatePartitionedIndexesInPlace(graph, modifiedByNodeId, removedByNodeId);
         CascadePartitionIndexDrops(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, cascadedFunctions, supportReasons, Recreates);
         // A live partition's index the project keeps attached to nothing, which a whole parent index created here would adopt, is built again after it (G-422).

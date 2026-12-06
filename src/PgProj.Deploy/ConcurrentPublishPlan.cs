@@ -122,7 +122,8 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
         // The whole indexes on a partitioned table created in the transaction as written (not made ON ONLY): PostgreSQL's CREATE INDEX on one adopts an equivalent index
         // a partition has that is attached to nothing (G-422).
-        var wholeParentsInTransaction = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<IndexDefinition>()
+        // One created ON ONLY for having a rival (G-423) adopts nothing either.
+        var wholeParentsInTransaction = operations.OfType<CreateOperation>().Where(static create => create.PartitionSites is null).Select(static create => create.Node).OfType<IndexDefinition>()
             .Where(index => index is { CopiedByLike: null, IsOnly: false } && !onlyParents.ContainsKey(index.Key)
                 && (liveTables.TryGetValue(TableId(index.SchemaName, index.TableName), out var table) ? table.PartitionStrategy is not null
                     : newTables.Any(newTable => TableId(newTable.SchemaName, newTable.Name) == TableId(index.SchemaName, index.TableName) && newTable.PartitionStrategy is not null)))
@@ -194,7 +195,8 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                             break;
                         }
 
-                        replaced[create] = create with { OnlyParent = true };
+                        // Its partition steps build what a parent with a rival (G-423) would give its partitions in the transaction.
+                        replaced[create] = create with { OnlyParent = true, PartitionSites = null };
                         indexSteps.AddRange(InElement(partitionSteps.AfterCommit, create.SchemaElementOf));
                         transactionalTail.AddRange(partitionSteps.InTransaction.Select(operation => create.SchemaElementOf is null ? operation : operation with { SchemaElementOf = create.SchemaElementOf }));
                         break;

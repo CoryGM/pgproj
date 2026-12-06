@@ -872,7 +872,8 @@ public sealed class DependencyAnalyzer
     {
         // A partition's index attached to an index ON ONLY the parent (G-414) is attached once both exist; one attached to a whole parent is made first, for the parent's
         // CREATE INDEX to adopt it, which the parent's own dependencies below order.
-        if (index.AttachedTo is { } attachedTo && model.Indexes.TryGetValue(attachedTo, out var parentIndex) && parentIndex.IsOnly)
+        // A whole index with a rival on its table is created ON ONLY too (G-423).
+        if (index.AttachedTo is { } attachedTo && model.Indexes.TryGetValue(attachedTo, out var parentIndex) && (parentIndex.IsOnly || IsCreatedOnOnly(model, parentIndex)))
         {
             dependencyIds.Add(parentIndex.Key);
         }
@@ -916,8 +917,9 @@ public sealed class DependencyAnalyzer
         }
 
         // An index ON ONLY the partitioned table (G-412) is made on the parent alone only if its partitions exist first: a partition created after it gets a clone of it.
-        // It makes no clone, so no partition's index can collide with one: it need not wait for them, and the indexes attached to it wait for it instead (G-414).
-        if (index.IsOnly)
+        // It makes no clone, so no partition's index can collide with one: it need not wait for them, and the indexes attached to it wait for it instead (G-414). A whole
+        // index with a rival (G-423) is created so too, and PostgreSQL names the indexes it is given on the partitions without one of the project's.
+        if (index.IsOnly || IsCreatedOnOnly(model, index))
         {
             foreach (var descendant in descendants)
             {
@@ -942,6 +944,13 @@ public sealed class DependencyAnalyzer
             }
         }
     }
+
+    /// <summary>
+    /// True for a whole index on a partitioned table that has a rival there (G-423, <see cref="RivalPartitionIndexes"/>): publish creates it <c>ON ONLY</c> the table and
+    /// attaches its partitions' indexes by name, so it adopts nothing.
+    /// </summary>
+    private static bool IsCreatedOnOnly(DatabaseModel model, IndexDefinition index)
+        => RivalPartitionIndexes.IsCreatedOnOnly(index, model.Tables, model.Indexes.Values);
 
     /// <summary>The key elements PostgreSQL names a clone of <paramref name="index"/> from: those it was declared with, or its columns; null for an expression read without its tree.</summary>
     private static IReadOnlyList<PgProj.Parser.IndexKeyElementNode>? CloneKeyElements(IndexDefinition index)
@@ -991,6 +1000,7 @@ public sealed class DependencyAnalyzer
 
         return model.Indexes.Values
             .Where(other => !other.IsOnly
+                && !IsCreatedOnOnly(model, other)
                 && !string.Equals(other.Key, index.Key, StringComparison.Ordinal)
                 && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
                 && ancestors.Contains(otherTableKey)

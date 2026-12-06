@@ -42,6 +42,14 @@ public sealed record class CreateOperation : SqlOperation
     public IndexDefinition? AttachParent { get; init; }
 
     /// <summary>
+    /// For a whole index on a partitioned table that has a rival there (G-423, <see cref="RivalPartitionIndexes"/>): the partitions that get an index of it other than one the
+    /// project declares. The index is created <c>ON ONLY</c> the table, so it adopts nothing; each of these partitions is given an index PostgreSQL names, as it names a clone
+    /// (<c>ON ONLY</c> a partition that is itself partitioned, with its own partitions given theirs), attached to it. The indexes the project declares are attached by their own
+    /// operations. Null for every other index.
+    /// </summary>
+    public IReadOnlyList<PartitionIndexSite>? PartitionSites { get; init; }
+
+    /// <summary>
     /// For a partition's index on a partition this script creates while its parent index already exists (G-414): the parent index. PostgreSQL makes the index itself,
     /// as a clone of the parent's, so it is not created: the clone, found in the catalog by the index it is attached to and its table (PostgreSQL clones every parent
     /// index, in an order the script cannot know, so its name is not guessed), is renamed to the project's name, and given the storage parameters, comment, and flags
@@ -69,7 +77,7 @@ public sealed record class CreateOperation : SqlOperation
                 + string.Concat(CommentSqlHelper.GeneratePartitionTriggerStates(trigger.Name, trigger.PartitionStates).Select(static statement => "\n" + statement)),
             TypeDefinition type => GenerateCreateType(type),
             IndexDefinition index when CloneOf is not null => GenerateRenameClone(index, CloneOf),
-            IndexDefinition index => GenerateCreateIndex(index, OnlyParent, AttachParent) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity),
+            IndexDefinition index => GenerateCreateIndex(index, OnlyParent || PartitionSites is not null, AttachParent, PartitionSites) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity),
             ConstraintDefinition constraint => GenerateCreateConstraint(constraint) + IndexFlagStatements(constraint.SchemaName, constraint.TableName, constraint.Name, constraint.IsClustered, constraint.IsReplicaIdentity),
             SequenceDefinition sequence => GenerateCreateSequence(sequence),
             PolicyDefinition policy => GenerateCreatePolicy(policy),
@@ -1369,9 +1377,14 @@ public sealed record class CreateOperation : SqlOperation
             + (isReplicaIdentity ? "\n" + CommentSqlHelper.GenerateReplicaIdentityUsingIndex(schemaName, table, indexName) : string.Empty);
     }
 
-    private static string GenerateCreateIndex(IndexDefinition index, bool onlyParent, IndexDefinition? attachParent)
+    private static string GenerateCreateIndex(IndexDefinition index, bool onlyParent, IndexDefinition? attachParent, IReadOnlyList<PartitionIndexSite>? partitionSites)
     {
         var indexSql = CreateIndexStatement(index, onlyParent: onlyParent);
+        if (partitionSites is { Count: > 0 })
+        {
+            indexSql += "\n" + GeneratePartitionSiteIndexes(index, partitionSites);
+        }
+
         if (attachParent is not null)
         {
             indexSql += "\n" + CommentSqlHelper.GenerateAttachPartitionIndex(attachParent.SchemaName, attachParent.Name, index.SchemaName, index.Name);
@@ -1379,6 +1392,45 @@ public sealed record class CreateOperation : SqlOperation
 
         var indexComment = CommentSqlHelper.GenerateIndexComment(index.SchemaName, index.Name, index.Comment);
         return indexComment is null ? indexSql : $"{indexSql}\n{indexComment}";
+    }
+
+    /// <summary>
+    /// The indexes of <paramref name="index"/>, created <c>ON ONLY</c> its table (G-423), on the partitions in <paramref name="sites"/>: on each, the same index created without a
+    /// name, so PostgreSQL names it as it names a clone, then found by being the index the partition did not have before, and attached. A partition that is itself
+    /// partitioned gets its index <c>ON ONLY</c> it, with its own partitions given theirs first, so each is valid when attached. One <c>DO</c> block, since the names are
+    /// PostgreSQL's; each statement is run with <c>EXECUTE</c>, so nothing in the index's text is read as a PL/pgSQL variable.
+    /// </summary>
+    private static string GeneratePartitionSiteIndexes(IndexDefinition index, IReadOnlyList<PartitionIndexSite> sites)
+    {
+        var body = new System.Text.StringBuilder();
+        var variables = 0;
+
+        // The index made on site, attached to the index the expression parent names; returns nothing, writes into body.
+        void Emit(PartitionIndexSite site, string parent)
+        {
+            var variable = $"made{++variables}";
+            var table = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(site.SchemaName, site.TableName));
+            var partitionIndex = index with { SchemaName = site.SchemaName, TableName = site.TableName, IsNameGenerated = true, IsOnly = false };
+            var create = CreateIndexStatement(partitionIndex, onlyParent: site.IsPartitioned).TrimEnd(';');
+            body.Append("    known := ARRAY(SELECT indexrelid FROM pg_catalog.pg_index WHERE indrelid = ").Append(table).Append("::regclass);\n")
+                .Append("    EXECUTE ").Append(CommentSqlHelper.QuoteLiteral(create)).Append(";\n")
+                .Append("    SELECT indexrelid::regclass INTO STRICT ").Append(variable).Append(" FROM pg_catalog.pg_index WHERE indrelid = ").Append(table)
+                .Append("::regclass AND indexrelid <> ALL (known);\n");
+            foreach (var partition in site.Partitions)
+            {
+                Emit(partition, variable);
+            }
+
+            body.Append("    EXECUTE format('ALTER INDEX %s ATTACH PARTITION %s', ").Append(parent).Append(", ").Append(variable).Append(");\n");
+        }
+
+        foreach (var site in sites)
+        {
+            Emit(site, CommentSqlHelper.QuoteLiteral(FormatQualifiedName(index.SchemaName, index.Name)) + "::regclass");
+        }
+
+        var declarations = string.Concat(Enumerable.Range(1, variables).Select(static number => $"    made{number} regclass;\n"));
+        return "DO $pgproj$\nDECLARE\n    known oid[];\n" + declarations + "BEGIN\n" + body + "END\n$pgproj$;";
     }
 
     /// <summary>

@@ -90,6 +90,14 @@ deployed as written, whatever its name:
 - A partial attach (some partition has no index attached) is deployed as written too, and the parent's index stays invalid; `build` and `publish` warn,
   naming the partitions left without an index. Before G-414 such an index was created whole instead.
 - A partition's index attached to a parent created whole (without `ONLY`) is created first, and the parent's `CREATE INDEX` adopts it.
+- Two whole indexes on one partitioned table that PostgreSQL finds equivalent (the same but for key order, `ASC`/`DESC` or `NULLS FIRST`/`LAST`, which
+  PostgreSQL does not compare when it adopts or attaches an index; or the same index twice) are created `ON ONLY` the table instead, so neither can
+  adopt the other's partition index: each partition's index the project declares is attached to its parent by name, and each partition without one gets
+  an index created without a name, which PostgreSQL names as it names a clone, attached to the parent (`ON ONLY` a sub-partitioned partition, with its
+  own partitions given theirs). The script does this in a `DO` block, since the names are PostgreSQL's. A tree the database has attached the wrong way
+  (as `publish` before G-423 could leave it) is built again: both parents are dropped, with their partitions' indexes, and created so; the script says
+  why. Under `--concurrently`, such an index on a table the database has is built partition by partition after the commit, as any new index on a
+  partitioned table is. Tables with a foreign partition are left as before (a foreign table takes no index, so an index `ON ONLY` the table could not be made valid).
 - A partition's index equivalent to a whole parent index and attached to nothing (an extra index on a leaf, or one `ON ONLY` a sub-partitioned
   partition) is left apart, as written: it is created after the parent's index. Created first, PostgreSQL's `CREATE INDEX` on the parent would adopt
   it as the parent's index on that partition, leaving the parent invalid and the partitions below without an index. One the database has is dropped
@@ -104,7 +112,7 @@ deployed as written, whatever its name:
 - A live index the project names otherwise, under the same parent and on the same partition, is renamed in place (`ALTER INDEX ... RENAME`). A live
   index the project attaches is attached in place (or, when the publish creates its parent whole, adopted by it). One the database has attached to
   another parent that the publish keeps is refused: PostgreSQL cannot detach a partition's index. When that parent is dropped or rebuilt, the index goes
-  with it and is created again under its new parent. One the project writes on its own, where the database has it attached, is no change.
+  with it and is created again under its new parent; when the two parents are equivalent (above), the parent it is attached to is rebuilt so. One the project writes on its own, where the database has it attached, is no change.
 - A live attached index is never dropped on its own (PostgreSQL refuses it): it goes with its parent or its partition, and one the project keeps is
   created again after a parent dropped above. One the project changes so that it must be built again takes its parent with it.
 - A partition the publish creates under an existing parent index gets its index from PostgreSQL, a clone of each parent index; the one the project
