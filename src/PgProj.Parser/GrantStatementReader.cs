@@ -265,6 +265,13 @@ internal static class GrantStatementReader
                 return null;
             }
 
+            // `ON FUNCTION f` (no parentheses) says args_unspecified: the schema's one routine of that name, which the semantic model finds once every file
+            // is declared (G-426); `f()` has an empty list.
+            if (routine.TryGetProperty("args_unspecified", out var unspecified) && unspecified.ValueKind == JsonValueKind.True)
+            {
+                return new GrantTarget(parts.Schema, parts.Name, ArgumentTypes: null);
+            }
+
             var argumentTypes = new List<string>();
             if (routine.TryGetProperty("objargs", out var arguments) && arguments.ValueKind == JsonValueKind.Array)
             {

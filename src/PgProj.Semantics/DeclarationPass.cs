@@ -46,6 +46,7 @@ internal sealed class DeclarationPass
 
         var trees = syntaxTrees as IReadOnlyList<SqlSyntaxTree> ?? syntaxTrees.ToArray();
         var eventTriggerStates = CollectEventTriggerStates(trees);
+        var unresolvedRoutineGrants = new List<(SqlSyntaxTree Tree, GrantNode Node)>();
 
         foreach (var syntaxTree in trees)
         {
@@ -68,7 +69,7 @@ internal sealed class DeclarationPass
             DeclareForeignData(syntaxTree, model);
             DeclareIndexes(syntaxTree, model);
             DeclareTypes(syntaxTree, model);
-            DeclareGrants(syntaxTree, model, excludeGrants, excludeRoleMemberships);
+            DeclareGrants(syntaxTree, model, excludeGrants, excludeRoleMemberships, unresolvedRoutineGrants);
             DeclareSequences(syntaxTree, model);
         }
 
@@ -82,6 +83,9 @@ internal sealed class DeclarationPass
 
         // After every file is declared, so a `COMMENT ON SCHEMA` may be in a different file from the schema's objects (G-160).
         SchemaCommentDeclarations.Declare(trees, model);
+
+        // After every file is declared, so a grant on a routine written without its argument list may be in a different file from the routine (G-426).
+        DeclareRoutineGrants(unresolvedRoutineGrants, model, excludeGrants, excludeRoleMemberships);
 
         // After every file is declared, so an `ALTER ... OWNER TO` may be in a different file from the object it names (G-146).
         if (!excludeOwners)
@@ -782,7 +786,12 @@ internal sealed class DeclarationPass
         }
     }
 
-    private static void DeclareGrants(SqlSyntaxTree tree, DatabaseModel model, bool excludeGrants, bool excludeRoleMemberships)
+    private static void DeclareGrants(
+        SqlSyntaxTree tree,
+        DatabaseModel model,
+        bool excludeGrants,
+        bool excludeRoleMemberships,
+        List<(SqlSyntaxTree Tree, GrantNode Node)> unresolvedRoutineGrants)
     {
         var grants = GetMutableDefinitions(model.Grants, nameof(DatabaseModel.Grants));
         var diagnostics = GetMutableDiagnostics(model.Diagnostics);
@@ -791,7 +800,37 @@ internal sealed class DeclarationPass
         // is never a grant (G-60). Saying the same grant twice is legal SQL and means the same thing, so it is not a duplicate.
         foreach (var node in tree.Grants)
         {
+            if (!excludeGrants && GrantRoutineResolution.NeedsResolution(node))
+            {
+                unresolvedRoutineGrants.Add((tree, node));
+                continue;
+            }
+
             foreach (var grant in GrantDeclarations.Declare(node, diagnostics, excludeGrants, excludeRoleMemberships, Place(tree, node)))
+            {
+                grants.TryAdd(grant.Key, grant);
+            }
+        }
+    }
+
+    /// <summary>The grants that name a routine without its argument list, once every routine is declared (G-426): resolved, then declared as any other.</summary>
+    private static void DeclareRoutineGrants(
+        IReadOnlyList<(SqlSyntaxTree Tree, GrantNode Node)> unresolved,
+        DatabaseModel model,
+        bool excludeGrants,
+        bool excludeRoleMemberships)
+    {
+        var grants = GetMutableDefinitions(model.Grants, nameof(DatabaseModel.Grants));
+        var diagnostics = GetMutableDiagnostics(model.Diagnostics);
+        foreach (var (tree, node) in unresolved)
+        {
+            var location = Place(tree, node);
+            if (GrantRoutineResolution.Resolve(node, model, diagnostics, location) is not { } resolved)
+            {
+                continue;
+            }
+
+            foreach (var grant in GrantDeclarations.Declare(resolved, diagnostics, excludeGrants, excludeRoleMemberships, location))
             {
                 grants.TryAdd(grant.Key, grant);
             }

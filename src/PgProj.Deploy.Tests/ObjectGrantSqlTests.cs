@@ -27,6 +27,7 @@ public sealed class ObjectGrantSqlTests
     [DataRow("GRANT USAGE ON SEQUENCE s.q TO r;", "GRANT USAGE ON SEQUENCE \"s\".\"q\" TO \"r\";")]
     [DataRow("GRANT ALL ON SEQUENCE s.q TO r;", "GRANT ALL PRIVILEGES ON SEQUENCE \"s\".\"q\" TO \"r\";")]
     [DataRow("GRANT EXECUTE ON FUNCTION s.f(integer, text[]) TO r;", "GRANT ALL PRIVILEGES ON FUNCTION \"s\".\"f\"(pg_catalog.int4, text[]) TO \"r\";")]
+    [DataRow("GRANT EXECUTE ON FUNCTION s.f TO r;", "GRANT ALL PRIVILEGES ON FUNCTION \"s\".\"f\"(pg_catalog.int4, text[]) TO \"r\";")] // G-426: was s.f()
     [DataRow("GRANT reader TO alice;", "GRANT \"reader\" TO \"alice\";")]
     [DataRow("GRANT reader TO alice WITH ADMIN OPTION;", "GRANT \"reader\" TO \"alice\" WITH ADMIN OPTION;")]
     [DataRow("ALTER DEFAULT PRIVILEGES FOR ROLE o IN SCHEMA s GRANT SELECT ON TABLES TO r;", "ALTER DEFAULT PRIVILEGES FOR ROLE \"o\" IN SCHEMA \"s\" GRANT SELECT ON TABLES TO \"r\";")]

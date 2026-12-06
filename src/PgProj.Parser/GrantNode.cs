@@ -19,7 +19,8 @@ public enum GrantForm
 /// <summary>
 /// An object a privilege statement names. <see cref="ArgumentTypes"/> is null for anything that is not a function or
 /// procedure, and the declared argument types (as pg_query resolved them, for example <c>pg_catalog.int4</c>, with
-/// <c>[]</c> for an array) for one, so an overload can be told from its siblings.
+/// <c>[]</c> for an array) for one, so an overload can be told from its siblings. For a function or procedure written without an argument
+/// list (<c>ON FUNCTION f</c>, which PostgreSQL resolves to the schema's one routine of that name) it is null too, and the semantic model resolves it (G-426).
 /// </summary>
 public sealed record GrantTarget(string? SchemaName, string Name, IReadOnlyList<string>? ArgumentTypes = null)
 {

@@ -18,6 +18,16 @@ the few `REVOKE`s pgproj reads; every other one is a warning and ignored, becaus
 
 This matters most for a `SECURITY DEFINER` routine, which runs with its owner's privileges whoever calls it.
 
+## Naming the routine without its argument types
+
+As in PostgreSQL, a `GRANT` or `REVOKE` may name a routine without an argument list when it is the only routine of that name in its schema:
+`GRANT EXECUTE ON FUNCTION app.close_books TO accounting` is the same grant as `... ON FUNCTION app.close_books() ...`, and for a function with arguments the
+same as writing them. The routine may be in any of the project's files. As PostgreSQL does, pgproj refuses the statement (a `build` error) when the name is
+not unique in the schema (functions, aggregates, and procedures share one namespace, so a function and a procedure of the same name count), or when `ON
+FUNCTION` names a procedure (or `ON PROCEDURE` a function). A name the project does not declare, such as a routine an extension makes, is a warning and the
+statement is ignored: write its argument types. `f()`, with empty parentheses, is always the routine with no arguments. Before pgproj 0.5.0 a routine named
+without an argument list was taken to be the one with no arguments, so `publish` failed (`function ... does not exist`) for one that has arguments.
+
 ## What `publish` does
 
 - **A routine the project creates** is created, then its `REVOKE` and grants are applied after it.

@@ -29,6 +29,7 @@ public sealed class ObjectGrantDiffTests
     [DataRow("GRANT ALL ON s.a TO r;", "GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON s.a TO r;")]
     [DataRow("GRANT SELECT ON TABLE s.a TO r;", "GRANT SELECT ON s.a TO r;")]
     [DataRow("GRANT EXECUTE ON FUNCTION s.f(integer) TO r;", "GRANT EXECUTE ON FUNCTION s.f(int4) TO r;")]
+    [DataRow("GRANT EXECUTE ON FUNCTION s.f TO r;", "GRANT EXECUTE ON FUNCTION s.f(integer) TO r;")] // G-426: the one s.f
     [DataRow("GRANT USAGE, SELECT, UPDATE ON SEQUENCE s.q TO r;", "GRANT ALL ON SEQUENCE s.q TO r;")]
     public void TheSameGrantsWrittenDifferentlyProduceNoChange(string one, string other)
     {
@@ -102,6 +103,7 @@ public sealed class ObjectGrantDiffTests
     [DataRow("GRANT SELECT ON s.a TO r;", "GRANT SELECT ON ALL TABLES IN SCHEMA s TO r;", DisplayName = "one table versus all tables")]
     [DataRow("GRANT USAGE ON SEQUENCE s.q TO r;", "GRANT SELECT ON SEQUENCE s.q TO r;", DisplayName = "sequence privilege")]
     [DataRow("GRANT EXECUTE ON FUNCTION s.f(integer) TO r;", "GRANT EXECUTE ON FUNCTION s.f(integer) TO other;", DisplayName = "function grantee")]
+    [DataRow("GRANT EXECUTE ON FUNCTION s.f TO r;", "GRANT EXECUTE ON FUNCTION s.f(integer) TO other;", DisplayName = "function without an argument list, grantee")]
     [DataRow("ALTER DEFAULT PRIVILEGES FOR ROLE a IN SCHEMA s GRANT SELECT ON TABLES TO r;", "ALTER DEFAULT PRIVILEGES FOR ROLE b IN SCHEMA s GRANT SELECT ON TABLES TO r;", DisplayName = "default privileges for role")]
     [DataRow("ALTER DEFAULT PRIVILEGES IN SCHEMA s GRANT USAGE ON TYPES TO r;", "ALTER DEFAULT PRIVILEGES IN SCHEMA s GRANT USAGE ON TYPES TO other;", DisplayName = "default types")]
     public void GenuinelyDifferentGrantsAreStillReported(string project, string live)

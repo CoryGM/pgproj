@@ -94,6 +94,16 @@ public sealed class GrantParsingTests
     }
 
     [TestMethod]
+    public void FunctionWrittenWithoutAnArgumentListHasNullArgumentTypes()
+    {
+        // G-426: `ON FUNCTION f` names the schema's one routine of that name, which the semantic model resolves; it is not f().
+        var target = Single("GRANT EXECUTE ON FUNCTION public.f TO r;").Targets.Single();
+
+        Assert.AreEqual("f", target.Name);
+        Assert.IsNull(target.ArgumentTypes);
+    }
+
+    [TestMethod]
     public void SequenceGrantIsRead()
     {
         var grant = Single("GRANT USAGE ON SEQUENCE public.s TO r;");
