@@ -84,6 +84,9 @@ internal sealed class DeclarationPass
         // After every file is declared, so a `COMMENT ON SCHEMA` may be in a different file from the schema's objects (G-160).
         SchemaCommentDeclarations.Declare(trees, model);
 
+        // After every file is declared, so a `COMMENT ON FUNCTION|PROCEDURE` may be in a different file from the routine, before it or after (G-427).
+        RoutineCommentDeclarations.Apply(trees, model);
+
         // After every file is declared, so a grant on a routine written without its argument list may be in a different file from the routine (G-426).
         DeclareRoutineGrants(unresolvedRoutineGrants, model, excludeGrants, excludeRoleMemberships);
 
@@ -198,13 +201,6 @@ internal sealed class DeclarationPass
         {
             AddDefinition(functions, MapFunction(functionNode) with { Location = Place(tree, functionNode) }, diagnostics);
         }
-
-        ApplyRoutineComments(
-            tree,
-            functions,
-            "Function",
-            static definition => definition.Signature?.RenderArgumentTypeSignature(),
-            static (definition, comment) => definition with { Comment = comment });
     }
 
     private static void DeclareProcedures(SqlSyntaxTree tree, DatabaseModel model)
@@ -216,13 +212,6 @@ internal sealed class DeclarationPass
         {
             AddDefinition(procedures, MapProcedure(procedureNode) with { Location = Place(tree, procedureNode) }, diagnostics);
         }
-
-        ApplyRoutineComments(
-            tree,
-            procedures,
-            "Procedure",
-            static definition => definition.Signature?.RenderArgumentTypeSignature(),
-            static (definition, comment) => definition with { Comment = comment });
     }
 
     private static void DeclareTriggers(SqlSyntaxTree tree, DatabaseModel model)
@@ -903,50 +892,6 @@ internal sealed class DeclarationPass
         }
     }
 
-    /// <summary>
-    /// Applies <c>COMMENT ON FUNCTION/PROCEDURE ...</c> text onto declared routines. Routine
-    /// identity requires overload-aware matching (G-29): first try the overload-qualified key
-    /// built from the comment's captured argument-type signature, then fall back to matching by
-    /// schema/name alone when the signature is absent or does not match any declared overload
-    /// exactly, mirroring the bare-reference fallback used elsewhere for routines.
-    /// </summary>
-    private static void ApplyRoutineComments<TDefinition>(
-        SqlSyntaxTree tree,
-        IDictionary<string, TDefinition> definitions,
-        string objectKind,
-        Func<TDefinition, string?> getArgumentTypeSignature,
-        Func<TDefinition, string?, TDefinition> withComment)
-        where TDefinition : ISemanticNode
-    {
-        foreach (var commentNode in tree.ObjectComments.Where(node => node.ObjectKind == objectKind))
-        {
-            var routineName = commentNode.TableName ?? string.Empty;
-
-            if (commentNode.ArgumentTypeSignature is not null)
-            {
-                var key = DatabaseModel.CreateRoutineKey(commentNode.SchemaName, routineName, commentNode.ArgumentTypeSignature);
-                if (definitions.TryGetValue(key, out var exactMatch))
-                {
-                    definitions[key] = withComment(exactMatch, commentNode.CommentText);
-                    continue;
-                }
-            }
-
-            var match = definitions.Values.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, routineName, StringComparison.Ordinal)
-                && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal))
-                && (commentNode.ArgumentTypeSignature is null || string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(getArgumentTypeSignature(candidate) ?? string.Empty), DatabaseModel.CanonicalArgumentTypeSignature(commentNode.ArgumentTypeSignature), StringComparison.OrdinalIgnoreCase)));
-
-            match ??= definitions.Values.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, routineName, StringComparison.Ordinal)
-                && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal)));
-
-            if (match is not null)
-            {
-                definitions[match.Key] = withComment(match, commentNode.CommentText);
-            }
-        }
-    }
 
     private static TypeDefinition CreateTypeDefinition(string? schemaName, string name, string typeKind)
         => new(

@@ -184,6 +184,9 @@ public sealed partial class PgQueryParser
                 return new ObjectCommentNode(routineKind, routineSchema, routineName, ColumnName: null, commentText)
                 {
                     ArgumentTypeSignature = argumentTypeSignature,
+                    ArgumentsUnspecified = TryGetDirectProperty(objectElement, "ObjectWithArgs", out var routine)
+                        && routine.TryGetProperty("args_unspecified", out var unspecified)
+                        && unspecified.ValueKind == JsonValueKind.True,
                 };
             }
 

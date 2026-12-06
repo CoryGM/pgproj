@@ -17,9 +17,15 @@ public sealed record ObjectCommentNode(
     /// For <c>ObjectKind == "Function"</c> or <c>"Procedure"</c>, the comma-joined raw
     /// argument-type signature captured from the <c>COMMENT ON FUNCTION/PROCEDURE name(types)</c>
     /// argument list, in the same format produced by <see cref="RoutineSignature.RenderArgumentTypeSignature"/>.
-    /// Null for non-routine object kinds or when no argument list was present.
+    /// Null for non-routine object kinds, and for an empty or missing argument list (<see cref="ArgumentsUnspecified"/> tells them apart).
     /// </summary>
     public string? ArgumentTypeSignature { get; init; }
+
+    /// <summary>
+    /// For a routine, true when the statement wrote no argument list (<c>COMMENT ON FUNCTION f</c>), which PostgreSQL resolves to the schema's one routine of
+    /// that kind and name; false for <c>f()</c>, the routine with no arguments (G-427).
+    /// </summary>
+    public bool ArgumentsUnspecified { get; init; }
 
     /// <summary>
     /// For <c>ObjectKind == "Constraint"</c>, <c>"Trigger"</c>, or <c>"Policy"</c> (<c>COMMENT ON CONSTRAINT|TRIGGER|POLICY name ON table</c>), the name of the constraint, trigger, or policy;

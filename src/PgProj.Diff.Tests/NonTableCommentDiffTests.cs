@@ -70,5 +70,30 @@ public sealed class NonTableCommentDiffTests
         StringAssert.Contains(diff.Modified.Single().NodeId, "text");
     }
 
+    [TestMethod]
+    public void ACommentWrittenWithoutArgumentsIsTheSameAsOneWithThem()
+    {
+        // G-427: the one public.g, as PostgreSQL resolves it; in both directions.
+        const string g = "CREATE FUNCTION public.g(x integer) RETURNS integer LANGUAGE sql AS $$ SELECT x $$;";
+        var unwritten = Build(g + " COMMENT ON FUNCTION public.g IS 'the g';");
+        var written = Build(g + " COMMENT ON FUNCTION public.g(integer) IS 'the g';");
+
+        Assert.IsEmpty(new DiffEngine().Diff(written, unwritten).Modified);
+        Assert.IsEmpty(new DiffEngine().Diff(unwritten, written).Modified);
+    }
+
+    [TestMethod]
+    public void ACommentNamingAnOverloadNoFunctionHasIsNotTheCommentOfAnother()
+    {
+        // G-427: before, COMMENT ON FUNCTION public.g(text) fell back to g(integer), so diff saw no change against a database where g(integer) has the comment.
+        const string g = "CREATE FUNCTION public.g(x integer) RETURNS integer LANGUAGE sql AS $$ SELECT x $$;";
+        var live = Build(g + " COMMENT ON FUNCTION public.g(integer) IS 'the g';");
+        var project = Build(g + " COMMENT ON FUNCTION public.g(text) IS 'the g';");
+
+        var diff = new DiffEngine().Diff(live, project);
+        Assert.HasCount(1, diff.Modified);
+        StringAssert.Contains(diff.Modified.Single().NodeId, "public.g(int4)");
+    }
+
     private static DatabaseModel Build(string sql) => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
 }

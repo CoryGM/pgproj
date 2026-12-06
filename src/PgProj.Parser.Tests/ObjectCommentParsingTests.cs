@@ -151,6 +151,19 @@ public sealed class ObjectCommentParsingTests
     }
 
     [TestMethod]
+    [DataRow("COMMENT ON FUNCTION public.f IS 'x';", true)]
+    [DataRow("COMMENT ON FUNCTION public.f() IS 'x';", false)]
+    [DataRow("COMMENT ON PROCEDURE public.f IS 'x';", true)]
+    [DataRow("COMMENT ON FUNCTION public.f(integer) IS 'x';", false)]
+    public void ARoutineCommentSaysWhetherItWroteAnArgumentList(string sql, bool unspecified)
+    {
+        // G-427: `f` is the schema's one routine of that kind and name, `f()` the one with no arguments; both have no signature text.
+        var comment = new PgQueryParser().Parse(sql).Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(unspecified, comment.ArgumentsUnspecified);
+    }
+
+    [TestMethod]
     public void CommentOnDomainIsReadAsACommentOnTheType()
     {
         var tree = new PgQueryParser().Parse("COMMENT ON DOMAIN app.amount IS 'An amount.';");

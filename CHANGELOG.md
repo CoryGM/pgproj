@@ -69,6 +69,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   declare is a warning, asking for its argument types. See
   [privileges on functions and procedures](docs/notes/routine-privileges.md#naming-the-routine-without-its-argument-types).
 
+- **`COMMENT ON FUNCTION` and `COMMENT ON PROCEDURE` go on the routine PostgreSQL picks:** a comment named a routine loosely: written without an argument
+  list when two functions have the name, with argument types no function has, or with empty parentheses (`app.g()`), it went on another routine of that
+  name, where PostgreSQL refuses each of them; a comment in a file read before its routine's was lost; and one naming a routine the project does not declare
+  was dropped without a word. Now the comment is on the routine with the types written (`f()` is the one with no arguments), or, without an argument list,
+  the schema's one routine of that kind and name, wherever it is declared. As in PostgreSQL, `build` refuses a name that is not unique, or one that only a
+  routine of the other kind has; a routine the project does not declare is a warning. See
+  [comments](docs/notes/storage-partitioning-and-comments.md#comments).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing
