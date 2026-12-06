@@ -1876,7 +1876,14 @@ public sealed partial class LiveDatabaseModelLoader
                    (not ind.indisvalid and tbl.relkind = 'p'
                        and not exists (select 1 from pg_catalog.pg_inherits part where part.inhparent = tbl.oid
                                        and not exists (select 1 from pg_catalog.pg_inherits child inner join pg_catalog.pg_index child_ind on child_ind.indexrelid = child.inhrelid
-                                                       where child.inhparent = idx.oid and child_ind.indrelid = part.inhrelid))) as is_left_invalid
+                                                       where child.inhparent = idx.oid and child_ind.indrelid = part.inhrelid))) as is_left_invalid,
+                   -- Whether it has something a clone of its parent's would not (G-424): storage parameters other than the parent's (PostgreSQL gives a clone the parent's),
+                   -- a comment, or a CLUSTER or replica identity mark. Such an index is the partition's own, whatever its name.
+                   (parent_idx.oid is not null
+                       and ((select pg_catalog.array_agg(o order by o) from pg_catalog.unnest(idx.reloptions) o)
+                                is distinct from (select pg_catalog.array_agg(o order by o) from pg_catalog.unnest(parent_idx.reloptions) o)
+                            or pg_catalog.obj_description(idx.oid, 'pg_class') is not null
+                            or ind.indisclustered or ind.indisreplident)) as differs_from_clone
             from pg_catalog.pg_index ind
             inner join pg_catalog.pg_class idx on idx.oid = ind.indexrelid
             inner join pg_catalog.pg_class tbl on tbl.oid = ind.indrelid
@@ -1917,6 +1924,7 @@ public sealed partial class LiveDatabaseModelLoader
                 ParentName = reader.IsDBNull(12) || reader.IsDBNull(13) ? null : reader.GetString(13),
                 IsGeneratedName = !reader.IsDBNull(14) && reader.GetBoolean(14),
                 IsLeftInvalid = reader.GetBoolean(15),
+                DiffersFromClone = !reader.IsDBNull(16) && reader.GetBoolean(16),
                 IsOnly = reader.GetBoolean(10),
             });
         }
@@ -3610,6 +3618,12 @@ internal sealed record LiveIndexSnapshot(string SchemaName, string TableName, st
 
     /// <summary>True for an attached index with the name PostgreSQL gives a clone of its parent's (G-237, G-414).</summary>
     public bool IsGeneratedName { get; init; }
+
+    /// <summary>
+    /// True for an attached index with something a clone of its parent's would not have (G-424): storage parameters other than the parent's, a comment, or a
+    /// <c>CLUSTER</c> or replica identity mark. It is the partition's own index, so <c>init</c> writes it even under the name PostgreSQL gives a clone.
+    /// </summary>
+    public bool DiffersFromClone { get; init; }
 
     /// <summary>
     /// True for an index on a partitioned table that PostgreSQL keeps invalid although every partition has an index attached to it (G-414, Q11): the model reads it as

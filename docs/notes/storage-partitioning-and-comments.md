@@ -120,7 +120,9 @@ deployed as written, whatever its name:
 - A parent the database has left invalid with an index attached on every partition (its uncovered partition dropped or detached) is validated in place,
   by attaching one of them again (PostgreSQL 14 to 18 validate it so); one with a partition still uncovered is dropped and created again.
 - `init` writes a partition's index with its attach when nothing else would make it: one with a name of its own, every partition index of a parent left
-  invalid (written `ON ONLY`), and each index above such one in a chain. A whole parent's clones, with the names PostgreSQL gives them, are left to it.
+  invalid (written `ON ONLY`), and each index above such one in a chain. A whole parent's clones, with the names PostgreSQL gives them, are left to it,
+  unless one has something a clone would not: storage parameters other than the parent's, a comment, or a `CLUSTER` or replica identity mark. Such an
+  index is the partition's own and is written with its attach, so a publish of the scaffold keeps its settings (before G-424 they were lost).
 - A primary key or unique constraint of a partition attached to the parent's keeps its earlier handling ([`ALTER TABLE`](alter-table.md)).
 - On a table that is not partitioned (an inheritance parent too), `ONLY` changes nothing: the index is deployed with it, built as usual, and never reported.
 - `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it, and builds a

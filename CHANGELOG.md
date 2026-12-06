@@ -47,6 +47,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   dropped and created so), where `publish` refused it before; the script says why. See
   [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
 
+- **`init` keeps a partition index's own settings when it has the name PostgreSQL gives a clone:** a partition's index attached to the partitioned
+  table's index, under the name PostgreSQL gives the clone it would make there, was taken for that clone and left out of the scaffold, so its own
+  storage parameters (as in GitLab's `fastupdate=false` GIN indexes) or its comment were lost, and a publish of the scaffold made it without them. Such
+  an index is now taken for a clone only when it has nothing a clone would not (its storage parameters are the parent's, and it has no comment and no
+  `CLUSTER` or replica identity mark); otherwise `init` writes it with its `ALTER INDEX ... ATTACH PARTITION`, and `diff` compares it. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing

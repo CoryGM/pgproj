@@ -343,9 +343,10 @@ public sealed partial class LiveDatabaseModelLoader
             .ToArray();
 
     /// <summary>
-    /// The indexes <c>init</c> writes (G-414, Q4): every index but a partition's index attached to a whole parent's under the name PostgreSQL gives a clone, which the
-    /// parent's <c>CREATE INDEX</c> makes. One with a name of its own is written with its <c>ATTACH</c>, as are the attached indexes of a parent left invalid (written
-    /// <c>ON ONLY</c>), which nothing else would make, and every index an included one is attached to below it.
+    /// The indexes <c>init</c> writes (G-414, Q4): every index but a partition's index attached to a whole parent's under the name PostgreSQL gives a clone, and with
+    /// nothing a clone would not have (G-424), which the parent's <c>CREATE INDEX</c> makes. One with a name of its own, or with its own storage parameters, comment, or
+    /// flags, is written with its <c>ATTACH</c>, as are the attached indexes of a parent left invalid (written <c>ON ONLY</c>), which nothing else would make, and every
+    /// index an included one is attached to below it.
     /// </summary>
     internal static IReadOnlyList<LiveIndexSnapshot> ScaffoldedIndexes(IReadOnlyList<LiveIndexSnapshot> indexes)
     {
@@ -355,7 +356,7 @@ public sealed partial class LiveDatabaseModelLoader
         LiveIndexSnapshot? Parent(LiveIndexSnapshot index)
             => index.ParentName is { } parentName && byName.TryGetValue((index.ParentSchemaName ?? index.SchemaName, parentName), out var parent) ? parent : null;
 
-        var included = indexes.Where(index => index.ParentName is null || !index.IsGeneratedName || Parent(index) is not { } parent || parent.IsOnly || parent.IsLeftInvalid)
+        var included = indexes.Where(index => index.ParentName is null || !index.IsGeneratedName || index.DiffersFromClone || Parent(index) is not { } parent || parent.IsOnly || parent.IsLeftInvalid)
             .Select(static index => (index.SchemaName, index.IndexName))
             .ToHashSet();
 

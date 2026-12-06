@@ -63,6 +63,25 @@ public sealed class PartitionIndexLiveLoaderTests
     }
 
     [TestMethod]
+    public void InitWritesAnIndexWithACloneNameThatDiffersFromTheClone()
+    {
+        // G-424: under the name PostgreSQL gives a clone, but with storage parameters (or a comment, or a flag) a clone would not have: it is the partition's own.
+        var own = new LiveIndexSnapshot("public", "p1", "p1_a_idx", "CREATE INDEX p1_a_idx ON public.p1 USING btree (a) WITH (fillfactor='50')")
+        {
+            ParentSchemaName = "public",
+            ParentName = "p_a",
+            IsGeneratedName = true,
+            DiffersFromClone = true,
+        };
+        var files = LiveDatabaseModelLoader.BuildScaffoldFiles(Public, Tables, [], [Parent(isOnly: false), own, Child("p2", "p2_a_idx", true)], [], [], [], [], [], [], []);
+
+        var p1 = files.Single(static file => file.RelativePath == "Schema/public/Table/p1.sql").Content;
+        StringAssert.Contains(p1, "CREATE INDEX p1_a_idx ON public.p1 USING btree (a) WITH (fillfactor='50');");
+        StringAssert.Contains(p1, "ALTER INDEX public.p_a ATTACH PARTITION public.p1_a_idx;");
+        Assert.DoesNotContain("p2_a_idx", files.Single(static file => file.RelativePath == "Schema/public/Table/p2.sql").Content);
+    }
+
+    [TestMethod]
     public void InitWritesEveryIndexAttachedToAPartialParent()
     {
         // Defect 3: the generated-name partition indexes of a parent left ON ONLY were lost, so the scaffold made the parent with no partition index at all.
