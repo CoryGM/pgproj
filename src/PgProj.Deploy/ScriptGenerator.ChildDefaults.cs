@@ -1,0 +1,130 @@
+using PgProj.Dependencies;
+using PgProj.Diff;
+using PgProj.Parser;
+using PgProj.Semantics;
+
+namespace PgProj.Deploy;
+
+/// <summary>
+/// The defaults of partitions and inheritance children around a change to their parent's (G-432). PostgreSQL carries <c>ALTER TABLE parent ALTER COLUMN c SET DEFAULT</c>
+/// and <c>DROP DEFAULT</c> down to every child, also to one whose default is its own.
+/// </summary>
+public sealed partial class ScriptGenerator
+{
+    /// <summary>
+    /// The statements that give a child back the default it has in the database and the project, where an alter of a table above it changes that table's default to
+    /// another. The parent's statement is not written <c>ONLY</c>: a partition the project does not have (one a job creates) keeps taking its parent's default. A
+    /// child whose own default changes is altered after its parent anyway.
+    /// </summary>
+    private static List<SqlOperation> RestoreChildDefaults(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
+    {
+        var result = new List<SqlOperation>();
+        var children = new Dictionary<string, List<TableDefinition>>(SqlIdentifiers.NameComparer);
+        foreach (var table in graph.ReplacedTables.Values)
+        {
+            foreach (var parentKey in LiveParents(table))
+            {
+                if (!children.TryGetValue(parentKey, out var list))
+                {
+                    children[parentKey] = list = [];
+                }
+
+                list.Add(table);
+            }
+        }
+
+        if (children.Count == 0)
+        {
+            return result;
+        }
+
+        var restored = new HashSet<(string Table, string Column)>();
+        foreach (var modified in modifiedChanges.OrderBy(static change => change.NodeId, StringComparer.Ordinal))
+        {
+            if (modified is not { OldNode: TableDefinition oldParent, NewNode: TableDefinition newParent } || !children.ContainsKey(oldParent.Key))
+            {
+                continue;
+            }
+
+            var changed = newParent.Columns
+                .Select(column => (New: column, Old: LiveColumn(oldParent, column)))
+                .Where(static pair => pair.Old is not null && WritesDefault(pair.Old, pair.New))
+                .ToArray();
+            if (changed.Length == 0)
+            {
+                continue;
+            }
+
+            foreach (var oldChild in Descendants(oldParent.Key, children).OrderBy(static table => table.Key, StringComparer.Ordinal))
+            {
+                if (!graph.IsTargetNode(oldChild.Key) || !graph.Nodes.TryGetValue(oldChild.Key, out var node) || node.SemanticNode is not TableDefinition newChild)
+                {
+                    continue;
+                }
+
+                foreach (var (parentColumn, oldParentColumn) in changed)
+                {
+                    var newColumn = newChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, parentColumn.Name));
+                    var oldColumn = oldChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, oldParentColumn!.Name));
+                    if (newColumn is null || oldColumn is null || !HasPlainDefault(newColumn) || !HasPlainDefault(oldColumn)
+                        || SameDefault(parentColumn, newColumn) || !SameDefault(oldColumn, newColumn) || !restored.Add((newChild.Key, newColumn.Name)))
+                    {
+                        continue;
+                    }
+
+                    var action = string.IsNullOrWhiteSpace(newColumn.RawDefaultExpression) ? "DROP DEFAULT" : $"SET DEFAULT {newColumn.RawDefaultExpression}";
+                    result.Add(new PreservedStatementOperation
+                    {
+                        NodeId = newChild.Key,
+                        NodeKind = ChangeNodeKind.Table,
+                        Statement = $"ALTER TABLE ONLY {EnumSwapSql.Qualify(newChild.SchemaName, newChild.Name)} ALTER COLUMN {EnumSwapSql.Quote(newColumn.Name)} {action}",
+                        Reason = $"{DatabaseModel.ShownKey(newChild.Key)} keeps its own default for {newColumn.Name}: PostgreSQL gave it the new one of {DatabaseModel.ShownKey(newParent.Key)} above.",
+                    });
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static ColumnDefinition? LiveColumn(TableDefinition live, ColumnDefinition column)
+        => live.Columns.FirstOrDefault(old => SqlIdentifiers.NameComparer.Equals(old.Name, column.Name))
+            ?? (column.RenamedFrom is { } before ? live.Columns.FirstOrDefault(old => SqlIdentifiers.NameComparer.Equals(old.Name, before)) : null);
+
+    /// <summary>Whether <see cref="AlterOperation"/> writes a default for the column: a changed one, or one set aside around a change of type (G-391).</summary>
+    private static bool WritesDefault(ColumnDefinition oldColumn, ColumnDefinition newColumn)
+        => HasPlainDefault(oldColumn) && HasPlainDefault(newColumn)
+            && (!SameDefault(oldColumn, newColumn)
+                || (!string.IsNullOrWhiteSpace(oldColumn.RawDefaultExpression)
+                    && !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal)));
+
+    private static bool HasPlainDefault(ColumnDefinition column) => !column.IsGenerated && string.IsNullOrWhiteSpace(column.IdentityGeneration);
+
+    private static bool SameDefault(ColumnDefinition one, ColumnDefinition other)
+    {
+        var (first, second) = ColumnDefinition.GetComparableDefaultExpressions(one, other);
+        return string.Equals(first, second, StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> LiveParents(TableDefinition table)
+        => table.PartitionOfTableName is { } parent
+            ? table.InheritsFrom.Append(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent))
+            : table.InheritsFrom;
+
+    private static IEnumerable<TableDefinition> Descendants(string parentKey, Dictionary<string, List<TableDefinition>> children)
+    {
+        var seen = new HashSet<string>(SqlIdentifiers.NameComparer);
+        var pending = new Queue<string>([parentKey]);
+        while (pending.TryDequeue(out var key))
+        {
+            foreach (var child in children.GetValueOrDefault(key) ?? [])
+            {
+                if (seen.Add(child.Key))
+                {
+                    pending.Enqueue(child.Key);
+                    yield return child;
+                }
+            }
+        }
+    }
+}

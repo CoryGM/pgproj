@@ -8,6 +8,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A partition or child table keeps its own default when its parent's changes:** PostgreSQL carries `SET DEFAULT` and `DROP DEFAULT` on a parent down to
+  every partition and child, also to one whose default is its own (or which has none, as a partition written as a table and attached can). So after a
+  `publish` that changed the parent's default, `diff` reported a change on each of them. `publish` now gives each one its own default back at the end of
+  the script, and says why. One that takes its parent's default still does. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
 - **A table is removed while its index's name stays in the project:** when a project removed a table and used the name of one of its indexes for an index of
   another table, or still had the index or a constraint of the removed table (a `build` warning when `schemas` is empty), `publish` dropped the table
   first, and its index with it, and then failed with `index "..." does not exist`, nothing applied. The index or constraint is now dropped before its

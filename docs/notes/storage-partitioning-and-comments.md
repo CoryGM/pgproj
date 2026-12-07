@@ -68,6 +68,9 @@ CREATE TABLE child PARTITION OF parent (
   name) are the partition's own, as a child's default set with `ALTER TABLE ONLY` is ([`ALTER TABLE` in project SQL](alter-table.md)), and a constraint
   is the partition's like any other; it is not created a second time.
 - Once the partition exists, a change to the list is made in place (`ALTER COLUMN ... SET DEFAULT`, a dropped and added constraint).
+- A partition's own default, or its having none (a partition attached with its own columns), stays when the parent's default changes. PostgreSQL carries
+  the parent's `SET DEFAULT` or `DROP DEFAULT` down to every partition, so `publish` puts the partition's own back at the end of the script. The same
+  goes for an `INHERITS` child.
 - A NOT NULL written as a table constraint in the list, `CONSTRAINT n NOT NULL col`, is a form only PostgreSQL 18 accepts, so `publish --execute`
   refuses it on an older server and names it; the column form, `col CONSTRAINT n NOT NULL`, is accepted by every supported version.
 - An option for a column the parent does not have is a warning.

@@ -389,6 +389,8 @@ public sealed partial class ScriptGenerator
 
         operations.AddRange(revalidations);
         operations.AddRange(reattaches);
+        // A partition or child keeps its own default where its parent's changed (G-432).
+        operations.AddRange(RestoreChildDefaults(modifiedChanges, graph));
 
         // Phase 3: the drops that had to wait for an alter (G-52), still dependent-first among themselves.
         foreach (var nodeId in orderedNodeIds.Reverse())
