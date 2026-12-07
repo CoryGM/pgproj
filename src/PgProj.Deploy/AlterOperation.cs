@@ -22,11 +22,43 @@ public sealed record class AlterOperation : SqlOperation
     /// <summary>For a table, the columns that move from one composite type to another (G-395), each with how its value is rebuilt by field name.</summary>
     public IReadOnlyDictionary<string, CompositeColumnMove> CompositeMoveColumns { get; init; } = CompositeColumnMove.Empty;
 
+    /// <summary>
+    /// The project's tables that this one is a partition of (G-436) or inherits from (G-441), and already was: PostgreSQL carries a change to their columns down to it.
+    /// </summary>
+    public IReadOnlyList<TableDefinition> Parents { get; init; } = [];
+
+    /// <summary>
+    /// The statements that add a column, by the project's name, to the children (<c>INHERITS</c>) that list it themselves, before it is added to this table (G-441):
+    /// PostgreSQL then merges the two, and the column is the child's own as well as inherited.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ColumnAddsInChildren { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>
+    /// For a column that becomes NOT NULL here, by the project's name, the tables below that name the constraint themselves (G-438), the furthest down first; for one
+    /// whose constraint is renamed, those that have it under another name, which PostgreSQL refuses.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<(string Table, string Name)>> NotNullNamesBelow { get; init; } = new Dictionary<string, IReadOnlyList<(string Table, string Name)>>();
+
+    /// <summary>
+    /// This table's own generated columns, by the project's name, whose expression changes while a table above has the column too, with the statements that change them
+    /// in place (G-441): PostgreSQL refuses to drop an inherited column. None for one that was dropped and added again with the parent's.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> GeneratedInPlace { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>The statements that drop a column where one plain <c>DROP COLUMN</c> would do the wrong thing to a child of the table, by live name (G-440).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ColumnDrops { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>
+    /// The generated columns, by live name, that a statement before this alter has already dropped or made ordinary, so that a table this one inherits from could
+    /// change a column they use (G-434).
+    /// </summary>
+    public IReadOnlySet<string> GeneratedColumnsMadeWay { get; init; } = ColumnCollationChanges.Empty;
+
     public override string GenerateSql()
         => Change.NewNode switch
         {
             SequenceDefinition sequence => GenerateAlterSequence(sequence, Change.Details),
-            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns),
+            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns, Parents, ColumnDrops, ColumnAddsInChildren, NotNullNamesBelow, GeneratedInPlace, GeneratedColumnsMadeWay),
             TypeDefinition newType when Change.OldNode is TypeDefinition oldType => GenerateAlterType(oldType, newType),
             IndexDefinition newIndex when Change.OldNode is IndexDefinition oldIndex => GenerateAlterIndex(oldIndex, newIndex, Change.Details),
             ViewDefinition newView => GenerateAlterView(Change.OldNode as ViewDefinition, newView),
@@ -38,6 +70,8 @@ public sealed record class AlterOperation : SqlOperation
             TextSearchConfigurationDefinition newConfiguration when Change.OldNode is TextSearchConfigurationDefinition oldConfiguration => TextSearchSqlBuilder.AlterConfiguration(oldConfiguration, newConfiguration),
             CollationDefinition newCollation => CommentSqlHelper.GenerateObjectComment("COLLATION", newCollation.SchemaName, newCollation.Name, newCollation.Comment)
                 ?? CommentSqlHelper.GenerateObjectCommentClear("COLLATION", newCollation.SchemaName, newCollation.Name),
+            // An aggregate is altered only for its comment (G-428); any other change drops and creates it.
+            AggregateDefinition newAggregate => CreateOperation.GenerateAggregateComment(newAggregate, clear: true)!,
             StatisticsDefinition newStatistics => CommentSqlHelper.GenerateObjectComment("STATISTICS", newStatistics.SchemaName, newStatistics.Name, newStatistics.Comment)
                 ?? CommentSqlHelper.GenerateObjectCommentClear("STATISTICS", newStatistics.SchemaName, newStatistics.Name),
             OwnerDefinition newOwner => OwnerSqlBuilder.Alter(newOwner),
@@ -363,6 +397,13 @@ public sealed record class AlterOperation : SqlOperation
             statements.Add($"ALTER INDEX {FormatQualifiedName(oldIndex.SchemaName, oldIndex.Name)} RENAME TO {QuoteIdentifier(newIndex.Name)};");
         }
 
+        // A live partition's index the project attaches to its partitioned table's index (G-414, Q3): attached in place, under the name it now has.
+        if (oldIndex.AttachedTo is null && newIndex.AttachedTo is { } parent && details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.AttachedTo)))
+        {
+            var parentName = PgProj.Parser.SqlIdentifiers.SplitKey(parent);
+            statements.Add(CommentSqlHelper.GenerateAttachPartitionIndex(parentName.Count > 1 ? parentName[0] : null, parentName[^1], newIndex.SchemaName, newIndex.Name));
+        }
+
         if (details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.IsClustered)))
         {
             statements.Add(CommentSqlHelper.GenerateClusterOn(newIndex.SchemaName, newIndex.TableName ?? "<table>", newIndex.Name));
@@ -439,7 +480,7 @@ public sealed record class AlterOperation : SqlOperation
     /// <c>ALTER INDEX ... SET (...)</c> for each option added or changed, as written, and <c>ALTER INDEX ... RESET (...)</c> for each the project no longer states
     /// (G-195); the same for a materialized view, with <c>ALTER MATERIALIZED VIEW</c> as <paramref name="alterTarget"/> (G-215). Neither rebuilds the index; a changed <c>fillfactor</c> applies to pages written from then on.
     /// </summary>
-    private static IEnumerable<string> GenerateStorageChanges(string alterTarget, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> oldOptions, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> newOptions)
+    internal static IEnumerable<string> GenerateStorageChanges(string alterTarget, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> oldOptions, IReadOnlyList<PgProj.Parser.TableStorageOptionNode> newOptions)
     {
         static string Name(PgProj.Parser.TableStorageOptionNode option) => option.Name.Trim().ToLowerInvariant();
 
@@ -547,7 +588,7 @@ public sealed record class AlterOperation : SqlOperation
     /// is given the project's name after <c>SET NOT NULL</c>: the rename runs only on a server that stores the name (a <c>DO</c> block asks), so the same script
     /// serves every version. The comment is set when it differs, or with a constraint that is new.
     /// </summary>
-    private static void AddNotNullNameChange(List<string> statements, TableDefinition newTable, string qualifiedName, ColumnDefinition oldColumn, ColumnDefinition newColumn)
+    private static void AddNotNullNameChange(List<string> statements, TableDefinition newTable, string qualifiedName, ColumnDefinition oldColumn, ColumnDefinition newColumn, bool isShared)
     {
         if (newColumn.AllowsNull || newColumn.NotNullName is not { Length: > 0 } name || newColumn.InheritedFromTable is not null)
         {
@@ -556,7 +597,8 @@ public sealed record class AlterOperation : SqlOperation
 
         if (oldColumn.AllowsNull)
         {
-            if (!newColumn.NotNullIsNotValid && !string.Equals(name, $"{newTable.Name}_{newColumn.Name}_not_null", StringComparison.Ordinal))
+            // With a NOT NULL of the parent's, this one was named before it was the parent's too (G-438): PostgreSQL refuses to rename an inherited constraint.
+            if (!isShared && !newColumn.NotNullIsNotValid && !string.Equals(name, $"{newTable.Name}_{newColumn.Name}_not_null", StringComparison.Ordinal))
             {
                 var table = CommentSqlHelper.QuoteLiteral(qualifiedName);
                 var column = CommentSqlHelper.QuoteLiteral(newColumn.Name);
@@ -569,7 +611,58 @@ public sealed record class AlterOperation : SqlOperation
         }
         else if (oldColumn.NotNullName is { Length: > 0 } oldName && !string.Equals(oldName, name, StringComparison.Ordinal))
         {
-            statements.Add($"ALTER TABLE {qualifiedName} RENAME CONSTRAINT {QuoteIdentifier(oldName)} TO {QuoteIdentifier(name)};");
+            statements.Add(isShared
+                ? $"-- TODO: The NOT NULL constraint of column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} is named {QuoteIdentifier(oldName)} in the database and {QuoteIdentifier(name)} in the project. PostgreSQL cannot rename it: a table above has the constraint too, or one below has it under another name. State the database's name, or leave the name out."
+                : $"ALTER TABLE {qualifiedName} RENAME CONSTRAINT {QuoteIdentifier(oldName)} TO {QuoteIdentifier(name)};");
+        }
+
+        AddNotNullComment(statements, newTable, oldColumn, newColumn);
+    }
+
+    /// <summary>
+    /// Makes a column NOT NULL where tables below name the constraint themselves (G-438). PostgreSQL 18 gives a table below its parent's name, and cannot rename it there,
+    /// so theirs is added first and merges with this one. An older server stores no name.
+    /// </summary>
+    private static string SetNotNullWithNamesBelow(string qualifiedName, ColumnDefinition column, IReadOnlyList<(string Table, string Name)> namesBelow)
+    {
+        var quotedColumn = QuoteIdentifier(column.Name);
+        string Execute(string statement) => $"        EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\n";
+        var own = string.IsNullOrWhiteSpace(column.NotNullName) ? string.Empty : $"CONSTRAINT {QuoteIdentifier(column.NotNullName)} ";
+        return "DO $pgproj$\nBEGIN\n"
+            + "    IF current_setting('server_version_num')::int >= 180000 THEN\n"
+            + string.Concat(namesBelow.Select(below => Execute($"ALTER TABLE {below.Table} ADD CONSTRAINT {QuoteIdentifier(below.Name)} NOT NULL {quotedColumn}")))
+            + Execute($"ALTER TABLE {qualifiedName} ADD {own}NOT NULL {quotedColumn}")
+            + "    ELSE\n"
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} SET NOT NULL")
+            + "    END IF;\nEND\n$pgproj$;";
+    }
+
+    /// <summary>
+    /// Gives the tables below their own names for the NOT NULL of an identity column just added (G-438). The identity has numbered the rows and needs the NOT NULL, so on
+    /// PostgreSQL 18 both are taken off, and put back with the names, and the sequence goes on where it was. An older server stores no name.
+    /// </summary>
+    private static string NameIdentityNotNullBelow(string qualifiedName, ColumnDefinition column, IReadOnlyList<(string Table, string Name)> namesBelow)
+    {
+        var quotedColumn = QuoteIdentifier(column.Name);
+        string Execute(string statement) => $"    EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\n";
+        var sequence = $"pg_get_serial_sequence({CommentSqlHelper.QuoteLiteral(qualifiedName)}, {CommentSqlHelper.QuoteLiteral(column.Name)})";
+        var own = string.IsNullOrWhiteSpace(column.NotNullName) ? string.Empty : $"CONSTRAINT {QuoteIdentifier(column.NotNullName)} ";
+        return "DO $pgproj$\nDECLARE\n    reached bigint;\n    used boolean;\nBEGIN\n"
+            + "    IF current_setting('server_version_num')::int < 180000 THEN\n        RETURN;\n    END IF;\n"
+            + $"    EXECUTE 'SELECT last_value, is_called FROM ' || {sequence} INTO reached, used;\n"
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP IDENTITY")
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP NOT NULL")
+            + string.Concat(namesBelow.Select(below => Execute($"ALTER TABLE {below.Table} ADD CONSTRAINT {QuoteIdentifier(below.Name)} NOT NULL {quotedColumn}")))
+            + Execute($"ALTER TABLE {qualifiedName} ADD {own}NOT NULL {quotedColumn}")
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} ADD GENERATED {column.IdentityGeneration} AS IDENTITY{CreateOperation.FormatIdentityOptions(column)}")
+            + $"    PERFORM setval({sequence}::regclass, reached, used);\nEND\n$pgproj$;";
+    }
+
+    private static void AddNotNullComment(List<string> statements, TableDefinition newTable, ColumnDefinition oldColumn, ColumnDefinition newColumn)
+    {
+        if (newColumn.NotNullName is not { Length: > 0 } name)
+        {
+            return;
         }
 
         var commentChanged = newColumn.NotNullCommentStated && (oldColumn.AllowsNull
@@ -637,6 +730,73 @@ public sealed record class AlterOperation : SqlOperation
         }
     }
 
+    /// <summary>True when a generated column's new expression may use a column the table does not have yet: it contains the name of one.</summary>
+    internal static bool UsesAddedColumn(TableDefinition oldTable, TableDefinition newTable, ColumnDefinition column)
+        => newTable.Columns.Any(added => column.GeneratedExpression?.Contains(added.Name, StringComparison.OrdinalIgnoreCase) == true
+            && !oldTable.Columns.Any(live => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(live.Name, added.Name)));
+
+    /// <summary>Changes a generated column's expression in place, on this table alone (G-441). PostgreSQL 16 and older cannot, and say so.</summary>
+    internal static string SetExpression(TableDefinition table, ColumnDefinition column)
+    {
+        var qualifiedName = FormatQualifiedName(table.SchemaName, table.Name);
+        var statement = $"ALTER TABLE ONLY {qualifiedName} ALTER COLUMN {QuoteIdentifier(column.Name)} SET EXPRESSION AS ({CreateOperation.NormalizeParenthesizedExpression(column.GeneratedExpression!)})";
+        var refusal = $"The expression of generated column {QuoteIdentifier(column.Name)} of {qualifiedName} changes, and a table above it has the column too: only PostgreSQL 17 and later can change it.";
+        return "DO $pgproj$\nBEGIN\n"
+            + "    IF current_setting('server_version_num')::int < 170000 THEN\n"
+            + $"        RAISE EXCEPTION USING MESSAGE = {CommentSqlHelper.QuoteLiteral(refusal)};\n"
+            + "    END IF;\n"
+            + $"    EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\nEND\n$pgproj$;";
+    }
+
+    /// <summary>Both generated by the same expression, stored or virtual alike, or neither generated.</summary>
+    internal static bool SameGeneration(ColumnDefinition one, ColumnDefinition other)
+    {
+        var (first, second) = ColumnDefinition.GetComparableGeneratedExpressions(one, other);
+        return one.IsGenerated == other.IsGenerated
+            && (!one.IsGenerated || (one.IsVirtual == other.IsVirtual && string.Equals(first, second, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// The statements after which a generated column is not in the way of a change to the columns it uses: dropped, when it goes or is added again with another
+    /// expression; made ordinary, keeping its values; or none, when it stays as it is. <paramref name="after"/> is null when the column goes.
+    /// </summary>
+    internal static IReadOnlyList<string> MakeGeneratedColumnWay(TableDefinition table, ColumnDefinition before, ColumnDefinition? after, IReadOnlyList<string>? columnDrop = null)
+    {
+        var qualifiedName = FormatQualifiedName(table.SchemaName, table.Name);
+        var quotedColumn = QuoteIdentifier(before.Name);
+        var drop = columnDrop ?? [$"ALTER TABLE {qualifiedName} DROP COLUMN {quotedColumn};"];
+        if (after is null)
+        {
+            return drop;
+        }
+
+        if (after.IsGenerated)
+        {
+            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, after);
+            return !string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != after.IsVirtual ? drop : [];
+        }
+
+        var statements = new List<string>();
+        if (before.IsVirtual)
+        {
+            // PostgreSQL 18 has no DROP EXPRESSION for a virtual column, which stores nothing: it is made again as a stored one first, so its values are kept (G-433).
+            statements.AddRange(drop);
+            statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(before with { IsVirtual = false })};");
+            if (before.Comment is not null && string.Equals(before.Comment, after.Comment, StringComparison.Ordinal))
+            {
+                statements.Add(CommentSqlHelper.GenerateColumnComment(table.SchemaName, table.Name, before.Name, before.Comment));
+            }
+
+            if (!before.AllowsNull && before.NotNullComment is not null && before.NotNullName is not null)
+            {
+                statements.Add(CommentSqlHelper.GenerateNotNullConstraintComment(table.SchemaName, table.Name, before.NotNullName, before.NotNullComment));
+            }
+        }
+
+        statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP EXPRESSION;");
+        return statements;
+    }
+
     private static string GenerateAlterTable(
         TableDefinition oldTable,
         TableDefinition newTable,
@@ -644,7 +804,13 @@ public sealed record class AlterOperation : SqlOperation
         IReadOnlySet<string> recollatedColumns,
         IReadOnlyDictionary<string, string> textCastColumns,
         IReadOnlySet<string> swappedColumns,
-        IReadOnlyDictionary<string, CompositeColumnMove> compositeMoveColumns)
+        IReadOnlyDictionary<string, CompositeColumnMove> compositeMoveColumns,
+        IReadOnlyList<TableDefinition> parents,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> columnDrops,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> columnAddsInChildren,
+        IReadOnlyDictionary<string, IReadOnlyList<(string Table, string Name)>> notNullNamesBelow,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> generatedInPlace,
+        IReadOnlySet<string>? generatedColumnsMadeWay = null)
     {
         var qualifiedName = FormatQualifiedName(newTable.SchemaName, newTable.Name);
 
@@ -701,6 +867,19 @@ public sealed record class AlterOperation : SqlOperation
         var partitionOfKeptParent = newTable.PartitionOfTableName is not null
             && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfTableName, oldTable.PartitionOfTableName)
             && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfSchemaName ?? "public", oldTable.PartitionOfSchemaName ?? "public");
+        // A partition's columns are added, dropped, and renamed on its parent, and PostgreSQL carries the change down and refuses it on the partition (G-436). So it does
+        // for an INHERITS child's column that the parent has too, whether or not the child lists it (G-441). The parent's alter has run by now, so a column it added,
+        // or dropped and added again, is on this table as the parent has it. A parent's identity is not this table's, nor is its NOT NULL ... NO INHERIT an
+        // INHERITS child's.
+        var parentColumns = parents.Count > 0
+            ? parents.SelectMany(static parent => parent.Columns).DistinctBy(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer)
+                .Select(column => column.NotNullNoInherit && !partitionOfKeptParent ? column with { IdentityGeneration = null, IsNullable = null, NotNullName = null, NotNullNoInherit = false }
+                    : column with { IdentityGeneration = null })
+                .ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer)
+            : null;
+        ColumnDefinition? FromParent(string name) => parentColumns?.GetValueOrDefault(name) is { } column
+            ? column with { Comment = null, NotNullComment = null, ForeignOptions = [] }
+            : null;
         foreach (var parent in oldTable.InheritsFrom.Where(parent => !newParents.Contains(parent)))
         {
             statements.Add($"ALTER TABLE {qualifiedName} NO INHERIT {CreateOperation.FormatTableKey(parent)};");
@@ -727,12 +906,61 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
-            statements.Add($"ALTER TABLE {qualifiedName} RENAME COLUMN {QuoteIdentifier(oldColumn.Name)} TO {QuoteIdentifier(newColumn.Name)};");
+            // Renamed with the parent's, whose rename the script generator gives this table's column.
+            if (FromParent(newColumn.Name) is null)
+            {
+                statements.Add($"ALTER TABLE {qualifiedName} RENAME COLUMN {QuoteIdentifier(oldColumn.Name)} TO {QuoteIdentifier(newColumn.Name)};");
+            }
+
             renamedOldColumnNames.Add(oldColumn.Name);
             renamePairs[newColumn.Name] = oldColumn;
         }
 
-        foreach (var oldColumn in oldTable.Columns)
+        var generatedLast = new List<string>();
+
+        // A generated column whose expression changes is dropped here and added again in its place below (G-71), and one that becomes ordinary stops being
+        // generated here, keeping its values: a column it uses may be dropped or change type below, which PostgreSQL refuses while a generated column uses it
+        // (2BP01, G-430; 0A000, found with G-401).
+        foreach (var newColumn in newTable.Columns)
+        {
+            // Before a column the old expression uses is dropped or retyped; after the columns are added when the new one may use one of those.
+            if (generatedInPlace.TryGetValue(newColumn.Name, out var inPlace))
+            {
+                if (generatedColumnsMadeWay?.Contains(newColumn.Name) != true)
+                {
+                    (UsesAddedColumn(oldTable, newTable, newColumn) ? generatedLast : statements).AddRange(inPlace);
+                }
+
+                continue;
+            }
+
+            if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
+            {
+                continue;
+            }
+
+            var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
+            if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before)
+            {
+                continue;
+            }
+
+            // A partition's generated column that ends up as its parent's has changed with it.
+            if (FromParent(newColumn.Name) is { } parentGenerated && SameGeneration(parentGenerated, newColumn))
+            {
+                continue;
+            }
+
+            // A renamed column has its new name by now.
+            if (generatedColumnsMadeWay?.Contains(before.Name) != true)
+            {
+                statements.AddRange(MakeGeneratedColumnWay(newTable, before with { Name = newColumn.Name }, newColumn, columnDrops.GetValueOrDefault(before.Name)));
+            }
+        }
+
+        // A generated column goes before the column it uses (G-430): PostgreSQL 15 and later refuse to drop that column while the generated one is there (2BP01),
+        // and PostgreSQL 14 drops both, so the generated column's own DROP COLUMN would then fail. A generated column cannot use another.
+        foreach (var oldColumn in oldTable.Columns.OrderBy(static column => column.IsGenerated ? 0 : 1))
         {
             if (renamedOldColumnNames.Contains(oldColumn.Name))
             {
@@ -740,32 +968,11 @@ public sealed record class AlterOperation : SqlOperation
             }
 
             // A column a type's rebuild has already dropped, before the old type, is not dropped again (G-393).
-            if (!typed && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn) && !swappedColumns.Contains(oldColumn.Name))
+            var droppedWithParent = partitionOfKeptParent && parentColumns is not null && !parentColumns.ContainsKey(oldColumn.Name);
+            if (!typed && !droppedWithParent && !newColumns.ContainsKey(oldColumn.Name) && (!ThroughKeptParent(oldColumn) || columnDrops.ContainsKey(oldColumn.Name)) && !swappedColumns.Contains(oldColumn.Name)
+                && generatedColumnsMadeWay?.Contains(oldColumn.Name) != true)
             {
-                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};");
-            }
-        }
-
-        // A generated column whose expression changes is dropped here, with the dropped columns, and added again in its place below (G-71): a column it uses
-        // may change type below, which PostgreSQL refuses while the generated column is there (0A000, found with G-401).
-        foreach (var newColumn in newTable.Columns)
-        {
-            if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
-            {
-                continue;
-            }
-
-            var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
-            if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before || !newColumn.IsGenerated)
-            {
-                continue;
-            }
-
-            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, newColumn);
-            if (!string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != newColumn.IsVirtual)
-            {
-                // A renamed column has its new name by now.
-                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(renamed ? newColumn.Name : before.Name)};");
+                statements.AddRange(columnDrops.GetValueOrDefault(oldColumn.Name) ?? [$"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};"]);
             }
         }
 
@@ -789,9 +996,27 @@ public sealed record class AlterOperation : SqlOperation
                     // ordinary nullable column with nothing on it.
                     oldColumn = newColumn with { RawDefaultExpression = null, DefaultExpressionNode = null, IsNullable = true, IdentityGeneration = null, Comment = null };
                 }
+                else if (!partitionOfKeptParent && newColumn.InheritedFromTable is null && FromParent(newColumn.Name) is not null)
+                {
+                    // The parent's alter added it here first, as this table lists it; what ADD COLUMN cannot say remains.
+                    oldColumn = newColumn with { Comment = null, NotNullComment = null, Storage = newColumn.IsStorageSetByAlter ? null : newColumn.Storage };
+                }
+                else if (FromParent(newColumn.Name) is { } addedWithParent)
+                {
+                    // The parent's ADD COLUMN made it; what remains is what the partition states otherwise.
+                    oldColumn = addedWithParent with { NotNullName = newColumn.NotNullName };
+                }
                 else
                 {
-                    statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(newColumn)};");
+                    statements.AddRange(columnAddsInChildren.GetValueOrDefault(newColumn.Name) ?? []);
+                    var named = notNullNamesBelow.GetValueOrDefault(newColumn.Name);
+                    var isIdentity = !string.IsNullOrWhiteSpace(newColumn.IdentityGeneration);
+                    statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(named is null || isIdentity ? newColumn : newColumn with { IsNullable = null, NotNullName = null })};");
+                    if (named is not null)
+                    {
+                        statements.Add(isIdentity ? NameIdentityNotNullBelow(qualifiedName, newColumn, named) : SetNotNullWithNamesBelow(qualifiedName, newColumn, named));
+                    }
+
                     if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
                     {
                         statements.Add(CreateOperation.BuildSetStorageSql(qualifiedName, newColumn));
@@ -818,38 +1043,70 @@ public sealed record class AlterOperation : SqlOperation
                 }
             }
 
+            if (generatedInPlace.TryGetValue(newColumn.Name, out var changedInPlace))
+            {
+                // One added again with the parent's is as the project writes it, but for what ADD COLUMN cannot say.
+                oldColumn = changedInPlace.Count == 0
+                    ? newColumn with { Comment = null, NotNullComment = null, Storage = newColumn.IsStorageSetByAlter ? null : newColumn.Storage }
+                    : newColumn with
+                    {
+                        Comment = oldColumn.Comment,
+                        IsNullable = oldColumn.IsNullable,
+                        NotNullName = oldColumn.NotNullName,
+                        NotNullComment = oldColumn.NotNullComment,
+                        NotNullIsNotValid = oldColumn.NotNullIsNotValid,
+                        NotNullNoInherit = oldColumn.NotNullNoInherit,
+                        Storage = oldColumn.Storage,
+                    };
+            }
+
             // A change to whether a column is generated, or to its expression (G-71). PostgreSQL 14 to 16 cannot change a stored
             // expression in place; a generated column's values are derived, so dropping and adding it loses nothing.
             var (oldGenerated, newGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(oldColumn, newColumn);
             // STORED and VIRTUAL (PostgreSQL 18) cannot become one another in place either, and lose nothing when dropped and added (G-121).
+            if (oldColumn.IsGenerated && newColumn.IsGenerated && FromParent(newColumn.Name) is { } regeneratedWithParent
+                && !SameGeneration(oldColumn, newColumn) && SameGeneration(regeneratedWithParent, newColumn))
+            {
+                // Dropped and added again with the parent's.
+                oldColumn = regeneratedWithParent with { NotNullName = newColumn.NotNullName };
+                (oldGenerated, newGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(oldColumn, newColumn);
+            }
+
             var expressionChanged = newColumn.IsGenerated
                 && oldColumn.IsGenerated
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
             if (expressionChanged)
             {
-                // Dropped above, with the dropped columns; added again here.
-                statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(newColumn)};");
-                    if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
-                    {
-                        statements.Add(CreateOperation.BuildSetStorageSql(qualifiedName, newColumn));
-                    }
+                // Dropped above; added again here.
+                statements.AddRange(columnAddsInChildren.GetValueOrDefault(newColumn.Name) ?? []);
+                var namedAgain = notNullNamesBelow.GetValueOrDefault(newColumn.Name);
+                statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(namedAgain is null ? newColumn : newColumn with { IsNullable = null, NotNullName = null })};");
+                if (namedAgain is not null)
+                {
+                    statements.Add(SetNotNullWithNamesBelow(qualifiedName, newColumn, namedAgain));
+                }
 
+                if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
+                {
+                    statements.Add(CreateOperation.BuildSetStorageSql(qualifiedName, newColumn));
+                }
 
-                // Dropping the column dropped its comment too.
+                // Dropping the column dropped its comment too, and its NOT NULL constraint's (G-439).
                 if (newColumn.Comment is not null)
                 {
                     statements.Add(CommentSqlHelper.GenerateColumnComment(newTable.SchemaName, newTable.Name, newColumn.Name, newColumn.Comment));
                 }
 
+                if (!newColumn.AllowsNull && newColumn.NotNullComment is not null && newColumn.NotNullName is not null)
+                {
+                    statements.Add(CommentSqlHelper.GenerateNotNullConstraintComment(newTable.SchemaName, newTable.Name, newColumn.NotNullName, newColumn.NotNullComment));
+                }
+
                 continue;
             }
 
-            if (oldColumn.IsGenerated && !newColumn.IsGenerated)
-            {
-                // The values it holds stay, and the column becomes an ordinary one.
-                statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP EXPRESSION;");
-            }
-            else if (!oldColumn.IsGenerated && newColumn.IsGenerated)
+            // One that becomes ordinary has had its DROP EXPRESSION above.
+            if (!oldColumn.IsGenerated && newColumn.IsGenerated)
             {
                 // There is no ALTER that makes an ordinary column generated; dropping and adding it would discard what it holds, so it is left to the user.
                 statements.Add($"-- TODO: Column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} became a generated column. PostgreSQL cannot convert an existing column in place; drop and add it (its current values are lost).");
@@ -857,9 +1114,10 @@ public sealed record class AlterOperation : SqlOperation
             }
 
             var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
-            // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356).
+            // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356), as it does for a column an
+            // INHERITS child has from its parent, which comes here for the child's own default (G-435) or because the child lists it too (G-441).
             // A column a type's rebuild has already moved to its new type is left alone (G-389).
-            var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
+            var altersType = !typed && !partitionOfKeptParent && !ThroughKeptParent(newColumn) && FromParent(newColumn.Name) is null && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
             // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389).
             var textCast = retyped && altersType ? textCastColumns.GetValueOrDefault(newColumn.Name) : null;
             // A move from one composite type to another is rebuilt by field name (G-395).
@@ -908,8 +1166,16 @@ public sealed record class AlterOperation : SqlOperation
                 statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP IDENTITY;");
             }
 
-            AddNullabilityChange(statements, qualifiedName, oldColumn, newColumn);
-            AddNotNullNameChange(statements, newTable, qualifiedName, oldColumn, newColumn);
+            if (oldColumn.AllowsNull && notNullNamesBelow.TryGetValue(newColumn.Name, out var namesBelow))
+            {
+                statements.Add(SetNotNullWithNamesBelow(qualifiedName, newColumn, namesBelow));
+                AddNotNullComment(statements, newTable, oldColumn, newColumn);
+            }
+            else
+            {
+                AddNullabilityChange(statements, qualifiedName, oldColumn, newColumn);
+                AddNotNullNameChange(statements, newTable, qualifiedName, oldColumn, newColumn, FromParent(newColumn.Name) is { AllowsNull: false } || notNullNamesBelow.ContainsKey(newColumn.Name));
+            }
 
             if (oldIdentity is null && newIdentity is not null)
             {
@@ -1042,6 +1308,8 @@ public sealed record class AlterOperation : SqlOperation
         {
             statements.Add($"-- TODO: Table {qualifiedName}'s partition parent or bound changed. Use ALTER TABLE ... ATTACH/DETACH PARTITION; not generated here.");
         }
+
+        statements.AddRange(generatedLast);
 
         // A parent added once the child has its columns (G-194).
         foreach (var parent in newTable.InheritsFrom.Where(parent => !oldParents.Contains(parent)))

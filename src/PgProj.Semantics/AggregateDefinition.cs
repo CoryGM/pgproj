@@ -61,6 +61,12 @@ public sealed record AggregateDefinition(string Key, string Name) : ISemanticNod
 
     public bool IsOrderedSet => DirectArgumentCount >= 0;
 
+    /// <summary>
+    /// The comment, from <c>COMMENT ON AGGREGATE name(types)</c> or <c>COMMENT ON FUNCTION</c> naming the aggregate (G-428), or read from the database; null for none.
+    /// Compared, and changed in place with <c>COMMENT ON AGGREGATE</c>.
+    /// </summary>
+    public string? Comment { get; init; }
+
     public bool IsRecovered { get; set; }
 
     public bool HasErrors { get; set; }

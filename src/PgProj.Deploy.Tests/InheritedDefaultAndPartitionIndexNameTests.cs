@@ -104,28 +104,33 @@ public sealed class InheritedDefaultAndPartitionIndexNameTests
     }
 
     [TestMethod]
-    public void APartitionIndexWithACustomNameIsKeptAndCreatedBeforeTheParentsIndex()
+    public void APartitionIndexWithACustomNameIsCreatedAfterTheOnOnlyParentAndAttached()
     {
+        // G-414: the parent stays ON ONLY as written, so the partition's index follows it and is attached (G-237 created it first, for a whole parent to adopt).
         var script = Script(DatabaseModel.Empty, Build(Partitioned + """
             CREATE INDEX p0_custom ON public.p0 (b);
             CREATE INDEX p_b ON ONLY public.p (b);
             ALTER INDEX public.p_b ATTACH PARTITION public.p0_custom;
             """));
 
-        StringAssert.Contains(script, "CREATE INDEX \"p0_custom\" ON \"public\".\"p0\"");
-        Assert.IsTrue(script.IndexOf("\"p0_custom\"", StringComparison.Ordinal) < script.IndexOf("CREATE INDEX \"p_b\"", StringComparison.Ordinal), script);
+        var parent = script.IndexOf("CREATE INDEX \"p_b\" ON ONLY \"public\".\"p\"", StringComparison.Ordinal);
+        var child = script.IndexOf("CREATE INDEX \"p0_custom\" ON \"public\".\"p0\"", StringComparison.Ordinal);
+        var attach = script.IndexOf("ALTER INDEX \"public\".\"p_b\" ATTACH PARTITION \"public\".\"p0_custom\";", StringComparison.Ordinal);
+        Assert.IsTrue(parent >= 0 && child > parent && attach > child, script);
     }
 
     [TestMethod]
-    public void APartitionIndexWithTheGeneratedNameIsStillTheParents()
+    public void APartitionIndexWithTheGeneratedNameIsCreatedAndAttachedAsWritten()
     {
+        // G-414: a partition's index is its own object whatever its name, no longer folded into the parent's (G-236).
         var script = Script(DatabaseModel.Empty, Build(Partitioned + """
             CREATE INDEX p0_b_idx ON public.p0 (b);
             CREATE INDEX p_b ON ONLY public.p (b);
             ALTER INDEX public.p_b ATTACH PARTITION public.p0_b_idx;
             """));
 
-        Assert.IsFalse(script.Contains("p0_b_idx", StringComparison.Ordinal), script);
+        StringAssert.Contains(script, "CREATE INDEX \"p0_b_idx\" ON \"public\".\"p0\"");
+        StringAssert.Contains(script, "ALTER INDEX \"public\".\"p_b\" ATTACH PARTITION \"public\".\"p0_b_idx\";");
     }
 
     [TestMethod]

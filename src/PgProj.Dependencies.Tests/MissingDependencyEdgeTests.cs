@@ -110,10 +110,10 @@ public sealed class MissingDependencyEdgeTests
             "public.a_part");
 
     [TestMethod]
-    public void AParentsIndexIsCreatedAfterTheIndexesOfItsPartitions()
+    public void AParentsIndexIsCreatedAfterAnIndexOfItsPartitionWithTheNameItsCloneWouldTake()
         => AssertBefore(
-            "CREATE TABLE public.a_pt (a int, b int) PARTITION BY RANGE (a); CREATE TABLE public.b_pt_1 PARTITION OF public.a_pt FOR VALUES FROM (0) TO (10); CREATE INDEX a_idx ON public.a_pt (b); CREATE INDEX z_own ON public.b_pt_1 USING hash (b);",
-            "public.z_own",
+            "CREATE TABLE public.a_pt (a int, b int) PARTITION BY RANGE (a); CREATE TABLE public.b_pt_1 PARTITION OF public.a_pt FOR VALUES FROM (0) TO (10); CREATE INDEX a_idx ON public.a_pt (b); CREATE INDEX b_pt_1_b_idx ON public.b_pt_1 USING hash (b);",
+            "public.b_pt_1_b_idx",
             "public.a_idx");
 
     [TestMethod]

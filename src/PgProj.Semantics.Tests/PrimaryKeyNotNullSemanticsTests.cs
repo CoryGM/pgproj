@@ -4,7 +4,7 @@ namespace PgProj.Semantics.Tests;
 
 /// <summary>
 /// G-39: PostgreSQL forces NOT NULL on primary-key columns however the key is declared, so the
-/// project model must report those columns as not nullable when nullability is unspecified.
+/// project model must report those columns as not nullable when nullability is unspecified, and when the column is written NULL (G-425).
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -74,6 +74,27 @@ public sealed class PrimaryKeyNotNullSemanticsTests
     public void ExplicitNotNullOnPrimaryKeyColumnIsUnchanged()
     {
         var model = BuildModel("create table public.t (id bigint not null primary key);");
+
+        Assert.AreEqual(false, GetColumn(model, "public.t", "id").IsNullable);
+    }
+
+    [TestMethod]
+    public void AColumnWrittenNullInATableLevelPrimaryKeyIsNotNullable()
+    {
+        // G-425: PostgreSQL accepts the NULL and makes the column NOT NULL all the same (listmonk's subscriber_lists.list_id).
+        var model = BuildModel("create table public.t (a integer, b integer null, c integer null, primary key (a, b));");
+
+        Assert.AreEqual(false, GetColumn(model, "public.t", "b").IsNullable);
+        Assert.AreEqual(true, GetColumn(model, "public.t", "c").IsNullable, "a column written NULL outside the key keeps it");
+    }
+
+    [TestMethod]
+    public void AColumnWrittenNullIsNotNullableOnceAlterTableAddsItsPrimaryKey()
+    {
+        var model = BuildModel("""
+            create table public.t (id bigint null, name text);
+            alter table public.t add primary key (id);
+            """);
 
         Assert.AreEqual(false, GetColumn(model, "public.t", "id").IsNullable);
     }

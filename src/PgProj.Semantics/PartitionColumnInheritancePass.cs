@@ -93,6 +93,8 @@ internal sealed class PartitionColumnInheritancePass
                 // A partition's NOT NULL is its parent's constraint under the parent's name, with no comment of its own (G-235).
                 NotNullComment = null,
                 NotNullCommentStated = false,
+                // Nor is its parent's identity its own: PostgreSQL changes it on the parent alone, and a partition written as a table cannot state it (G-438).
+                IdentityGeneration = null,
             })
             .ToArray();
 }

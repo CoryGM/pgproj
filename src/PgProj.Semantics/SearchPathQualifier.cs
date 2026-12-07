@@ -238,8 +238,9 @@ internal static class SearchPathQualifier
             => objectKind.ToUpperInvariant() switch
             {
                 "TABLE" or "COLUMN" or "VIEW" or "MATERIALIZEDVIEW" or "MATERIALIZED VIEW" => _relationSchemas,
-                "FUNCTION" => _functionSchemas,
+                "FUNCTION" or "AGGREGATE" => _functionSchemas,
                 "PROCEDURE" => _procedureSchemas,
+                "ROUTINE" => Merge(_functionSchemas, _procedureSchemas),
                 "SEQUENCE" => _sequenceSchemas,
                 "TYPE" or "DOMAIN" => _typeSchemas,
                 "INDEX" => _indexSchemas,

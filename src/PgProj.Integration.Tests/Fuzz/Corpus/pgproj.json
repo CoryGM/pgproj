@@ -1,0 +1,1 @@
+{ "name": "fuzz-corpus", "version": "1.0", "source": "./sql", "schemas": [ "shop", "public" ] }

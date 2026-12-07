@@ -36,6 +36,28 @@ public sealed record class CreateOperation : SqlOperation
     public bool OnlyParent { get; init; }
 
     /// <summary>
+    /// For a partition's index attached to a partitioned table's index (G-414): the parent index, which this index is attached to with <c>ALTER INDEX ... ATTACH PARTITION</c>
+    /// right after it is created; null when the parent's own <c>CREATE INDEX</c>, later in the script, adopts it.
+    /// </summary>
+    public IndexDefinition? AttachParent { get; init; }
+
+    /// <summary>
+    /// For a whole index on a partitioned table that has a rival there (G-423, <see cref="RivalPartitionIndexes"/>): the partitions that get an index of it other than one the
+    /// project declares. The index is created <c>ON ONLY</c> the table, so it adopts nothing; each of these partitions is given an index PostgreSQL names, as it names a clone
+    /// (<c>ON ONLY</c> a partition that is itself partitioned, with its own partitions given theirs), attached to it. The indexes the project declares are attached by their own
+    /// operations. Null for every other index.
+    /// </summary>
+    public IReadOnlyList<PartitionIndexSite>? PartitionSites { get; init; }
+
+    /// <summary>
+    /// For a partition's index on a partition this script creates while its parent index already exists (G-414): the parent index. PostgreSQL makes the index itself,
+    /// as a clone of the parent's, so it is not created: the clone, found in the catalog by the index it is attached to and its table (PostgreSQL clones every parent
+    /// index, in an order the script cannot know, so its name is not guessed), is renamed to the project's name, and given the storage parameters, comment, and flags
+    /// the parent's clone lacks.
+    /// </summary>
+    public IndexDefinition? CloneOf { get; init; }
+
+    /// <summary>
     /// True for a grant (or a revoked default, G-337) issued again on an object that was dropped and created above (<c>InsertRegrants</c>, G-116): it puts back
     /// what the object had, so it takes nothing away.
     /// </summary>
@@ -54,7 +76,8 @@ public sealed record class CreateOperation : SqlOperation
             TriggerDefinition trigger => GenerateCreateTrigger(trigger) + (trigger.EnabledState is null or "ENABLE" ? string.Empty : "\n" + CommentSqlHelper.GenerateTriggerState(trigger.SchemaName, trigger.TableName ?? "<table>", trigger.Name, trigger.EnabledState))
                 + string.Concat(CommentSqlHelper.GeneratePartitionTriggerStates(trigger.Name, trigger.PartitionStates).Select(static statement => "\n" + statement)),
             TypeDefinition type => GenerateCreateType(type),
-            IndexDefinition index => GenerateCreateIndex(index, OnlyParent) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity),
+            IndexDefinition index when CloneOf is not null => GenerateRenameClone(index, CloneOf),
+            IndexDefinition index => GenerateCreateIndex(index, OnlyParent || PartitionSites is not null, AttachParent, PartitionSites) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity),
             ConstraintDefinition constraint => GenerateCreateConstraint(constraint) + IndexFlagStatements(constraint.SchemaName, constraint.TableName, constraint.Name, constraint.IsClustered, constraint.IsReplicaIdentity),
             SequenceDefinition sequence => GenerateCreateSequence(sequence),
             PolicyDefinition policy => GenerateCreatePolicy(policy),
@@ -781,8 +804,19 @@ public sealed record class CreateOperation : SqlOperation
         }
 
         options.RemoveAll(static option => option.EndsWith('\0'));
-        return $"CREATE AGGREGATE {FormatAggregateName(aggregate)} ({FormatAggregateArguments(aggregate, withNames: true)}) (\n    {string.Join(",\n    ", options)}\n);";
+        return AppendComment(
+            $"CREATE AGGREGATE {FormatAggregateName(aggregate)} ({FormatAggregateArguments(aggregate, withNames: true)}) (\n    {string.Join(",\n    ", options)}\n);",
+            GenerateAggregateComment(aggregate, clear: false));
     }
+
+    /// <summary>
+    /// <c>COMMENT ON AGGREGATE schema.name (types) IS 'text'</c> (G-428), the aggregate named as <c>DROP AGGREGATE</c> names it (<c>*</c> for none, <c>ORDER BY</c> for an
+    /// ordered-set one). Null when it has no comment, unless <paramref name="clear"/>, which writes <c>IS NULL</c> then.
+    /// </summary>
+    internal static string? GenerateAggregateComment(AggregateDefinition aggregate, bool clear)
+        => aggregate.Comment is null && !clear
+            ? null
+            : $"COMMENT ON AGGREGATE {FormatAggregateName(aggregate)} ({FormatAggregateArguments(aggregate)}) IS {(aggregate.Comment is null ? "NULL" : QuoteLiteral(aggregate.Comment))};";
 
     /// <summary>
     /// <c>CREATE COLLATION</c> (G-148): the provider, then the locale (an ICU or builtin collation's) or <c>LC_COLLATE</c> and <c>LC_CTYPE</c> (a libc collation's), then
@@ -1354,11 +1388,95 @@ public sealed record class CreateOperation : SqlOperation
             + (isReplicaIdentity ? "\n" + CommentSqlHelper.GenerateReplicaIdentityUsingIndex(schemaName, table, indexName) : string.Empty);
     }
 
-    private static string GenerateCreateIndex(IndexDefinition index, bool onlyParent)
+    private static string GenerateCreateIndex(IndexDefinition index, bool onlyParent, IndexDefinition? attachParent, IReadOnlyList<PartitionIndexSite>? partitionSites)
     {
         var indexSql = CreateIndexStatement(index, onlyParent: onlyParent);
+        if (partitionSites is { Count: > 0 })
+        {
+            indexSql += "\n" + GeneratePartitionSiteIndexes(index, partitionSites);
+        }
+
+        if (attachParent is not null)
+        {
+            indexSql += "\n" + CommentSqlHelper.GenerateAttachPartitionIndex(attachParent.SchemaName, attachParent.Name, index.SchemaName, index.Name);
+        }
+
         var indexComment = CommentSqlHelper.GenerateIndexComment(index.SchemaName, index.Name, index.Comment);
         return indexComment is null ? indexSql : $"{indexSql}\n{indexComment}";
+    }
+
+    /// <summary>
+    /// The indexes of <paramref name="index"/>, created <c>ON ONLY</c> its table (G-423), on the partitions in <paramref name="sites"/>: on each, the same index created without a
+    /// name, so PostgreSQL names it as it names a clone, then found by being the index the partition did not have before, and attached. A partition that is itself
+    /// partitioned gets its index <c>ON ONLY</c> it, with its own partitions given theirs first, so each is valid when attached. One <c>DO</c> block, since the names are
+    /// PostgreSQL's; each statement is run with <c>EXECUTE</c>, so nothing in the index's text is read as a PL/pgSQL variable.
+    /// </summary>
+    private static string GeneratePartitionSiteIndexes(IndexDefinition index, IReadOnlyList<PartitionIndexSite> sites)
+    {
+        var body = new System.Text.StringBuilder();
+        var variables = 0;
+
+        // The index made on site, attached to the index the expression parent names; returns nothing, writes into body.
+        void Emit(PartitionIndexSite site, string parent)
+        {
+            var variable = $"made{++variables}";
+            var table = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(site.SchemaName, site.TableName));
+            var partitionIndex = index with { SchemaName = site.SchemaName, TableName = site.TableName, IsNameGenerated = true, IsOnly = false };
+            var create = CreateIndexStatement(partitionIndex, onlyParent: site.IsPartitioned).TrimEnd(';');
+            body.Append("    known := ARRAY(SELECT indexrelid FROM pg_catalog.pg_index WHERE indrelid = ").Append(table).Append("::regclass);\n")
+                .Append("    EXECUTE ").Append(CommentSqlHelper.QuoteLiteral(create)).Append(";\n")
+                .Append("    SELECT indexrelid::regclass INTO STRICT ").Append(variable).Append(" FROM pg_catalog.pg_index WHERE indrelid = ").Append(table)
+                .Append("::regclass AND indexrelid <> ALL (known);\n");
+            foreach (var partition in site.Partitions)
+            {
+                Emit(partition, variable);
+            }
+
+            body.Append("    EXECUTE format('ALTER INDEX %s ATTACH PARTITION %s', ").Append(parent).Append(", ").Append(variable).Append(");\n");
+        }
+
+        foreach (var site in sites)
+        {
+            Emit(site, CommentSqlHelper.QuoteLiteral(FormatQualifiedName(index.SchemaName, index.Name)) + "::regclass");
+        }
+
+        var declarations = string.Concat(Enumerable.Range(1, variables).Select(static number => $"    made{number} regclass;\n"));
+        return "DO $pgproj$\nDECLARE\n    known oid[];\n" + declarations + "BEGIN\n" + body + "END\n$pgproj$;";
+    }
+
+    /// <summary>
+    /// A partition's index that PostgreSQL makes itself when the partition is created under an existing parent index (G-414): the clone of <paramref name="cloneOf"/> on the
+    /// index's table, found through <c>pg_inherits</c>, renamed to the project's name when it has another; then the storage parameters the project gives it rather than
+    /// the parent's, its comment, and its flags.
+    /// </summary>
+    private static string GenerateRenameClone(IndexDefinition index, IndexDefinition cloneOf)
+    {
+        var parent = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(cloneOf.SchemaName, cloneOf.Name));
+        var table = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(index.SchemaName, index.TableName ?? "<table>"));
+        var name = CommentSqlHelper.QuoteLiteral(index.Name);
+        var statements = new List<string>
+        {
+            "DO $pgproj$\n"
+                + "DECLARE\n"
+                + $"    clone regclass := (SELECT inh.inhrelid::regclass FROM pg_catalog.pg_inherits inh JOIN pg_catalog.pg_index ind ON ind.indexrelid = inh.inhrelid WHERE inh.inhparent = {parent}::regclass AND ind.indrelid = {table}::regclass);\n"
+                + "BEGIN\n"
+                + "    IF clone IS NULL THEN\n"
+                + $"        RAISE EXCEPTION 'pgproj: PostgreSQL made no index of % for %', {table}, {parent};\n"
+                + "    END IF;\n"
+                + $"    IF (SELECT relname FROM pg_catalog.pg_class WHERE oid = clone) <> {name} THEN\n"
+                + $"        EXECUTE format('ALTER INDEX %s RENAME TO %I', clone, {name});\n"
+                + "    END IF;\n"
+                + "END\n"
+                + "$pgproj$;",
+        };
+
+        statements.AddRange(AlterOperation.GenerateStorageChanges("INDEX " + FormatQualifiedName(index.SchemaName, index.Name), cloneOf.StorageOptions, index.StorageOptions));
+        if (CommentSqlHelper.GenerateIndexComment(index.SchemaName, index.Name, index.Comment) is { } comment)
+        {
+            statements.Add(comment);
+        }
+
+        return string.Join("\n", statements) + IndexFlagStatements(index.SchemaName, index.TableName, index.Name, index.IsClustered, index.IsReplicaIdentity);
     }
 
     /// <summary>
@@ -1589,7 +1707,7 @@ public sealed record class CreateOperation : SqlOperation
             _ => null, // "s" (MATCH SIMPLE) and null/unknown codes are the implicit default.
         };
 
-    private static string NormalizeParenthesizedExpression(string expression)
+    internal static string NormalizeParenthesizedExpression(string expression)
     {
         var trimmed = expression.Trim();
         if (!(trimmed.StartsWith('(') && trimmed.EndsWith(')') && FirstParenthesisClosesAtEnd(trimmed)))

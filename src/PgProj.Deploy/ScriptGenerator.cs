@@ -16,6 +16,7 @@ public sealed partial class ScriptGenerator
         var operations = new List<SqlOperation>();
         AddSchemaCreateOperations(operations, changes);
 
+        AddRemovedObjectEdges(graph, changes.Removed);
         var orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         var orderedNodeIdSet = orderedNodeIds.ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
 
@@ -29,6 +30,7 @@ public sealed partial class ScriptGenerator
                 && !(change.NewNode is TypeDefinition newType && SqlOperation.IsExtension(newType)
                     && (change.OldNode is not TypeDefinition oldType || AlterOperation.ExtensionAlterStatements(oldType, newType).Count == 0)))
             .ToArray();
+        modifiedChanges = WithParentRenames(modifiedChanges, graph);
         var removedChanges = changes.Removed.Where(static change => !IsColumnChange(change.Node)).ToArray();
         // The columns whose collation changed, from the column changes, for the table's alter to write (G-356).
         var recollatedColumns = ColumnCollationChanges.ByTable(changes.Modified);
@@ -196,6 +198,20 @@ public sealed partial class ScriptGenerator
             }
         }
 
+        // A column dropped and added again takes its indexes, constraints, and statistics with it (G-439).
+        var columnsMadeAgain = modifiedChanges
+            .Where(static change => change.OldNode is TableDefinition && change.NewNode is TableDefinition && !IsDropAndRecreateObject(change))
+            .Select(static change => (change.NodeId, Columns: ColumnsMadeAgain((TableDefinition)change.OldNode, (TableDefinition)change.NewNode)))
+            .Where(static table => table.Columns.Count > 0)
+            .ToDictionary(static table => table.NodeId, static table => table.Columns, PgProj.Parser.SqlIdentifiers.NameComparer);
+        // One whose type changes keeps them, with casts to its old type in their expressions (G-442).
+        var retypedColumns = modifiedChanges
+            .Where(static change => change.OldNode is TableDefinition && change.NewNode is TableDefinition && !IsDropAndRecreateObject(change))
+            .Select(static change => (change.NodeId, Columns: RetypedColumns((TableDefinition)change.OldNode, (TableDefinition)change.NewNode)))
+            .Where(static table => table.Columns.Count > 0)
+            .ToDictionary(static table => table.NodeId, static table => table.Columns, PgProj.Parser.SqlIdentifiers.NameComparer);
+        viewDependentEdges |= AddDependentsOfColumnsMadeAgain(graph, columnsMadeAgain, retypedColumns, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
+
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
         // for one), so the order drops it first and creates it after the routine anyway.
         if ((droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines)) || viewDependentEdges)
@@ -257,6 +273,19 @@ public sealed partial class ScriptGenerator
             orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         }
 
+        // Partition indexes attached to a parent index (G-414): a move to another parent refused, a parent made valid in place, and what PostgreSQL drops with a parent
+        // or a table left out of the drops (it refuses DROP INDEX of an attached one) and created again when the project keeps it.
+        RefuseReattachedPartitionIndexes(operations, modifiedByNodeId, removedByNodeId, graph, supportReasons);
+        var revalidations = ValidatePartitionedIndexesInPlace(graph, modifiedByNodeId, removedByNodeId);
+        CascadePartitionIndexDrops(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, cascadedFunctions, supportReasons, Recreates);
+        // A live partition's index the project keeps attached to nothing, which a whole parent index created here would adopt, is built again after it (G-422).
+        RebuildAdoptablePartitionIndexes(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, supportReasons, Recreates);
+        // An attach again of a parent the cascade rebuilds after all would name an index its drop took with it.
+        revalidations.RemoveAll(revalidation => modifiedByNodeId.TryGetValue(revalidation.NodeId, out var rebuilt) && Recreates(rebuilt));
+        // A removed index that partitions' indexes are attached to is dropped with the other drops, not after: those of them the project keeps are created again after it.
+        deferredRemovals.RemoveWhere(nodeId => removedByNodeId.TryGetValue(nodeId, out var removedIndex) && removedIndex.Node is IndexDefinition removedParent
+            && graph.ReplacedIndexes.Values.Any(index => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(index.AttachedTo, removedParent.Key)));
+
         bool Recreates(ModifiedChange change) => forcedRebuilds.Contains(change.NodeId) || typeSwaps.ContainsKey(change.NodeId) || supportReasons.ContainsKey(change.NodeId) || IsDropAndRecreate(change, replaceInPlace);
         string? DropReason(string nodeId)
             => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
@@ -306,6 +335,13 @@ public sealed partial class ScriptGenerator
                 });
             }
         }
+
+        // A child's own default makes way for its parent's change of type (G-435).
+        operations.AddRange(SetChildDefaultsAside(modifiedChanges, graph));
+        // So does a child's generated column that its own alter drops, adds again, or makes ordinary (G-434).
+        var madeWay = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var generatedInPlace = FindGeneratedInPlace(modifiedChanges, graph);
+        operations.AddRange(MakeWayInChildren(modifiedChanges, graph, recollatedColumns, generatedInPlace, madeWay));
 
         // Phase 2: creates and alters, dependency-first (forward topological order). This
         // covers added objects, the create-half of modified drop-and-recreate objects, and
@@ -368,12 +404,34 @@ public sealed partial class ScriptGenerator
                 }
                 else
                 {
-                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
+                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns, graph);
                 }
             }
         }
 
+        var columnDrops = FindColumnDropsByTable(modifiedChanges, removedByNodeId, graph);
+        var columnAdds = FindColumnAddsInChildren(modifiedChanges, graph);
+        var notNullNames = FindNotNullNamesBelow(modifiedChanges, graph);
+        for (var i = 0; i < operations.Count && (generatedInPlace.Count > 0 || madeWay.Count > 0 || columnDrops.Count > 0 || columnAdds.Count > 0 || notNullNames.Count > 0); i++)
+        {
+            if (operations[i] is AlterOperation { Change.NewNode: TableDefinition } alter)
+            {
+                operations[i] = alter with
+                {
+                    GeneratedColumnsMadeWay = madeWay.GetValueOrDefault(alter.NodeId) ?? alter.GeneratedColumnsMadeWay,
+                    ColumnDrops = columnDrops.GetValueOrDefault(alter.NodeId) ?? alter.ColumnDrops,
+                    GeneratedInPlace = generatedInPlace.GetValueOrDefault(alter.NodeId) ?? alter.GeneratedInPlace,
+                    NotNullNamesBelow = notNullNames.GetValueOrDefault(alter.NodeId) ?? alter.NotNullNamesBelow,
+                    ColumnAddsInChildren = columnAdds.GetValueOrDefault(alter.NodeId) ?? alter.ColumnAddsInChildren,
+                };
+            }
+        }
+
+        operations.AddRange(revalidations);
         operations.AddRange(reattaches);
+        // A partition or child keeps its own default where its parent's changed (G-432).
+        operations.AddRange(RestoreChildDefaults(modifiedChanges, graph));
+        operations.AddRange(RegrantColumnsMadeAgain(graph, columnsMadeAgain, addedByNodeId));
 
         // Phase 3: the drops that had to wait for an alter (G-52), still dependent-first among themselves.
         foreach (var nodeId in orderedNodeIds.Reverse())
@@ -403,7 +461,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
+            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns, graph);
         }
 
         AddUnorderedOperations(operations, removedChanges.Where(change => !cascadedFunctions.Contains(change.NodeId)), orderedNodeIdSet, static removedChange => new DropOperation
@@ -416,7 +474,7 @@ public sealed partial class ScriptGenerator
         // A dropped and recreated object loses its privileges; the grants the project keeps on it are issued again after it is created
         // (G-116). A grant being added, removed, or changed in this publish already has its own operation.
         var changedGrantIds = addedByNodeId.Keys.Concat(removedByNodeId.Keys).Concat(modifiedByNodeId.Keys).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        operations = InsertRegrants(InsertBaseTypeShells(operations), graph, changedGrantIds);
+        operations = InsertRegrants(InsertBaseTypeShells(AttachPartitionIndexCreates(operations, graph)), graph, changedGrantIds);
 
         return new OperationBatch
         {
@@ -661,6 +719,26 @@ public sealed partial class ScriptGenerator
     }
 
     /// <summary>
+    /// A removed object is dropped before the removed objects it uses in the database, also when the project still has an object of its name (G-431): an index or
+    /// constraint the project writes on a table it does not have, or an index whose name is now another table's. The graph has only the dependencies of the project's
+    /// definition for it, so its table could be dropped first, and the index with it, which its own drop then did not find.
+    /// </summary>
+    private static void AddRemovedObjectEdges(DependencyGraph graph, IReadOnlyCollection<RemovedChange> removedChanges)
+    {
+        var removed = removedChanges.Select(static change => change.NodeId).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+        foreach (var nodeId in removed)
+        {
+            foreach (var usedId in graph.GetRetiredDependencies(nodeId))
+            {
+                if (removed.Contains(usedId) && !Reaches(graph, usedId, nodeId))
+                {
+                    graph.AddEdge(nodeId, usedId);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The removed objects whose drop must wait until after the creates and alters (G-52): a removed object that some surviving
     /// object used to depend on and no longer does (<see cref="DependencyGraph.GetRetiredDependents"/>). The survivor is altered
     /// (or dropped and recreated) to stop using it, and PostgreSQL refuses the drop until that has happened
@@ -821,7 +899,8 @@ public sealed partial class ScriptGenerator
         IReadOnlySet<string> replaceInPlace,
         IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
         ColumnTextCasts textCasts,
-        IReadOnlyDictionary<string, IReadOnlySet<string>> swappedColumns)
+        IReadOnlyDictionary<string, IReadOnlySet<string>> swappedColumns,
+        DependencyGraph graph)
     {
         if (replaceInPlace.Contains(modified.NodeId))
         {
@@ -898,6 +977,7 @@ public sealed partial class ScriptGenerator
             TextCastColumns = modified.NewNode is TableDefinition newTable && modified.OldNode is TableDefinition oldTable ? textCasts.Of(oldTable, newTable) : ColumnTextCasts.Empty,
             SwappedColumns = modified.NewNode is TableDefinition swappedTable ? ColumnCollationChanges.Of(swappedColumns, swappedTable) : ColumnCollationChanges.Empty,
             CompositeMoveColumns = compositeMoves,
+            Parents = modified is { OldNode: TableDefinition liveTable, NewNode: TableDefinition projectTable } ? KeptParents(liveTable, projectTable, graph) : [],
         });
     }
 
@@ -1143,8 +1223,8 @@ public sealed partial class ScriptGenerator
     private static bool IsDropAndRecreateObject(ModifiedChange modified)
         => modified.NodeKind switch
         {
-            // A change to only the storage parameters (and the comment) is made in place with ALTER INDEX ... SET/RESET (G-195).
-            ChangeNodeKind.Index => !IsChangeOnlyTo<IndexDefinition>(modified, nameof(IndexDefinition.Name), nameof(IndexDefinition.Comment), nameof(IndexDefinition.StorageOptions), nameof(IndexDefinition.IsClustered), nameof(IndexDefinition.IsReplicaIdentity)),
+            // A change to only the storage parameters (and the comment) is made in place with ALTER INDEX ... SET/RESET (G-195), and an attach with ALTER INDEX ... ATTACH PARTITION (G-414).
+            ChangeNodeKind.Index => !IsChangeOnlyTo<IndexDefinition>(modified, nameof(IndexDefinition.Name), nameof(IndexDefinition.Comment), nameof(IndexDefinition.StorageOptions), nameof(IndexDefinition.IsClustered), nameof(IndexDefinition.IsReplicaIdentity), nameof(IndexDefinition.AttachedTo)),
             // A constraint is dropped and added again for any change but its comment, which COMMENT ON CONSTRAINT changes in place (G-161).
             // A name a column rename changed (G-289) is renamed in place too.
             ChangeNodeKind.Constraint => !IsChangeOnlyTo<ConstraintDefinition>(modified, nameof(ConstraintDefinition.Name), nameof(ConstraintDefinition.Comment), nameof(ConstraintDefinition.IndexComment), nameof(ConstraintDefinition.IndexStorageOptions), nameof(ConstraintDefinition.IsNotValid), nameof(ConstraintDefinition.IsClustered), nameof(ConstraintDefinition.IsReplicaIdentity)),
@@ -1167,8 +1247,9 @@ public sealed partial class ScriptGenerator
             // Except that its firing mode is changed in place (G-257).
             ChangeNodeKind.Rule => !IsChangeOnlyTo<RuleDefinition>(modified, nameof(RuleDefinition.EnabledState)),
 
-            // An aggregate has no ALTER for its functions, types, or options, so a modified one is dropped and created again (G-130).
-            ChangeNodeKind.Aggregate => true,
+            // An aggregate has no ALTER for its functions, types, or options, so a modified one is dropped and created again (G-130); a change to only its comment is
+            // made in place with COMMENT ON AGGREGATE (G-428).
+            ChangeNodeKind.Aggregate => !IsCommentOnlyChange<AggregateDefinition>(modified, nameof(AggregateDefinition.Comment)),
 
             // A collation has no ALTER for its provider, locale, rules, or determinism, so a modified one is dropped and created again (G-148).
             ChangeNodeKind.Collation => !IsCommentOnlyChange<CollationDefinition>(modified, nameof(CollationDefinition.Comment)),

@@ -263,7 +263,8 @@ public sealed class DiffEngine
                 removedTables.Add(oldTable);
                 removedColumns.AddRange(oldTable.Columns);
                 removedConstraints.AddRange(GetTableConstraints(oldModel, oldTable, "DiffTables(old)"));
-                removedIndexes.AddRange(GetTableIndexes(oldModel, oldTable, "DiffTables(old)"));
+                // A partition index attached to a parent index goes with its table (G-414): PostgreSQL refuses to drop it alone.
+                removedIndexes.AddRange(GetTableIndexes(oldModel, oldTable, "DiffTables(old)").Where(static index => index.AttachedTo is null));
                 continue;
             }
 
@@ -515,6 +516,8 @@ public sealed class DiffEngine
     {
         var oldIndexes = oldIndexSet.ToDictionary(GetNodeIdentity, PgProj.Parser.SqlIdentifiers.NameComparer);
         var newIndexes = newIndexSet.ToDictionary(GetNodeIdentity, PgProj.Parser.SqlIdentifiers.NameComparer);
+        var renamedFrom = PairRenamedPartitionIndexes(oldIndexes, newIndexes);
+        var pairedOld = renamedFrom.Values.Select(GetNodeIdentity).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
 
         var added = new List<IndexDefinition>();
         var removed = new List<IndexDefinition>();
@@ -526,7 +529,13 @@ public sealed class DiffEngine
 
             if (!newIndexes.TryGetValue(indexKey, out var newIndex))
             {
-                removed.Add(oldIndex);
+                // A live partition index the project does not name is its parent's, which PostgreSQL made or keeps attached (G-414, Q1): not compared, and dropped only
+                // with its parent or its partition. One the project renames is paired below.
+                if (oldIndex.AttachedTo is null && !pairedOld.Contains(indexKey))
+                {
+                    removed.Add(oldIndex);
+                }
+
                 continue;
             }
 
@@ -556,10 +565,134 @@ public sealed class DiffEngine
                 continue;
             }
 
+            if (renamedFrom.TryGetValue(indexKey, out var renamed))
+            {
+                modified.Add(new SemanticObjectModification<IndexDefinition>
+                {
+                    NodeId = newIndex.Key,
+                    OldNode = renamed,
+                    NewNode = newIndex,
+                    Details = BuildIndexModificationDetails(renamed, newIndex),
+                });
+                continue;
+            }
+
             added.Add(newIndex);
         }
 
         return new NodeDiffState<IndexDefinition>(added, removed, modified);
+    }
+
+    /// <summary>
+    /// The project's partition indexes that rename a live one (G-414, Q6), by the project index's key: a project index attached to a parent, whose name the database does not
+    /// have, is the live index attached to the same parent on the same partition (the set is one relation's), when the project does not name that one either. A partition
+    /// has one index attached to each parent index, so the pairing is unambiguous.
+    /// </summary>
+    private static Dictionary<string, IndexDefinition> PairRenamedPartitionIndexes(Dictionary<string, IndexDefinition> oldIndexes, Dictionary<string, IndexDefinition> newIndexes)
+    {
+        var renamedFrom = new Dictionary<string, IndexDefinition>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var unpairedOld = oldIndexes
+            .Where(pair => pair.Value.AttachedTo is not null && !newIndexes.ContainsKey(pair.Key))
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .Select(static pair => pair.Value)
+            .ToList();
+        if (unpairedOld.Count == 0)
+        {
+            return renamedFrom;
+        }
+
+        foreach (var (newKey, newIndex) in newIndexes.Where(pair => pair.Value.AttachedTo is not null && !oldIndexes.ContainsKey(pair.Key)).OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        {
+            var match = unpairedOld.FirstOrDefault(oldIndex => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(oldIndex.AttachedTo, newIndex.AttachedTo));
+            if (match is not null)
+            {
+                renamedFrom[newKey] = match;
+                unpairedOld.Remove(match);
+            }
+        }
+
+        return renamedFrom;
+    }
+
+    /// <summary>
+    /// The names of a relation's live indexes as the project sees them (G-414): a live partition index the project does not name is left out (Q1), and one the project renames
+    /// is listed under its new name (Q6), so neither makes the relation look changed.
+    /// </summary>
+    private static IEnumerable<string> ComparedOldIndexNames(IEnumerable<IndexDefinition> oldIndexSet, IEnumerable<IndexDefinition> newIndexSet)
+    {
+        var oldIndexes = oldIndexSet.ToDictionary(GetNodeIdentity, PgProj.Parser.SqlIdentifiers.NameComparer);
+        var newIndexes = newIndexSet.ToDictionary(GetNodeIdentity, PgProj.Parser.SqlIdentifiers.NameComparer);
+        var renamedTo = PairRenamedPartitionIndexes(oldIndexes, newIndexes).ToDictionary(static pair => GetNodeIdentity(pair.Value), pair => newIndexes[pair.Key].Name, PgProj.Parser.SqlIdentifiers.NameComparer);
+        foreach (var (key, oldIndex) in oldIndexes)
+        {
+            if (renamedTo.TryGetValue(key, out var newName))
+            {
+                yield return newName;
+            }
+            else if (oldIndex.AttachedTo is null || newIndexes.ContainsKey(key))
+            {
+                yield return oldIndex.Name;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="index"/> is, in <paramref name="model"/>, an index made on its partitioned table alone that some partition has no index attached to (G-414, Q11):
+    /// one written <c>ON ONLY</c>, unless an index of every partition is attached to it, each a whole one in turn. An index <c>ON ONLY</c> a table with no partitions, or one
+    /// that is not partitioned, is kept as written.
+    /// </summary>
+    private bool IsPartial(DatabaseModel model, IndexDefinition index)
+    {
+        if (!index.IsOnly)
+        {
+            return false;
+        }
+
+        var tableKey = DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
+        var partitions = model.Tables.Values
+            .Where(table => table.PartitionOfTableName is { } parent
+                && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent), tableKey))
+            .ToArray();
+        if (partitions.Length == 0)
+        {
+            return true;
+        }
+
+        var children = AttachedChildren(model);
+        foreach (var partition in partitions)
+        {
+            if (!children.TryGetValue((index.Key, partition.Key), out var child) || IsPartial(model, child))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private readonly Dictionary<DatabaseModel, Dictionary<(string Parent, string Table), IndexDefinition>> _attachedChildren = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Each attached partition index of <paramref name="model"/>, by its parent index's key and its table's key (computed once per model).</summary>
+    private Dictionary<(string Parent, string Table), IndexDefinition> AttachedChildren(DatabaseModel model)
+    {
+        if (_attachedChildren.TryGetValue(model, out var cached))
+        {
+            return cached;
+        }
+
+        var children = new Dictionary<(string Parent, string Table), IndexDefinition>();
+        foreach (var index in model.Indexes.Values.Where(static index => index.AttachedTo is not null).OrderBy(static index => index.Key, StringComparer.Ordinal))
+        {
+            children.TryAdd((index.AttachedTo!, DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty)), index);
+        }
+
+        if (_attachedChildren.Count > 4)
+        {
+            _attachedChildren.Clear();
+        }
+
+        _attachedChildren[model] = children;
+        return children;
     }
 
     private NodeDiffState<FunctionDefinition> DiffFunctions(DatabaseModel oldModel, DatabaseModel newModel)
@@ -1037,10 +1170,9 @@ public sealed class DiffEngine
             .Select(static constraint => constraint.Name);
         AddListDifference(details, "Constraints", oldConstraintNames, newConstraintNames);
 
-        var oldIndexNames = GetTableIndexes(RequireOldModel(), oldTable, "BuildTableModificationDetails(old)")
-            .Select(static index => index.Name);
-        var newIndexNames = GetTableIndexes(RequireNewModel(), newTable, "BuildTableModificationDetails(new)")
-            .Select(static index => index.Name);
+        var newIndexSet = GetTableIndexes(RequireNewModel(), newTable, "BuildTableModificationDetails(new)").ToArray();
+        var oldIndexNames = ComparedOldIndexNames(GetTableIndexes(RequireOldModel(), oldTable, "BuildTableModificationDetails(old)"), newIndexSet);
+        var newIndexNames = newIndexSet.Select(static index => index.Name);
         AddListDifference(details, "Indexes", oldIndexNames, newIndexNames);
 
         if (!string.Equals(oldTable.Name, newTable.Name, StringComparison.Ordinal))
@@ -1185,7 +1317,7 @@ public sealed class DiffEngine
             AddOrUpdateDetail(details, nameof(ColumnDefinition.GeneratedExpression), oldColumn.GeneratedExpression, newColumn.GeneratedExpression);
         }
         // The database names a built-in collation pg_catalog."C" and a project writes "C" (G-156): compared as the same collation, not as text.
-        if (!CollationNames.Same(oldColumn.CollationName, _oldModel, oldColumn.SchemaName, newColumn.CollationName, _newModel, newColumn.SchemaName))
+        if (!CollationNames.Same(oldColumn.CollationName, _oldModel, oldColumn.SchemaName, SchemaElementSearchPath.SchemaOf(oldColumn), newColumn.CollationName, _newModel, newColumn.SchemaName, SchemaElementSearchPath.SchemaOf(newColumn)))
         {
             // Recorded even when both are written alike: ci found in two schemas is two collations (G-355).
             AddOrUpdateDetail(details, nameof(ColumnDefinition.CollationName), oldColumn.CollationName, newColumn.CollationName);
@@ -1314,7 +1446,7 @@ public sealed class DiffEngine
         }
 
         var (oldExclusionElements, newExclusionElements) = WithRenderedExclusionKeys(oldConstraint, newConstraint);
-        if (!ExclusionElementsEqual(oldExclusionElements, newExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName))
+        if (!ExclusionElementsEqual(oldExclusionElements, newExclusionElements, oldConstraint.SchemaName, newConstraint.SchemaName, SchemaElementSearchPath.SchemaOf(oldConstraint), SchemaElementSearchPath.SchemaOf(newConstraint)))
         {
             AddOrUpdateDetail(
                 details,
@@ -1400,7 +1532,7 @@ public sealed class DiffEngine
         return (oldElements, newElements);
     }
 
-    private bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements, string? oldSchema, string? newSchema)
+    private bool ExclusionElementsEqual(IReadOnlyList<ConstraintExclusionElementDefinition> oldElements, IReadOnlyList<ConstraintExclusionElementDefinition> newElements, string? oldSchema, string? newSchema, string? oldElementOf, string? newElementOf)
     {
         if (oldElements.Count != newElements.Count)
         {
@@ -1411,7 +1543,7 @@ public sealed class DiffEngine
         for (var i = 0; i < oldElements.Count; i++)
         {
             if (!string.Equals(oldElements[i].OperatorName, newElements[i].OperatorName, StringComparison.Ordinal)
-                || !KeyElementsEqual([oldElements[i].AsKeyElement()], [newElements[i].AsKeyElement()], oldSchema, newSchema))
+                || !KeyElementsEqual([oldElements[i].AsKeyElement()], [newElements[i].AsKeyElement()], oldSchema, newSchema, oldElementOf, newElementOf))
             {
                 return false;
             }
@@ -1448,9 +1580,19 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(IndexDefinition.IsValid), oldIndex.IsValid, newIndex.IsValid);
         // ON ONLY is how the index was built (G-412): a whole index satisfies a project that says ON ONLY (a live index reads as ON ONLY only while some partition has
         // no index attached), but one built ON ONLY is not the whole index a project without it states: some partitions have none, and a unique one is not enforced there.
-        if (oldIndex.IsOnly && !newIndex.IsOnly)
+        // An index ON ONLY that every partition's index is attached to is a whole one too (G-414), on either side: what counts is whether some partition is left without
+        // an index. A live one left invalid with every partition covered (its uncovered partition dropped or detached, Q11) is read as not valid instead.
+        var oldIsPartial = _oldModel is { } oldModel ? IsPartial(oldModel, oldIndex) : oldIndex.IsOnly;
+        var newIsPartial = _newModel is { } newModel ? IsPartial(newModel, newIndex) : newIndex.IsOnly;
+        if (oldIsPartial && !newIsPartial)
         {
-            AddValueDifference(details, nameof(IndexDefinition.IsOnly), oldIndex.IsOnly, newIndex.IsOnly);
+            AddValueDifference(details, nameof(IndexDefinition.IsOnly), true, false);
+        }
+
+        // Attached to a parent as the project writes it (G-414): compared only when the project attaches it, so one written alone is satisfied by an attached live one (Q7).
+        if (newIndex.AttachedTo is not null && !PgProj.Parser.SqlIdentifiers.NameComparer.Equals(oldIndex.AttachedTo, newIndex.AttachedTo))
+        {
+            AddValueDifference(details, nameof(IndexDefinition.AttachedTo), oldIndex.AttachedTo, newIndex.AttachedTo, StringComparison.Ordinal);
         }
 
         // An unordered list; the database prints each value quoted (fillfactor='70'), which is the same option (G-195).
@@ -1474,7 +1616,7 @@ public sealed class DiffEngine
         // G-344: when PostgreSQL rendered both sides' keys, an expression key is compared by its rendering, which types each literal as the stored
         // expression does (c = 'r' on an enum is c = 'r'::color); a column, its order, class, and collation are compared as before.
         var (oldKeys, newKeys) = WithRenderedKeys(oldIndex, newIndex);
-        if (!KeyElementsEqual(oldKeys, newKeys, oldIndex.SchemaName, newIndex.SchemaName))
+        if (!KeyElementsEqual(oldKeys, newKeys, oldIndex.SchemaName, newIndex.SchemaName, SchemaElementSearchPath.SchemaOf(oldIndex), SchemaElementSearchPath.SchemaOf(newIndex)))
         {
             AddOrUpdateDetail(
                 details,
@@ -1557,7 +1699,7 @@ public sealed class DiffEngine
                 .ToArray()
             : index.KeyColumns;
 
-    private bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements, string? oldSchema, string? newSchema)
+    private bool KeyElementsEqual(IReadOnlyList<IndexKeyElementDefinition> oldElements, IReadOnlyList<IndexKeyElementDefinition> newElements, string? oldSchema, string? newSchema, string? oldElementOf, string? newElementOf)
     {
         if (oldElements.Count != newElements.Count)
         {
@@ -1573,7 +1715,7 @@ public sealed class DiffEngine
             if (!string.Equals(ComparedName(oldElement), ComparedName(newElement), StringComparison.Ordinal)
                 || !string.Equals(ComparedExpression(oldElement), ComparedExpression(newElement), StringComparison.Ordinal)
                 // pg_catalog."C" and "C" are one collation (G-354), resolved as PostgreSQL resolves it (G-355).
-                || !CollationNames.Same(ComparedCollation(oldElement), _oldModel, oldSchema, ComparedCollation(newElement), _newModel, newSchema)
+                || !CollationNames.Same(ComparedCollation(oldElement), _oldModel, oldSchema, oldElementOf, ComparedCollation(newElement), _newModel, newSchema, newElementOf)
                 // A class in pg_catalog or public is compared without that schema, as the live read prints it (G-278); a default class is the same as none (G-354).
                 || !OperatorClassesSame(oldElement, newElement)
                 || oldElement.IsDescending != newElement.IsDescending
@@ -1821,7 +1963,7 @@ public sealed class DiffEngine
     }
 
     /// <summary>
-    /// What differs between two aggregates of one name and argument types (G-130): whether it is an ordered-set aggregate, and each option in comparison form
+    /// What differs between two aggregates of one name and argument types (G-130): whether it is an ordered-set aggregate, the comment (G-428), and each option in comparison form
     /// (<see cref="AggregateDefinition.NormalizedOptions"/>: PostgreSQL's defaults left out, so an option one side states and the other leaves at its default is not a
     /// change). A function, or the sort operator, is compared without a leading <c>public.</c> or <c>pg_catalog.</c>, which a live read does not write.
     /// </summary>
@@ -1838,6 +1980,8 @@ public sealed class DiffEngine
             AddValueDifference(details, "Option:" + option, isName ? WithoutSearchPathSchema(oldValue) : oldValue, isName ? WithoutSearchPathSchema(newValue) : newValue, StringComparison.Ordinal);
         }
 
+        // Compared as a function's is (G-428): a comment the project does not state is cleared.
+        AddValueDifference(details, nameof(AggregateDefinition.Comment), oldAggregate.Comment, newAggregate.Comment, StringComparison.Ordinal);
         return details;
     }
 

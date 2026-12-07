@@ -125,7 +125,8 @@ internal static class ScriptExecution
     /// cannot run in a transaction block), with <paramref name="lockTimeout"/> set for the session. When one fails, its <see cref="AfterCommitStep.CleanupSql"/> drops what it
     /// was building, and the error names the step, PostgreSQL's error, and the steps not done; what was committed before stays.
     /// </summary>
-    public static async Task ExecuteAfterCommitAsync(NpgsqlConnection connection, IReadOnlyList<AfterCommitStep> steps, string? lockTimeout, Action<string> progress, CancellationToken cancellationToken)
+    public static async Task ExecuteAfterCommitAsync(
+        NpgsqlConnection connection, IReadOnlyList<AfterCommitStep> steps, string? lockTimeout, IReadOnlyList<string>? sessionSearchPath, Action<string> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(steps);
@@ -141,6 +142,8 @@ internal static class ScriptExecution
             await RunAsync(connection, $"SET lock_timeout = '{lockTimeout}'", cancellationToken);
         }
 
+        // A step for an object written in CREATE SCHEMA s runs with s first on the search path, and the session's path is put back after the run of them (G-416).
+        string? elementSchema = null;
         try
         {
             for (var index = 0; index < steps.Count; index++)
@@ -149,6 +152,21 @@ internal static class ScriptExecution
                 progress($"[{index + 1}/{steps.Count}] {step.Description}");
                 try
                 {
+                    if (!string.Equals(step.SchemaElementOf, elementSchema, StringComparison.Ordinal))
+                    {
+                        if (elementSchema is not null)
+                        {
+                            elementSchema = null;
+                            await RunAsync(connection, SchemaElementSession.LeaveStatement(sessionSearchPath), cancellationToken);
+                        }
+
+                        if (step.SchemaElementOf is { } schema)
+                        {
+                            elementSchema = schema;
+                            await RunAsync(connection, SchemaElementSession.EnterStatement(schema, sessionSearchPath), cancellationToken);
+                        }
+                    }
+
                     await RunAsync(connection, step.Sql, cancellationToken);
                 }
                 catch (PostgresException exception)
@@ -190,6 +208,18 @@ internal static class ScriptExecution
         }
         finally
         {
+            if (elementSchema is not null)
+            {
+                // The session's path goes back whether the steps ended or one failed; a connection that broke has no path to put back, and its error is the one to report.
+                try
+                {
+                    await RunAsync(connection, SchemaElementSession.LeaveStatement(sessionSearchPath), CancellationToken.None);
+                }
+                catch (Exception exception) when (exception is PostgresException or NpgsqlException)
+                {
+                }
+            }
+
             if (lockTimeout is not null)
             {
                 await RunAsync(connection, "RESET lock_timeout", CancellationToken.None);

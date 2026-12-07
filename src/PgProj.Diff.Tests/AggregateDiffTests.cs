@@ -59,6 +59,35 @@ public sealed class AggregateDiffTests
         Assert.AreEqual(1, new DiffEngine().Diff(with, without).Removed.Count(static change => change.NodeKind == ChangeNodeKind.Aggregate));
     }
 
+    [TestMethod]
+    [DataRow(null, "the sum")]
+    [DataRow("the sum", "a sum")]
+    [DataRow("the sum", null)]
+    public void AChangedCommentIsTheOnlyDifference(string? before, string? after)
+    {
+        // G-428: an aggregate's comment is compared as a function's is, so one the project does not state is cleared.
+        static string With(string? comment) => Aggregate("SFUNC = public.step, STYPE = integer")
+            + (comment is null ? string.Empty : $" COMMENT ON AGGREGATE public.a (integer) IS '{comment}';");
+
+        var diff = new DiffEngine().Diff(Build(With(before)), Build(With(after)));
+
+        var modified = diff.Modified.Single(static change => change.NodeKind == ChangeNodeKind.Aggregate);
+        var detail = modified.Details.Single();
+        Assert.AreEqual(nameof(AggregateDefinition.Comment), detail.PropertyName);
+        Assert.AreEqual(before, detail.OldValue);
+        Assert.AreEqual(after, detail.NewValue);
+    }
+
+    [TestMethod]
+    public void TheSameCommentWrittenEitherWayIsNoChange()
+    {
+        var onAggregate = Build(Aggregate("SFUNC = public.step, STYPE = integer") + " COMMENT ON AGGREGATE public.a (integer) IS 'the sum';");
+        var onFunction = Build(Aggregate("SFUNC = public.step, STYPE = integer") + " COMMENT ON FUNCTION a IS 'the sum';");
+
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(onAggregate, onFunction)));
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(onFunction, onAggregate)));
+    }
+
     private static bool IsEmpty(ChangeSet diff)
         => diff.Added.Count + diff.Removed.Count + diff.Modified.Count == 0;
 

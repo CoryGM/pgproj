@@ -77,6 +77,8 @@ internal static class DiffPropertyLabels
         ["IsRowLevel"] = "For each row",
         // An index built ON ONLY its partitioned table (G-412).
         ["IsOnly"] = "ON ONLY",
+        // The partitioned table's index a partition's index is attached to (G-414).
+        ["AttachedTo"] = "Attached to",
         ["EnumLabels"] = "Labels",
         // A base type's CREATE TYPE (...) options (G-267).
         ["BaseTypeOptions"] = "Options",

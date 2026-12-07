@@ -61,6 +61,17 @@ public static class PostgresContainerFixture
     }
 
     /// <summary>
+    /// The server's own <c>pg_dump --schema-only</c> of <paramref name="databaseName"/>, run inside the container (G-414), without owners, privileges, or comments: the
+    /// statements as <c>pg_dump</c> writes them.
+    /// </summary>
+    public static async Task<string> PgDumpSchemaAsync(string databaseName)
+    {
+        var result = await s_container!.ExecAsync(["pg_dump", "-U", "postgres", "--schema-only", "--no-owner", "--no-privileges", "--no-comments", databaseName]);
+        Assert.AreEqual(0L, (long?)result.ExitCode ?? -1, result.Stderr);
+        return result.Stdout;
+    }
+
+    /// <summary>
     /// Runs a script as a user of pgproj would, with the server's own <c>psql -f</c> inside the container (G-165): the script is copied in, run against
     /// <paramref name="databaseName"/> with <paramref name="psqlOptions"/> (none, or <c>-v ON_ERROR_STOP=1</c>), and its exit code and output returned.
     /// </summary>

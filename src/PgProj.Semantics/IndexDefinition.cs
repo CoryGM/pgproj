@@ -94,6 +94,15 @@ public sealed record IndexDefinition(
     /// </summary>
     public bool IsOnly { get; init; }
 
+    /// <summary>
+    /// The key of the partitioned table's index this partition's index is attached to (<c>ALTER INDEX parent ATTACH PARTITION child</c>, G-414); null for one attached
+    /// to none. A project index has it as written; a live one has it from <c>pg_inherits</c>, for every attached partition index, those PostgreSQL made itself included.
+    /// Compared one way: a project index attached to a parent differs from a live one attached to none (it is attached in place) or to another (refused: PostgreSQL
+    /// cannot detach a partition's index), while a project index written alone is satisfied by a live one that is attached. A key, so its parts are the names as
+    /// PostgreSQL stores them; it needs no other canonical form.
+    /// </summary>
+    public string? AttachedTo { get; init; }
+
     /// <summary>True when the project states <c>ALTER TABLE t CLUSTER ON</c> this one (G-256).</summary>
     public bool IsClustered { get; init; }
 

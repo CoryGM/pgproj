@@ -115,6 +115,49 @@ public sealed class AggregateDeployTests
             Build(Head + "CREATE AGGREGATE mysum (pg_catalog.int4) (STYPE = int4, SFUNC = step, INITCOND = '0', PARALLEL = UNSAFE);")));
     }
 
+    [TestMethod]
+    public void ANewAggregateIsCreatedWithItsComment()
+    {
+        // G-428: named as DROP AGGREGATE names it, (*) for none and ORDER BY for an ordered-set aggregate.
+        var statements = Statements(
+            DatabaseModel.Empty,
+            Build(Head + Aggregate + " COMMENT ON AGGREGATE public.mysum(integer) IS 'the sum';"
+                + " CREATE AGGREGATE public.c (*) (SFUNC = int8inc, STYPE = bigint); COMMENT ON FUNCTION public.c() IS 'it''s a count';"
+                + " CREATE AGGREGATE public.o (float8 ORDER BY float8) (SFUNC = array_append, STYPE = float8[]); COMMENT ON AGGREGATE public.o (float8, float8) IS 'ordered';"));
+
+        var script = string.Join("\n", statements);
+        StringAssert.Contains(script, "CREATE AGGREGATE \"public\".\"mysum\" (integer) (\n    SFUNC = \"public\".\"step\",\n    STYPE = integer,\n    INITCOND = '0'\n);\nCOMMENT ON AGGREGATE \"public\".\"mysum\" (integer) IS 'the sum';");
+        StringAssert.Contains(script, "COMMENT ON AGGREGATE \"public\".\"c\" (*) IS 'it''s a count';");
+        StringAssert.Contains(script, "COMMENT ON AGGREGATE \"public\".\"o\" (float8 ORDER BY float8) IS 'ordered';");
+    }
+
+    [TestMethod]
+    [DataRow(null, "the sum", "COMMENT ON AGGREGATE \"public\".\"mysum\" (integer) IS 'the sum';")]
+    [DataRow("the sum", "a sum", "COMMENT ON AGGREGATE \"public\".\"mysum\" (integer) IS 'a sum';")]
+    [DataRow("the sum", null, "COMMENT ON AGGREGATE \"public\".\"mysum\" (integer) IS NULL;")]
+    public void ACommentOnlyChangeIsMadeInPlace(string? before, string? after, string expected)
+    {
+        // G-428: an aggregate cannot be altered, but its comment can: no drop and create for a comment.
+        static DatabaseModel With(string? comment)
+            => Build(Head + Aggregate + (comment is null ? string.Empty : $" COMMENT ON AGGREGATE public.mysum(integer) IS '{comment}';"));
+
+        var statements = Statements(With(before), With(after));
+
+        Assert.AreEqual(expected, statements.Single(), string.Join("\n---\n", statements));
+    }
+
+    [TestMethod]
+    public void AnAggregateDroppedAndCreatedAgainKeepsItsComment()
+    {
+        var statements = Statements(
+            Build(Head + Aggregate + " COMMENT ON AGGREGATE public.mysum(integer) IS 'the sum';"),
+            Build(Head + Aggregate.Replace("INITCOND = '0'", "INITCOND = '1'", StringComparison.Ordinal) + " COMMENT ON AGGREGATE public.mysum(integer) IS 'the sum';"));
+
+        var create = statements.Single(static s => s.StartsWith("CREATE AGGREGATE", StringComparison.Ordinal));
+        Assert.IsTrue(statements.Any(static s => s.StartsWith("DROP AGGREGATE", StringComparison.Ordinal)), string.Join("\n---\n", statements));
+        StringAssert.EndsWith(create, "\nCOMMENT ON AGGREGATE \"public\".\"mysum\" (integer) IS 'the sum';");
+    }
+
     private static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)
         => new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));
 

@@ -342,6 +342,35 @@ public sealed partial class LiveDatabaseModelLoader
             .Where(grant => !(grant.ObjectKey.StartsWith("role:", StringComparison.OrdinalIgnoreCase) ? excludeRoleMemberships : excludeGrants))
             .ToArray();
 
+    /// <summary>
+    /// The indexes <c>init</c> writes (G-414, Q4): every index but a partition's index attached to a whole parent's under the name PostgreSQL gives a clone, and with
+    /// nothing a clone would not have (G-424), which the parent's <c>CREATE INDEX</c> makes. One with a name of its own, or with its own storage parameters, comment, or
+    /// flags, is written with its <c>ATTACH</c>, as are the attached indexes of a parent left invalid (written <c>ON ONLY</c>), which nothing else would make, and every
+    /// index an included one is attached to below it.
+    /// </summary>
+    internal static IReadOnlyList<LiveIndexSnapshot> ScaffoldedIndexes(IReadOnlyList<LiveIndexSnapshot> indexes)
+    {
+        ArgumentNullException.ThrowIfNull(indexes);
+
+        var byName = indexes.GroupBy(static index => (index.SchemaName, index.IndexName)).ToDictionary(static group => group.Key, static group => group.First());
+        LiveIndexSnapshot? Parent(LiveIndexSnapshot index)
+            => index.ParentName is { } parentName && byName.TryGetValue((index.ParentSchemaName ?? index.SchemaName, parentName), out var parent) ? parent : null;
+
+        var included = indexes.Where(index => index.ParentName is null || !index.IsGeneratedName || index.DiffersFromClone || Parent(index) is not { } parent || parent.IsOnly || parent.IsLeftInvalid)
+            .Select(static index => (index.SchemaName, index.IndexName))
+            .ToHashSet();
+
+        // A sub-partition's index included ties to a chain of parents: each one up to the top is written too.
+        foreach (var index in indexes.Where(index => included.Contains((index.SchemaName, index.IndexName))).ToList())
+        {
+            for (var parent = Parent(index); parent is not null && included.Add((parent.SchemaName, parent.IndexName)); parent = Parent(parent))
+            {
+            }
+        }
+
+        return indexes.Where(index => included.Contains((index.SchemaName, index.IndexName))).ToArray();
+    }
+
     internal static IReadOnlyList<ScaffoldedFile> BuildScaffoldFiles(
         IReadOnlyList<LiveSchemaSnapshot> schemas,
         IReadOnlyList<LiveTableSnapshot> tables,
@@ -368,6 +397,8 @@ public sealed partial class LiveDatabaseModelLoader
         bool caseSensitivePaths = false,
         LiveForeignDataSnapshot? foreignData = null)
     {
+        indexes = ScaffoldedIndexes(indexes);
+
         // Two paths are one file when the file system the files are written to says so (G-212).
         var pathComparer = caseSensitivePaths ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         var usedPaths = new HashSet<string>(pathComparer);
@@ -539,6 +570,9 @@ public sealed partial class LiveDatabaseModelLoader
             {
                 builder.Append("COMMENT ON INDEX ").Append(QualifyIdentifier(index.SchemaName, index.IndexName)).Append(" IS ").Append(QuoteLiteral(index.Comment)).AppendLine(";");
             }
+
+            // A partition's index attached to its partitioned table's index (G-414): tied to it after it, as pg_dump writes it.
+            builder.Append(index.AttachStatement);
         }
 
         // A trigger goes in its table's file; one on a view waits until the views are written below, and goes in the view's file (G-203).

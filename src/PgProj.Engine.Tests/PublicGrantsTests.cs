@@ -38,6 +38,19 @@ public sealed class PublicGrantsTests
     }
 
     [TestMethod]
+    [DataRow("PROCEDURES")]
+    [DataRow("ROUTINES")]
+    public void AGrantToPublicOnAllProceduresOrRoutinesThatExistIsNamed(string kind)
+    {
+        // G-429: the schema has a procedure, so the grant is on something that exists.
+        var objects = Objects + "CREATE PROCEDURE app.p() LANGUAGE sql AS $$ SELECT 1 $$; ";
+
+        var found = Find(objects, objects + $"GRANT EXECUTE ON ALL {kind} IN SCHEMA app TO PUBLIC WITH GRANT OPTION;");
+
+        CollectionAssert.AreEqual(new[] { $"GRANT ALL PRIVILEGES ON ALL {kind} IN SCHEMA \"app\" TO PUBLIC WITH GRANT OPTION;" }, found.ToArray(), string.Join(" | ", found));
+    }
+
+    [TestMethod]
     [DataRow("", "GRANT SELECT ON app.t TO PUBLIC;", "a new table")]
     [DataRow("GRANT SELECT ON app.t TO PUBLIC;", "GRANT SELECT ON app.t TO PUBLIC;", "a grant the database had")]
     [DataRow("", "GRANT SELECT ON app.t TO r;", "a role, not PUBLIC")]

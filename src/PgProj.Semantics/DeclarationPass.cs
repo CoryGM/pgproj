@@ -46,6 +46,7 @@ internal sealed class DeclarationPass
 
         var trees = syntaxTrees as IReadOnlyList<SqlSyntaxTree> ?? syntaxTrees.ToArray();
         var eventTriggerStates = CollectEventTriggerStates(trees);
+        var unresolvedRoutineGrants = new List<(SqlSyntaxTree Tree, GrantNode Node)>();
 
         foreach (var syntaxTree in trees)
         {
@@ -68,7 +69,7 @@ internal sealed class DeclarationPass
             DeclareForeignData(syntaxTree, model);
             DeclareIndexes(syntaxTree, model);
             DeclareTypes(syntaxTree, model);
-            DeclareGrants(syntaxTree, model, excludeGrants, excludeRoleMemberships);
+            DeclareGrants(syntaxTree, model, excludeGrants, excludeRoleMemberships, unresolvedRoutineGrants);
             DeclareSequences(syntaxTree, model);
         }
 
@@ -82,6 +83,12 @@ internal sealed class DeclarationPass
 
         // After every file is declared, so a `COMMENT ON SCHEMA` may be in a different file from the schema's objects (G-160).
         SchemaCommentDeclarations.Declare(trees, model);
+
+        // After every file is declared, so a `COMMENT ON FUNCTION|PROCEDURE` may be in a different file from the routine, before it or after (G-427).
+        RoutineCommentDeclarations.Apply(trees, model);
+
+        // After every file is declared, so a grant on a routine written without its argument list may be in a different file from the routine (G-426).
+        DeclareRoutineGrants(unresolvedRoutineGrants, model, excludeGrants, excludeRoleMemberships);
 
         // After every file is declared, so an `ALTER ... OWNER TO` may be in a different file from the object it names (G-146).
         if (!excludeOwners)
@@ -194,13 +201,6 @@ internal sealed class DeclarationPass
         {
             AddDefinition(functions, MapFunction(functionNode) with { Location = Place(tree, functionNode) }, diagnostics);
         }
-
-        ApplyRoutineComments(
-            tree,
-            functions,
-            "Function",
-            static definition => definition.Signature?.RenderArgumentTypeSignature(),
-            static (definition, comment) => definition with { Comment = comment });
     }
 
     private static void DeclareProcedures(SqlSyntaxTree tree, DatabaseModel model)
@@ -212,13 +212,6 @@ internal sealed class DeclarationPass
         {
             AddDefinition(procedures, MapProcedure(procedureNode) with { Location = Place(tree, procedureNode) }, diagnostics);
         }
-
-        ApplyRoutineComments(
-            tree,
-            procedures,
-            "Procedure",
-            static definition => definition.Signature?.RenderArgumentTypeSignature(),
-            static (definition, comment) => definition with { Comment = comment });
     }
 
     private static void DeclareTriggers(SqlSyntaxTree tree, DatabaseModel model)
@@ -782,7 +775,12 @@ internal sealed class DeclarationPass
         }
     }
 
-    private static void DeclareGrants(SqlSyntaxTree tree, DatabaseModel model, bool excludeGrants, bool excludeRoleMemberships)
+    private static void DeclareGrants(
+        SqlSyntaxTree tree,
+        DatabaseModel model,
+        bool excludeGrants,
+        bool excludeRoleMemberships,
+        List<(SqlSyntaxTree Tree, GrantNode Node)> unresolvedRoutineGrants)
     {
         var grants = GetMutableDefinitions(model.Grants, nameof(DatabaseModel.Grants));
         var diagnostics = GetMutableDiagnostics(model.Diagnostics);
@@ -791,9 +789,37 @@ internal sealed class DeclarationPass
         // is never a grant (G-60). Saying the same grant twice is legal SQL and means the same thing, so it is not a duplicate.
         foreach (var node in tree.Grants)
         {
+            if (!excludeGrants && GrantRoutineResolution.NeedsResolution(node))
+            {
+                unresolvedRoutineGrants.Add((tree, node));
+                continue;
+            }
+
             foreach (var grant in GrantDeclarations.Declare(node, diagnostics, excludeGrants, excludeRoleMemberships, Place(tree, node)))
             {
                 grants.TryAdd(grant.Key, grant);
+            }
+        }
+    }
+
+    /// <summary>The grants that name a routine without its argument list, once every routine is declared (G-426): resolved, then declared as any other.</summary>
+    private static void DeclareRoutineGrants(
+        IReadOnlyList<(SqlSyntaxTree Tree, GrantNode Node)> unresolved,
+        DatabaseModel model,
+        bool excludeGrants,
+        bool excludeRoleMemberships)
+    {
+        var grants = GetMutableDefinitions(model.Grants, nameof(DatabaseModel.Grants));
+        var diagnostics = GetMutableDiagnostics(model.Diagnostics);
+        foreach (var (tree, node) in unresolved)
+        {
+            var location = Place(tree, node);
+            foreach (var resolved in GrantRoutineResolution.Resolve(node, model, diagnostics, location))
+            {
+                foreach (var grant in GrantDeclarations.Declare(resolved, diagnostics, excludeGrants, excludeRoleMemberships, location))
+                {
+                    grants.TryAdd(grant.Key, grant);
+                }
             }
         }
     }
@@ -864,50 +890,6 @@ internal sealed class DeclarationPass
         }
     }
 
-    /// <summary>
-    /// Applies <c>COMMENT ON FUNCTION/PROCEDURE ...</c> text onto declared routines. Routine
-    /// identity requires overload-aware matching (G-29): first try the overload-qualified key
-    /// built from the comment's captured argument-type signature, then fall back to matching by
-    /// schema/name alone when the signature is absent or does not match any declared overload
-    /// exactly, mirroring the bare-reference fallback used elsewhere for routines.
-    /// </summary>
-    private static void ApplyRoutineComments<TDefinition>(
-        SqlSyntaxTree tree,
-        IDictionary<string, TDefinition> definitions,
-        string objectKind,
-        Func<TDefinition, string?> getArgumentTypeSignature,
-        Func<TDefinition, string?, TDefinition> withComment)
-        where TDefinition : ISemanticNode
-    {
-        foreach (var commentNode in tree.ObjectComments.Where(node => node.ObjectKind == objectKind))
-        {
-            var routineName = commentNode.TableName ?? string.Empty;
-
-            if (commentNode.ArgumentTypeSignature is not null)
-            {
-                var key = DatabaseModel.CreateRoutineKey(commentNode.SchemaName, routineName, commentNode.ArgumentTypeSignature);
-                if (definitions.TryGetValue(key, out var exactMatch))
-                {
-                    definitions[key] = withComment(exactMatch, commentNode.CommentText);
-                    continue;
-                }
-            }
-
-            var match = definitions.Values.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, routineName, StringComparison.Ordinal)
-                && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal))
-                && (commentNode.ArgumentTypeSignature is null || string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(getArgumentTypeSignature(candidate) ?? string.Empty), DatabaseModel.CanonicalArgumentTypeSignature(commentNode.ArgumentTypeSignature), StringComparison.OrdinalIgnoreCase)));
-
-            match ??= definitions.Values.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, routineName, StringComparison.Ordinal)
-                && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal)));
-
-            if (match is not null)
-            {
-                definitions[match.Key] = withComment(match, commentNode.CommentText);
-            }
-        }
-    }
 
     private static TypeDefinition CreateTypeDefinition(string? schemaName, string name, string typeKind)
         => new(
@@ -1011,6 +993,7 @@ internal sealed class DeclarationPass
             IsUnique = indexNode.IsUnique,
             NullsNotDistinct = indexNode.NullsNotDistinct,
             IsOnly = indexNode.IsOnly,
+            AttachedTo = indexNode.AttachedTo,
             KeyElements = indexNode.KeyElements
                 .Select(static element => new IndexKeyElementDefinition(
                     element.Name,

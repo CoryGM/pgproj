@@ -166,6 +166,14 @@ internal static class CommentSqlHelper
     public static string GenerateObjectCommentClear(string keyword, string? schemaName, string name)
         => $"COMMENT ON {keyword} {FormatQualifiedName(schemaName, name)} IS NULL;";
 
+    /// <summary><c>ALTER INDEX parent ATTACH PARTITION child</c> (G-414): a partition's index tied to its partitioned table's index. Both are in their tables' schemas.</summary>
+    public static string GenerateAttachPartitionIndex(string? parentSchemaName, string parentName, string? childSchemaName, string childName)
+        => $"ALTER INDEX {FormatQualifiedName(parentSchemaName, parentName)} ATTACH PARTITION {FormatQualifiedName(childSchemaName, childName)};";
+
+    /// <summary><c>ALTER INDEX index RENAME TO name</c> (G-289, G-414).</summary>
+    public static string GenerateIndexRename(string? schemaName, string oldName, string newName)
+        => $"ALTER INDEX {FormatQualifiedName(schemaName, oldName)} RENAME TO {QuoteIdentifier(newName)};";
+
     private static string FormatQualifiedName(string? schemaName, string name)
         => string.IsNullOrWhiteSpace(schemaName)
             ? QuoteIdentifier(name)

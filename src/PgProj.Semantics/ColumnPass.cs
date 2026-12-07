@@ -44,11 +44,12 @@ internal sealed class ColumnPass
     /// PostgreSQL forces <c>NOT NULL</c> on every primary-key column, whether the key is declared
     /// inline (<c>id bigint PRIMARY KEY</c>), at table level (<c>PRIMARY KEY (a, b)</c>), or later via
     /// <c>ALTER TABLE ... ADD PRIMARY KEY</c>, and the live catalog reports it as not nullable (G-39).
-    /// A project column whose nullability is unspecified is therefore marked <c>NOT NULL</c> so it
-    /// compares equal to its deployed form; otherwise it re-diffs forever and <c>publish</c> would emit
-    /// <c>DROP NOT NULL</c> on a primary-key column, which PostgreSQL rejects. Constraints are collected
-    /// across all syntax trees because the key may be declared in a different statement or file than the
-    /// table. An explicit nullability is left untouched.
+    /// A project column in the key is therefore marked <c>NOT NULL</c> so it compares equal to its
+    /// deployed form; otherwise it re-diffs forever and <c>publish</c> would emit <c>DROP NOT NULL</c> on a
+    /// primary-key column, which PostgreSQL rejects. That holds for a column written <c>NULL</c> too
+    /// (G-425): PostgreSQL accepts <c>a integer NULL</c> beside a table-level <c>PRIMARY KEY (a)</c> and
+    /// makes it <c>NOT NULL</c> all the same. Constraints are collected across all syntax trees because the
+    /// key may be declared in a different statement or file than the table.
     /// </summary>
     private static void ApplyPrimaryKeyImpliedNotNull(
         IReadOnlyList<SqlSyntaxTree> syntaxTrees,
@@ -70,7 +71,7 @@ internal sealed class ColumnPass
             }
 
             var keyColumns = new HashSet<string>(constraintNode.KeyColumns, PgProj.Parser.SqlIdentifiers.NameComparer);
-            if (!table.Columns.Any(column => column.IsNullable is null && keyColumns.Contains(column.Name)))
+            if (!table.Columns.Any(column => column.IsNullable is not false && keyColumns.Contains(column.Name)))
             {
                 continue;
             }
@@ -78,7 +79,7 @@ internal sealed class ColumnPass
             tables[table.Key] = table with
             {
                 Columns = table.Columns
-                    .Select(column => column.IsNullable is null && keyColumns.Contains(column.Name)
+                    .Select(column => column.IsNullable is not false && keyColumns.Contains(column.Name)
                         ? column with { IsNullable = false }
                         : column)
                     .ToArray(),

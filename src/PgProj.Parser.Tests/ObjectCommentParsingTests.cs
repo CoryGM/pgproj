@@ -151,6 +151,61 @@ public sealed class ObjectCommentParsingTests
     }
 
     [TestMethod]
+    [DataRow("COMMENT ON FUNCTION public.f IS 'x';", true)]
+    [DataRow("COMMENT ON FUNCTION public.f() IS 'x';", false)]
+    [DataRow("COMMENT ON PROCEDURE public.f IS 'x';", true)]
+    [DataRow("COMMENT ON FUNCTION public.f(integer) IS 'x';", false)]
+    public void ARoutineCommentSaysWhetherItWroteAnArgumentList(string sql, bool unspecified)
+    {
+        // G-427: `f` is the schema's one routine of that kind and name, `f()` the one with no arguments; both have no signature text.
+        var comment = new PgQueryParser().Parse(sql).Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(unspecified, comment.ArgumentsUnspecified);
+    }
+
+    [TestMethod]
+    [DataRow("COMMENT ON AGGREGATE app.ag(integer) IS 'x';", "int4")]
+    [DataRow("COMMENT ON AGGREGATE app.ag(VARIADIC integer) IS 'x';", "int4")]
+    [DataRow("COMMENT ON AGGREGATE app.ag(float8 ORDER BY float8) IS 'x';", "float8, float8")]
+    [DataRow("COMMENT ON AGGREGATE app.ag(*) IS 'x';", null)]
+    public void ACommentOnAnAggregateIsReadWithItsFlattenedArgumentTypes(string sql, string? signature)
+    {
+        // G-428: PostgreSQL looks an aggregate up by its argument types flattened, ORDER BY and VARIADIC dropped; (*) is none.
+        var tree = new PgQueryParser().Parse(sql);
+        var comment = tree.Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(0, tree.Diagnostics.Count, "no longer reported as not modeled");
+        Assert.AreEqual("Aggregate", comment.ObjectKind);
+        Assert.AreEqual("app", comment.SchemaName);
+        Assert.AreEqual("ag", comment.TableName);
+        Assert.AreEqual("x", comment.CommentText);
+        Assert.IsFalse(comment.ArgumentsUnspecified);
+        if (signature is null)
+        {
+            Assert.IsTrue(string.IsNullOrEmpty(comment.ArgumentTypeSignature), comment.ArgumentTypeSignature);
+        }
+        else
+        {
+            Assert.AreEqual(signature, comment.ArgumentTypeSignature?.Replace("pg_catalog.", string.Empty, StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("COMMENT ON ROUTINE app.r(integer) IS 'x';", false)]
+    [DataRow("COMMENT ON ROUTINE app.r IS 'x';", true)]
+    public void ACommentOnARoutineIsReadAsARoutinesComment(string sql, bool unspecified)
+    {
+        // G-429: the routine may be a function, an aggregate, or a procedure; the semantic model finds which.
+        var tree = new PgQueryParser().Parse(sql);
+        var comment = tree.Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(0, tree.Diagnostics.Count, "no longer reported as not modeled");
+        Assert.AreEqual("Routine", comment.ObjectKind);
+        Assert.AreEqual("r", comment.TableName);
+        Assert.AreEqual(unspecified, comment.ArgumentsUnspecified);
+    }
+
+    [TestMethod]
     public void CommentOnDomainIsReadAsACommentOnTheType()
     {
         var tree = new PgQueryParser().Parse("COMMENT ON DOMAIN app.amount IS 'An amount.';");

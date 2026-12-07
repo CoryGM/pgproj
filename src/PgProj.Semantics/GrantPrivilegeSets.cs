@@ -63,7 +63,7 @@ internal static class GrantPrivilegeSets
             return SequencePrivileges;
         }
 
-        if (StartsWithAny(objectKey, "function:", "procedure:", "all functions ", "default functions"))
+        if (StartsWithAny(objectKey, "function:", "procedure:", "all functions ", "all procedures ", "all routines ", "default functions"))
         {
             return FunctionPrivileges;
         }

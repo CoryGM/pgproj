@@ -11,6 +11,20 @@ public sealed class DependencyAnalyzer
         return AnalyzeCore([model]);
     }
 
+    /// <summary>The relation names of <paramref name="model"/> (G-414): its tables, views, sequences, indexes, and the indexes of its keys.</summary>
+    private static HashSet<(string Schema, string Name)> RelationNames(DatabaseModel model)
+    {
+        static (string, string) Name(string? schema, string name) => (schema ?? "public", name);
+        return model.Tables.Values.Select(static table => Name(table.SchemaName, table.Name))
+            .Concat(model.Views.Values.Select(static view => Name(view.SchemaName, view.Name)))
+            .Concat(model.Sequences.Values.Select(static sequence => Name(sequence.SchemaName, sequence.Name)))
+            .Concat(model.Indexes.Values.Select(static index => Name(index.SchemaName, index.Name)))
+            .Concat(model.Constraints.Values
+                .Where(static constraint => constraint.ConstraintType is { } type && (type.Contains("PRIMARY", StringComparison.OrdinalIgnoreCase) || type.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) || type.Contains("EXCLU", StringComparison.OrdinalIgnoreCase)))
+                .Select(static constraint => Name(constraint.SchemaName, constraint.Name)))
+            .ToHashSet();
+    }
+
     /// <summary>
     /// Builds a single dependency graph covering the union of nodes from both the current
     /// (old/live) and desired (new/source) models. A node present in both models keeps the
@@ -30,6 +44,8 @@ public sealed class DependencyAnalyzer
         graph.ReplacedUnmodeledPrivileges = oldModel.UnmodeledPrivileges;
         graph.ReplacedDependencies = oldModel.LiveDependencies;
         graph.ReplacedTables = oldModel.Tables;
+        graph.ReplacedIndexes = oldModel.Indexes;
+        graph.ReplacedRelationNames = RelationNames(oldModel);
         graph.ReplacedOwners = oldModel.LiveOwners;
         graph.ReplacedConnectedRole = oldModel.ConnectedRole;
         graph.ReplacedComments = oldModel.Constraints.Values
@@ -714,17 +730,30 @@ public sealed class DependencyAnalyzer
                 dependencyIds.Add(sequence.Key);
             }
         }
-        else if (objectKey.StartsWith("all functions in schema:", StringComparison.OrdinalIgnoreCase))
+        else if (objectKey.StartsWith("all functions in schema:", StringComparison.OrdinalIgnoreCase)
+            || objectKey.StartsWith("all procedures in schema:", StringComparison.OrdinalIgnoreCase)
+            || objectKey.StartsWith("all routines in schema:", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var function in model.Functions.Values.Where(function => InSchema(function.SchemaName)))
+            // ALL FUNCTIONS covers aggregates too (G-369); ALL PROCEDURES the procedures, ALL ROUTINES all three (G-429).
+            if (!objectKey.StartsWith("all procedures ", StringComparison.OrdinalIgnoreCase))
             {
-                dependencyIds.Add(function.Key);
+                foreach (var function in model.Functions.Values.Where(function => InSchema(function.SchemaName)))
+                {
+                    dependencyIds.Add(function.Key);
+                }
+
+                foreach (var aggregate in model.Aggregates.Values.Where(aggregate => InSchema(aggregate.SchemaName)))
+                {
+                    dependencyIds.Add(aggregate.Key);
+                }
             }
 
-            // ALL FUNCTIONS covers aggregates too (G-369).
-            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => InSchema(aggregate.SchemaName)))
+            if (!objectKey.StartsWith("all functions ", StringComparison.OrdinalIgnoreCase))
             {
-                dependencyIds.Add(aggregate.Key);
+                foreach (var procedure in model.Procedures.Values.Where(procedure => InSchema(procedure.SchemaName)))
+                {
+                    dependencyIds.Add(procedure.Key);
+                }
             }
         }
         else if (objectKey.StartsWith("foreign data wrapper:", StringComparison.Ordinal) || objectKey.StartsWith("server:", StringComparison.Ordinal))
@@ -849,12 +878,35 @@ public sealed class DependencyAnalyzer
     /// <summary>
     /// An index on a partitioned table is made on every partition too, under the first free name PostgreSQL finds there. A partition's own index with such a name is created first,
     /// so the clone takes another and the two do not collide (G-250): the parent's index is created after the indexes of its partitions. An index
-    /// <c>ON ONLY</c> the parent is created after its partitions too (G-412).
+    /// <c>ON ONLY</c> the parent is created after its partitions too (G-412). A partition's index equivalent to the parent's and attached to nothing is the exception: the
+    /// parent's would adopt it, so it is created after the parent's instead (G-422).
     /// </summary>
     private static void AddPartitionIndexDependencies(DatabaseModel model, IndexDefinition index, ISet<string> dependencyIds)
     {
-        if (!TryResolveTableKey(model, index.SchemaName, index.TableName, out var tableKey)
-            || !model.TryGetTable(tableKey, out var table) || table is null || table.PartitionStrategy is null)
+        // A partition's index attached to an index ON ONLY the parent (G-414) is attached once both exist; one attached to a whole parent is made first, for the parent's
+        // CREATE INDEX to adopt it, which the parent's own dependencies below order.
+        // A whole index with a rival on its table is created ON ONLY too (G-423).
+        if (index.AttachedTo is { } attachedTo && model.Indexes.TryGetValue(attachedTo, out var parentIndex) && (parentIndex.IsOnly || IsCreatedOnOnly(model, parentIndex)))
+        {
+            dependencyIds.Add(parentIndex.Key);
+        }
+
+        if (!TryResolveTableKey(model, index.SchemaName, index.TableName, out var tableKey))
+        {
+            return;
+        }
+
+        // A whole index on an ancestor adopts an equivalent index of this partition that is attached to nothing (G-422): this one is created after it, so PostgreSQL makes
+        // the ancestor's own index here and leaves this one apart, as written.
+        if (index.AttachedTo is null)
+        {
+            foreach (var ancestor in WholeAncestorIndexesThatWouldAdopt(model, tableKey, index))
+            {
+                dependencyIds.Add(ancestor.Key);
+            }
+        }
+
+        if (!model.TryGetTable(tableKey, out var table) || table is null || table.PartitionStrategy is null)
         {
             return;
         }
@@ -877,24 +929,96 @@ public sealed class DependencyAnalyzer
             }
         }
 
-        foreach (var other in model.Indexes.Values)
-        {
-            if (!string.Equals(other.Key, index.Key, StringComparison.Ordinal)
-                && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
-                && descendants.Contains(otherTableKey))
-            {
-                dependencyIds.Add(other.Key);
-            }
-        }
-
         // An index ON ONLY the partitioned table (G-412) is made on the parent alone only if its partitions exist first: a partition created after it gets a clone of it.
-        if (index.IsOnly)
+        // It makes no clone, so no partition's index can collide with one: it need not wait for them, and the indexes attached to it wait for it instead (G-414). A whole
+        // index with a rival (G-423) is created so too, and PostgreSQL names the indexes it is given on the partitions without one of the project's.
+        if (index.IsOnly || IsCreatedOnOnly(model, index))
         {
             foreach (var descendant in descendants)
             {
                 dependencyIds.Add(descendant);
             }
+
+            return;
         }
+
+        // A partition's index attached to nothing matters to the parent's CREATE INDEX only by its name: one equivalent to the parent's waits for it instead (G-422), and one
+        // whose name the parent's clone there cannot take need not be first. Leaving those out keeps two such pairs on one partition from waiting on each other in a cycle.
+        var cloneKeys = CloneKeyElements(index);
+        foreach (var other in model.Indexes.Values)
+        {
+            if (!string.Equals(other.Key, index.Key, StringComparison.Ordinal)
+                && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
+                && descendants.Contains(otherTableKey)
+                && !(other.AttachedTo is null && PartitionIndexEquivalence.AreEquivalent(index, other))
+                && !(other.AttachedTo is null && cloneKeys is not null && !CloneCouldBeNamed(model, index, cloneKeys, other)))
+            {
+                dependencyIds.Add(other.Key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// True for a whole index on a partitioned table that has a rival there (G-423, <see cref="RivalPartitionIndexes"/>): publish creates it <c>ON ONLY</c> the table and
+    /// attaches its partitions' indexes by name, so it adopts nothing.
+    /// </summary>
+    private static bool IsCreatedOnOnly(DatabaseModel model, IndexDefinition index)
+        => RivalPartitionIndexes.IsCreatedOnOnly(index, model.Tables, model.Indexes.Values);
+
+    /// <summary>The key elements PostgreSQL names a clone of <paramref name="index"/> from: those it was declared with, or its columns; null for an expression read without its tree.</summary>
+    private static IReadOnlyList<PgProj.Parser.IndexKeyElementNode>? CloneKeyElements(IndexDefinition index)
+        => index.DeclarationNode?.KeyElements is { Count: > 0 } declared && declared.Count == index.KeyElements.Count
+            ? declared
+            : index.KeyElements.Count > 0 && index.KeyElements.All(static element => element.Name is not null)
+                ? index.KeyElements.Select(static element => new PgProj.Parser.IndexKeyElementNode(element.Name, null, null, null, [], false, null)).ToList()
+                : null;
+
+    /// <summary>
+    /// True when the clone of <paramref name="parent"/> PostgreSQL makes on <paramref name="partitionIndex"/>'s table could be given <paramref name="partitionIndex"/>'s name: it
+    /// is one of the names <c>ChooseIndexName</c> tries there (<c>t_a_idx</c>, <c>t_a_idx1</c>, ...), as far as the relations of the schema could push the number (G-250, G-422).
+    /// </summary>
+    private static bool CloneCouldBeNamed(DatabaseModel model, IndexDefinition parent, IReadOnlyList<PgProj.Parser.IndexKeyElementNode> keys, IndexDefinition partitionIndex)
+    {
+        if (partitionIndex.TableName is null)
+        {
+            return true;
+        }
+
+        var limit = model.Tables.Count + model.Indexes.Count + model.Views.Count + model.Sequences.Count + 2;
+        var tried = 0;
+        var chosen = PgProj.Parser.GeneratedIndexNames.Choose(partitionIndex.TableName, keys, parent.IncludeColumns,
+            candidate => !PgProj.Parser.SqlIdentifiers.NameComparer.Equals(candidate, partitionIndex.Name) && ++tried < limit);
+        return PgProj.Parser.SqlIdentifiers.NameComparer.Equals(chosen, partitionIndex.Name);
+    }
+
+    /// <summary>
+    /// The whole indexes (not <c>ON ONLY</c>) on the tables <paramref name="tableKey"/> is a partition of, at any depth, that are equivalent to <paramref name="index"/>: each
+    /// would adopt it if it existed first (G-422).
+    /// </summary>
+    private static IEnumerable<IndexDefinition> WholeAncestorIndexesThatWouldAdopt(DatabaseModel model, string tableKey, IndexDefinition index)
+    {
+        var ancestors = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var current = tableKey;
+        while (model.TryGetTable(current, out var table) && table?.PartitionOfTableName is { } parentName
+            && TryResolveTableKey(model, table.PartitionOfSchemaName ?? table.SchemaName, parentName, out var parentKey)
+            && ancestors.Add(parentKey))
+        {
+            current = parentKey;
+        }
+
+        if (ancestors.Count == 0)
+        {
+            return [];
+        }
+
+        return model.Indexes.Values
+            .Where(other => !other.IsOnly
+                && !IsCreatedOnOnly(model, other)
+                && !string.Equals(other.Key, index.Key, StringComparison.Ordinal)
+                && TryResolveTableKey(model, other.SchemaName, other.TableName, out var otherTableKey)
+                && ancestors.Contains(otherTableKey)
+                && PartitionIndexEquivalence.AreEquivalent(other, index))
+            .ToArray();
     }
 
     /// <summary>

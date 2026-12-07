@@ -231,17 +231,33 @@ public static class GrantExpansion
                 yield return (ObjectTarget("sequence", sequence.SchemaName, sequence.Name), SequencePrivileges);
             }
         }
-        else if (objectKey.StartsWith("all functions in schema:", StringComparison.OrdinalIgnoreCase))
+        else if (objectKey.StartsWith("all functions in schema:", StringComparison.OrdinalIgnoreCase)
+            || objectKey.StartsWith("all procedures in schema:", StringComparison.OrdinalIgnoreCase)
+            || objectKey.StartsWith("all routines in schema:", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var function in model.Functions.Values.Where(function => SameSchema(function.SchemaName, schemaName)))
+            // As PostgreSQL covers them: ALL FUNCTIONS the functions and aggregates (G-388; an aggregate is granted as a function), ALL PROCEDURES the procedures,
+            // ALL ROUTINES all three (G-429).
+            var functions = !objectKey.StartsWith("all procedures ", StringComparison.OrdinalIgnoreCase);
+            var procedures = !objectKey.StartsWith("all functions ", StringComparison.OrdinalIgnoreCase);
+            if (functions)
             {
-                yield return (ObjectTarget("function", function.SchemaName, RoutineObjectName(function)), RoutinePrivileges);
+                foreach (var function in model.Functions.Values.Where(function => SameSchema(function.SchemaName, schemaName)))
+                {
+                    yield return (ObjectTarget("function", function.SchemaName, RoutineObjectName(function)), RoutinePrivileges);
+                }
+
+                foreach (var aggregate in model.Aggregates.Values.Where(aggregate => SameSchema(aggregate.SchemaName, schemaName)))
+                {
+                    yield return (ObjectTarget("function", aggregate.SchemaName, RoutineObjectName(aggregate)), RoutinePrivileges);
+                }
             }
 
-            // ALL FUNCTIONS covers aggregates too, as PostgreSQL does (G-388); they are granted as functions, and not procedures.
-            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => SameSchema(aggregate.SchemaName, schemaName)))
+            if (procedures)
             {
-                yield return (ObjectTarget("function", aggregate.SchemaName, RoutineObjectName(aggregate)), RoutinePrivileges);
+                foreach (var procedure in model.Procedures.Values.Where(procedure => SameSchema(procedure.SchemaName, schemaName)))
+                {
+                    yield return (ObjectTarget("procedure", procedure.SchemaName, RoutineObjectName(procedure)), RoutinePrivileges);
+                }
             }
         }
         else if (objectKey.StartsWith("default ", StringComparison.OrdinalIgnoreCase))

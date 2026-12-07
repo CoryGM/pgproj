@@ -356,6 +356,40 @@ public sealed class PublishAsyncTests
     }
 
     [TestMethod]
+    public void ConcurrentlyBuildsAnElementsIndexWithItsSchemaFirstOnThePath_AndPutsThePathBack()
+    {
+        // G-416: an index written inside CREATE SCHEMA s is built after the commit on s first, as PostgreSQL would create it.
+        var live = Build("CREATE SCHEMA s CREATE TABLE t (id int, v text);");
+        var wanted = Build("CREATE SCHEMA s CREATE TABLE t (id int, v text) CREATE INDEX t_v ON t (lower(v));");
+
+        var unit = Plan(Project(), live, wanted, label: null, commentsOnly: false, concurrently: true);
+
+        Assert.AreEqual("s", unit.AfterCommit.Single().SchemaElementOf);
+        Assert.IsNull(unit.SessionSearchPath);
+        var script = unit.Script;
+        var marker = script.IndexOf(ConcurrentPublishPlan.Marker, StringComparison.Ordinal);
+        var enter = script.IndexOf("SET search_path TO s, public;", marker, StringComparison.Ordinal);
+        var build = script.IndexOf("CREATE INDEX CONCURRENTLY", StringComparison.Ordinal);
+        var leave = script.IndexOf("RESET search_path;", build, StringComparison.Ordinal);
+        Assert.IsTrue(marker > 0 && enter > marker && build > enter && leave > build, script);
+    }
+
+    [TestMethod]
+    public void ConcurrentlyPutsATenantsSearchPathBackAfterAnElementsIndex()
+    {
+        var live = Build("CREATE SCHEMA s CREATE TABLE t (id int, v text);");
+        var wanted = Build("CREATE SCHEMA s CREATE TABLE t (id int, v text) CREATE INDEX t_v ON t (lower(v));");
+
+        var unit = Plan(Project(), live, wanted, label: "tenant_acme", commentsOnly: false, concurrently: true, searchPath: ["tenant_acme", "public"]);
+
+        CollectionAssert.AreEqual(new[] { "tenant_acme", "public" }, unit.SessionSearchPath!.ToArray());
+        var afterMarker = unit.Script[unit.Script.IndexOf(ConcurrentPublishPlan.Marker, StringComparison.Ordinal)..];
+        StringAssert.Contains(afterMarker, "SET search_path TO s, tenant_acme, public;");
+        StringAssert.Contains(afterMarker, "SET search_path TO tenant_acme, public;");
+        Assert.DoesNotContain("RESET search_path", afterMarker);
+    }
+
+    [TestMethod]
     public void ATenantsPartIsHeadedByItsSearchPath()
     {
         var wanted = Build("CREATE SCHEMA tenant_acme; CREATE TABLE tenant_acme.t (id int);");

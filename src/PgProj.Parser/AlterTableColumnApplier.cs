@@ -167,9 +167,9 @@ public static partial class AlterTableColumnApplier
 
         // After every ATTACH PARTITION, whichever file it is in: only then is it known which tables are partitions (G-236).
         DropInheritedChecks(nodesByTree);
-        foreach (var attachIndex in nodesByTree.SelectMany(static nodes => nodes).OfType<AlterIndexAttachPartitionNode>().ToList())
+        foreach (var (attachIndex, attachTree) in nodesByTree.SelectMany(static (nodes, treeIndex) => nodes.OfType<AlterIndexAttachPartitionNode>().Select(attach => (attach, treeIndex))).ToList())
         {
-            ApplyAttachIndex(attachIndex, nodesByTree);
+            ApplyAttachIndex(attachIndex, attachTree, nodesByTree, diagnosticsByTree);
         }
 
         var result = new List<SqlSyntaxTree>(trees.Count);

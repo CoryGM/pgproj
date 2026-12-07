@@ -6,6 +6,164 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Commands
+
+- **An identity column of a partitioned table is the partitioned table's alone:** adding one failed when a partition is written as a table of its own
+  (`cannot drop identity from a column of a partition`), and `diff` could report the identity on such a partition. See [`NOT NULL`](docs/notes/not-null.md) for the
+  partition's own constraint name, which is kept for it too.
+
+- **An `INHERITS` child's own generation expression can be changed** (PostgreSQL 17 and later; on 16 when the parent's changes too): `publish` tried to drop the
+  column, which PostgreSQL refuses for one the parent has. See [table inheritance](docs/notes/inheritance.md).
+
+- **A partition's or child's own name for a `NOT NULL` constraint is kept (PostgreSQL 18):** when a column was added as `NOT NULL` to the parent, or made
+  `NOT NULL` there, `publish` tried to rename the constraint on the partition, which PostgreSQL refuses. The partition's is now added first, under its name, and
+  merged with the parent's. A rename PostgreSQL cannot make is refused before anything runs. See [`NOT NULL`](docs/notes/not-null.md).
+
+- **A column moved from a parent table to its `INHERITS` child keeps the child's values:** `publish` dropped the column from the parent, and PostgreSQL dropped
+  it from the child with it, values and all; the next publish added it to the child again, empty. The parent's column is now dropped with `ALTER TABLE ONLY`,
+  and then dropped from the other children. See [table inheritance](docs/notes/inheritance.md).
+
+- **A column of an `INHERITS` parent can be renamed, added, and changed whatever the child states for it:** `publish` repeated on the child what PostgreSQL had
+  carried down from the parent, and failed: for any rename; for a column added with the child's own default; and, when the child lists the column too, for one
+  added, retyped, or given another generation expression. The change is now made once, and the child gets what it states otherwise. See
+  [table inheritance](docs/notes/inheritance.md).
+
+- **A `CHECK`, index or statistics expression follows a column's change of type:** PostgreSQL keeps such an expression with casts to the old type (after
+  `numeric` to `bigint`, `(total)::numeric >= (0)::numeric`), so `diff` reported it after the publish, and refuses the change when the expression does not fit the
+  new type. `publish` now drops each `CHECK`, and each index, exclusion constraint and statistics object with an expression or predicate on the column, first,
+  and creates it again after. A change of length or precision alone leaves them. See [dependent objects](docs/notes/dependent-objects.md).
+
+- **A parent table's column can be dropped or retyped when a child's generated column that uses it changes too:** with an `INHERITS` child whose generated
+  column the same publish drops, gives another expression, or makes ordinary, `publish` changed the parent's column first, which PostgreSQL refuses while the
+  generated column uses it. The generated column now goes first. See [generated columns](docs/notes/generated-columns.md).
+
+- **A parent table's column can change type when a child has its own default for it:** with an `INHERITS` child that states its own default, `publish` changed
+  the type on the parent, which PostgreSQL carries to the child, and then on the child too, which it refuses (`cannot alter inherited column`). A default of a
+  child or partition that has no cast to the new type (`text` to an enum) also made the change fail when the parent has no default; it is now set aside and
+  set again.
+
+- **A virtual generated column can become an ordinary one (PostgreSQL 18):** `publish` wrote `DROP EXPRESSION`, which PostgreSQL does not support for a virtual
+  column, so it failed. The column is now made a stored one first and then an ordinary one, so it keeps its values. See
+  [generated columns](docs/notes/generated-columns.md).
+
+- **A generated column whose expression changes keeps its indexes and constraints:** `publish` drops such a column and adds it again, and PostgreSQL drops its
+  indexes, its `CHECK`, unique and foreign key constraints, its extended statistics, and the privileges granted on it along with it. The publish succeeded
+  without them, and the next one had to add them; with a foreign key on the column, it failed. They are now dropped and created again in the same publish. See
+  [generated columns](docs/notes/generated-columns.md).
+
+- **A column of a partitioned table can be added, dropped, and renamed:** with any of the table's partitions in the project, `publish` made the change on the
+  partitioned table, which PostgreSQL carries to the partitions, and then on each partition too. PostgreSQL refused that (`cannot add column to a
+  partition`, or `column "v" of relation "c" does not exist`), nothing applied. The same went for a generated column whose expression changed or that became
+  ordinary. The change is now made on the partitioned table alone, and a partition gets only what it states otherwise, such as its own default or comment.
+  See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
+- **An attached partition's generated column is read back as generated:** a partition written as a table of its own and attached, with a generated column
+  and its columns in another order than its parent's (or a NOT NULL name of its own), was read from the database with that column plain. So `diff` always
+  reported it, the next `publish --execute` was refused, and `init` left the expression out.
+
+- **A partition or child table keeps its own default when its parent's changes:** PostgreSQL carries `SET DEFAULT` and `DROP DEFAULT` on a parent down to
+  every partition and child, also to one whose default is its own (or which has none, as a partition written as a table and attached can). So after a
+  `publish` that changed the parent's default, `diff` reported a change on each of them. `publish` now gives each one its own default back at the end of
+  the script, and says why. One that takes its parent's default still does. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
+- **A table is removed while its index's name stays in the project:** when a project removed a table and used the name of one of its indexes for an index of
+  another table, or still had the index or a constraint of the removed table (a `build` warning when `schemas` is empty), `publish` dropped the table
+  first, and its index with it, and then failed with `index "..." does not exist`, nothing applied. The index or constraint is now dropped before its
+  table.
+
+- **A column is dropped together with the generated column that uses it:** when a publish dropped a column (`n`, or `n` replaced by `m`) and also dropped
+  the generated column that uses it or changed its expression, `n` was dropped first, and PostgreSQL refused (`cannot drop column n of table t because
+  other objects depend on it`; on PostgreSQL 14 the next statement failed instead), nothing applied. The generated column now goes first. A stored
+  generated column that becomes an ordinary one no longer holds up the column it uses either: `publish` refused to drop or retype that column in the
+  same publish, and now makes the generated column ordinary first, keeping its values. See [generated columns](docs/notes/generated-columns.md).
+
+- **`publish --concurrently` builds an index written inside `CREATE SCHEMA s ...` with `s` first on the search path, and a `COLLATE` there is `s`'s:** the
+  last release made `publish` run the objects written inside `CREATE SCHEMA s` with `s` first on the search path, as PostgreSQL creates them, but two
+  cases still looked past `s`. An index of such a table that `--concurrently` builds after the commit named a function without a schema, and when `s` and
+  the project's `searchPath` both had one, PostgreSQL bound it to the one on the path. And a column's `COLLATE c`, written without a schema, was taken
+  to be the collation on the path, so a deployed `s.c` was reported by `diff` as a change (and a changed one as none). Each statement `--concurrently`
+  runs after the commit for such an index (the build, a swap, its comment) now runs after `SET search_path TO s, ...`, with the session's path put back
+  after it, in the script `publish` prints or writes and in the one it runs; and a column's (and an index key's) `COLLATE` without a schema is `s`'s
+  collation when `s` has one.
+
+- **A partition's index attached with `ALTER INDEX ... ATTACH PARTITION` is its own object, deployed as written:** it was folded into the
+  partitioned table's index, which was then created whole, so the `pg_dump` form lost a partition index's name unless it differed from the one
+  PostgreSQL gives a clone. Now each partition's index keeps its name and is attached to the parent's, renamed or attached in place when the database
+  has it, and never dropped on its own. **Behaviour change:** an index `ON ONLY` a partitioned table with the indexes of only some partitions attached
+  is now deployed so, and stays invalid, where it was created whole before; `build` and `publish` warn, naming the partitions left without an index.
+  Fixed with it: dropping a partition (or a partition index the project no longer names) whose index was attached under a name of its own failed,
+  since PostgreSQL refused the separate `DROP INDEX`; `publish --concurrently` built a second index on a partition the project gave an attached index of
+  its own; and `init` lost the partition indexes of an index left `ON ONLY`, so the scaffold deployed the parent with none. `build` refuses an attach
+  PostgreSQL would refuse (an index not equivalent to the parent's, on a table that is not its partition, naming an index the project does not declare,
+  or a second index of one partition), and `publish` refuses moving an attached index to another parent while its old parent stays. A parent the database left invalid after its
+  uncovered partition was dropped or detached is validated in place. See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
+- **`publish` no longer leaves a partitioned table's index invalid when a partition has its own equivalent index:** with an index on the whole tree,
+  and a partition with an index of its own on the same columns attached to nothing (an extra index on a leaf, or one `ON ONLY` a sub-partitioned
+  partition, as `init` scaffolds from such a database), `publish` created the partition's index first, so PostgreSQL's `CREATE INDEX` on the
+  partitioned table took it over as its own: the parent's index was left invalid and the partitions below it without an index, and `diff` reported
+  both as changed. The parent's index is now created first, and PostgreSQL makes its own index on each partition. A partition's index the database
+  already has is dropped before a parent index the publish creates and created again after it (under `--concurrently`, built again
+  concurrently after the commit), and the script says why. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
+- **`publish` attaches a partition's indexes to the right parent when two of the table's indexes differ only in key order:** with two indexes on a
+  partitioned table that are the same but for `ASC`/`DESC` (or `NULLS FIRST`/`LAST`), each with an index of its own on a partition attached to it,
+  `publish` created the partition's indexes first and let each parent's `CREATE INDEX` take one over. PostgreSQL does not compare key order when it
+  does, so it could take the other's: the database then differed from the project, and `diff` reported the indexes and their tables as changed every
+  time. Such indexes are now created `ON ONLY` the table, each partition's index is attached to its parent by name, and a partition without one of the
+  project's gets an index PostgreSQL names, attached to it. A tree the database already has attached the wrong way is built again (both parent indexes
+  dropped and created so), where `publish` refused it before; the script says why. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
+- **`init` keeps a partition index's own settings when it has the name PostgreSQL gives a clone:** a partition's index attached to the partitioned
+  table's index, under the name PostgreSQL gives the clone it would make there, was taken for that clone and left out of the scaffold, so its own
+  storage parameters (as in GitLab's `fastupdate=false` GIN indexes) or its comment were lost, and a publish of the scaffold made it without them. Such
+  an index is now taken for a clone only when it has nothing a clone would not (its storage parameters are the parent's, and it has no comment and no
+  `CLUSTER` or replica identity mark); otherwise `init` writes it with its `ALTER INDEX ... ATTACH PARTITION`, and `diff` compares it. See
+  [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
+- **A column written `NULL` in a primary key no longer makes every publish after the first fail:** PostgreSQL accepts `l integer NULL` beside a
+  table-level `PRIMARY KEY (s, l)` (or a later `ALTER TABLE ... ADD PRIMARY KEY`) and makes the column `NOT NULL` all the same, as listmonk's schema
+  does, but pgproj kept it nullable. The first `publish` worked; after that `diff` reported the column changed every time, and every `publish` planned
+  `ALTER COLUMN ... DROP NOT NULL`, which PostgreSQL refuses for a key column, so nothing could be published again. A column in the primary key is now
+  `NOT NULL`, written `NULL` or not. See [`NOT NULL`](docs/notes/not-null.md).
+
+- **A `GRANT` or `REVOKE` that names a function or procedure without its argument types is applied to that routine:** PostgreSQL accepts `GRANT EXECUTE
+  ON FUNCTION app.hook TO r` when `app.hook` is the schema's only routine of that name, as Supabase's examples write it, but pgproj took it to mean
+  `app.hook()`, the routine with no arguments. `build` said nothing, and `publish` granted on a function that does not exist and failed (`42883`), or
+  planned a `REVOKE ... FROM PUBLIC` of a privilege the function never had. Such a name now means the schema's one function (aggregate) or procedure of that
+  kind and name, wherever the project declares it: `ON FUNCTION` looks among functions and aggregates, `ON PROCEDURE` among procedures. As in PostgreSQL,
+  `build` refuses the statement when two routines of that kind have the name, or when only one of the other kind has it; a routine the project does not
+  declare is a warning, asking for its argument types. See
+  [privileges on functions and procedures](docs/notes/routine-privileges.md#naming-the-routine-without-its-argument-types).
+
+- **`COMMENT ON FUNCTION` and `COMMENT ON PROCEDURE` go on the routine PostgreSQL picks:** a comment named a routine loosely: written without an argument
+  list when two functions have the name, with argument types no function has, or with empty parentheses (`app.g()`), it went on another routine of that
+  name, where PostgreSQL refuses each of them; a comment in a file read before its routine's was lost; and one naming a routine the project does not declare
+  was dropped without a word. Now the comment is on the routine with the types written (`f()` is the one with no arguments), or, without an argument list,
+  the schema's one routine of that kind and name, wherever it is declared. As in PostgreSQL, `build` refuses a name that is not unique, or one that only a
+  routine of the other kind has; a routine the project does not declare is a warning. See
+  [comments](docs/notes/storage-partitioning-and-comments.md#comments).
+
+- **A comment on an aggregate is deployed and compared:** `COMMENT ON AGGREGATE`, and `COMMENT ON FUNCTION` naming an aggregate, were warned about and
+  ignored, and an aggregate's comment was never read from the database, so `init` lost it and a `publish` that dropped and created the aggregate again
+  removed it. Now the comment is compared as a function's is and changed in place with `COMMENT ON AGGREGATE`, without dropping the aggregate. It comes
+  back when the aggregate is created again, and `init` writes it. The aggregate is found as PostgreSQL finds it: `(*)` is the one with no arguments, and an
+  ordered-set aggregate's types may be written with `ORDER BY` or flattened. A comment the project does not state is cleared, as a function's is. See
+  [aggregates](docs/notes/aggregates.md#comments).
+
+- **`GRANT`, `REVOKE` and `COMMENT ON ROUTINE`, and `GRANT ... ON ALL PROCEDURES|ROUTINES IN SCHEMA`, are read:** each was warned about and ignored, so
+  the grant was not deployed and `diff` reported the privilege in the database as one to revoke; `REVOKE ... ON ROUTINE ... FROM PUBLIC` left `PUBLIC` its
+  `EXECUTE`; and the comment was lost. Now `ON ROUTINE` is read as the statement written for the routine's kind (`ON FUNCTION` for a function or an
+  aggregate, `ON PROCEDURE` for a procedure). It is deployed in that form, and `diff` sees no change between the spellings. Without an argument list the name
+  must be unique among all three kinds, as in PostgreSQL, so a function and a procedure of one name make it a `build` error. `ON ALL PROCEDURES IN SCHEMA`
+  covers the schema's procedures and `ON ALL ROUTINES IN SCHEMA` its functions, aggregates and procedures, as in PostgreSQL; each is written after the
+  routines it covers. `REVOKE ... ON ALL ... IN SCHEMA` is still not read. See [routine privileges](docs/notes/routine-privileges.md#on-routine).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing

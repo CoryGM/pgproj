@@ -11,7 +11,15 @@ namespace PgProj.Deploy;
 /// <param name="Sql">The statement, with its semicolon.</param>
 /// <param name="Description">What it does, for the progress line and a failure (<c>build index s.i concurrently</c>).</param>
 /// <param name="CleanupSql">What undoes a failed <paramref name="Sql"/>: <c>DROP INDEX CONCURRENTLY IF EXISTS</c> of the index it was building.</param>
-public sealed record AfterCommitStep(string Sql, string Description, string? CleanupSql = null);
+public sealed record AfterCommitStep(string Sql, string Description, string? CleanupSql = null)
+{
+    /// <summary>
+    /// The schema of the <c>CREATE SCHEMA</c> the object this step builds was written in (G-416; <see cref="SqlOperation.SchemaElementOf"/>): the step runs with that schema
+    /// first on the search path (<see cref="SchemaElementSession"/>), so a name its text writes without a schema is bound where PostgreSQL would have bound it. Null for an object
+    /// written on its own.
+    /// </summary>
+    public string? SchemaElementOf { get; init; }
+}
 
 /// <summary>
 /// <c>publish --concurrently</c> (G-271, design approved with corrections on 2026-10-14): the script split into the part that runs in one transaction and the statements
@@ -21,7 +29,8 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 /// <item>A new index on such a table is built with <c>CREATE INDEX CONCURRENTLY</c>. On a partitioned table, where PostgreSQL refuses that, it is created <c>ON ONLY</c> the
 /// parent in the transaction, then built concurrently on each partition and attached to it, partition by partition. One the project itself writes <c>ON ONLY</c> the
 /// partitioned table (G-412) builds nothing and stays in the transaction as written.</item>
-/// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed.</item>
+/// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed. One a whole index created in the
+/// transaction on a table it is a partition of would adopt (G-422) is dropped in the transaction instead, before that index, and built concurrently after.</item>
 /// <item>A new foreign key or <c>CHECK</c> is added <c>NOT VALID</c> in the transaction and validated after it (a foreign key on a partitioned table stays in the
 /// transaction before PostgreSQL 18, which is the first to accept <c>NOT VALID</c> for one).</item>
 /// <item>A new unique constraint, and a primary key whose columns are already <c>NOT NULL</c>, are built as a unique index concurrently and then added
@@ -81,6 +90,45 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var validationSteps = new List<AfterCommitStep>();
         var transactionalTail = new List<SqlOperation>();
 
+        // The partitions' indexes the project declares and attaches (G-414), by parent index and partition: the parent's partition steps build none there, and each is
+        // built under its own name. Only those this script creates: a parent created here is new or dropped first, and a live one's attached indexes go with it.
+        var declaredChildren = operations.OfType<CreateOperation>()
+            .Where(static create => create.Node is IndexDefinition { AttachedTo: not null })
+            .Select(static create => (IndexDefinition)create.Node)
+            .Select(static index => (index.AttachedTo!, TableId(index.SchemaName, index.TableName)))
+            .ToHashSet();
+
+        // A new index on a partitioned table made ON ONLY in the transaction, with its partition steps: decided first, since a declared child created before it is built
+        // or attached with it.
+        var onlyParents = new Dictionary<string, (List<AfterCommitStep> AfterCommit, List<SqlOperation> InTransaction)>(StringComparer.Ordinal);
+        foreach (var create in operations.OfType<CreateOperation>())
+        {
+            if (create.Node is IndexDefinition { CopiedByLike: null, IsOnly: false } parentIndex && parentIndex.KeyElements.Count > 0 && IsExistingTable(parentIndex.SchemaName, parentIndex.TableName)
+                && liveTables.TryGetValue(TableId(parentIndex.SchemaName, parentIndex.TableName), out var partitioned) && partitioned.PartitionStrategy is not null)
+            {
+                dropsById.TryGetValue((create.NodeId, create.NodeKind), out var parentDrop);
+                var parentTable = TableId(parentIndex.SchemaName, parentIndex.TableName);
+                if ((parentIndex.IsUnique && referencedByNewForeignKeys.Contains(parentTable)) || (parentDrop?.Node is IndexDefinition { IsUnique: true } && referencedByLiveForeignKeys.Contains(parentTable)))
+                {
+                    continue;
+                }
+
+                if (PartitionSteps(parentIndex, create.NodeId, liveModel, newTables, takenNames, declaredChildren) is { } steps)
+                {
+                    onlyParents[parentIndex.Key] = steps;
+                }
+            }
+        }
+
+        // The whole indexes on a partitioned table created in the transaction as written (not made ON ONLY): PostgreSQL's CREATE INDEX on one adopts an equivalent index
+        // a partition has that is attached to nothing (G-422).
+        // One created ON ONLY for having a rival (G-423) adopts nothing either.
+        var wholeParentsInTransaction = operations.OfType<CreateOperation>().Where(static create => create.PartitionSites is null).Select(static create => create.Node).OfType<IndexDefinition>()
+            .Where(index => index is { CopiedByLike: null, IsOnly: false } && !onlyParents.ContainsKey(index.Key)
+                && (liveTables.TryGetValue(TableId(index.SchemaName, index.TableName), out var table) ? table.PartitionStrategy is not null
+                    : newTables.Any(newTable => TableId(newTable.SchemaName, newTable.Name) == TableId(index.SchemaName, index.TableName) && newTable.PartitionStrategy is not null)))
+            .ToList();
+
         foreach (var operation in operations)
         {
             if (operation is not CreateOperation create)
@@ -90,6 +138,38 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
             switch (create.Node)
             {
+                // A partition's index the project attaches (G-414): on a leaf the database has, under a parent at the top of its tree, built concurrently after the commit
+                // and then attached. One the parent's CREATE INDEX would adopt goes with the parent: built so when that is made ON ONLY, otherwise left where it is.
+                // One on a partition this publish creates is attached at the end of the transaction, after its parent made ON ONLY. A sub-partitioned tree stays as written.
+                case IndexDefinition { AttachedTo: { } parentKey } child when child.CopiedByLike is null && create.CloneOf is null:
+                {
+                    var adoptedBy = create.AttachParent is null && onlyParents.ContainsKey(parentKey) ? parentKey : null;
+                    if (create.AttachParent is null && adoptedBy is null)
+                    {
+                        break;
+                    }
+
+                    var parentSchemaName = create.AttachParent?.SchemaName ?? SqlIdentifiers.SplitKey(parentKey)[0];
+                    var parentName = create.AttachParent?.Name ?? SqlIdentifiers.SplitKey(parentKey)[^1];
+                    var attach = CommentSqlHelper.GenerateAttachPartitionIndex(parentSchemaName, parentName, child.SchemaName, child.Name);
+                    var parentTableId = create.AttachParent is { } attachParent ? TableId(attachParent.SchemaName, attachParent.TableName) : TableId(SqlIdentifiers.SplitKey(parentKey)[0], null);
+                    var parentIsTop = create.AttachParent is null || !(liveTables.TryGetValue(parentTableId, out var parentTable) && parentTable.PartitionOfTableName is not null);
+                    var onLeaf = IsExistingTable(child.SchemaName, child.TableName) && liveTables.TryGetValue(TableId(child.SchemaName, child.TableName), out var childTable) && childTable.PartitionStrategy is null;
+                    if (onLeaf && parentIsTop && !dropsById.ContainsKey((create.NodeId, create.NodeKind)) && child.KeyElements.Count > 0)
+                    {
+                        moved.Add(create);
+                        movedNodes.Add((create.NodeId, create.NodeKind));
+                        indexSteps.AddRange(NewIndexSteps(child, attach, parentName));
+                    }
+                    else if (adoptedBy is not null)
+                    {
+                        replaced[create] = create with { AttachParent = null };
+                        transactionalTail.Add(new PreservedStatementOperation { NodeId = create.NodeId, NodeKind = create.NodeKind, Statement = attach });
+                    }
+
+                    break;
+                }
+
                 case IndexDefinition index when index.CopiedByLike is null && index.KeyElements.Count > 0 && IsExistingTable(index.SchemaName, index.TableName):
                 {
                     dropsById.TryGetValue((create.NodeId, create.NodeKind), out var drop);
@@ -110,14 +190,15 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         }
 
                         // A changed index on a partitioned table is dropped in the transaction (its partitions' indexes go with it) and made again as a new one.
-                        if (PartitionSteps(index, create.NodeId, liveModel, newTables, takenNames) is not { } partitionSteps)
+                        if (!onlyParents.TryGetValue(index.Key, out var partitionSteps))
                         {
                             break;
                         }
 
-                        replaced[create] = create with { OnlyParent = true };
-                        indexSteps.AddRange(partitionSteps.AfterCommit);
-                        transactionalTail.AddRange(partitionSteps.InTransaction);
+                        // Its partition steps build what a parent with a rival (G-423) would give its partitions in the transaction.
+                        replaced[create] = create with { OnlyParent = true, PartitionSites = null };
+                        indexSteps.AddRange(InElement(partitionSteps.AfterCommit, create.SchemaElementOf));
+                        transactionalTail.AddRange(partitionSteps.InTransaction.Select(operation => create.SchemaElementOf is null ? operation : operation with { SchemaElementOf = create.SchemaElementOf }));
                         break;
                     }
 
@@ -125,7 +206,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     {
                         moved.Add(create);
                         movedNodes.Add((create.NodeId, create.NodeKind));
-                        indexSteps.AddRange(NewIndexSteps(index));
+                        indexSteps.AddRange(InElement(NewIndexSteps(index), create.SchemaElementOf));
                         break;
                     }
 
@@ -137,10 +218,20 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         break;
                     }
 
+                    // One a whole index created in the transaction on a table it is a partition of would adopt (G-422): the old one must be gone before that index is
+                    // created, so its drop stays in the transaction and only the new one is built after the commit.
+                    if (oldIndex.AttachedTo is null && index.AttachedTo is null && AdoptedInTransaction(index, liveTables, wholeParentsInTransaction))
+                    {
+                        moved.Add(create);
+                        movedNodes.Add((create.NodeId, create.NodeKind));
+                        indexSteps.AddRange(InElement(NewIndexSteps(index), create.SchemaElementOf));
+                        break;
+                    }
+
                     moved.Add(create);
                     moved.Add(drop);
                     movedNodes.Add((create.NodeId, create.NodeKind));
-                    indexSteps.AddRange(ChangedIndexSteps(oldIndex, index));
+                    indexSteps.AddRange(InElement(ChangedIndexSteps(oldIndex, index), create.SchemaElementOf));
                     break;
                 }
 
@@ -194,18 +285,63 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         return new ConcurrentPublishPlan(transactional, [.. indexSteps, .. followerSteps, .. validationSteps]);
     }
 
-    /// <summary>The statements after the commit as a script: each on its own, with its semicolon, under <see cref="Marker"/>; empty when there are none.</summary>
-    public string AfterCommitScript()
-        => AfterCommit.Count == 0
-            ? string.Empty
-            : Marker + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, AfterCommit.Select(static step => step.Sql));
+    /// <summary>
+    /// The statements after the commit as a script: each on its own, with its semicolon, under <see cref="Marker"/>; empty when there are none. A run of statements for
+    /// objects written inside <c>CREATE SCHEMA s</c> (G-416) is wrapped in <c>SET search_path TO s, ...</c> and the session's path put back, as the transaction's script
+    /// does; <paramref name="sessionSearchPath"/> is the path the session has by then (the project's <c>searchPath</c>, or a tenant's), null when none is set.
+    /// </summary>
+    public string AfterCommitScript(IReadOnlyList<string>? sessionSearchPath = null)
+    {
+        if (AfterCommit.Count == 0)
+        {
+            return string.Empty;
+        }
 
-    private static IEnumerable<AfterCommitStep> NewIndexSteps(IndexDefinition index)
+        var parts = new List<string>();
+        string? elementSchema = null;
+        foreach (var step in AfterCommit)
+        {
+            if (!string.Equals(step.SchemaElementOf, elementSchema, StringComparison.Ordinal))
+            {
+                if (elementSchema is not null)
+                {
+                    parts.Add(SchemaElementSession.LeaveStatement(sessionSearchPath));
+                }
+
+                if (step.SchemaElementOf is { } schema)
+                {
+                    parts.Add(SchemaElementSession.EnterScript(schema, sessionSearchPath));
+                }
+
+                elementSchema = step.SchemaElementOf;
+            }
+
+            parts.Add(step.Sql);
+        }
+
+        if (elementSchema is not null)
+        {
+            parts.Add(SchemaElementSession.LeaveStatement(sessionSearchPath));
+        }
+
+        return Marker + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine + Environment.NewLine, parts);
+    }
+
+    /// <summary>The steps marked as built for an object written in <c>CREATE SCHEMA <paramref name="schema"/></c>; unchanged when it is null.</summary>
+    private static IEnumerable<AfterCommitStep> InElement(IEnumerable<AfterCommitStep> steps, string? schema)
+        => schema is null ? steps : steps.Select(step => step with { SchemaElementOf = schema });
+
+    private static IEnumerable<AfterCommitStep> NewIndexSteps(IndexDefinition index, string? attach = null, string? parentName = null)
     {
         yield return new AfterCommitStep(
             CreateOperation.CreateIndexStatement(index, concurrently: true),
             $"build index {Display(index.SchemaName, index.Name)} concurrently",
             DropIndexConcurrently(index.SchemaName, index.Name));
+        if (attach is not null)
+        {
+            yield return new AfterCommitStep(attach, $"attach {Display(index.SchemaName, index.Name)} to {Display(index.SchemaName, parentName ?? string.Empty)}");
+        }
+
         foreach (var step in IndexFollowUps(index, index.Name))
         {
             yield return step;
@@ -239,7 +375,8 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     /// be done so: a partition is itself partitioned, or an expression key cannot be named without its parsed tree.
     /// </summary>
     private static (List<AfterCommitStep> AfterCommit, List<SqlOperation> InTransaction)? PartitionSteps(
-        IndexDefinition index, string nodeId, DatabaseModel liveModel, IReadOnlyList<TableDefinition> newTables, HashSet<(string, string)> takenNames)
+        IndexDefinition index, string nodeId, DatabaseModel liveModel, IReadOnlyList<TableDefinition> newTables, HashSet<(string, string)> takenNames,
+        IReadOnlySet<(string Parent, (string, string) Table)> declaredChildren)
     {
         var keyElements = index.DeclarationNode?.KeyElements is { Count: > 0 } declared && declared.Count == index.KeyElements.Count
             ? declared
@@ -264,6 +401,10 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         {
             return null;
         }
+
+        // A partition the project gives an index of its own, attached to this one, gets no other (G-414): the declared one is built under its own name.
+        partitions.RemoveAll(partition => declaredChildren.Contains((index.Key, TableId(partition.SchemaName, partition.Name))));
+        newPartitions.RemoveAll(partition => declaredChildren.Contains((index.Key, TableId(partition.SchemaName, partition.Name))));
 
         var inTransaction = new List<SqlOperation>();
         foreach (var partition in newPartitions)
@@ -316,6 +457,28 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         }
 
         return statement;
+    }
+
+    /// <summary>
+    /// True when one of <paramref name="wholeParents"/> is on a table <paramref name="index"/>'s table is a partition of, at any depth, and equivalent to it: its
+    /// <c>CREATE INDEX</c> would adopt <paramref name="index"/>'s old self as its own index on the partition (G-422).
+    /// </summary>
+    private static bool AdoptedInTransaction(IndexDefinition index, IReadOnlyDictionary<(string, string), TableDefinition> liveTables, IReadOnlyList<IndexDefinition> wholeParents)
+    {
+        if (wholeParents.Count == 0)
+        {
+            return false;
+        }
+
+        var ancestors = new HashSet<(string, string)>();
+        for (var tableId = TableId(index.SchemaName, index.TableName);
+            liveTables.TryGetValue(tableId, out var table) && table.PartitionOfTableName is { } parentName
+                && ancestors.Add(TableId(table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
+        {
+            tableId = TableId(table.PartitionOfSchemaName ?? table.SchemaName, parentName);
+        }
+
+        return wholeParents.Any(parent => ancestors.Contains(TableId(parent.SchemaName, parent.TableName)) && PartitionIndexEquivalence.AreEquivalent(parent, index));
     }
 
     /// <summary>The columns of a table that a change drops or gives another type or collation (G-356).</summary>

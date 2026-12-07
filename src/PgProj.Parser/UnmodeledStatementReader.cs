@@ -77,6 +77,8 @@ internal static class UnmodeledStatementReader
         "OBJECT_DOMAIN",
         "OBJECT_FUNCTION",
         "OBJECT_PROCEDURE",
+        "OBJECT_AGGREGATE",
+        "OBJECT_ROUTINE",
         "OBJECT_COLLATION",
         "OBJECT_SCHEMA",
         "OBJECT_TABCONSTRAINT",

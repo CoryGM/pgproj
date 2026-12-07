@@ -8,7 +8,7 @@ These are supported:
 - **Partitioning:** `PARTITION BY` and `PARTITION OF`.
 - **Comments** on schemas, tables, columns (of a table, a view, a materialized view, or a composite type), table constraints, triggers, row-level
   security policies, views, materialized views, indexes, sequences, types (a domain's too, set with `COMMENT ON TYPE` or `COMMENT ON DOMAIN`),
-  extensions, functions, procedures, collations, extended statistics, and text search dictionaries and configurations. A comment on any other kind is
+  extensions, functions, procedures, aggregates, collations, extended statistics, and text search dictionaries and configurations. A comment on any other kind is
   reported as not modeled.
 
 [What is supported](supported-objects.md) lists every object kind.
@@ -68,6 +68,12 @@ CREATE TABLE child PARTITION OF parent (
   name) are the partition's own, as a child's default set with `ALTER TABLE ONLY` is ([`ALTER TABLE` in project SQL](alter-table.md)), and a constraint
   is the partition's like any other; it is not created a second time.
 - Once the partition exists, a change to the list is made in place (`ALTER COLUMN ... SET DEFAULT`, a dropped and added constraint).
+- A column is added to, dropped from, or renamed on the partitioned table, and PostgreSQL carries the change to its partitions. A partition that lists its
+  own columns and is attached needs the same edit in the project; a rename is stated once, on the partitioned table. What a partition states for an added
+  column (its own default, a comment, a name for its [NOT NULL](not-null.md)) is set on the partition.
+- A partition's own default, or its having none (a partition attached with its own columns), stays when the parent's default changes. PostgreSQL carries
+  the parent's `SET DEFAULT` or `DROP DEFAULT` down to every partition, so `publish` puts the partition's own back at the end of the script. The same
+  goes for an `INHERITS` child.
 - A NOT NULL written as a table constraint in the list, `CONSTRAINT n NOT NULL col`, is a form only PostgreSQL 18 accepts, so `publish --execute`
   refuses it on an older server and names it; the column form, `col CONSTRAINT n NOT NULL`, is accepted by every supported version.
 - An option for a column the parent does not have is a warning.
@@ -79,22 +85,54 @@ with its own NOT NULL names is created with its columns and attached ([`NOT NULL
 is not is written in the list (`PARTITION OF parent (a NOT NULL)`), since before PostgreSQL 18 nothing else says so.
 
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
-nothing, and leaves it `INVALID`, with no partition given an index, until you attach an index of each partition to it yourself (`CREATE INDEX` on the
-partition, then `ALTER INDEX p_a ATTACH PARTITION ...`, in a script). pgproj does not model the partitions' indexes or the attaching:
+nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 
-- `diff` does not report the index for being invalid, and once every partition's index is attached, the whole index still satisfies the project: nothing
-  is reported or rebuilt.
-- A project that states the index without `ONLY` against one the database built `ON ONLY` is a change (`ON ONLY: 'True' -> 'False'`): some partitions
-  have no index, and a unique one is not enforced on them. `publish` drops it and creates it on every partition.
-- A changed `ON ONLY` index is dropped (its partitions' attached indexes go with it) and created again `ON ONLY`, with no partition index.
-- The index is created after the table's partitions, since a partition created after it would get an index of it.
-- `init` writes `ON ONLY` for an index that is invalid because some partition's index is not attached; an index whose partitions' indexes are all attached
-  is written without it, since PostgreSQL cannot tell it from one created whole.
-- `ALTER INDEX p_a ATTACH PARTITION p1_a_idx` in the project, as `pg_dump` writes it, ties the partition's index to the parent's, and the parent's is
-  then created whole, without `ONLY` ([`ALTER TABLE` in project SQL](alter-table.md)).
+**A partition's index attached to its partitioned table's index** (`ALTER INDEX p_a ATTACH PARTITION p1_a_idx`, as `pg_dump` writes it) is its own object,
+deployed as written, whatever its name:
+
+- The `pg_dump` form (the parent's index `ON ONLY`, each partition's index, and the attaches) is created in that order: the parent's index after the
+  partitions, each partition's index after it, then attached. The parent's index is then valid, and it is the same index as one created whole: `diff`
+  reports nothing between the two.
+- A partial attach (some partition has no index attached) is deployed as written too, and the parent's index stays invalid; `build` and `publish` warn,
+  naming the partitions left without an index. Before G-414 such an index was created whole instead.
+- A partition's index attached to a parent created whole (without `ONLY`) is created first, and the parent's `CREATE INDEX` adopts it.
+- Two whole indexes on one partitioned table that PostgreSQL finds equivalent (the same but for key order, `ASC`/`DESC` or `NULLS FIRST`/`LAST`, which
+  PostgreSQL does not compare when it adopts or attaches an index; or the same index twice) are created `ON ONLY` the table instead, so neither can
+  adopt the other's partition index: each partition's index the project declares is attached to its parent by name, and each partition without one gets
+  an index created without a name, which PostgreSQL names as it names a clone, attached to the parent (`ON ONLY` a sub-partitioned partition, with its
+  own partitions given theirs). The script does this in a `DO` block, since the names are PostgreSQL's. A tree the database has attached the wrong way
+  (as `publish` before G-423 could leave it) is built again: both parents are dropped, with their partitions' indexes, and created so; the script says
+  why. Under `--concurrently`, such an index on a table the database has is built partition by partition after the commit, as any new index on a
+  partitioned table is. Tables with a foreign partition are left as before (a foreign table takes no index, so an index `ON ONLY` the table could not be made valid).
+- A partition's index equivalent to a whole parent index and attached to nothing (an extra index on a leaf, or one `ON ONLY` a sub-partitioned
+  partition) is left apart, as written: it is created after the parent's index. Created first, PostgreSQL's `CREATE INDEX` on the parent would adopt
+  it as the parent's index on that partition, leaving the parent invalid and the partitions below without an index. One the database has is dropped
+  before a parent index the publish creates and created again after it; the script says why (under `--concurrently` the drop stays in the
+  transaction and the index is built again concurrently after it, [locks](locks.md)). Before G-422 the parent adopted it.
+- A sub-partitioned table's indexes are a chain: the middle index `ON ONLY` its own table, attached to the top one, with the leaves' indexes attached to it.
+- A partition's index the project does not name, under a parent index it has, is left alone: it is the one PostgreSQL made, or one the database has.
+  A plain `CREATE INDEX` on a partitioned table stays one object, and PostgreSQL makes the partitions' indexes.
+- `build` refuses an attach PostgreSQL would refuse: a partition's index not equivalent to the parent's (its keys, by column name or expression, its
+  predicate, access method, uniqueness, `INCLUDE` columns, operator classes, collations), one on a table that is not a partition of the parent's table,
+  one that names an index the project does not declare, and two indexes of one partition attached to one parent.
+- A live index the project names otherwise, under the same parent and on the same partition, is renamed in place (`ALTER INDEX ... RENAME`). A live
+  index the project attaches is attached in place (or, when the publish creates its parent whole, adopted by it). One the database has attached to
+  another parent that the publish keeps is refused: PostgreSQL cannot detach a partition's index. When that parent is dropped or rebuilt, the index goes
+  with it and is created again under its new parent; when the two parents are equivalent (above), the parent it is attached to is rebuilt so. One the project writes on its own, where the database has it attached, is no change.
+- A live attached index is never dropped on its own (PostgreSQL refuses it): it goes with its parent or its partition, and one the project keeps is
+  created again after a parent dropped above. One the project changes so that it must be built again takes its parent with it.
+- A partition the publish creates under an existing parent index gets its index from PostgreSQL, a clone of each parent index; the one the project
+  declares is found in the catalog by the index it is attached to, and renamed to the project's name.
+- A parent the database has left invalid with an index attached on every partition (its uncovered partition dropped or detached) is validated in place,
+  by attaching one of them again (PostgreSQL 14 to 18 validate it so); one with a partition still uncovered is dropped and created again.
+- `init` writes a partition's index with its attach when nothing else would make it: one with a name of its own, every partition index of a parent left
+  invalid (written `ON ONLY`), and each index above such one in a chain. A whole parent's clones, with the names PostgreSQL gives them, are left to it,
+  unless one has something a clone would not: storage parameters other than the parent's, a comment, or a `CLUSTER` or replica identity mark. Such an
+  index is the partition's own and is written with its attach, so a publish of the scaffold keeps its settings (before G-424 they were lost).
+- A primary key or unique constraint of a partition attached to the parent's keeps its earlier handling ([`ALTER TABLE`](alter-table.md)).
 - On a table that is not partitioned (an inheritance parent too), `ONLY` changes nothing: the index is deployed with it, built as usual, and never reported.
-- `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it and it builds
-  nothing, and `publish` does not warn that it blocks writes ([locks](locks.md)).
+- `publish --concurrently` creates an index `ON ONLY` a partitioned table in the transaction, since PostgreSQL refuses `CONCURRENTLY` for it, and builds a
+  declared partition's index on a partition the database has concurrently after the commit, then attaches it ([locks](locks.md)).
 
 ## Comments
 
@@ -118,6 +156,14 @@ Most comments are compared like any other property. These follow their own rules
 - **A column of a view, a materialized view, or a composite type** (`COMMENT ON COLUMN v.a`) is compared like a table column's comment, changed in
   place without rebuilding the view or the type, put back when a view is dropped and created again for a dependency, scaffolded by `init`, and shown by
   `document`.
+- **A function's, a procedure's, or an aggregate's comment** goes on the routine PostgreSQL picks, in whichever of the project's files the comment is. With argument types
+  (`COMMENT ON FUNCTION app.f(integer)`, or `app.f()` for the one with no arguments) it is the routine with those types, and no other; without them
+  (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name: `COMMENT ON FUNCTION` looks among functions and aggregates,
+  `COMMENT ON PROCEDURE` among procedures, so a function and a procedure of one name each take their own. As PostgreSQL does, `build` refuses a comment
+  whose name is not unique among routines of its kind, or that names only a routine of the other kind; one naming a routine the project does not declare is
+  a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). `COMMENT ON ROUTINE`
+  looks among all three kinds, so without an argument list its name must be unique among functions, aggregates, and procedures together. Before pgproj 0.5.0 such a
+  comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).
 

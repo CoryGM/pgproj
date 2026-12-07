@@ -195,7 +195,8 @@ internal static class GrantDeclarations
     private const string PublicSchema = "public";
 
     private static bool IsPublic(string grantee) => string.Equals(grantee, "PUBLIC", StringComparison.OrdinalIgnoreCase);
-    private static readonly string[] AllInSchemaKinds = ["table", "sequence", "function"];
+    // ALL PROCEDURES and ALL ROUTINES IN SCHEMA too (G-429): GrantExpansion covers what PostgreSQL covers with each.
+    private static readonly string[] AllInSchemaKinds = ["table", "sequence", "function", "procedure", "routine"];
     private static readonly string[] DefaultPrivilegeKinds = ["table", "sequence", "function", "type", "schema"];
 
     /// <summary>What the statement is, in words, when the model has no place for it (a grant on a database, a type, a language, ...); null when it is modeled.</summary>

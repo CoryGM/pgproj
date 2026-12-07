@@ -311,7 +311,7 @@ public static class TableLikeExpander
                     }
 
                     // LIKE copies the index as a whole one: ONLY is not copied (G-412).
-                    yield return index with { Name = name, TableName = tableName, SchemaName = table.SchemaName, IsSchemaDefaulted = false, CopiedByLike = sourceKey, IsOnly = false };
+                    yield return index with { Name = name, TableName = tableName, SchemaName = table.SchemaName, IsSchemaDefaulted = false, CopiedByLike = sourceKey, IsOnly = false, AttachedTo = null };
                     break;
                 }
             }

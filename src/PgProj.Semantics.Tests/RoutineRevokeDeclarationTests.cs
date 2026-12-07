@@ -16,6 +16,8 @@ public sealed class RoutineRevokeDeclarationTests
     [DataRow("REVOKE EXECUTE ON FUNCTION app.f(integer, text) FROM PUBLIC;", "function:app.f(int4,text)")]
     [DataRow("REVOKE ALL ON FUNCTION app.f(int4, text) FROM public;", "function:app.f(int4,text)")]
     [DataRow("REVOKE ALL PRIVILEGES ON PROCEDURE app.p() FROM PUBLIC;", "procedure:app.p()")]
+    [DataRow("REVOKE EXECUTE ON ROUTINE app.p() FROM PUBLIC;", "procedure:app.p()")]
+    [DataRow("REVOKE EXECUTE ON ROUTINE app.f FROM PUBLIC;", "function:app.f(int4,text)")]
     public void ARoutinesRevokeFromPublicIsARevokedDefault(string sql, string objectKey)
     {
         var model = Build(Routines + sql);
@@ -65,7 +67,6 @@ public sealed class RoutineRevokeDeclarationTests
     [TestMethod]
     [DataRow("REVOKE EXECUTE ON FUNCTION app.f(integer, text) FROM r;", "another role")]
     [DataRow("REVOKE GRANT OPTION FOR EXECUTE ON FUNCTION app.f(integer, text) FROM PUBLIC;", "a grant option")]
-    [DataRow("REVOKE EXECUTE ON ROUTINE app.p() FROM PUBLIC;", "ON ROUTINE, which GRANT does not read either")]
     [DataRow("REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA app FROM PUBLIC;", "ALL FUNCTIONS IN SCHEMA")]
     [DataRow("ALTER DEFAULT PRIVILEGES REVOKE SELECT ON TABLES FROM PUBLIC;", "tables have no PUBLIC default")]
     [DataRow("ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM r;", "another role in a rule")]

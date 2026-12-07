@@ -29,6 +29,18 @@ public sealed class DependencyGraph
     /// </summary>
     public IReadOnlyDictionary<string, PgProj.Semantics.TableDefinition> ReplacedTables { get; internal set; } = new Dictionary<string, PgProj.Semantics.TableDefinition>(PgProj.Parser.SqlIdentifiers.NameComparer);
 
+    /// <summary>
+    /// The replaced (live) model's indexes, by key (G-414): the partition indexes attached to a parent index, which go with their parent or their partition and are
+    /// never dropped on their own.
+    /// </summary>
+    public IReadOnlyDictionary<string, PgProj.Semantics.IndexDefinition> ReplacedIndexes { get; internal set; } = new Dictionary<string, PgProj.Semantics.IndexDefinition>(PgProj.Parser.SqlIdentifiers.NameComparer);
+
+    /// <summary>
+    /// The relation names the replaced (live) model has, as (schema, name) (G-414): those a partition's index PostgreSQL clones onto a new partition cannot take, so
+    /// the clone's name can be told.
+    /// </summary>
+    public IReadOnlySet<(string Schema, string Name)> ReplacedRelationNames { get; internal set; } = new HashSet<(string Schema, string Name)>();
+
     /// <summary>The replaced (live) model's view dependencies (G-103).</summary>
     public IReadOnlyList<LiveDependency> ReplacedDependencies { get; internal set; } = [];
 

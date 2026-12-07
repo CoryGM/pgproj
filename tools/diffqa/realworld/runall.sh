@@ -25,19 +25,25 @@ dotnet publish "$repo/src/PgProj.Cli" -f net11.0 -c Release -r linux-x64 --self-
 pgproj() { docker run --rm --network "$net" -v "$work:/work" -w /work "$image" /work/rw-tools/pgproj-linux/pgproj "$@"; }
 
 rm -rf "$work/rw-out"
-docker rm -f rwqa90 rwqa91 rwqa92 >/dev/null 2>&1
+docker rm -f -v rwqa90 rwqa91 rwqa92 >/dev/null 2>&1
 docker network rm "$net" >/dev/null 2>&1
 docker network create "$net" >/dev/null
 echo "pgproj: $(pgproj --version 2>&1 | head -1)"
 docker run -d --name rwqa90 --network "$net" -e POSTGRES_PASSWORD=qa pgvector/pgvector:pg18 >/dev/null
 docker run -d --name rwqa91 --network "$net" -e POSTGRES_PASSWORD=qa postgis/postgis:17-3.5 >/dev/null
 for c in rwqa90 rwqa91; do until docker exec $c pg_isready -U postgres >/dev/null 2>&1; do sleep 2; done; done; sleep 5
+# The roles the Graphile schemas and the Supabase examples grant to, which their installers create before the SQL runs (roles are the cluster's, not a project's).
+docker exec rwqa90 psql -U postgres -q -c "CREATE ROLE starter_owner" -c "CREATE ROLE starter_visitor" -c "CREATE ROLE graphiledemo" -c "CREATE ROLE graphiledemo_visitor" \
+  -c "CREATE ROLE authenticated" -c "CREATE ROLE anon" -c "CREATE ROLE supabase_auth_admin" >/dev/null
 cs() { echo "Host=$2;Port=5432;Username=postgres;Password=qa;Database=$1;Timeout=60;Command Timeout=0"; }
 # name file container (the variants load; see fetch.sh)
 for spec in "northwind northwind.sql rwqa90" "chinook chinook_fixed.sql rwqa90" "temporal temporal.sql rwqa90" \
             "pagila pagila.sql rwqa90" "synapse synapse.sql rwqa90" "supabase supabase2.sql rwqa90" \
             "plausible plausible.sql rwqa90" "musicbrainz musicbrainz2.sql rwqa90" "adventureworks adventureworks.sql rwqa90" \
-            "osm osm.sql rwqa91"; do
+            "osm osm.sql rwqa91" \
+            "starter starter2.sql rwqa90" "forum forum2.sql rwqa90" "sbslack sbslack2.sql rwqa90" "sbtodo sbtodo2.sql rwqa90" \
+            "sbpartitions sbpartitions.sql rwqa90" "listmonk listmonk.sql rwqa90" "guacamole guacamole.sql rwqa90" "pdns pdns.sql rwqa90" \
+            "ttrss ttrss.sql rwqa90" "quartz quartz.sql rwqa90" "springbatch springbatch.sql rwqa90"; do
   set -- $spec
   echo "=== $1"; bash "$here/rw.sh" "$1" "$data/$2" "$3" written 2>&1
   pj="/work/rw-out/$1/init/pgproj.json"; c=$(cs rw_$1_dst $3)
@@ -56,5 +62,5 @@ docker cp "$data/synapse54.sql" rwqa90:/tmp/s54.sql >/dev/null; docker exec rwqa
 pj="/work/rw-out/synapse/init/pgproj.json"; c=$(cs syn_up rwqa90)
 pgproj publish --project "$pj" --target-connection "$c" --execute --concurrently --lock-timeout 5s --allow-destructive 2>&1 | tail -2
 pgproj diff --project "$pj" --target-connection "$c" --exit-code 2>&1 | grep -E '^(Added|Removed|Modified):' | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}"
-[ "${KEEP:-}" = 1 ] || { docker rm -f rwqa90 rwqa91 rwqa92 >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1; }
+[ "${KEEP:-}" = 1 ] || { docker rm -f -v rwqa90 rwqa91 rwqa92 >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1; }
 echo ALLDONE

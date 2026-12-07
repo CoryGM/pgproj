@@ -30,4 +30,17 @@ public sealed class CollationNamesTests
         Assert.IsFalse(CollationNames.Same(first, second));
         Assert.IsFalse(CollationNames.Same(second, first));
     }
+
+    [TestMethod]
+    public void AnUnqualifiedNameWrittenInACreateSchemaIsTheSchemasCollation_WhenItHasOne()
+    {
+        // G-416: c is in s and in public; written inside CREATE SCHEMA s it is s.c, written on its own in s it is public.c.
+        var model = new SemanticPipeline().Execute([new PgProj.Parser.PgQueryParser().Parse(
+            "CREATE COLLATION s.c (provider = icu, locale = 'und'); CREATE COLLATION public.c (provider = icu, locale = 'und-u-ks-level2', deterministic = false);")]);
+
+        Assert.IsTrue(CollationNames.Same("c", model, "s", "s", "s.c", model, "s", null));
+        Assert.IsFalse(CollationNames.Same("c", model, "s", "s", "public.c", model, "s", null));
+        Assert.IsTrue(CollationNames.Same("c", model, "s", null, "public.c", model, "s", null));
+        Assert.IsFalse(CollationNames.Same("c", model, "s", null, "s.c", model, "s", null));
+    }
 }

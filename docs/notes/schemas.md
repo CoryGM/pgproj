@@ -10,11 +10,12 @@ names another schema is an error, as PostgreSQL makes it), and the table of an i
 of its own, so its `DEFAULT`, generated expression, index key and `WHERE`, view query and trigger `WHEN` are its own. A trigger is deployed as written,
 with `s.` put before its table, so `publish` finds the table whatever the search path. PostgreSQL creates each element with `s` first on the search
 path, ahead of the rest of the session's path, and so does pgproj: a name an element writes without a schema (a foreign key's table, a column's type,
-a view's `FROM`, a function a `DEFAULT`, `CHECK`, index or trigger calls, a trigger's function, a grant's target, a sequence named in a string as in
-`nextval('q')`) is `s`'s when `s` has it, declared inside the `CREATE SCHEMA` or beside it, and otherwise is looked up along the project's
+a view's `FROM`, a function a `DEFAULT`, `CHECK`, index or trigger calls, a trigger's function, a grant's target, a column's or an index key's `COLLATE`, a
+sequence named in a string as in `nextval('q')`) is `s`'s when `s` has it, declared inside the `CREATE SCHEMA` or beside it, and otherwise is looked up along the project's
 `searchPath`. A name in both `s` and `public` is `s`'s; a name written with its schema is the one written. `build`, the dependency order and `diff`
 follow that object, and `publish` deploys the elements as written, with `SET search_path TO s, <the project's searchPath>` before them and the
-session's path put back after (`RESET search_path` when the project sets no `searchPath`). The same object written as a statement of its own, such
+session's path put back after (`RESET search_path` when the project sets no `searchPath`); with `publish --concurrently`, the statements that build such an
+index after the commit are wrapped the same way, each run of them. The same object written as a statement of its own, such
 as `CREATE VIEW s.v AS ...` after the `CREATE SCHEMA`, is created on the session's path, as PostgreSQL creates it, so its unqualified names are
 looked up along the project's `searchPath` alone. `CREATE SCHEMA AUTHORIZATION CURRENT_USER` with elements has no name to put them in, so they go
 in the default schema, with a warning. `init` writes each object as a statement of its own.

@@ -199,6 +199,33 @@ public sealed class NonTableCommentDeployTests
         Assert.IsFalse(script.Contains("(pg_catalog.int4) IS", StringComparison.Ordinal), script);
     }
 
+    [TestMethod]
+    public void ACommentWrittenWithoutArgumentsIsDeployedOnTheOneRoutine()
+    {
+        // G-427: the comment is written before the function, in another file; it is deployed with the function's signature.
+        var parser = new PgQueryParser();
+        var project = new SemanticPipeline().Execute(
+        [
+            parser.Parse("COMMENT ON FUNCTION public.g IS 'the g';"),
+            parser.Parse("CREATE FUNCTION public.g(x integer) RETURNS integer LANGUAGE sql AS $$ SELECT x $$;"),
+        ]);
+
+        var script = string.Join("\n", Statements(DatabaseModel.Empty, project));
+
+        StringAssert.Contains(script, "COMMENT ON FUNCTION \"public\".\"g\"(integer) IS 'the g';");
+    }
+
+    [TestMethod]
+    public void ACommentThatIsNotUniqueDeploysNoComment()
+    {
+        var statements = Statements(DatabaseModel.Empty, Build(
+            "CREATE FUNCTION public.f(x integer) RETURNS integer LANGUAGE sql AS $$ SELECT x $$;"
+            + " CREATE FUNCTION public.f(x text) RETURNS text LANGUAGE sql AS $$ SELECT x $$;"
+            + " COMMENT ON FUNCTION public.f IS 'which?';"));
+
+        Assert.IsFalse(statements.Any(static statement => statement.StartsWith("COMMENT ON", StringComparison.Ordinal)), string.Join("\n", statements));
+    }
+
     private static List<string> Statements(DatabaseModel oldModel, DatabaseModel newModel)
     {
         var batch = new ScriptGenerator().Generate(new DiffEngine().Diff(oldModel, newModel), new DependencyAnalyzer().Analyze(oldModel, newModel));

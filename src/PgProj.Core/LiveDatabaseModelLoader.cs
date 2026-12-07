@@ -228,7 +228,12 @@ public sealed partial class LiveDatabaseModelLoader
             {
                 var name = target[(grant.SchemaName.Length + 1)..];
                 var arguments = name.IndexOf('(', StringComparison.Ordinal);
-                privileges.Add(new UnmodeledPrivilege(kind, grant.SchemaName, arguments < 0 ? name : name[..arguments], grant.Statement));
+                privileges.Add(new UnmodeledPrivilege(kind, grant.SchemaName, arguments < 0 ? name : name[..arguments], grant.Statement)
+                {
+                    Columns = grant.ColumnGrant?.Columns ?? [],
+                    ColumnPrivilege = grant.ColumnGrant?.Privilege,
+                    ColumnGrantTail = grant.ColumnGrant?.Tail,
+                });
             }
         }
 
@@ -262,7 +267,10 @@ public sealed partial class LiveDatabaseModelLoader
         var model = _semanticBuilder.Build([syntaxTree], excludeGrants: excludeGrants, excludeRoleMemberships: excludeRoleMemberships, excludeOwners: excludeOwners);
 
         // An owner statement of the snapshot always names an object the snapshot declares; a warning from resolving one would only be noise on the live side (G-146).
-        model.Diagnostics = model.Diagnostics.Where(static diagnostic => diagnostic.Source != "OwnerDeclarations").ToArray();
+        // Nor is the warning that an index ON ONLY is left invalid (G-414, Q5): it describes the project's statements, and the database's index simply is so.
+        model.Diagnostics = model.Diagnostics
+            .Where(static diagnostic => diagnostic.Source != "OwnerDeclarations" && !(diagnostic.Source == "PartitionIndexCheckPass" && diagnostic.Severity == SemanticDiagnosticSeverity.Warning))
+            .ToArray();
         return model;
     }
 
@@ -455,6 +463,16 @@ public sealed partial class LiveDatabaseModelLoader
                     .Append(QuoteLiteral(index.Comment))
                     .AppendLine(";");
             }
+        }
+
+        // Each partition's index tied to its parent's, as pg_dump writes it (G-414), once both exist.
+        foreach (var index in indexes
+            .Where(static index => index.ParentName is not null)
+            .OrderBy(static index => index.SchemaName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static index => index.TableName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static index => index.IndexName, StringComparer.OrdinalIgnoreCase))
+        {
+            builder.Append(index.AttachStatement);
         }
 
         if (indexes.Count > 0 && (views.Count > 0 || functions.Count > 0))
@@ -1475,9 +1493,9 @@ public sealed partial class LiveDatabaseModelLoader
                    pg_catalog.format_type(att.atttypid, att.atttypmod) as data_type,
                    not att.attnotnull as is_nullable,
                    case when att.attgenerated = '' then pg_catalog.pg_get_expr(def.adbin, def.adrelid) end as default_expression,
-                   -- A child that lists a generated column it inherits is written plain when its expression is its parent's, as pg_dump writes it: before PostgreSQL 16 a child cannot repeat the expression (42611) (G-299). A child's generated column over a parent's plain one (PostgreSQL 14 and 15 allow it) has no parent expression to inherit, so it keeps its own (G-406).
-                   (att.attgenerated <> '' and not (att.attinhcount > 0 and parent_gen.expression is not null and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid)))) as is_generated,
-                   case when att.attgenerated <> '' and not (att.attinhcount > 0 and parent_gen.expression is not null and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid))) then pg_catalog.pg_get_expr(def.adbin, def.adrelid) end as generated_expression,
+                   -- A child that lists a generated column it inherits is written plain when its expression is its parent's, as pg_dump writes it: before PostgreSQL 16 a child cannot repeat the expression (42611) (G-299). A child's generated column over a parent's plain one (PostgreSQL 14 and 15 allow it) has no parent expression to inherit, so it keeps its own (G-406). So does a partition, which is written as a table of its own and attached when its columns are listed at all (G-437).
+                   (att.attgenerated <> '' and not (att.attinhcount > 0 and not cls.relispartition and parent_gen.expression is not null and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid)))) as is_generated,
+                   case when att.attgenerated <> '' and not (att.attinhcount > 0 and not cls.relispartition and parent_gen.expression is not null and (pg_catalog.current_setting('server_version_num')::int < 160000 or parent_gen.expression is not distinct from pg_catalog.pg_get_expr(def.adbin, def.adrelid))) then pg_catalog.pg_get_expr(def.adbin, def.adrelid) end as generated_expression,
                    case
                        when att.attcollation <> typ.typcollation and att.attcollation <> 0 then format('%I.%I', coll_ns.nspname, coll.collname)
                        else null
@@ -1756,9 +1774,9 @@ public sealed partial class LiveDatabaseModelLoader
     /// An index PostgreSQL marks <c>INVALID</c>, left by a failed <c>CREATE INDEX CONCURRENTLY</c>, is read with that state (G-271), so <c>diff</c> reports it and
     /// <c>publish</c> rebuilds it instead of taking it for finished (the next <c>CREATE INDEX</c> of that name would fail with "already exists").
     /// </summary>
-    private static void AttachInvalidIndexes(DatabaseModel model, IReadOnlyList<LiveIndexSnapshot> indexes)
+    internal static void AttachInvalidIndexes(DatabaseModel model, IReadOnlyList<LiveIndexSnapshot> indexes)
     {
-        var invalid = indexes.Where(static index => !index.IsValid).Select(static index => (index.SchemaName, index.IndexName)).ToHashSet();
+        var invalid = indexes.Where(static index => !index.IsValid || index.IsLeftInvalid).Select(static index => (index.SchemaName, index.IndexName)).ToHashSet();
         if (invalid.Count == 0)
         {
             return;
@@ -1827,9 +1845,9 @@ public sealed partial class LiveDatabaseModelLoader
 
     private static async Task<IReadOnlyList<LiveIndexSnapshot>> ReadIndexesAsync(NpgsqlConnection connection, IReadOnlyList<string> scopeSchemas, CancellationToken cancellationToken)
     {
-        // An index PostgreSQL created on a partition to match an index on its partitioned parent is attached to that
-        // index (relispartition) and belongs to the parent's declaration, not the partition's own (G-101). A materialized
-        // view ('m') owns indexes too (G-171).
+        // An index attached to a partitioned table's index (relispartition) is read as its own object with the index it is attached to (G-414), which the snapshot
+        // ties together with ALTER INDEX ... ATTACH PARTITION, as pg_dump does; it was folded into the parent's before (G-101, G-237). A materialized view ('m')
+        // owns indexes too (G-171).
         const string indexSql =
             """
             select ns.nspname as schema_name,
@@ -1847,26 +1865,44 @@ public sealed partial class LiveDatabaseModelLoader
                    array(select pg_catalog.pg_get_indexdef(idx.oid, k, true) from pg_catalog.generate_series(1, ind.indnkeyatts) k order by k) as key_renderings,
                    -- pg_get_indexdef writes ON ONLY for every index on a partitioned table; the index shows it was made ON ONLY only while it is invalid (G-412).
                    (not ind.indisvalid and tbl.relkind = 'p') as is_only,
-                   pg_catalog.quote_ident(idx.relname) as quoted_index_name
+                   pg_catalog.quote_ident(idx.relname) as quoted_index_name,
+                   -- The index this one is attached to (G-414), when it is in scope.
+                   case when parent_ns.nspname is not null and (@schemas is null or parent_ns.nspname = any(@schemas)) then parent_ns.nspname end as parent_schema,
+                   case when parent_ns.nspname is not null and (@schemas is null or parent_ns.nspname = any(@schemas)) then parent_idx.relname end as parent_name,
+                   -- Whether it has the name PostgreSQL gives a clone of its parent's (the table, the key columns, idx, and a number), which init leaves to the parent's
+                   -- index when it is whole (G-237, G-414).
+                   (idx.relispartition and pg_catalog.length(tbl.relname) < 40
+                       and pg_catalog.regexp_replace(idx.relname, '[0-9]*$', '') =
+                           (tbl.relname || '_' || coalesce((select string_agg(coalesce(a.attname::text, 'expr'), '_' order by k.ord)
+                                                            from pg_catalog.unnest(pg_catalog.string_to_array(ind.indkey::text, ' ')::int2[]) with ordinality k(attnum, ord)
+                                                            left join pg_catalog.pg_attribute a on a.attrelid = ind.indrelid and a.attnum = k.attnum), '') || '_idx')) as is_generated_name,
+                   -- An index on a partitioned table left invalid while every partition has an index attached to it (its uncovered partition dropped or detached; G-414, Q11):
+                   -- PostgreSQL validates it only on an attach, so the model reads it as not valid.
+                   (not ind.indisvalid and tbl.relkind = 'p'
+                       and not exists (select 1 from pg_catalog.pg_inherits part where part.inhparent = tbl.oid
+                                       and not exists (select 1 from pg_catalog.pg_inherits child inner join pg_catalog.pg_index child_ind on child_ind.indexrelid = child.inhrelid
+                                                       where child.inhparent = idx.oid and child_ind.indrelid = part.inhrelid))) as is_left_invalid,
+                   -- Whether it has something a clone of its parent's would not (G-424): storage parameters other than the parent's (PostgreSQL gives a clone the parent's),
+                   -- a comment, or a CLUSTER or replica identity mark. Such an index is the partition's own, whatever its name.
+                   (parent_idx.oid is not null
+                       and ((select pg_catalog.array_agg(o order by o) from pg_catalog.unnest(idx.reloptions) o)
+                                is distinct from (select pg_catalog.array_agg(o order by o) from pg_catalog.unnest(parent_idx.reloptions) o)
+                            or pg_catalog.obj_description(idx.oid, 'pg_class') is not null
+                            or ind.indisclustered or ind.indisreplident)) as differs_from_clone
             from pg_catalog.pg_index ind
             inner join pg_catalog.pg_class idx on idx.oid = ind.indexrelid
             inner join pg_catalog.pg_class tbl on tbl.oid = ind.indrelid
             inner join pg_catalog.pg_namespace ns on ns.oid = tbl.relnamespace
             -- A foreign key records the index it references in conindid too; only a key or exclusion constraint owns its index (G-273).
             left join pg_catalog.pg_constraint con on con.conindid = ind.indexrelid and con.contype in ('p', 'u', 'x')
+            left join pg_catalog.pg_inherits parent_inh on parent_inh.inhrelid = idx.oid
+            left join pg_catalog.pg_class parent_idx on parent_idx.oid = parent_inh.inhparent
+            left join pg_catalog.pg_namespace parent_ns on parent_ns.oid = parent_idx.relnamespace
             where tbl.relkind in ('r', 'p', 'm', 'f')
               and not exists (select 1 from pg_catalog.pg_depend ext_dep where ext_dep.classid = 'pg_catalog.pg_class'::regclass and ext_dep.objid = tbl.oid and ext_dep.deptype = 'e')
               and ns.nspname not in ('pg_catalog', 'information_schema')
               and ns.nspname not like 'pg_toast%'
               and con.oid is null
-              -- An index attached to a partitioned parent's is the parent's, unless it has a name other than the one PostgreSQL gives a clone: then it was made on the partition first
-              -- and the parent's index adopted it, and it is kept (G-237).
-              and (not idx.relispartition
-                   or (pg_catalog.length(tbl.relname) < 40
-                       and pg_catalog.regexp_replace(idx.relname, '[0-9]*$', '') is distinct from
-                           (tbl.relname || '_' || coalesce((select string_agg(coalesce(a.attname::text, 'expr'), '_' order by k.ord)
-                                                            from pg_catalog.unnest(pg_catalog.string_to_array(ind.indkey::text, ' ')::int2[]) with ordinality k(attnum, ord)
-                                                            left join pg_catalog.pg_attribute a on a.attrelid = ind.indrelid and a.attnum = k.attnum), '') || '_idx')))
               and (@schemas is null or ns.nspname = any(@schemas))
             order by ns.nspname, tbl.relname, idx.relname;
             """;
@@ -1889,6 +1925,12 @@ public sealed partial class LiveDatabaseModelLoader
                 reader.GetBoolean(8))
             {
                 KeyRenderings = reader.IsDBNull(9) ? [] : reader.GetFieldValue<string[]>(9),
+                ParentSchemaName = reader.IsDBNull(12) || reader.IsDBNull(13) ? null : reader.GetString(12),
+                ParentName = reader.IsDBNull(12) || reader.IsDBNull(13) ? null : reader.GetString(13),
+                IsGeneratedName = !reader.IsDBNull(14) && reader.GetBoolean(14),
+                IsLeftInvalid = reader.GetBoolean(15),
+                DiffersFromClone = !reader.IsDBNull(16) && reader.GetBoolean(16),
+                IsOnly = reader.GetBoolean(10),
             });
         }
 
@@ -2895,7 +2937,8 @@ public sealed partial class LiveDatabaseModelLoader
                    fns_mfinal.nspname, f_mfinal.proname, a.aggmfinalextra, a.aggmfinalmodify::text,
                    a.aggminitval,
                    sortns.nspname, sortop.oprname,
-                   p.proparallel::text
+                   p.proparallel::text,
+                   pg_catalog.obj_description(p.oid, 'pg_proc')
             from pg_catalog.pg_aggregate a
             inner join pg_catalog.pg_proc p on p.oid = a.aggfnoid
             inner join pg_catalog.pg_namespace ns on ns.oid = p.pronamespace
@@ -2963,7 +3006,8 @@ public sealed partial class LiveDatabaseModelLoader
                 MovingFinalModify: reader.GetString(29),
                 MovingInitialValue: Text(30),
                 SortOperator: Text(32) is { } sortName ? QualifyOperator(Text(31), sortName) : null,
-                Parallel: reader.GetString(33)));
+                Parallel: reader.GetString(33),
+                Comment: Text(34)));
         }
 
         return aggregates;
@@ -2972,7 +3016,8 @@ public sealed partial class LiveDatabaseModelLoader
     /// <summary>
     /// <c>CREATE AGGREGATE</c> for a live one (G-130), the same shape <c>CreateOperation.GenerateCreateAggregate</c> writes for a project's. An option that is
     /// PostgreSQL's default is left out (<c>PARALLEL = UNSAFE</c>, <c>FINALFUNC_MODIFY</c> when it is what the kind of aggregate gets), and an ordered-set aggregate
-    /// keeps the <c>ORDER BY</c> that <c>pg_get_function_identity_arguments</c> writes; <c>aggkind</c> <c>h</c> is <c>HYPOTHETICAL</c>.
+    /// keeps the <c>ORDER BY</c> that <c>pg_get_function_identity_arguments</c> writes; <c>aggkind</c> <c>h</c> is <c>HYPOTHETICAL</c>. Its comment follows, when it has one
+    /// (G-428).
     /// </summary>
     internal static string BuildCreateAggregateStatement(LiveAggregateSnapshot aggregate)
     {
@@ -3069,7 +3114,12 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         var arguments = string.IsNullOrWhiteSpace(aggregate.Arguments) ? "*" : aggregate.Arguments;
-        return $"CREATE AGGREGATE {QualifyIdentifier(aggregate.SchemaName, aggregate.Name)} ({arguments}) ({string.Join(", ", options)});";
+        var create = $"CREATE AGGREGATE {QualifyIdentifier(aggregate.SchemaName, aggregate.Name)} ({arguments}) ({string.Join(", ", options)});";
+
+        // Its comment (G-428), named by the same argument list, so a snapshot and a scaffolded file both carry it.
+        return aggregate.Comment is null
+            ? create
+            : $"{create}\nCOMMENT ON AGGREGATE {QualifyIdentifier(aggregate.SchemaName, aggregate.Name)} ({arguments}) IS {QuoteLiteral(aggregate.Comment)};";
     }
 
     /// <summary>
@@ -3417,7 +3467,7 @@ public sealed partial class LiveDatabaseModelLoader
 
     internal static string QualifyIdentifierForViewPlaceholder(string? schemaName, string name) => QualifyIdentifier(schemaName, name);
 
-    private static string QualifyIdentifier(string? schemaName, string name)
+    internal static string QualifyIdentifier(string? schemaName, string name)
         => string.IsNullOrWhiteSpace(schemaName)
             ? RenderIdentifier(name)
             : $"{RenderIdentifier(schemaName)}.{RenderIdentifier(name)}";
@@ -3572,6 +3622,35 @@ internal sealed record LiveIndexSnapshot(string SchemaName, string TableName, st
 {
     /// <summary>Each key as PostgreSQL renders it, <c>pg_get_indexdef(index, k, true)</c>, in key order (G-344).</summary>
     public IReadOnlyList<string> KeyRenderings { get; init; } = [];
+
+    /// <summary>The schema of the partitioned table's index this partition's index is attached to (G-414); null when it is attached to none in scope.</summary>
+    public string? ParentSchemaName { get; init; }
+
+    /// <summary>The name of the partitioned table's index this partition's index is attached to (G-414); null when it is attached to none in scope.</summary>
+    public string? ParentName { get; init; }
+
+    /// <summary>True for an attached index with the name PostgreSQL gives a clone of its parent's (G-237, G-414).</summary>
+    public bool IsGeneratedName { get; init; }
+
+    /// <summary>
+    /// True for an attached index with something a clone of its parent's would not have (G-424): storage parameters other than the parent's, a comment, or a
+    /// <c>CLUSTER</c> or replica identity mark. It is the partition's own index, so <c>init</c> writes it even under the name PostgreSQL gives a clone.
+    /// </summary>
+    public bool DiffersFromClone { get; init; }
+
+    /// <summary>
+    /// True for an index on a partitioned table that PostgreSQL keeps invalid although every partition has an index attached to it (G-414, Q11): the model reads it as
+    /// not valid, so a publish validates it. <see cref="IsValid"/> stays true, since it is no failed build to leave out of a scaffold.
+    /// </summary>
+    public bool IsLeftInvalid { get; init; }
+
+    /// <summary>True for an index on a partitioned table that is invalid, so written <c>ON ONLY</c> (G-412): some partition's index is not attached to it, or it is left so.</summary>
+    public bool IsOnly { get; init; }
+
+    /// <summary><c>ALTER INDEX parent ATTACH PARTITION index;</c>, with a line break, for an attached one (G-414); empty otherwise.</summary>
+    public string AttachStatement => ParentName is null
+        ? string.Empty
+        : $"ALTER INDEX {LiveDatabaseModelLoader.QualifyIdentifier(ParentSchemaName ?? SchemaName, ParentName)} ATTACH PARTITION {LiveDatabaseModelLoader.QualifyIdentifier(SchemaName, IndexName)};" + Environment.NewLine;
 }
 
 internal sealed record LiveViewSnapshot(string SchemaName, string ViewName, string ViewDefinition, bool IsMaterialized = false, string? Comment = null, IReadOnlyList<string>? Options = null)
@@ -3706,7 +3785,11 @@ internal sealed record LivePolicySnapshot(
     string? WithCheckExpression,
     string? Comment = null);
 
-internal sealed record LiveGrantSnapshot(string SchemaName, string ObjectKey, string Grantee, string Statement);
+internal sealed record LiveGrantSnapshot(string SchemaName, string ObjectKey, string Grantee, string Statement)
+{
+    /// <summary>For a privilege limited to columns: the columns, the privilege, and what follows the column list (G-439).</summary>
+    public (IReadOnlyList<string> Columns, string Privilege, string Tail)? ColumnGrant { get; init; }
+}
 
 internal sealed record LiveSequenceSnapshot(
     string SchemaName,
@@ -3902,7 +3985,8 @@ internal sealed record LiveAggregateSnapshot(
     string MovingFinalModify,
     string? MovingInitialValue,
     string? SortOperator,
-    string Parallel);
+    string Parallel,
+    string? Comment = null);
 
 /// <summary>A table of a live publication (G-134): its column list (empty when every column is published) and its row filter as <c>pg_get_expr</c> prints it.</summary>
 internal sealed record LivePublicationTable(string SchemaName, string TableName, IReadOnlyList<string> Columns, string? Filter);

@@ -13,8 +13,19 @@ it, and recreates them from the project after it, with a comment in the script s
   indexes and extended statistics. Each one the project keeps is dropped first and created again after the view, with its comment and owner; a
   comment on a rule is not modeled, so it is not put back. The same holds for a view dropped and created again because its own columns change (below).
 - **A generated column in the way is refused**, since PostgreSQL 16 can't change one in place: remove it in one publish, make the change, and add it back
-  in the next. That holds when the generated column changes type in the same publish too; one whose expression changes, or that the publish drops, is
-  out of the way ([generated columns](generated-columns.md)).
+  in the next. That holds when the generated column changes type in the same publish too; one whose expression changes, that becomes ordinary, or that the
+  publish drops is out of the way ([generated columns](generated-columns.md)).
+
+## Expressions on a column whose type changes
+
+PostgreSQL carries a `CHECK`, an index predicate, or an expression over to a column's new type by adding casts to the old one (`(total)::numeric >= (0)::numeric`
+after `numeric` to `bigint`), and refuses the change when the expression does not fit (`LIKE` on a column that becomes `integer`). So when a column's type changes,
+`publish` drops first, and creates again from the project after:
+
+- each `CHECK` that uses the column (added `NOT VALID` and then validated, which reads the whole table);
+- each index, exclusion constraint, and extended statistics object with a predicate or an expression on it.
+
+A plain index or key is PostgreSQL's to rebuild, and a change of length or precision alone (`varchar(10)` to `varchar(20)`) leaves them all.
 
 ## A column's default
 
