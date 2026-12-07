@@ -198,6 +198,24 @@ public sealed class ViewDependentColumnChangeTests
     }
 
     [TestMethod]
+    [DataRow("id int, b int, g int GENERATED ALWAYS AS (b * 2) STORED", "DROP COLUMN \"g\"", DisplayName = "regenerated")]
+    [DataRow("id int, b int", "DROP COLUMN \"g\"", DisplayName = "dropped")]
+    [DataRow("id int, b int, g int", "ALTER COLUMN \"g\" DROP EXPRESSION", DisplayName = "made ordinary")]
+    public void AGeneratedColumnIsOutOfTheWayBeforeTheColumnItUsesIsDropped(string columns, string first)
+    {
+        // G-430: the dropped columns went first, in the table's order, so PostgreSQL refused to drop a (2BP01) while g used it.
+        var live = Build("CREATE SCHEMA s; CREATE TABLE s.t (id int, a int, g int GENERATED ALWAYS AS (a * 2) STORED);");
+        live.LiveDependencies = [new LiveDependency("generated column", "s.t.g", "s.t", "a")];
+
+        var batch = Batch(live, Build($"CREATE SCHEMA s; CREATE TABLE s.t ({columns});"));
+
+        Assert.IsEmpty(batch.GetUnsupportedOperations());
+        var sql = batch.Operations.OfType<AlterOperation>().Single().GenerateSql().ReplaceLineEndings("\n");
+        StringAssert.StartsWith(sql, $"ALTER TABLE \"s\".\"t\" {first};\nALTER TABLE \"s\".\"t\" DROP COLUMN \"a\";", sql);
+        Assert.AreEqual(sql.IndexOf(first, StringComparison.Ordinal), sql.LastIndexOf(first, StringComparison.Ordinal), "once\n" + sql);
+    }
+
+    [TestMethod]
     public void TheColumnsInTheWayAreThoseDroppedRetypedOrRegenerated()
     {
         var before = Build("CREATE TABLE t (a int, b int, c int, d int, g int GENERATED ALWAYS AS (a + 1) STORED, h int GENERATED ALWAYS AS (a + 2) STORED);").Tables["public.t"];

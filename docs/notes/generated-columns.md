@@ -6,7 +6,11 @@ PostgreSQL cannot change the type of a column a generated column uses (`cannot a
 changes type (`n integer` to `n bigint` under `g integer GENERATED ALWAYS AS (n * 2) STORED`), `publish` refuses before anything runs, naming the generated
 column, also when the generated column changes type in the same publish (`g bigint`). Remove the generated column in one publish, make the change, and add
 it back in the next. A generated column whose expression changes in the same publish (`n * 3`), or that the publish drops, is out of the way: it is dropped
-(and added again, computed from the column's new type), and the column is retyped.
+(and added again, computed from the column's new type), and the column is retyped. A stored one that becomes ordinary in the same publish is out of the way
+too: it stops being generated first, and keeps its values.
+
+The same goes for a column the publish drops: the generated column that uses it is dropped, dropped and added again, or made ordinary first. One the project
+leaves as it is cannot work without the column, so `publish` refuses.
 
 ---
 

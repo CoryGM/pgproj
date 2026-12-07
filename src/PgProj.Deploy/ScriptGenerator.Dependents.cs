@@ -66,7 +66,7 @@ public sealed partial class ScriptGenerator
                 changedColumns[modified.NodeId] = changedColumns.TryGetValue(modified.NodeId, out var swappedHere)
                     ? swappedHere.Concat(columns).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer)
                     : columns;
-                removedColumns[modified.NodeId] = ColumnsDroppedOrRegenerated(oldTable, newTable);
+                removedColumns[modified.NodeId] = ColumnsNoLongerInTheWay(oldTable, newTable);
             }
         }
 
@@ -113,8 +113,8 @@ public sealed partial class ScriptGenerator
             if (changedColumns.TryGetValue(dependency.ReferencedKey, out var columns)
                 && (dependency.ReferencedColumn is null || columns.Contains(dependency.ReferencedColumn)))
             {
-                // A generated column the same alter drops or regenerates is out of the way already. One it only retypes is not (G-401): it is still there when
-                // its column changes, and PostgreSQL refuses that change (0A000) as it does when the generated column keeps its type.
+                // A generated column the same alter drops, regenerates or makes ordinary (G-430) is out of the way already. One it only retypes is not (G-401): it
+                // is still there when its column changes, and PostgreSQL refuses that change (0A000) as it does when the generated column keeps its type.
                 if (dependency.DependentKind == "generated column"
                     && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.Ordinal)
                     && removedColumns.TryGetValue(dependency.ReferencedKey, out var removed)
@@ -174,10 +174,11 @@ public sealed partial class ScriptGenerator
         => ColumnChanges(oldTable, newTable, recollatedColumns ?? ColumnCollationChanges.Empty).Changed;
 
     /// <summary>
-    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, or drops and adds again (a changed generated expression):
-    /// a generated column among them is gone when its columns change, so it is not in their way. One only retyped is still there, and is (G-401).
+    /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, or drops and adds again (a changed generated expression), and
+    /// the stored generated ones it makes ordinary (PostgreSQL cannot make a virtual one ordinary): a generated column among them is gone, or generated no more,
+    /// when its columns change, so it is not in their way. One only retyped is still there, and is (G-401).
     /// </summary>
-    private static IReadOnlySet<string> ColumnsDroppedOrRegenerated(TableDefinition oldTable, TableDefinition newTable)
+    private static IReadOnlySet<string> ColumnsNoLongerInTheWay(TableDefinition oldTable, TableDefinition newTable)
         => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).Removed;
 
     private static (IReadOnlySet<string> Changed, IReadOnlySet<string> Removed) ColumnChanges(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
@@ -213,7 +214,7 @@ public sealed partial class ScriptGenerator
             var (oldGenerated, newGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(oldColumn, newColumn);
             var expressionChanged = oldColumn.IsGenerated && newColumn.IsGenerated
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
-            if (expressionChanged)
+            if (expressionChanged || (oldColumn is { IsGenerated: true, IsVirtual: false } && !newColumn.IsGenerated))
             {
                 removed.Add(oldColumn.Name);
             }

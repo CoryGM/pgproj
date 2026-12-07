@@ -741,7 +741,39 @@ public sealed record class AlterOperation : SqlOperation
             renamePairs[newColumn.Name] = oldColumn;
         }
 
-        foreach (var oldColumn in oldTable.Columns)
+        // A generated column whose expression changes is dropped here and added again in its place below (G-71), and one that becomes ordinary stops being
+        // generated here, keeping its values: a column it uses may be dropped or change type below, which PostgreSQL refuses while a generated column uses it
+        // (2BP01, G-430; 0A000, found with G-401).
+        foreach (var newColumn in newTable.Columns)
+        {
+            if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
+            {
+                continue;
+            }
+
+            var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
+            if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before)
+            {
+                continue;
+            }
+
+            if (!newColumn.IsGenerated)
+            {
+                statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP EXPRESSION;");
+                continue;
+            }
+
+            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, newColumn);
+            if (!string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != newColumn.IsVirtual)
+            {
+                // A renamed column has its new name by now.
+                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(renamed ? newColumn.Name : before.Name)};");
+            }
+        }
+
+        // A generated column goes before the column it uses (G-430): PostgreSQL 15 and later refuse to drop that column while the generated one is there (2BP01),
+        // and PostgreSQL 14 drops both, so the generated column's own DROP COLUMN would then fail. A generated column cannot use another.
+        foreach (var oldColumn in oldTable.Columns.OrderBy(static column => column.IsGenerated ? 0 : 1))
         {
             if (renamedOldColumnNames.Contains(oldColumn.Name))
             {
@@ -752,29 +784,6 @@ public sealed record class AlterOperation : SqlOperation
             if (!typed && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn) && !swappedColumns.Contains(oldColumn.Name))
             {
                 statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};");
-            }
-        }
-
-        // A generated column whose expression changes is dropped here, with the dropped columns, and added again in its place below (G-71): a column it uses
-        // may change type below, which PostgreSQL refuses while the generated column is there (0A000, found with G-401).
-        foreach (var newColumn in newTable.Columns)
-        {
-            if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
-            {
-                continue;
-            }
-
-            var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
-            if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before || !newColumn.IsGenerated)
-            {
-                continue;
-            }
-
-            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, newColumn);
-            if (!string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != newColumn.IsVirtual)
-            {
-                // A renamed column has its new name by now.
-                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(renamed ? newColumn.Name : before.Name)};");
             }
         }
 
@@ -836,7 +845,7 @@ public sealed record class AlterOperation : SqlOperation
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
             if (expressionChanged)
             {
-                // Dropped above, with the dropped columns; added again here.
+                // Dropped above; added again here.
                 statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(newColumn)};");
                     if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
                     {
@@ -853,12 +862,8 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
-            if (oldColumn.IsGenerated && !newColumn.IsGenerated)
-            {
-                // The values it holds stay, and the column becomes an ordinary one.
-                statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP EXPRESSION;");
-            }
-            else if (!oldColumn.IsGenerated && newColumn.IsGenerated)
+            // One that becomes ordinary has had its DROP EXPRESSION above.
+            if (!oldColumn.IsGenerated && newColumn.IsGenerated)
             {
                 // There is no ALTER that makes an ordinary column generated; dropping and adding it would discard what it holds, so it is left to the user.
                 statements.Add($"-- TODO: Column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} became a generated column. PostgreSQL cannot convert an existing column in place; drop and add it (its current values are lost).");

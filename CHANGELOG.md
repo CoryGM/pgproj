@@ -8,6 +8,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A column is dropped together with the generated column that uses it:** when a publish dropped a column (`n`, or `n` replaced by `m`) and also dropped
+  the generated column that uses it or changed its expression, `n` was dropped first, and PostgreSQL refused (`cannot drop column n of table t because
+  other objects depend on it`; on PostgreSQL 14 the next statement failed instead), nothing applied. The generated column now goes first. A stored
+  generated column that becomes an ordinary one no longer holds up the column it uses either: `publish` refused to drop or retype that column in the
+  same publish, and now makes the generated column ordinary first, keeping its values. See [generated columns](docs/notes/generated-columns.md).
+
 - **`publish --concurrently` builds an index written inside `CREATE SCHEMA s ...` with `s` first on the search path, and a `COLLATE` there is `s`'s:** the
   last release made `publish` run the objects written inside `CREATE SCHEMA s` with `s` first on the search path, as PostgreSQL creates them, but two
   cases still looked past `s`. An index of such a table that `--concurrently` builds after the commit named a function without a schema, and when `s` and
