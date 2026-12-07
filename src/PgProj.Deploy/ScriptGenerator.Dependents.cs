@@ -175,14 +175,15 @@ public sealed partial class ScriptGenerator
 
     /// <summary>
     /// The live names of the columns of a table that the alter to <paramref name="newTable"/> drops, or drops and adds again (a changed generated expression), and
-    /// the stored generated ones it makes ordinary (PostgreSQL cannot make a virtual one ordinary): a generated column among them is gone, or generated no more,
+    /// the generated ones it makes ordinary: a generated column among them is gone, or generated no more,
     /// when its columns change, so it is not in their way. One only retyped is still there, and is (G-401).
     /// </summary>
     private static IReadOnlySet<string> ColumnsNoLongerInTheWay(TableDefinition oldTable, TableDefinition newTable)
         => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).Removed;
 
     /// <summary>
-    /// The columns the alter to <paramref name="newTable"/> drops and adds again, each live name with the project's: a generated one whose expression changes.
+    /// The columns the alter to <paramref name="newTable"/> drops and adds again, each live name with the project's: a generated one whose expression changes, and a
+    /// virtual one made ordinary.
     /// </summary>
     private static IReadOnlyDictionary<string, string> ColumnsMadeAgain(TableDefinition oldTable, TableDefinition newTable)
         => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).MadeAgain;
@@ -221,12 +222,13 @@ public sealed partial class ScriptGenerator
             var (oldGenerated, newGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(oldColumn, newColumn);
             var expressionChanged = oldColumn.IsGenerated && newColumn.IsGenerated
                 && (!string.Equals(oldGenerated, newGenerated, StringComparison.Ordinal) || oldColumn.IsVirtual != newColumn.IsVirtual);
-            if (expressionChanged || (oldColumn is { IsGenerated: true, IsVirtual: false } && !newColumn.IsGenerated))
+            if (expressionChanged || (oldColumn.IsGenerated && !newColumn.IsGenerated))
             {
                 removed.Add(oldColumn.Name);
             }
 
-            if (expressionChanged)
+            // A virtual one made ordinary is dropped and added too (G-433).
+            if (expressionChanged || (oldColumn is { IsGenerated: true, IsVirtual: true } && !newColumn.IsGenerated))
             {
                 madeAgain.Add(oldColumn.Name, newColumn.Name);
             }

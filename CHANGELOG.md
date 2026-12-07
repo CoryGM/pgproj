@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A virtual generated column can become an ordinary one (PostgreSQL 18):** `publish` wrote `DROP EXPRESSION`, which PostgreSQL does not support for a virtual
+  column, so it failed. The column is now made a stored one first and then an ordinary one, so it keeps its values. See
+  [generated columns](docs/notes/generated-columns.md).
+
 - **A generated column whose expression changes keeps its indexes and constraints:** `publish` drops such a column and adds it again, and PostgreSQL drops its
   indexes, its `CHECK`, unique and foreign key constraints, its extended statistics, and the privileges granted on it along with it. The publish succeeded
   without them, and the next one had to add them; with a foreign key on the column, it failed. They are now dropped and created again in the same publish. See

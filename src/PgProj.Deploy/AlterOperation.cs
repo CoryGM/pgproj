@@ -791,6 +791,22 @@ public sealed record class AlterOperation : SqlOperation
 
             if (!newColumn.IsGenerated)
             {
+                if (before.IsVirtual)
+                {
+                    // PostgreSQL 18 has no DROP EXPRESSION for a virtual column, which stores nothing: it is made again as a stored one first, so its values are kept (G-433).
+                    statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(newColumn.Name)};");
+                    statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(before with { Name = newColumn.Name, IsVirtual = false })};");
+                    if (before.Comment is not null && string.Equals(before.Comment, newColumn.Comment, StringComparison.Ordinal))
+                    {
+                        statements.Add(CommentSqlHelper.GenerateColumnComment(newTable.SchemaName, newTable.Name, newColumn.Name, newColumn.Comment));
+                    }
+
+                    if (!before.AllowsNull && before.NotNullComment is not null && before.NotNullName is not null)
+                    {
+                        statements.Add(CommentSqlHelper.GenerateNotNullConstraintComment(newTable.SchemaName, newTable.Name, before.NotNullName, before.NotNullComment));
+                    }
+                }
+
                 statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP EXPRESSION;");
                 continue;
             }

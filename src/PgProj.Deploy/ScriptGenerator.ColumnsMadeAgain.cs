@@ -6,7 +6,7 @@ namespace PgProj.Deploy;
 
 /// <summary>
 /// What PostgreSQL drops with a column that a table's alter drops and adds again (G-439): its indexes, the constraints and extended statistics that use it, and the
-/// privileges granted on it. A generated column whose expression changes is made again this way (G-71).
+/// privileges granted on it. A generated column whose expression changes is made again this way (G-71), and so is a virtual one that becomes ordinary (G-433).
 /// </summary>
 public sealed partial class ScriptGenerator
 {
