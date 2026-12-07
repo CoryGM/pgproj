@@ -203,7 +203,13 @@ public sealed partial class ScriptGenerator
             .Select(static change => (change.NodeId, Columns: ColumnsMadeAgain((TableDefinition)change.OldNode, (TableDefinition)change.NewNode)))
             .Where(static table => table.Columns.Count > 0)
             .ToDictionary(static table => table.NodeId, static table => table.Columns, PgProj.Parser.SqlIdentifiers.NameComparer);
-        AddDependentsOfColumnsMadeAgain(graph, columnsMadeAgain, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
+        // One whose type changes keeps them, with casts to its old type in their expressions (G-442).
+        var retypedColumns = modifiedChanges
+            .Where(static change => change.OldNode is TableDefinition && change.NewNode is TableDefinition && !IsDropAndRecreateObject(change))
+            .Select(static change => (change.NodeId, Columns: RetypedColumns((TableDefinition)change.OldNode, (TableDefinition)change.NewNode)))
+            .Where(static table => table.Columns.Count > 0)
+            .ToDictionary(static table => table.NodeId, static table => table.Columns, PgProj.Parser.SqlIdentifiers.NameComparer);
+        viewDependentEdges |= AddDependentsOfColumnsMadeAgain(graph, columnsMadeAgain, retypedColumns, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
 
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
         // for one), so the order drops it first and creates it after the routine anyway.

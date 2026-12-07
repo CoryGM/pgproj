@@ -8,6 +8,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A `CHECK`, index or statistics expression follows a column's change of type:** PostgreSQL keeps such an expression with casts to the old type (after
+  `numeric` to `bigint`, `(total)::numeric >= (0)::numeric`), so `diff` reported it after the publish, and refuses the change when the expression does not fit the
+  new type. `publish` now drops each `CHECK`, and each index, exclusion constraint and statistics object with an expression or predicate on the column, first,
+  and creates it again after. A change of length or precision alone leaves them. See [dependent objects](docs/notes/dependent-objects.md).
+
 - **A parent table's column can be dropped or retyped when a child's generated column that uses it changes too:** with an `INHERITS` child whose generated
   column the same publish drops, gives another expression, or makes ordinary, `publish` changed the parent's column first, which PostgreSQL refuses while the
   generated column uses it. The generated column now goes first. See [generated columns](docs/notes/generated-columns.md).
