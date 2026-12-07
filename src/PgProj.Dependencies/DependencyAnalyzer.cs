@@ -730,17 +730,30 @@ public sealed class DependencyAnalyzer
                 dependencyIds.Add(sequence.Key);
             }
         }
-        else if (objectKey.StartsWith("all functions in schema:", StringComparison.OrdinalIgnoreCase))
+        else if (objectKey.StartsWith("all functions in schema:", StringComparison.OrdinalIgnoreCase)
+            || objectKey.StartsWith("all procedures in schema:", StringComparison.OrdinalIgnoreCase)
+            || objectKey.StartsWith("all routines in schema:", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var function in model.Functions.Values.Where(function => InSchema(function.SchemaName)))
+            // ALL FUNCTIONS covers aggregates too (G-369); ALL PROCEDURES the procedures, ALL ROUTINES all three (G-429).
+            if (!objectKey.StartsWith("all procedures ", StringComparison.OrdinalIgnoreCase))
             {
-                dependencyIds.Add(function.Key);
+                foreach (var function in model.Functions.Values.Where(function => InSchema(function.SchemaName)))
+                {
+                    dependencyIds.Add(function.Key);
+                }
+
+                foreach (var aggregate in model.Aggregates.Values.Where(aggregate => InSchema(aggregate.SchemaName)))
+                {
+                    dependencyIds.Add(aggregate.Key);
+                }
             }
 
-            // ALL FUNCTIONS covers aggregates too (G-369).
-            foreach (var aggregate in model.Aggregates.Values.Where(aggregate => InSchema(aggregate.SchemaName)))
+            if (!objectKey.StartsWith("all functions ", StringComparison.OrdinalIgnoreCase))
             {
-                dependencyIds.Add(aggregate.Key);
+                foreach (var procedure in model.Procedures.Values.Where(procedure => InSchema(procedure.SchemaName)))
+                {
+                    dependencyIds.Add(procedure.Key);
+                }
             }
         }
         else if (objectKey.StartsWith("foreign data wrapper:", StringComparison.Ordinal) || objectKey.StartsWith("server:", StringComparison.Ordinal))

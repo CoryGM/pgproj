@@ -30,6 +30,10 @@ public sealed class ObjectGrantDiffTests
     [DataRow("GRANT SELECT ON TABLE s.a TO r;", "GRANT SELECT ON s.a TO r;")]
     [DataRow("GRANT EXECUTE ON FUNCTION s.f(integer) TO r;", "GRANT EXECUTE ON FUNCTION s.f(int4) TO r;")]
     [DataRow("GRANT EXECUTE ON FUNCTION s.f TO r;", "GRANT EXECUTE ON FUNCTION s.f(integer) TO r;")] // G-426: the one s.f
+    [DataRow("GRANT EXECUTE ON ROUTINE s.f(integer) TO r;", "GRANT EXECUTE ON FUNCTION s.f(integer) TO r;")] // G-429: ON ROUTINE is the kind's grant
+    [DataRow("GRANT EXECUTE ON ROUTINE s.f TO r;", "GRANT EXECUTE ON FUNCTION s.f(int4) TO r;")]
+    [DataRow("GRANT EXECUTE ON ALL ROUTINES IN SCHEMA s TO r;", "GRANT EXECUTE ON FUNCTION s.f(integer) TO r;")] // G-429: s's one routine
+    [DataRow("GRANT EXECUTE ON ALL ROUTINES IN SCHEMA s TO r;", "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA s TO r;")]
     [DataRow("GRANT USAGE, SELECT, UPDATE ON SEQUENCE s.q TO r;", "GRANT ALL ON SEQUENCE s.q TO r;")]
     public void TheSameGrantsWrittenDifferentlyProduceNoChange(string one, string other)
     {

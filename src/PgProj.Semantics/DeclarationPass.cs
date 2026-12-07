@@ -814,14 +814,12 @@ internal sealed class DeclarationPass
         foreach (var (tree, node) in unresolved)
         {
             var location = Place(tree, node);
-            if (GrantRoutineResolution.Resolve(node, model, diagnostics, location) is not { } resolved)
+            foreach (var resolved in GrantRoutineResolution.Resolve(node, model, diagnostics, location))
             {
-                continue;
-            }
-
-            foreach (var grant in GrantDeclarations.Declare(resolved, diagnostics, excludeGrants, excludeRoleMemberships, location))
-            {
-                grants.TryAdd(grant.Key, grant);
+                foreach (var grant in GrantDeclarations.Declare(resolved, diagnostics, excludeGrants, excludeRoleMemberships, location))
+                {
+                    grants.TryAdd(grant.Key, grant);
+                }
             }
         }
     }

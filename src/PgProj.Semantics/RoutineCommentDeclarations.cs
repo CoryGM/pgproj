@@ -3,8 +3,8 @@ using PgProj.Parser;
 namespace PgProj.Semantics;
 
 /// <summary>
-/// <c>COMMENT ON FUNCTION</c>, <c>COMMENT ON PROCEDURE</c> (G-427) and <c>COMMENT ON AGGREGATE</c> (G-428), applied after every file is declared, so the comment may
-/// sit in a different file from the routine, before it or after. The routine is the one PostgreSQL picks:
+/// <c>COMMENT ON FUNCTION</c>, <c>COMMENT ON PROCEDURE</c> (G-427), <c>COMMENT ON AGGREGATE</c> (G-428) and <c>COMMENT ON ROUTINE</c> (G-429, any of the three), applied
+/// after every file is declared, so the comment may sit in a different file from the routine, before it or after. The routine is the one PostgreSQL picks:
 /// <list type="bullet">
 /// <item>Without an argument list (<c>COMMENT ON FUNCTION app.f</c>): the schema's one routine of that kind and name (<see cref="RoutineNameLookup"/>). Two of
 /// that kind, or only one of the other kind, is an error, as PostgreSQL refuses it.</item>
@@ -32,7 +32,7 @@ internal static class RoutineCommentDeclarations
 
         foreach (var tree in trees)
         {
-            foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind is "Function" or "Procedure" or "Aggregate"))
+            foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind is "Function" or "Procedure" or "Aggregate" or "Routine"))
             {
                 var location = SemanticLocation.Of(tree.FilePath, node.Range) ?? new SemanticLocation(tree.FilePath, null);
                 var kind = node.ObjectKind.ToLowerInvariant();
@@ -48,7 +48,7 @@ internal static class RoutineCommentDeclarations
                     if (found is null)
                     {
                         diagnostics.Add(result.NameIsDeclared
-                            ? SemanticDiagnostics.Error($"{statement}: {result.Problem}, so PostgreSQL refuses it. Write the argument types{(kind == "function" ? ", or COMMENT ON PROCEDURE for a procedure" : ", or COMMENT ON FUNCTION for a function")}.", location, nameof(RoutineCommentDeclarations))
+                            ? SemanticDiagnostics.Error($"{statement}: {result.Problem}, so PostgreSQL refuses it. Write the argument types{kind switch { "function" => ", or COMMENT ON PROCEDURE for a procedure", "procedure" => ", or COMMENT ON FUNCTION for a function", _ => string.Empty }}.", location, nameof(RoutineCommentDeclarations))
                             : NotDeclared(statement, location));
                         continue;
                     }

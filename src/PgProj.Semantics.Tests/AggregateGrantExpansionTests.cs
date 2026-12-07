@@ -4,8 +4,8 @@ namespace PgProj.Semantics.Tests;
 
 /// <summary>
 /// G-388: in PostgreSQL <c>GRANT ... ON ALL FUNCTIONS IN SCHEMA s</c> applies to the schema's aggregates as well as its functions (never its procedures), so the grant
-/// expands to an atom for each aggregate, named as a function, the way <c>GRANT ... ON FUNCTION s.ag(int)</c> names one. <c>ALL PROCEDURES</c> and <c>ALL ROUTINES</c>
-/// are not modeled and say so; a <c>REVOKE ... ON ALL FUNCTIONS</c> is not modeled either and gives nothing.
+/// expands to an atom for each aggregate, named as a function, the way <c>GRANT ... ON FUNCTION s.ag(int)</c> names one. <c>ALL PROCEDURES</c> covers the procedures
+/// and <c>ALL ROUTINES</c> all three (G-429, checked on PostgreSQL 18); a <c>REVOKE ... ON ALL ... IN SCHEMA</c> is not modeled and gives nothing.
 /// </summary>
 [TestClass]
 public sealed class AggregateGrantExpansionTests
@@ -46,11 +46,24 @@ public sealed class AggregateGrantExpansionTests
     }
 
     [TestMethod]
-    [DataRow("GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA app TO r;")]
-    [DataRow("GRANT EXECUTE ON ALL ROUTINES IN SCHEMA app TO r;")]
+    public void AllProceduresInSchemaExpandsToTheSchemasProceduresOnly()
+    {
+        CollectionAssert.AreEquivalent(new[] { "procedure:app.p()" }, Targets("GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA app TO r;"));
+    }
+
+    [TestMethod]
+    public void AllRoutinesInSchemaExpandsToTheSchemasFunctionsAggregatesAndProcedures()
+    {
+        var targets = Targets("GRANT EXECUTE ON ALL ROUTINES IN SCHEMA app TO r;");
+
+        CollectionAssert.AreEquivalent(new[] { "function:app.f(int4)", "function:app.ag(int4)", "function:app.Mixed(int4,text[])", "procedure:app.p()" }, targets);
+    }
+
+    [TestMethod]
     [DataRow("REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA app FROM r;")]
     [DataRow("REVOKE EXECUTE ON ALL ROUTINES IN SCHEMA app FROM PUBLIC;")]
-    public void AllProceduresAllRoutinesAndARevokeAreNotModeledAndGiveNothing(string sql)
+    [DataRow("REVOKE EXECUTE ON ALL PROCEDURES IN SCHEMA app FROM PUBLIC;")]
+    public void ARevokeOnAllInSchemaIsNotModeledAndGivesNothing(string sql)
     {
         var model = Build(sql);
 

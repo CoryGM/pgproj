@@ -191,6 +191,21 @@ public sealed class ObjectCommentParsingTests
     }
 
     [TestMethod]
+    [DataRow("COMMENT ON ROUTINE app.r(integer) IS 'x';", false)]
+    [DataRow("COMMENT ON ROUTINE app.r IS 'x';", true)]
+    public void ACommentOnARoutineIsReadAsARoutinesComment(string sql, bool unspecified)
+    {
+        // G-429: the routine may be a function, an aggregate, or a procedure; the semantic model finds which.
+        var tree = new PgQueryParser().Parse(sql);
+        var comment = tree.Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(0, tree.Diagnostics.Count, "no longer reported as not modeled");
+        Assert.AreEqual("Routine", comment.ObjectKind);
+        Assert.AreEqual("r", comment.TableName);
+        Assert.AreEqual(unspecified, comment.ArgumentsUnspecified);
+    }
+
+    [TestMethod]
     public void CommentOnDomainIsReadAsACommentOnTheType()
     {
         var tree = new PgQueryParser().Parse("COMMENT ON DOMAIN app.amount IS 'An amount.';");

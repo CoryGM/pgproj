@@ -36,14 +36,15 @@ internal static class RoutineNameLookup
     }
 
     /// <summary>
-    /// Whether a statement naming a <paramref name="statementKind"/> may name a routine of <paramref name="kind"/>: an aggregate is a function to it, and only an
-    /// aggregate is one to <c>AGGREGATE</c> (G-428).
+    /// Whether a statement naming a <paramref name="statementKind"/> may name a routine of <paramref name="kind"/>: an aggregate is a function to it, only an
+    /// aggregate is one to <c>AGGREGATE</c> (G-428), and every kind is one to <c>ROUTINE</c> (G-429).
     /// </summary>
     public static bool Accepts(string statementKind, string kind)
         => statementKind switch
         {
             "procedure" => kind == "procedure",
             "aggregate" => kind == "aggregate",
+            "routine" => true,
             _ => kind is "function" or "aggregate",
         };
 

@@ -155,7 +155,8 @@ Most comments are compared like any other property. These follow their own rules
   (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name: `COMMENT ON FUNCTION` looks among functions and aggregates,
   `COMMENT ON PROCEDURE` among procedures, so a function and a procedure of one name each take their own. As PostgreSQL does, `build` refuses a comment
   whose name is not unique among routines of its kind, or that names only a routine of the other kind; one naming a routine the project does not declare is
-  a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). Before pgproj 0.5.0 such a
+  a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). `COMMENT ON ROUTINE`
+  looks among all three kinds, so without an argument list its name must be unique among functions, aggregates, and procedures together. Before pgproj 0.5.0 such a
   comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).

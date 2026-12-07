@@ -199,6 +199,19 @@ internal static class PublicGrants
             return live.Functions.Values.Any(function => InSchema(function.SchemaName)) || live.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName));
         }
 
+        // ALL PROCEDURES and ALL ROUTINES IN SCHEMA (G-429).
+        if (objectKey.StartsWith("all procedures in schema:", StringComparison.Ordinal))
+        {
+            return live.Procedures.Values.Any(procedure => InSchema(procedure.SchemaName));
+        }
+
+        if (objectKey.StartsWith("all routines in schema:", StringComparison.Ordinal))
+        {
+            return live.Functions.Values.Any(function => InSchema(function.SchemaName))
+                || live.Aggregates.Values.Any(aggregate => InSchema(aggregate.SchemaName))
+                || live.Procedures.Values.Any(procedure => InSchema(procedure.SchemaName));
+        }
+
         if (grant.ObjectName is null)
         {
             // Default privileges and role memberships are on no existing object.

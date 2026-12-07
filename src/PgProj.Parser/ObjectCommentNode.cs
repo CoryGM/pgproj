@@ -14,8 +14,8 @@ public sealed record ObjectCommentNode(
     string? CommentText) : SqlNode("ObjectComment", TableName, SchemaName)
 {
     /// <summary>
-    /// For <c>ObjectKind == "Function"</c>, <c>"Procedure"</c>, or <c>"Aggregate"</c>, the comma-joined raw
-    /// argument-type signature captured from the <c>COMMENT ON FUNCTION/PROCEDURE/AGGREGATE name(types)</c>
+    /// For <c>ObjectKind == "Function"</c>, <c>"Procedure"</c>, <c>"Aggregate"</c>, or <c>"Routine"</c>, the comma-joined raw
+    /// argument-type signature captured from the <c>COMMENT ON FUNCTION/PROCEDURE/AGGREGATE/ROUTINE name(types)</c>
     /// argument list, in the same format produced by <see cref="RoutineSignature.RenderArgumentTypeSignature"/>.
     /// Null for non-routine object kinds, and for an empty or missing argument list (<see cref="ArgumentsUnspecified"/> tells them apart).
     /// </summary>

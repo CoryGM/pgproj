@@ -240,6 +240,7 @@ internal static class SearchPathQualifier
                 "TABLE" or "COLUMN" or "VIEW" or "MATERIALIZEDVIEW" or "MATERIALIZED VIEW" => _relationSchemas,
                 "FUNCTION" or "AGGREGATE" => _functionSchemas,
                 "PROCEDURE" => _procedureSchemas,
+                "ROUTINE" => Merge(_functionSchemas, _procedureSchemas),
                 "SEQUENCE" => _sequenceSchemas,
                 "TYPE" or "DOMAIN" => _typeSchemas,
                 "INDEX" => _indexSchemas,

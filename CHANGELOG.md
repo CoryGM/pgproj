@@ -84,6 +84,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   ordered-set aggregate's types may be written with `ORDER BY` or flattened. A comment the project does not state is cleared, as a function's is. See
   [aggregates](docs/notes/aggregates.md#comments).
 
+- **`GRANT`, `REVOKE` and `COMMENT ON ROUTINE`, and `GRANT ... ON ALL PROCEDURES|ROUTINES IN SCHEMA`, are read:** each was warned about and ignored, so
+  the grant was not deployed and `diff` reported the privilege in the database as one to revoke; `REVOKE ... ON ROUTINE ... FROM PUBLIC` left `PUBLIC` its
+  `EXECUTE`; and the comment was lost. Now `ON ROUTINE` is read as the statement written for the routine's kind (`ON FUNCTION` for a function or an
+  aggregate, `ON PROCEDURE` for a procedure). It is deployed in that form, and `diff` sees no change between the spellings. Without an argument list the name
+  must be unique among all three kinds, as in PostgreSQL, so a function and a procedure of one name make it a `build` error. `ON ALL PROCEDURES IN SCHEMA`
+  covers the schema's procedures and `ON ALL ROUTINES IN SCHEMA` its functions, aggregates and procedures, as in PostgreSQL; each is written after the
+  routines it covers. `REVOKE ... ON ALL ... IN SCHEMA` is still not read. See [routine privileges](docs/notes/routine-privileges.md#on-routine).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing

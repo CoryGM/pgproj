@@ -11,10 +11,10 @@ REVOKE ALL ON FUNCTION app.close_books() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.close_books() TO accounting;
 ```
 
-`REVOKE EXECUTE` or `REVOKE ALL`, `ON FUNCTION` or `ON PROCEDURE`, `FROM PUBLIC`: each is the same. Like the [type case](type-privileges.md), it is one of
-the few `REVOKE`s pgproj reads; every other one is a warning and ignored, because a project states what it grants and pgproj revokes the rest. Not read:
-`REVOKE ... ON ROUTINE` (`GRANT ... ON ROUTINE` is not read either; write `FUNCTION` or `PROCEDURE`), `REVOKE ... ON ALL FUNCTIONS IN SCHEMA`, and
-`REVOKE GRANT OPTION FOR`. A `REVOKE` that also names a role reads only its `PUBLIC` part, and says so.
+`REVOKE EXECUTE` or `REVOKE ALL`, `ON FUNCTION`, `ON PROCEDURE` or `ON ROUTINE`, `FROM PUBLIC`: each is the same. Like the [type case](type-privileges.md),
+it is one of the few `REVOKE`s pgproj reads; every other one is a warning and ignored, because a project states what it grants and pgproj revokes the rest.
+Not read: `REVOKE ... ON ALL FUNCTIONS|PROCEDURES|ROUTINES IN SCHEMA`, and `REVOKE GRANT OPTION FOR`. A `REVOKE` that also names a role reads only its
+`PUBLIC` part, and says so.
 
 This matters most for a `SECURITY DEFINER` routine, which runs with its owner's privileges whoever calls it.
 
@@ -71,14 +71,25 @@ A routine whose privileges were never changed has the default and nothing is wri
 FUNCTION|PROCEDURE ... FROM PUBLIC`, which `init` writes in the routine's own file. With `excludeGrants`, a routine dropped and created again gets back the
 privileges the database had ([excluding grants and owners](excluding-grants-and-owners.md)). An aggregate is read the same way (see below).
 
+## `ON ROUTINE`
+
+As in PostgreSQL, `GRANT` and `REVOKE ... ON ROUTINE` name a function, an aggregate, or a procedure. pgproj reads such a statement as the one written for that
+routine's kind, so `GRANT EXECUTE ON ROUTINE app.tidy(integer) TO ops` on a procedure is the same grant as `... ON PROCEDURE app.tidy(integer) ...`. It is
+deployed and read back in that form, and `diff` sees no change between the two spellings. One statement may name routines of different kinds. Without an
+argument list the name must be unique among all three kinds, as PostgreSQL requires: a function and a procedure of the same name make
+`ON ROUTINE app.h` a `build` error, where `ON FUNCTION app.h` and `ON PROCEDURE app.h` are not. A routine the project does not declare is a warning and
+the statement is ignored, since its kind is not known: write `ON FUNCTION` or `ON PROCEDURE`. Before pgproj 0.5.0 every `ON ROUTINE` statement was
+ignored, with a warning.
+
 ## Aggregates
 
 PostgreSQL grants an aggregate as a function (`GRANT EXECUTE ON FUNCTION app.total(integer) TO reader`), and `GRANT ... ON ALL FUNCTIONS IN SCHEMA app`
 covers the schema's aggregates as well as its functions, but not its procedures. pgproj reads it the same way, so such a grant is on each aggregate, `diff`
 reports no difference once it is deployed, and a second `publish` has nothing to do. Before pgproj 0.4.0 the grant was applied to the functions only, and
-what `diff` knew of who may run an aggregate did not match the database's. `GRANT ... ON ALL PROCEDURES IN SCHEMA` and `ON ALL ROUTINES IN SCHEMA` are not
-read (a warning says so): grant on each procedure by name, or use `ON ALL FUNCTIONS` for the functions and aggregates. In PostgreSQL `ON ALL ROUTINES` is all
-three kinds, and `ALTER DEFAULT PRIVILEGES ... ON FUNCTIONS` (or `ON ROUTINES`) applies to the aggregates and procedures created afterwards.
+what `diff` knew of who may run an aggregate did not match the database's. `GRANT ... ON ALL PROCEDURES IN SCHEMA` covers the schema's procedures, and
+`ON ALL ROUTINES IN SCHEMA` its functions, aggregates, and procedures, as in PostgreSQL; each is written after the routines it covers. Before pgproj 0.5.0
+both were warned about and ignored. `ALTER DEFAULT PRIVILEGES ... ON FUNCTIONS` (or `ON ROUTINES`) applies to the aggregates and procedures created
+afterwards.
 
 An aggregate's `REVOKE ALL ON FUNCTION app.total(integer) FROM PUBLIC` (an aggregate is a function to `REVOKE` too) is read from the database as a function's
 is, and everything above applies to it: `diff` compares it, a revoke on an aggregate the script creates needs no `--allow-destructive` and one on an aggregate

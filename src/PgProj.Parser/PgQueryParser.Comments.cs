@@ -153,6 +153,7 @@ public sealed partial class PgQueryParser
             case "OBJECT_FUNCTION":
             case "OBJECT_PROCEDURE":
             case "OBJECT_AGGREGATE":
+            case "OBJECT_ROUTINE":
             {
                 if (!TryGetDirectProperty(element, "object", out var objectElement)
                     || !TryFindPropertyRecursive(objectElement, "objname", out var objNameElement)
@@ -182,7 +183,8 @@ public sealed partial class PgQueryParser
                 var argumentTypeSignature = TryExtractCommentRoutineArgumentSignature(objectElement);
 
                 // COMMENT ON AGGREGATE always writes its argument types (G-428): (*) is none, and an ordered-set aggregate's are flattened, as PostgreSQL looks them up.
-                var routineKind = objType switch { "OBJECT_FUNCTION" => "Function", "OBJECT_AGGREGATE" => "Aggregate", _ => "Procedure" };
+                // COMMENT ON ROUTINE names a function, an aggregate, or a procedure (G-429).
+                var routineKind = objType switch { "OBJECT_FUNCTION" => "Function", "OBJECT_AGGREGATE" => "Aggregate", "OBJECT_ROUTINE" => "Routine", _ => "Procedure" };
                 return new ObjectCommentNode(routineKind, routineSchema, routineName, ColumnName: null, commentText)
                 {
                     ArgumentTypeSignature = argumentTypeSignature,

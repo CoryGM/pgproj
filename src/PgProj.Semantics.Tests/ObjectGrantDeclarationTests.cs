@@ -203,12 +203,15 @@ public sealed class ObjectGrantDeclarationTests
     }
 
     [TestMethod]
-    public void AllProceduresInSchemaIsReported()
+    [DataRow("PROCEDURES", "all procedures in schema:s")]
+    [DataRow("ROUTINES", "all routines in schema:s")]
+    public void AllProceduresAndAllRoutinesInSchemaAreGrants(string kind, string objectKey)
     {
-        var model = Build("GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA s TO r;");
+        // G-429: read as ALL FUNCTIONS IN SCHEMA is; before, a warning and ignored.
+        var model = Build($"GRANT EXECUTE ON ALL {kind} IN SCHEMA s TO r;");
 
-        Assert.IsEmpty(model.Grants);
-        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Warning));
+        Assert.AreEqual(objectKey, model.Grants.Values.Single().ObjectKey);
+        Assert.IsEmpty(model.Diagnostics);
     }
 
     [TestMethod]

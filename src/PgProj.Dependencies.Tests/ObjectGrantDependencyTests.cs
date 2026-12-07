@@ -26,6 +26,9 @@ public sealed class ObjectGrantDependencyTests
     [DataRow("GRANT EXECUTE ON FUNCTION s.f(integer) TO r;", "s.f(integer)")]
     [DataRow("GRANT EXECUTE ON FUNCTION s.f(text) TO r;", "s.f(text)")]
     [DataRow("GRANT EXECUTE ON PROCEDURE s.p(integer) TO r;", "s.p(integer)")]
+    [DataRow("GRANT EXECUTE ON ROUTINE s.p TO r;", "s.p(integer)")] // G-429: the procedure ON ROUTINE names
+    [DataRow("GRANT EXECUTE ON ROUTINE s.f(text) TO r;", "s.f(text)")]
+    [DataRow("GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA s TO r;", "s.p(integer)")] // G-429: the schema's procedures, not its functions
     public void GrantDependsOnlyOnTheObjectItNames(string grant, string expectedDependency)
     {
         var model = Build(Objects + grant);
@@ -56,6 +59,15 @@ public sealed class ObjectGrantDependencyTests
         var model = Build(Objects + grant);
 
         Assert.IsEmpty(DependenciesOf(model, model.Grants.Values.Single()));
+    }
+
+    [TestMethod]
+    public void AGrantOnAllRoutinesInSchemaDependsOnItsFunctionsAndProcedures()
+    {
+        // G-429: ALL ROUTINES covers functions, aggregates, and procedures, so it comes after each of them.
+        var model = Build(Objects + "GRANT EXECUTE ON ALL ROUTINES IN SCHEMA s TO r;");
+
+        CollectionAssert.AreEquivalent(new[] { "s.f(integer)", "s.f(text)", "s.p(integer)" }, DependenciesOf(model, model.Grants.Values.Single()));
     }
 
     private static string[] DependenciesOf(DatabaseModel model, GrantDefinition grant)
