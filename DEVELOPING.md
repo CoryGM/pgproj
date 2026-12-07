@@ -175,6 +175,24 @@ To find gaps rather than test a change, use the differential QA harness in [`too
 regression SQL into a database, round-trips it through `init`/`publish` and through its `pg_dump`, and compares the dumps. It writes a triage
 report grouping every failure and difference. The real-world sweep, which runs pgproj over the schemas of GitLab, Synapse, MusicBrainz, and other projects (fetched, not stored here), is [`tools/diffqa/realworld`](tools/diffqa/realworld/README.md). Its `history.sh` replays real schema histories (Discourse, OpenStreetMap, GitLab) to test `publish` over a database that already exists, with rows in it.
 
+**The schema mutation fuzzer** (G-419) is part of the Docker suite (`SchemaFuzzEndToEndTests`, category `Fuzz`). Each case makes random edits to a project:
+columns added, dropped, retyped, and renamed; defaults, nullability, constraints, indexes, views, and function attributes changed; statements dropped; tables
+added. It publishes the edited project into an empty database and over a database made from the original, and checks that both publishes succeed, that
+`diff --exit-code` is 0 after each, and that the two databases' `pg_dump --schema-only` match (each table's columns sorted, since pgproj does not compare
+column order). An edit PostgreSQL itself refuses is discarded, and the log says why. Every suite run makes the same 12 cases (seed 419); a longer run selects
+the test and sets its size:
+
+    PGPROJ_FUZZ_CASES=500 dotnet test src/PgProj.Integration.Tests --filter "TestCategory=Fuzz"
+    PGPROJ_FUZZ_SEED=random PGPROJ_FUZZ_EDITS=5 PGPROJ_FUZZ_CASES=200 dotnet test src/PgProj.Integration.Tests --filter "TestCategory=Fuzz"
+    PGPROJ_FUZZ_SEED=419 PGPROJ_FUZZ_CASE=52 dotnet test src/PgProj.Integration.Tests --filter "TestCategory=Fuzz"   # one case again
+
+Add `--logger "console;verbosity=detailed"` to see a line per case. It edits the project in `src/PgProj.Integration.Tests/Fuzz/Corpus` unless
+`PGPROJ_FUZZ_PROJECT` names another project's directory, such as one `init` scaffolded from a real database (the real-world sweep leaves one per schema in
+`tools/diffqa/work/realworld/rw-out/<name>/init`); run that on an image with what the project needs (`PGPROJ_TEST_POSTGRES_IMAGE=pgvector/pgvector:pg18`).
+A failing case is shrunk to the fewest of its edits that still fail the same way, and the test fails with a report (in the test results directory, or in
+`PGPROJ_FUZZ_REPORT`): each case's seed, edits, and output, with its edited project and the script of the publish over the original. Each failure is a candidate
+gap; a change pgproj refuses as unsupported, a limit it states, is reported under a category of its own. `--filter "TestCategory!=Fuzz"` leaves the fuzzer out.
+
 ---
 
 ## 8. Debugging Tips

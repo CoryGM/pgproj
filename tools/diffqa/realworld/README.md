@@ -114,3 +114,8 @@ table the fill step skipped, and a table only one version has, are not checked.
 
 First run on 2026-12-06 (with the code for 0.5.0): Discourse and OpenStreetMap clean (14 pairs); every GitLab pair refused by G-423 (its partitions' indexes on
 `ci_runners` attached to the wrong parents in the base database), so GitLab's replay waits on that gap.
+
+## Random edits to a scaffolded schema (G-419)
+
+The project `init` scaffolds for each schema (`work/realworld/rw-out/<name>/init`) can also be given to the schema mutation fuzzer, which makes random edits
+to it and publishes each over a database made from the original: `PGPROJ_FUZZ_PROJECT=<that directory>`, on the image the schema needs. See `DEVELOPING.md` §7.

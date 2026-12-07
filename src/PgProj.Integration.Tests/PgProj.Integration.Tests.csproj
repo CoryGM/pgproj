@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+	<None Include="Fuzz\Corpus\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
