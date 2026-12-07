@@ -893,16 +893,20 @@ public sealed record class AlterOperation : SqlOperation
             {
                 // Dropped above; added again here.
                 statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(newColumn)};");
-                    if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
-                    {
-                        statements.Add(CreateOperation.BuildSetStorageSql(qualifiedName, newColumn));
-                    }
+                if (newColumn is { IsStorageSetByAlter: true, Storage: not null })
+                {
+                    statements.Add(CreateOperation.BuildSetStorageSql(qualifiedName, newColumn));
+                }
 
-
-                // Dropping the column dropped its comment too.
+                // Dropping the column dropped its comment too, and its NOT NULL constraint's (G-439).
                 if (newColumn.Comment is not null)
                 {
                     statements.Add(CommentSqlHelper.GenerateColumnComment(newTable.SchemaName, newTable.Name, newColumn.Name, newColumn.Comment));
+                }
+
+                if (!newColumn.AllowsNull && newColumn.NotNullComment is not null && newColumn.NotNullName is not null)
+                {
+                    statements.Add(CommentSqlHelper.GenerateNotNullConstraintComment(newTable.SchemaName, newTable.Name, newColumn.NotNullName, newColumn.NotNullComment));
                 }
 
                 continue;

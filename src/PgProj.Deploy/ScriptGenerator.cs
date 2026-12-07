@@ -197,6 +197,14 @@ public sealed partial class ScriptGenerator
             }
         }
 
+        // A column dropped and added again takes its indexes, constraints, and statistics with it (G-439).
+        var columnsMadeAgain = modifiedChanges
+            .Where(static change => change.OldNode is TableDefinition && change.NewNode is TableDefinition && !IsDropAndRecreateObject(change))
+            .Select(static change => (change.NodeId, Columns: ColumnsMadeAgain((TableDefinition)change.OldNode, (TableDefinition)change.NewNode)))
+            .Where(static table => table.Columns.Count > 0)
+            .ToDictionary(static table => table.NodeId, static table => table.Columns, PgProj.Parser.SqlIdentifiers.NameComparer);
+        AddDependentsOfColumnsMadeAgain(graph, columnsMadeAgain, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
+
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
         // for one), so the order drops it first and creates it after the routine anyway.
         if ((droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines)) || viewDependentEdges)
@@ -391,6 +399,7 @@ public sealed partial class ScriptGenerator
         operations.AddRange(reattaches);
         // A partition or child keeps its own default where its parent's changed (G-432).
         operations.AddRange(RestoreChildDefaults(modifiedChanges, graph));
+        operations.AddRange(RegrantColumnsMadeAgain(graph, columnsMadeAgain, addedByNodeId));
 
         // Phase 3: the drops that had to wait for an alter (G-52), still dependent-first among themselves.
         foreach (var nodeId in orderedNodeIds.Reverse())

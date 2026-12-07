@@ -12,6 +12,10 @@ too: it stops being generated first, and keeps its values.
 The same goes for a column the publish drops: the generated column that uses it is dropped, dropped and added again, or made ordinary first. One the project
 leaves as it is cannot work without the column, so `publish` refuses.
 
+PostgreSQL drops a column's indexes, constraints, and extended statistics with the column. So when a generated column is dropped and added again, `publish`
+drops each one that uses it first and creates it again after, with the foreign keys that reference it, and gives the privileges on the column again. The
+indexes are built, and the constraints checked, over the whole table.
+
 ---
 
 [All notes](README.md) · [Commands](../commands.md) · [README](../../README.md)

@@ -181,7 +181,13 @@ public sealed partial class ScriptGenerator
     private static IReadOnlySet<string> ColumnsNoLongerInTheWay(TableDefinition oldTable, TableDefinition newTable)
         => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).Removed;
 
-    private static (IReadOnlySet<string> Changed, IReadOnlySet<string> Removed) ColumnChanges(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
+    /// <summary>
+    /// The columns the alter to <paramref name="newTable"/> drops and adds again, each live name with the project's: a generated one whose expression changes.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> ColumnsMadeAgain(TableDefinition oldTable, TableDefinition newTable)
+        => ColumnChanges(oldTable, newTable, ColumnCollationChanges.Empty).MadeAgain;
+
+    private static (IReadOnlySet<string> Changed, IReadOnlySet<string> Removed, IReadOnlyDictionary<string, string> MadeAgain) ColumnChanges(TableDefinition oldTable, TableDefinition newTable, IReadOnlySet<string> recollatedColumns)
     {
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
         var newColumns = newTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -202,6 +208,7 @@ public sealed partial class ScriptGenerator
 
         var changed = new HashSet<string>(StringComparer.Ordinal);
         var removed = new HashSet<string>(StringComparer.Ordinal);
+        var madeAgain = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var oldColumn in oldTable.Columns)
         {
             if (!counterparts.TryGetValue(oldColumn.Name, out var newColumn))
@@ -219,7 +226,12 @@ public sealed partial class ScriptGenerator
                 removed.Add(oldColumn.Name);
             }
 
-            if (expressionChanged
+            if (expressionChanged)
+            {
+                madeAgain.Add(oldColumn.Name, newColumn.Name);
+            }
+
+            if (madeAgain.ContainsKey(oldColumn.Name)
                 || recollatedColumns.Contains(newColumn.Name)
                 || !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal))
             {
@@ -227,7 +239,7 @@ public sealed partial class ScriptGenerator
             }
         }
 
-        return (changed, removed);
+        return (changed, removed, madeAgain);
     }
 
     /// <summary>The script\'s refusal for a dependent the project doesn\'t have, which publish reports and will not run (G-103).</summary>

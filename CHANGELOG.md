@@ -8,6 +8,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A generated column whose expression changes keeps its indexes and constraints:** `publish` drops such a column and adds it again, and PostgreSQL drops its
+  indexes, its `CHECK`, unique and foreign key constraints, its extended statistics, and the privileges granted on it along with it. The publish succeeded
+  without them, and the next one had to add them; with a foreign key on the column, it failed. They are now dropped and created again in the same publish. See
+  [generated columns](docs/notes/generated-columns.md).
+
 - **A column of a partitioned table can be added, dropped, and renamed:** with any of the table's partitions in the project, `publish` made the change on the
   partitioned table, which PostgreSQL carries to the partitions, and then on each partition too. PostgreSQL refused that (`cannot add column to a
   partition`, or `column "v" of relation "c" does not exist`), nothing applied. The same went for a generated column whose expression changed or that became

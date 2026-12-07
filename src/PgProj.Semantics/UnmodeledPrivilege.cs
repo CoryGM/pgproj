@@ -7,4 +7,14 @@ namespace PgProj.Semantics;
 /// (<c>GRANT ... ON ALL TABLES IN SCHEMA</c>); <see cref="ObjectKind"/> is <c>table</c> (tables, views, and materialized views alike),
 /// <c>sequence</c>, <c>function</c>, or <c>procedure</c>.
 /// </summary>
-public sealed record UnmodeledPrivilege(string ObjectKind, string SchemaName, string? Name, string Statement);
+public sealed record UnmodeledPrivilege(string ObjectKind, string SchemaName, string? Name, string Statement)
+{
+    /// <summary>For a privilege limited to columns, the columns; empty otherwise. One of them dropped and added again is granted it again alone (G-439).</summary>
+    public IReadOnlyList<string> Columns { get; init; } = [];
+
+    /// <summary>The privilege of a column grant (<c>SELECT</c>).</summary>
+    public string? ColumnPrivilege { get; init; }
+
+    /// <summary>What follows the column list in a column grant (<c>ON TABLE s.t TO r</c>).</summary>
+    public string? ColumnGrantTail { get; init; }
+}

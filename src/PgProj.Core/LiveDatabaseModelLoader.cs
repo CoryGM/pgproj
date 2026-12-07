@@ -228,7 +228,12 @@ public sealed partial class LiveDatabaseModelLoader
             {
                 var name = target[(grant.SchemaName.Length + 1)..];
                 var arguments = name.IndexOf('(', StringComparison.Ordinal);
-                privileges.Add(new UnmodeledPrivilege(kind, grant.SchemaName, arguments < 0 ? name : name[..arguments], grant.Statement));
+                privileges.Add(new UnmodeledPrivilege(kind, grant.SchemaName, arguments < 0 ? name : name[..arguments], grant.Statement)
+                {
+                    Columns = grant.ColumnGrant?.Columns ?? [],
+                    ColumnPrivilege = grant.ColumnGrant?.Privilege,
+                    ColumnGrantTail = grant.ColumnGrant?.Tail,
+                });
             }
         }
 
@@ -3780,7 +3785,11 @@ internal sealed record LivePolicySnapshot(
     string? WithCheckExpression,
     string? Comment = null);
 
-internal sealed record LiveGrantSnapshot(string SchemaName, string ObjectKey, string Grantee, string Statement);
+internal sealed record LiveGrantSnapshot(string SchemaName, string ObjectKey, string Grantee, string Statement)
+{
+    /// <summary>For a privilege limited to columns: the columns, the privilege, and what follows the column list (G-439).</summary>
+    public (IReadOnlyList<string> Columns, string Privilege, string Tail)? ColumnGrant { get; init; }
+}
 
 internal sealed record LiveSequenceSnapshot(
     string SchemaName,

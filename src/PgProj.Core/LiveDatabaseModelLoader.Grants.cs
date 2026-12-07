@@ -502,11 +502,18 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         return columnsByGrant
-            .Select(static item => new LiveGrantSnapshot(
-                item.Key.SchemaName,
-                $"table:{ObjectKeyName(item.Key.SchemaName, item.Key.TableName)}",
-                item.Key.Grantee,
-                $"GRANT {item.Key.Privilege} ({string.Join(", ", item.Value.Select(RenderIdentifier))}) ON TABLE {RenderIdentifier(item.Key.SchemaName)}.{RenderIdentifier(item.Key.TableName)} TO {RenderGrantee(item.Key.Grantee)}{(item.Key.GrantOption ? WithGrantOption : string.Empty)}"))
+            .Select(static item =>
+            {
+                var tail = $"ON TABLE {RenderIdentifier(item.Key.SchemaName)}.{RenderIdentifier(item.Key.TableName)} TO {RenderGrantee(item.Key.Grantee)}{(item.Key.GrantOption ? WithGrantOption : string.Empty)}";
+                return new LiveGrantSnapshot(
+                    item.Key.SchemaName,
+                    $"table:{ObjectKeyName(item.Key.SchemaName, item.Key.TableName)}",
+                    item.Key.Grantee,
+                    $"GRANT {item.Key.Privilege} ({string.Join(", ", item.Value.Select(RenderIdentifier))}) {tail}")
+                {
+                    ColumnGrant = (item.Value.ToArray(), item.Key.Privilege, tail),
+                };
+            })
             .ToArray();
     }
 
