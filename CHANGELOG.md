@@ -8,6 +8,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A table is removed while its index's name stays in the project:** when a project removed a table and used the name of one of its indexes for an index of
+  another table, or still had the index or a constraint of the removed table (a `build` warning when `schemas` is empty), `publish` dropped the table
+  first, and its index with it, and then failed with `index "..." does not exist`, nothing applied. The index or constraint is now dropped before its
+  table.
+
 - **A column is dropped together with the generated column that uses it:** when a publish dropped a column (`n`, or `n` replaced by `m`) and also dropped
   the generated column that uses it or changed its expression, `n` was dropped first, and PostgreSQL refused (`cannot drop column n of table t because
   other objects depend on it`; on PostgreSQL 14 the next statement failed instead), nothing applied. The generated column now goes first. A stored

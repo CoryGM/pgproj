@@ -144,6 +144,41 @@ public sealed class RetiredDependencyOrderingTests
         AssertBefore(statements, "DROP TYPE \"public\".\"old_t\"", "ALTER TABLE \"public\".\"t\"");
     }
 
+    [TestMethod]
+    [DataRow("a_idx", "b_t")]
+    [DataRow("z_idx", "b_t")]
+    public void AnIndexTheProjectKeepsOnATableItRemovesIsDroppedBeforeTheTable(string index, string table)
+    {
+        // G-431: the project's index has no table to depend on, so the table was dropped first, and its index with it.
+        var createIndex = $"create index {index} on public.{table} (n);";
+        var statements = Statements($"create table public.{table} (n integer); {createIndex}", createIndex);
+
+        AssertBefore(statements, $"DROP INDEX \"public\".\"{index}\"", $"DROP TABLE \"public\".\"{table}\"");
+        Assert.IsFalse(statements.Any(static statement => statement.StartsWith("CREATE", StringComparison.Ordinal)), string.Join("\n", statements));
+    }
+
+    [TestMethod]
+    [DataRow("a_new")]
+    [DataRow("z_new")]
+    public void AnIndexWhoseNameMovesToAnotherTableIsDroppedBeforeItsRemovedTable(string newTable)
+    {
+        var statements = Statements(
+            "create table public.m_old (n integer); create index n_idx on public.m_old (n);",
+            $"create table public.{newTable} (n integer); create index n_idx on public.{newTable} (n);");
+
+        AssertBefore(statements, "DROP INDEX \"public\".\"n_idx\"", "DROP TABLE \"public\".\"m_old\"");
+        AssertBefore(statements, "DROP TABLE \"public\".\"m_old\"", "CREATE INDEX");
+    }
+
+    [TestMethod]
+    public void AConstraintTheProjectKeepsOnATableItRemovesIsDroppedBeforeTheTable()
+    {
+        const string AddCheck = "alter table public.b_t add constraint b_t_n_check check (n > 0);";
+        var statements = Statements("create table public.b_t (n integer); " + AddCheck, AddCheck);
+
+        AssertBefore(statements, "ALTER TABLE \"public\".\"b_t\" DROP CONSTRAINT", "DROP TABLE \"public\".\"b_t\"");
+    }
+
     private static void AssertBefore(IReadOnlyList<string> statements, string firstPrefix, string secondPrefix)
     {
         var first = statements.Select((statement, index) => (statement, index)).FirstOrDefault(entry => entry.statement.StartsWith(firstPrefix, StringComparison.Ordinal));

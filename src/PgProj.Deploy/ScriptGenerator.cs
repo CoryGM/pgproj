@@ -16,6 +16,7 @@ public sealed partial class ScriptGenerator
         var operations = new List<SqlOperation>();
         AddSchemaCreateOperations(operations, changes);
 
+        AddRemovedObjectEdges(graph, changes.Removed);
         var orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         var orderedNodeIdSet = orderedNodeIds.ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
 
@@ -672,6 +673,26 @@ public sealed partial class ScriptGenerator
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A removed object is dropped before the removed objects it uses in the database, also when the project still has an object of its name (G-431): an index or
+    /// constraint the project writes on a table it does not have, or an index whose name is now another table's. The graph has only the dependencies of the project's
+    /// definition for it, so its table could be dropped first, and the index with it, which its own drop then did not find.
+    /// </summary>
+    private static void AddRemovedObjectEdges(DependencyGraph graph, IReadOnlyCollection<RemovedChange> removedChanges)
+    {
+        var removed = removedChanges.Select(static change => change.NodeId).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+        foreach (var nodeId in removed)
+        {
+            foreach (var usedId in graph.GetRetiredDependencies(nodeId))
+            {
+                if (removed.Contains(usedId) && !Reaches(graph, usedId, nodeId))
+                {
+                    graph.AddEdge(nodeId, usedId);
+                }
+            }
+        }
     }
 
     /// <summary>
