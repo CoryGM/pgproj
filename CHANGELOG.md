@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
 ### Commands
 
 - **A partition's or child's own name for a `NOT NULL` constraint is kept (PostgreSQL 18):** when a column was added as `NOT NULL` to the parent, or made
