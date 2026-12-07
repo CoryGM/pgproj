@@ -637,6 +637,27 @@ public sealed record class AlterOperation : SqlOperation
             + "    END IF;\nEND\n$pgproj$;";
     }
 
+    /// <summary>
+    /// Gives the tables below their own names for the NOT NULL of an identity column just added (G-438). The identity has numbered the rows and needs the NOT NULL, so on
+    /// PostgreSQL 18 both are taken off, and put back with the names, and the sequence goes on where it was. An older server stores no name.
+    /// </summary>
+    private static string NameIdentityNotNullBelow(string qualifiedName, ColumnDefinition column, IReadOnlyList<(string Table, string Name)> namesBelow)
+    {
+        var quotedColumn = QuoteIdentifier(column.Name);
+        string Execute(string statement) => $"    EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\n";
+        var sequence = $"pg_get_serial_sequence({CommentSqlHelper.QuoteLiteral(qualifiedName)}, {CommentSqlHelper.QuoteLiteral(column.Name)})";
+        var own = string.IsNullOrWhiteSpace(column.NotNullName) ? string.Empty : $"CONSTRAINT {QuoteIdentifier(column.NotNullName)} ";
+        return "DO $pgproj$\nDECLARE\n    reached bigint;\n    used boolean;\nBEGIN\n"
+            + "    IF current_setting('server_version_num')::int < 180000 THEN\n        RETURN;\n    END IF;\n"
+            + $"    EXECUTE 'SELECT last_value, is_called FROM ' || {sequence} INTO reached, used;\n"
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP IDENTITY")
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP NOT NULL")
+            + string.Concat(namesBelow.Select(below => Execute($"ALTER TABLE {below.Table} ADD CONSTRAINT {QuoteIdentifier(below.Name)} NOT NULL {quotedColumn}")))
+            + Execute($"ALTER TABLE {qualifiedName} ADD {own}NOT NULL {quotedColumn}")
+            + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} ADD GENERATED {column.IdentityGeneration} AS IDENTITY{CreateOperation.FormatIdentityOptions(column)}")
+            + $"    PERFORM setval({sequence}::regclass, reached, used);\nEND\n$pgproj$;";
+    }
+
     private static void AddNotNullComment(List<string> statements, TableDefinition newTable, ColumnDefinition oldColumn, ColumnDefinition newColumn)
     {
         if (newColumn.NotNullName is not { Length: > 0 } name)
@@ -843,11 +864,11 @@ public sealed record class AlterOperation : SqlOperation
             && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfSchemaName ?? "public", oldTable.PartitionOfSchemaName ?? "public");
         // A partition's columns are added, dropped, and renamed on its parent, and PostgreSQL carries the change down and refuses it on the partition (G-436). So it does
         // for an INHERITS child's column that the parent has too, whether or not the child lists it (G-441). The parent's alter has run by now, so a column it added,
-        // or dropped and added again, is on this table as the parent has it. A parent's identity, and its NOT NULL ... NO INHERIT, are not an INHERITS child's.
+        // or dropped and added again, is on this table as the parent has it. A parent's identity is not this table's, nor is its NOT NULL ... NO INHERIT an
+        // INHERITS child's.
         var parentColumns = parents.Count > 0
             ? parents.SelectMany(static parent => parent.Columns).DistinctBy(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer)
-                .Select(column => partitionOfKeptParent ? column
-                    : column.NotNullNoInherit ? column with { IdentityGeneration = null, IsNullable = null, NotNullName = null, NotNullNoInherit = false }
+                .Select(column => column.NotNullNoInherit && !partitionOfKeptParent ? column with { IdentityGeneration = null, IsNullable = null, NotNullName = null, NotNullNoInherit = false }
                     : column with { IdentityGeneration = null })
                 .ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer)
             : null;
@@ -981,10 +1002,11 @@ public sealed record class AlterOperation : SqlOperation
                 {
                     statements.AddRange(columnAddsInChildren.GetValueOrDefault(newColumn.Name) ?? []);
                     var named = notNullNamesBelow.GetValueOrDefault(newColumn.Name);
-                    statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(named is null ? newColumn : newColumn with { IsNullable = null, NotNullName = null })};");
+                    var isIdentity = !string.IsNullOrWhiteSpace(newColumn.IdentityGeneration);
+                    statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(named is null || isIdentity ? newColumn : newColumn with { IsNullable = null, NotNullName = null })};");
                     if (named is not null)
                     {
-                        statements.Add(SetNotNullWithNamesBelow(qualifiedName, newColumn, named));
+                        statements.Add(isIdentity ? NameIdentityNotNullBelow(qualifiedName, newColumn, named) : SetNotNullWithNamesBelow(qualifiedName, newColumn, named));
                     }
 
                     if (newColumn is { IsStorageSetByAlter: true, Storage: not null })

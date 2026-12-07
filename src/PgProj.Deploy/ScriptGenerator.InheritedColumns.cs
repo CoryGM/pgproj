@@ -183,8 +183,8 @@ public sealed partial class ScriptGenerator
 
     /// <summary>
     /// For each column that an alter makes NOT NULL, or adds as NOT NULL, the partitions and children already in the database that name the constraint otherwise
-    /// (G-438), the furthest down first. A column added to a child that lists it has its constraint from that (<see cref="FindColumnAddsInChildren"/>). An identity
-    /// column is NOT NULL from the start, and a <c>NOT VALID</c> or <c>NO INHERIT</c> one has a statement of its own.
+    /// (G-438), the furthest down first. A column added to a child that lists it has its constraint from that (<see cref="FindColumnAddsInChildren"/>). A
+    /// <c>NOT VALID</c> or <c>NO INHERIT</c> one has a statement of its own.
     /// </summary>
     private static Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<(string Table, string Name)>>> FindNotNullNamesBelow(IReadOnlyList<ModifiedChange> modifiedChanges, DependencyGraph graph)
     {
@@ -203,7 +203,7 @@ public sealed partial class ScriptGenerator
             foreach (var column in newTable.Columns)
             {
                 var live = LiveColumn(oldTable, column);
-                if (column.AllowsNull || column.NotNullIsNotValid || column.NotNullNoInherit || !string.IsNullOrWhiteSpace(column.IdentityGeneration)
+                if (column.AllowsNull || column.NotNullIsNotValid || column.NotNullNoInherit
                     || ColumnOf(parents, column.Name) is { AllowsNull: false })
                 {
                     continue;

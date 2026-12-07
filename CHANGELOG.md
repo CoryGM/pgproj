@@ -10,6 +10,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **An identity column of a partitioned table is the partitioned table's alone:** adding one failed when a partition is written as a table of its own
+  (`cannot drop identity from a column of a partition`), and `diff` could report the identity on such a partition. See [`NOT NULL`](docs/notes/not-null.md) for the
+  partition's own constraint name, which is kept for it too.
+
+- **An `INHERITS` child's own generation expression can be changed** (PostgreSQL 17 and later; on 16 when the parent's changes too): `publish` tried to drop the
+  column, which PostgreSQL refuses for one the parent has. See [table inheritance](docs/notes/inheritance.md).
+
 - **A partition's or child's own name for a `NOT NULL` constraint is kept (PostgreSQL 18):** when a column was added as `NOT NULL` to the parent, or made
   `NOT NULL` there, `publish` tried to rename the constraint on the partition, which PostgreSQL refuses. The partition's is now added first, under its name, and
   merged with the parent's. A rename PostgreSQL cannot make is refused before anything runs. See [`NOT NULL`](docs/notes/not-null.md).
