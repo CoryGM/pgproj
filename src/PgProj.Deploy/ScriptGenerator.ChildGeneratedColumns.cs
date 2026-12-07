@@ -20,6 +20,7 @@ public sealed partial class ScriptGenerator
         IReadOnlyList<ModifiedChange> modifiedChanges,
         DependencyGraph graph,
         IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> generatedInPlace,
         Dictionary<string, IReadOnlySet<string>> madeWay)
     {
         var result = new List<SqlOperation>();
@@ -36,10 +37,13 @@ public sealed partial class ScriptGenerator
             }
 
             var leaving = ColumnsNoLongerInTheWay(oldTable, newTable);
+            var inPlace = generatedInPlace.GetValueOrDefault(change.NodeId);
             var columns = oldTable.Columns
-                .Where(column => column.IsGenerated && column.InheritedFromTable is null && leaving.Contains(column.Name)
-                    // One the parent has too is dropped with the parent's (G-441).
-                    && !oldTable.InheritsFrom.Any(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column.Name) is not null)
+                .Where(column => column.IsGenerated && leaving.Contains(column.Name)
+                    // One the parent has too is changed in place, or dropped with the parent's (G-441).
+                    && (inPlace?.GetValueOrDefault(column.Name) is { Count: > 0 }
+                        ? !AlterOperation.UsesAddedColumn(oldTable, newTable, ColumnOf(newTable, column.Name)!)
+                        : column.InheritedFromTable is null && !oldTable.InheritsFrom.Any(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column.Name) is not null))
                     && !newTable.Columns.Any(renamed => renamed.RenamedFrom is { } before && SqlIdentifiers.NameComparer.Equals(before, column.Name)))
                 .ToArray();
             if (columns.Length == 0)
@@ -50,7 +54,7 @@ public sealed partial class ScriptGenerator
             madeWay[change.NodeId] = columns.Select(static column => column.Name).ToHashSet(SqlIdentifiers.NameComparer);
             foreach (var column in columns)
             {
-                var statements = AlterOperation.MakeGeneratedColumnWay(newTable, column, newTable.Columns.FirstOrDefault(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name)));
+                var statements = inPlace?.GetValueOrDefault(column.Name) is { Count: > 0 } changed ? changed : AlterOperation.MakeGeneratedColumnWay(newTable, column, newTable.Columns.FirstOrDefault(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name)));
                 result.AddRange(statements.Select((statement, i) => new PreservedStatementOperation
                 {
                     NodeId = change.NodeId,

@@ -730,6 +730,11 @@ public sealed record class AlterOperation : SqlOperation
         }
     }
 
+    /// <summary>True when a generated column's new expression may use a column the table does not have yet: it contains the name of one.</summary>
+    internal static bool UsesAddedColumn(TableDefinition oldTable, TableDefinition newTable, ColumnDefinition column)
+        => newTable.Columns.Any(added => column.GeneratedExpression?.Contains(added.Name, StringComparison.OrdinalIgnoreCase) == true
+            && !oldTable.Columns.Any(live => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(live.Name, added.Name)));
+
     /// <summary>Changes a generated column's expression in place, on this table alone (G-441). PostgreSQL 16 and older cannot, and say so.</summary>
     internal static string SetExpression(TableDefinition table, ColumnDefinition column)
     {
@@ -918,6 +923,17 @@ public sealed record class AlterOperation : SqlOperation
         // (2BP01, G-430; 0A000, found with G-401).
         foreach (var newColumn in newTable.Columns)
         {
+            // Before a column the old expression uses is dropped or retyped; after the columns are added when the new one may use one of those.
+            if (generatedInPlace.TryGetValue(newColumn.Name, out var inPlace))
+            {
+                if (generatedColumnsMadeWay?.Contains(newColumn.Name) != true)
+                {
+                    (UsesAddedColumn(oldTable, newTable, newColumn) ? generatedLast : statements).AddRange(inPlace);
+                }
+
+                continue;
+            }
+
             if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
             {
                 continue;
@@ -926,14 +942,6 @@ public sealed record class AlterOperation : SqlOperation
             var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
             if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before)
             {
-                continue;
-            }
-
-            // Before a column the old expression uses is dropped or retyped; after the columns are added when the new one may use one of those.
-            if (generatedInPlace.TryGetValue(newColumn.Name, out var inPlace))
-            {
-                var usesAdded = newColumns.Keys.Any(name => !oldColumns.ContainsKey(name) && newColumn.GeneratedExpression?.Contains(name, StringComparison.OrdinalIgnoreCase) == true);
-                (usesAdded ? generatedLast : statements).AddRange(inPlace);
                 continue;
             }
 

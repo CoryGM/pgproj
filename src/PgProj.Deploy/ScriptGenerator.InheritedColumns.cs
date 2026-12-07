@@ -99,7 +99,12 @@ public sealed partial class ScriptGenerator
                     continue;
                 }
 
-                // A child's own expression, unchanged, stays, with what is below it.
+                // A child's own expression, unchanged, stays, with what is below it; so does a column that another parent has too, which is changed in place.
+                if (LiveColumn(child, column) is { IsGenerated: true } shared && ParentsWith(child, shared.Name, graph) > 1)
+                {
+                    continue;
+                }
+
                 if (LiveColumn(child, column) is { IsGenerated: true, InheritedFromTable: null } kept && AlterOperation.SameGeneration(kept, column))
                 {
                     continue;
@@ -113,6 +118,10 @@ public sealed partial class ScriptGenerator
             }
         }
     }
+
+    /// <summary>How many of a live table's parents have a column.</summary>
+    private static int ParentsWith(TableDefinition live, string column, DependencyGraph graph)
+        => live.InheritsFrom.Count(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column) is not null);
 
     /// <summary>
     /// The generated columns of <c>INHERITS</c> children whose expression changes while a kept parent has the column too (G-441), by table. PostgreSQL refuses to drop
@@ -139,8 +148,9 @@ public sealed partial class ScriptGenerator
                     continue;
                 }
 
+                // With two parents PostgreSQL never drops it here: each parent's goes and comes back while the other still has it, so it keeps its old expression.
                 var statements = new List<string>();
-                if (parents.Any(parent => graph.ReplacedTables.TryGetValue(parent.Key, out var live) && ColumnOf(parent, column.Name) is { } parentColumn && Changes(live, parentColumn)))
+                if (ParentsWith(oldTable, LiveColumn(oldTable, column)!.Name, graph) < 2 && parents.Any(parent => graph.ReplacedTables.TryGetValue(parent.Key, out var live) && ColumnOf(parent, column.Name) is { } parentColumn && Changes(live, parentColumn)))
                 {
                     // One that ends up as its parent's is the parent's (the alter sees to it).
                     if (AlterOperation.SameGeneration(above, column))

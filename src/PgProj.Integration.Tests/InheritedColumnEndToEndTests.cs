@@ -14,6 +14,53 @@ public sealed class InheritedColumnEndToEndTests
     private const string TwoParents = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.q (id int, v int); CREATE TABLE public.k (z int) INHERITS (public.p, public.q);" + Grandchild;
     private const string Listed = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.k (v int, z int) INHERITS (public.p);" + Grandchild;
 
+    /// <summary>A generated column that a child has from two parents, or whose old expression uses a column its parent drops or retypes.</summary>
+    [TestMethod]
+    [DataRow("id int, x int GENERATED ALWAYS AS (id * 2) STORED", "", "id int, x int GENERATED ALWAYS AS (id * 3) STORED", "", true, "6", 14, DisplayName = "two parents, inherited")]
+    [DataRow("id int, x int GENERATED ALWAYS AS (id * 2) STORED", "x int, ", "id int, x int GENERATED ALWAYS AS (id * 3) STORED", "x int, ", true, "6", 14, DisplayName = "two parents, listed")]
+    [DataRow("id int, x int GENERATED ALWAYS AS (id * 2) STORED", "x int GENERATED ALWAYS AS (id * 5) STORED, ", "id int, x int GENERATED ALWAYS AS (id * 3) STORED", "x int GENERATED ALWAYS AS (id * 7) STORED, ", true, "14", 16, DisplayName = "two parents, the child's own")]
+    [DataRow("id int, a int, x int GENERATED ALWAYS AS (id * 2) STORED", "x int GENERATED ALWAYS AS (a * 5) STORED, ", "id int, x int GENERATED ALWAYS AS (id * 2) STORED", "x int GENERATED ALWAYS AS (id * 7) STORED, ", false, "14", 16, DisplayName = "the parent drops a column it used")]
+    [DataRow("id int, a int, x int GENERATED ALWAYS AS (id * 2) STORED", "x int GENERATED ALWAYS AS (a * 5) STORED, ", "id int, a bigint, x int GENERATED ALWAYS AS (id * 2) STORED", "x int GENERATED ALWAYS AS (id * 7) STORED, ", false, "14", 16, DisplayName = "the parent retypes a column it used")]
+    public async Task AGeneratedColumnTheParentsKeepIsChangedInPlace(string oldParent, string oldChild, string newParent, string newChild, bool two, string value, int needs)
+    {
+        var major = await ServerMajorAsync();
+        if (major < needs)
+        {
+            Assert.Inconclusive($"The schema needs PostgreSQL {needs}.");
+        }
+
+        string Build(string parent, string child)
+            => $"CREATE TABLE public.p ({parent}); CREATE TABLE public.q ({(two ? parent : "q int")}); CREATE TABLE public.k ({child}z int) INHERITS (public.p, public.q);" + Grandchild;
+        var database = await CreateDatabaseAsync("g441");
+        var directory = CreateProjectDirectory("g441");
+        try
+        {
+            var (projectFile, connection) = (ProjectFile(directory), ConnectionStringFor(database));
+            WriteSchema(directory, Build(oldParent, oldChild));
+            var first = await RunAsync("publish", "--project", projectFile, "--target-connection", connection, "--execute");
+            Assert.AreEqual(0, first.ExitCode, first.Output);
+            await ExecuteAsync(connection, "INSERT INTO public.g (id) VALUES (2);");
+
+            WriteSchema(directory, Build(newParent, newChild));
+            var second = await RunAsync("publish", "--project", projectFile, "--target-connection", connection, "--execute", "--allow-destructive");
+            if (major < 17)
+            {
+                Assert.AreNotEqual(0, second.ExitCode, second.Output);
+                Assert.Contains("only PostgreSQL 17 and later can change it", second.Output);
+                return;
+            }
+
+            Assert.AreEqual(0, second.ExitCode, second.Output);
+            await AssertDiffIsEmptyAsync(projectFile, connection);
+            Assert.AreEqual(value, await ScalarTextAsync(connection, "SELECT x::text FROM public.g"), second.Output);
+        }
+        finally
+        {
+            await DropDatabaseAsync(database);
+            TryDeleteDirectory(directory);
+        }
+    }
+
     /// <summary>The expression of p, then of k, then of g (empty when it only inherits it), before and after, and whether PostgreSQL 16 can do it.</summary>
     [TestMethod]
     [DataRow("2,5,", "2,7,", "14", false, DisplayName = "the child's changes")]
