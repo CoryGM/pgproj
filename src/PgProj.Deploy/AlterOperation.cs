@@ -937,9 +937,10 @@ public sealed record class AlterOperation : SqlOperation
             }
 
             var retyped = !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
-            // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356).
+            // A partition's columns are its parent's: the parent's ALTER changes them, and PostgreSQL refuses one on the partition (G-356), as it does for a column an
+            // INHERITS child has from its parent, which comes here for the child's own default (G-435).
             // A column a type's rebuild has already moved to its new type is left alone (G-389).
-            var altersType = !typed && !partitionOfKeptParent && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
+            var altersType = !typed && !partitionOfKeptParent && !ThroughKeptParent(newColumn) && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
             // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389).
             var textCast = retyped && altersType ? textCastColumns.GetValueOrDefault(newColumn.Name) : null;
             // A move from one composite type to another is rebuilt by field name (G-395).

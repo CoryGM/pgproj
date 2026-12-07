@@ -329,6 +329,9 @@ public sealed partial class ScriptGenerator
             }
         }
 
+        // A child's own default makes way for its parent's change of type (G-435).
+        operations.AddRange(SetChildDefaultsAside(modifiedChanges, graph));
+
         // Phase 2: creates and alters, dependency-first (forward topological order). This
         // covers added objects, the create-half of modified drop-and-recreate objects, and
         // all other modification kinds (view/grant/alter).

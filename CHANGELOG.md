@@ -8,6 +8,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A parent table's column can change type when a child has its own default for it:** with an `INHERITS` child that states its own default, `publish` changed
+  the type on the parent, which PostgreSQL carries to the child, and then on the child too, which it refuses (`cannot alter inherited column`). A default of a
+  child or partition that has no cast to the new type (`text` to an enum) also made the change fail when the parent has no default; it is now set aside and
+  set again.
+
 - **A virtual generated column can become an ordinary one (PostgreSQL 18):** `publish` wrote `DROP EXPRESSION`, which PostgreSQL does not support for a virtual
   column, so it failed. The column is now made a stored one first and then an ordinary one, so it keeps its values. See
   [generated columns](docs/notes/generated-columns.md).

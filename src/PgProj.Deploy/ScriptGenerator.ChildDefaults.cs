@@ -19,20 +19,7 @@ public sealed partial class ScriptGenerator
     private static List<SqlOperation> RestoreChildDefaults(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
     {
         var result = new List<SqlOperation>();
-        var children = new Dictionary<string, List<TableDefinition>>(SqlIdentifiers.NameComparer);
-        foreach (var table in graph.ReplacedTables.Values)
-        {
-            foreach (var parentKey in LiveParents(table))
-            {
-                if (!children.TryGetValue(parentKey, out var list))
-                {
-                    children[parentKey] = list = [];
-                }
-
-                list.Add(table);
-            }
-        }
-
+        var children = LiveChildren(graph);
         if (children.Count == 0)
         {
             return result;
@@ -48,7 +35,7 @@ public sealed partial class ScriptGenerator
 
             var changed = newParent.Columns
                 .Select(column => (New: column, Old: LiveColumn(oldParent, column)))
-                .Where(static pair => pair.Old is not null && WritesDefault(pair.Old, pair.New))
+                .Where(static pair => pair.Old is not null && (WritesDefault(pair.Old, pair.New) || SetsChildDefaultsAside(pair.Old, pair.New)))
                 .ToArray();
             if (changed.Length == 0)
             {
@@ -78,13 +65,80 @@ public sealed partial class ScriptGenerator
                         NodeId = newChild.Key,
                         NodeKind = ChangeNodeKind.Table,
                         Statement = $"ALTER TABLE ONLY {EnumSwapSql.Qualify(newChild.SchemaName, newChild.Name)} ALTER COLUMN {EnumSwapSql.Quote(newColumn.Name)} {action}",
-                        Reason = $"{DatabaseModel.ShownKey(newChild.Key)} keeps its own default for {newColumn.Name}: PostgreSQL gave it the new one of {DatabaseModel.ShownKey(newParent.Key)} above.",
+                        Reason = $"{DatabaseModel.ShownKey(newChild.Key)} keeps its own default for {newColumn.Name}: {(WritesDefault(oldParentColumn!, parentColumn) ? $"PostgreSQL gave it the new one of {DatabaseModel.ShownKey(newParent.Key)} above" : "it was set aside above")}.",
                     });
                 }
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The statements that set a child's own default aside while an alter of a table above it changes the column's type (G-435): PostgreSQL converts each child's
+    /// default with the column, and refuses the change when there is no cast (<c>text</c> to an enum). A parent with a default has it dropped first (G-391), which
+    /// reaches the children, so this is for a parent without one. The default is set again by the child's alter when it changes, and by
+    /// <see cref="RestoreChildDefaults"/> otherwise.
+    /// </summary>
+    private static IEnumerable<SqlOperation> SetChildDefaultsAside(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
+    {
+        var children = LiveChildren(graph);
+        var setAside = new HashSet<(string Table, string Column)>();
+        foreach (var modified in modifiedChanges.OrderBy(static change => change.NodeId, StringComparer.Ordinal))
+        {
+            if (modified is not { OldNode: TableDefinition oldParent, NewNode: TableDefinition newParent } || !children.ContainsKey(oldParent.Key))
+            {
+                continue;
+            }
+
+            foreach (var column in newParent.Columns)
+            {
+                if (LiveColumn(oldParent, column) is not { } oldColumn || !SetsChildDefaultsAside(oldColumn, column))
+                {
+                    continue;
+                }
+
+                foreach (var child in Descendants(oldParent.Key, children).OrderBy(static table => table.Key, StringComparer.Ordinal))
+                {
+                    if (graph.IsTargetNode(child.Key)
+                        && child.Columns.FirstOrDefault(own => SqlIdentifiers.NameComparer.Equals(own.Name, oldColumn.Name)) is { } own
+                        && HasPlainDefault(own) && !string.IsNullOrWhiteSpace(own.RawDefaultExpression) && setAside.Add((child.Key, own.Name)))
+                    {
+                        yield return new PreservedStatementOperation
+                        {
+                            NodeId = child.Key,
+                            NodeKind = ChangeNodeKind.Table,
+                            Statement = $"ALTER TABLE ONLY {EnumSwapSql.Qualify(child.SchemaName, child.Name)} ALTER COLUMN {EnumSwapSql.Quote(own.Name)} DROP DEFAULT",
+                            Reason = $"{DatabaseModel.ShownKey(child.Key)}'s own default for {own.Name} is set aside while the type of {DatabaseModel.ShownKey(newParent.Key)}.{column.Name} changes.",
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Whether a parent's column changes type with no default of its own to drop first.</summary>
+    private static bool SetsChildDefaultsAside(ColumnDefinition oldColumn, ColumnDefinition newColumn)
+        => HasPlainDefault(oldColumn) && HasPlainDefault(newColumn) && string.IsNullOrWhiteSpace(oldColumn.RawDefaultExpression)
+            && !string.Equals(oldColumn.GetComparableTypeSignature(), newColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
+
+    private static Dictionary<string, List<TableDefinition>> LiveChildren(DependencyGraph graph)
+    {
+        var children = new Dictionary<string, List<TableDefinition>>(SqlIdentifiers.NameComparer);
+        foreach (var table in graph.ReplacedTables.Values)
+        {
+            foreach (var parentKey in LiveParents(table))
+            {
+                if (!children.TryGetValue(parentKey, out var list))
+                {
+                    children[parentKey] = list = [];
+                }
+
+                list.Add(table);
+            }
+        }
+
+        return children;
     }
 
     private static ColumnDefinition? LiveColumn(TableDefinition live, ColumnDefinition column)
