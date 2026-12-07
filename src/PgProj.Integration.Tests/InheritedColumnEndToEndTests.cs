@@ -11,6 +11,7 @@ public sealed class InheritedColumnEndToEndTests
 {
     private const string Grandchild = " CREATE TABLE public.g (y int) INHERITS (public.k);";
     private const string Plain = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.k (z int) INHERITS (public.p);" + Grandchild;
+    private const string TwoParents = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.q (id int, v int); CREATE TABLE public.k (z int) INHERITS (public.p, public.q);" + Grandchild;
     private const string Listed = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.k (v int, z int) INHERITS (public.p);" + Grandchild;
 
     [TestMethod]
@@ -42,6 +43,11 @@ public sealed class InheritedColumnEndToEndTests
         "v", "5", DisplayName = "moved to one child as another leaves (G-440)")]
     [DataRow(Plain + " CREATE TABLE public.a (u int) INHERITS (public.p);", "CREATE TABLE public.p (id int); CREATE TABLE public.k (z int, v int) INHERITS (public.p);" + Grandchild + " CREATE TABLE public.a (u int) INHERITS (public.p);",
         "v", "5", DisplayName = "moved to one child and dropped from another (G-440)")]
+    [DataRow(TwoParents, "CREATE TABLE public.p (id int); CREATE TABLE public.q (id int); CREATE TABLE public.k (v int, z int) INHERITS (public.p, public.q);" + Grandchild, "v", "5", DisplayName = "moved from two parents to the child (G-440)")]
+    [DataRow(TwoParents, "CREATE TABLE public.p (id int); CREATE TABLE public.q (id int, v int); CREATE TABLE public.k (z int) INHERITS (public.p, public.q);" + Grandchild, "v", "5", DisplayName = "dropped from one of two parents (G-440)")]
+    [DataRow(TwoParents + " CREATE TABLE public.s () INHERITS (public.p);", "CREATE TABLE public.p (id int); CREATE TABLE public.q (id int); CREATE TABLE public.k (z int) INHERITS (public.p, public.q);" + Grandchild + " CREATE TABLE public.s (v int) INHERITS (public.p);",
+        "id", "2", DisplayName = "dropped from two parents, moved to another child of one (G-440)")]
+    [DataRow(TwoParents, "CREATE TABLE public.p (id int); CREATE TABLE public.q (id int, v int); CREATE TABLE public.k (z int) INHERITS (public.p);" + Grandchild, "id", "2", DisplayName = "dropped from one parent as the child leaves the other (G-440)")]
     public async Task AParentsColumnChangesOnceAndTheRowsKeepTheirValues(string before, string after, string column, string value)
     {
         var database = await CreateDatabaseAsync("g441");

@@ -206,6 +206,7 @@ public sealed partial class ScriptGenerator
     {
         var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>(SqlIdentifiers.NameComparer);
         var children = LiveChildren(graph);
+        var leftBehind = new Dictionary<string, HashSet<string>>(SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
             if (change is not { OldNode: TableDefinition { PartitionOfTableName: null } oldTable, NewNode: TableDefinition newTable } || !children.ContainsKey(oldTable.Key)
@@ -220,7 +221,13 @@ public sealed partial class ScriptGenerator
             foreach (var column in oldTable.Columns)
             {
                 var again = madeAgain.TryGetValue(column.Name, out var newName);
-                var stays = newTable.Columns.Any(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name) || (after.RenamedFrom is { } from && SqlIdentifiers.NameComparer.Equals(from, column.Name)));
+                if (!again && column.InheritedFromTable is { } from && newTable.InheritsFrom.Contains(from, SqlIdentifiers.NameComparer))
+                {
+                    // Dropped with the parent's.
+                    continue;
+                }
+
+                var stays = newTable.Columns.Any(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name) || (after.RenamedFrom is { } before && SqlIdentifiers.NameComparer.Equals(before, column.Name)));
                 if (!again && (stays || !gone.Contains(column.Name)))
                 {
                     continue;
@@ -240,27 +247,49 @@ public sealed partial class ScriptGenerator
             }
         }
 
+        // A table whose last parent with the column is altered after this one keeps it as its own; its own alter, which comes after them all, drops it.
+        foreach (var (key, columns) in leftBehind)
+        {
+            var drops = new Dictionary<string, IReadOnlyList<string>>(result.GetValueOrDefault(key) ?? new Dictionary<string, IReadOnlyList<string>>(), SqlIdentifiers.NameComparer);
+            foreach (var column in columns)
+            {
+                var statements = new List<string>();
+                Drop(graph.ReplacedTables[key], column, column, again: false, statements);
+                drops[column] = statements;
+            }
+
+            result[key] = drops;
+        }
+
         return result;
 
         // Adds the statements that drop the column from the table and from what inherits it; true when that is not one plain DROP COLUMN.
         bool Drop(TableDefinition table, string liveName, string name, bool again, List<string> statements)
         {
             var below = new List<string>();
+            var shared = new List<(string Key, bool Leaves)>();
             var only = false;
             foreach (var child in (children.GetValueOrDefault(table.Key) ?? []).OrderBy(static child => child.Key, StringComparer.Ordinal))
             {
-                // A removed table is dropped by now. One that has the column from another parent too keeps it from there.
-                if (removedByNodeId.ContainsKey(child.Key) || ColumnOf(child, liveName) is not { } live
-                    || child.InheritsFrom.Any(other => !SqlIdentifiers.NameComparer.Equals(other, table.Key) && graph.ReplacedTables.TryGetValue(other, out var parent) && ColumnOf(parent, liveName) is not null))
+                // A removed table is dropped by now.
+                if (removedByNodeId.ContainsKey(child.Key) || ColumnOf(child, liveName) is not { } live)
                 {
                     continue;
                 }
 
+                var others = child.InheritsFrom
+                    .Where(other => !SqlIdentifiers.NameComparer.Equals(other, table.Key) && graph.ReplacedTables.TryGetValue(other, out var parent) && ColumnOf(parent, liveName) is not null)
+                    .ToArray();
                 var target = graph.IsTargetNode(child.Key) && graph.Nodes.TryGetValue(child.Key, out var node) ? node.SemanticNode as TableDefinition : null;
                 if (target is not null && !target.InheritsFrom.Contains(table.Key, SqlIdentifiers.NameComparer))
                 {
                     // Its own alter, which may come before or after this one, does what the project says.
                     only = true;
+                    continue;
+                }
+
+                if (again && others.Length > 0)
+                {
                     continue;
                 }
 
@@ -286,6 +315,16 @@ public sealed partial class ScriptGenerator
                     only = true;
                     continue;
                 }
+                else if (others.Length > 0)
+                {
+                    // PostgreSQL drops it from the child with the last of its parents' that goes.
+                    if (target is not null && ColumnOf(target, liveName) is null)
+                    {
+                        shared.Add((child.Key, others.Any(other => !target.InheritsFrom.Contains(other, SqlIdentifiers.NameComparer))));
+                    }
+
+                    continue;
+                }
 
                 only |= Drop(child, liveName, name, again, below);
             }
@@ -294,6 +333,16 @@ public sealed partial class ScriptGenerator
             if (only)
             {
                 statements.AddRange(below);
+            }
+
+            foreach (var (key, _) in shared.Where(child => only || child.Leaves))
+            {
+                if (!leftBehind.TryGetValue(key, out var columns))
+                {
+                    leftBehind[key] = columns = new HashSet<string>(SqlIdentifiers.NameComparer);
+                }
+
+                columns.Add(liveName);
             }
 
             return only;

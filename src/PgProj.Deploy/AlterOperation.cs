@@ -910,7 +910,7 @@ public sealed record class AlterOperation : SqlOperation
 
             // A column a type's rebuild has already dropped, before the old type, is not dropped again (G-393).
             var droppedWithParent = partitionOfKeptParent && parentColumns is not null && !parentColumns.ContainsKey(oldColumn.Name);
-            if (!typed && !droppedWithParent && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn) && !swappedColumns.Contains(oldColumn.Name)
+            if (!typed && !droppedWithParent && !newColumns.ContainsKey(oldColumn.Name) && (!ThroughKeptParent(oldColumn) || columnDrops.ContainsKey(oldColumn.Name)) && !swappedColumns.Contains(oldColumn.Name)
                 && generatedColumnsMadeWay?.Contains(oldColumn.Name) != true)
             {
                 statements.AddRange(columnDrops.GetValueOrDefault(oldColumn.Name) ?? [$"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};"]);
