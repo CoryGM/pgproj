@@ -3,7 +3,8 @@ using static PgProj.Integration.Tests.EndToEndSupport;
 namespace PgProj.Integration.Tests;
 
 /// <summary>
-/// A change to a column of an <c>INHERITS</c> parent, against a real server with rows. G-441: PostgreSQL carries it to the children, and refuses it again there. <c>k</c> inherits from <c>p</c>, and <c>g</c> from <c>k</c>.
+/// A change to a column of an <c>INHERITS</c> parent, against a real server with rows. G-441: PostgreSQL carries it to the children, and refuses it again there. G-440: a
+/// column that becomes the child's own keeps its values. <c>k</c> inherits from <c>p</c>, and <c>g</c> from <c>k</c>.
 /// </summary>
 [TestClass]
 public sealed class InheritedColumnEndToEndTests
@@ -33,6 +34,14 @@ public sealed class InheritedColumnEndToEndTests
     [DataRow("CREATE TABLE public.p (id int, v int, x int GENERATED ALWAYS AS (id * 2) STORED); CREATE TABLE public.k (x int, z int) INHERITS (public.p);" + Grandchild,
         "CREATE TABLE public.p (id int, v int, x int); CREATE TABLE public.k (x int, z int) INHERITS (public.p);" + Grandchild,
         "x", "4", DisplayName = "made ordinary, the child lists it")]
+    [DataRow(Plain, "CREATE TABLE public.p (id int); CREATE TABLE public.k (v int, z int) INHERITS (public.p);" + Grandchild, "v", "5", DisplayName = "moved to the child (G-440)")]
+    [DataRow(Plain, "CREATE TABLE public.p (id int); CREATE TABLE public.k (\n-- @renamed-from: v\nw bigint, z int) INHERITS (public.p);" + Grandchild, "w", "5", DisplayName = "moved to the child, renamed and retyped (G-440)")]
+    [DataRow(Plain, "CREATE TABLE public.p (id int); CREATE TABLE public.k (z int) INHERITS (public.p); CREATE TABLE public.g (v int, y int) INHERITS (public.k);", "v", "5", DisplayName = "moved to the grandchild (G-440)")]
+    [DataRow(Plain, "CREATE TABLE public.p (id int); CREATE TABLE public.k (id int, v int, z int);" + Grandchild, "v", "5", DisplayName = "dropped from the parent as the child leaves it (G-440)")]
+    [DataRow(Plain + " CREATE TABLE public.z (u int) INHERITS (public.p);", "CREATE TABLE public.p (id int); CREATE TABLE public.k (z int, v int) INHERITS (public.p);" + Grandchild + " CREATE TABLE public.z (id int, v int, u int);",
+        "v", "5", DisplayName = "moved to one child as another leaves (G-440)")]
+    [DataRow(Plain + " CREATE TABLE public.a (u int) INHERITS (public.p);", "CREATE TABLE public.p (id int); CREATE TABLE public.k (z int, v int) INHERITS (public.p);" + Grandchild + " CREATE TABLE public.a (u int) INHERITS (public.p);",
+        "v", "5", DisplayName = "moved to one child and dropped from another (G-440)")]
     public async Task AParentsColumnChangesOnceAndTheRowsKeepTheirValues(string before, string after, string column, string value)
     {
         var database = await CreateDatabaseAsync("g441");

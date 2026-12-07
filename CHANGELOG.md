@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A column moved from a parent table to its `INHERITS` child keeps the child's values:** `publish` dropped the column from the parent, and PostgreSQL dropped
+  it from the child with it, values and all; the next publish added it to the child again, empty. The parent's column is now dropped with `ALTER TABLE ONLY`,
+  and then dropped from the other children. See [table inheritance](docs/notes/inheritance.md).
+
 - **A column of an `INHERITS` parent can be renamed, added, and changed whatever the child states for it:** `publish` repeated on the child what PostgreSQL had
   carried down from the parent, and failed: for any rename; for a column added with the child's own default; and, when the child lists the column too, for one
   added, retyped, or given another generation expression. The change is now made once, and the child gets what it states otherwise. See

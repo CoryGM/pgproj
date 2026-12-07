@@ -7,7 +7,7 @@ namespace PgProj.Deploy.Tests;
 
 /// <summary>
 /// A change to a column of an <c>INHERITS</c> parent is written once: PostgreSQL carries it to the children, also to one that lists the column, and refuses it again
-/// there (G-441).
+/// there (G-441). A drop leaves a child the column that becomes its own (G-440).
 /// </summary>
 [TestClass]
 public sealed class InheritedColumnDeployTests
@@ -18,6 +18,7 @@ public sealed class InheritedColumnDeployTests
     [DataRow("id int, v int", "v int, z int", "id int, v bigint", "v bigint, z int", "p\" ALTER COLUMN \"v\" TYPE bigint USING \"v\"::bigint", DisplayName = "retyped, the child lists it")]
     [DataRow("id int", "z int", "id int, v int", "v int NOT NULL, z int", "k\" ADD COLUMN \"v\" int NOT NULL|p\" ADD COLUMN \"v\" int", DisplayName = "added, the child lists it")]
     [DataRow("id int, v int", "z int", "id int", "z int", "p\" DROP COLUMN \"v\"", DisplayName = "dropped")]
+    [DataRow("id int, v int", "z int", "id int", "v int, z int", "ONLY p\" DROP COLUMN \"v\"", DisplayName = "moved to the child")]
     public void TheChangeIsWrittenOnce(string oldParent, string oldChild, string newParent, string newChild, string expected)
     {
         var (oldModel, newModel) = (Build(oldParent, oldChild), Build(newParent, newChild));

@@ -111,6 +111,7 @@ public sealed partial class ScriptGenerator
     /// <summary>
     /// The statements that drop a column of an <c>INHERITS</c> parent where a plain <c>DROP COLUMN</c> would do the wrong thing to a child, by the column's live name:
     /// <list type="bullet">
+    /// <item>a child that only inherits the column and has it as its own in the project would lose its values (G-440), and so would one that stops inheriting;</item>
     /// <item>a child that lists a generated column too would keep it with the old expression when the parent's is dropped to be added again (G-441).</item>
     /// </list>
     /// <c>ALTER TABLE ONLY</c> leaves every child its column, which is then dropped from each child that should not have it.
@@ -193,6 +194,13 @@ public sealed partial class ScriptGenerator
                 else if (live.InheritedFromTable is null)
                 {
                     // PostgreSQL leaves a child the column it lists itself; the child's own alter drops it when the project does.
+                    continue;
+                }
+                else if (target is not null && target.Columns.Any(after => after.InheritedFromTable is null
+                    && (SqlIdentifiers.NameComparer.Equals(after.Name, liveName) || (after.RenamedFrom is { } from && SqlIdentifiers.NameComparer.Equals(from, liveName)))))
+                {
+                    // It becomes the child's own.
+                    only = true;
                     continue;
                 }
 
