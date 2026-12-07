@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **An attached partition's generated column is read back as generated:** a partition written as a table of its own and attached, with a generated column
+  and its columns in another order than its parent's (or a NOT NULL name of its own), was read from the database with that column plain. So `diff` always
+  reported it, the next `publish --execute` was refused, and `init` left the expression out.
+
 - **A partition or child table keeps its own default when its parent's changes:** PostgreSQL carries `SET DEFAULT` and `DROP DEFAULT` on a parent down to
   every partition and child, also to one whose default is its own (or which has none, as a partition written as a table and attached can). So after a
   `publish` that changed the parent's default, `diff` reported a change on each of them. `publish` now gives each one its own default back at the end of
