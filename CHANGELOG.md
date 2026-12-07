@@ -8,6 +8,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A column of a partitioned table can be added, dropped, and renamed:** with any of the table's partitions in the project, `publish` made the change on the
+  partitioned table, which PostgreSQL carries to the partitions, and then on each partition too. PostgreSQL refused that (`cannot add column to a
+  partition`, or `column "v" of relation "c" does not exist`), nothing applied. The same went for a generated column whose expression changed or that became
+  ordinary. The change is now made on the partitioned table alone, and a partition gets only what it states otherwise, such as its own default or comment.
+  See [partitioning](docs/notes/storage-partitioning-and-comments.md#partitioning).
+
 - **An attached partition's generated column is read back as generated:** a partition written as a table of its own and attached, with a generated column
   and its columns in another order than its parent's (or a NOT NULL name of its own), was read from the database with that column plain. So `diff` always
   reported it, the next `publish --execute` was refused, and `init` left the expression out.

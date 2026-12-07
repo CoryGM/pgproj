@@ -210,7 +210,7 @@ public sealed record class OperationBatch
                 },
             AlterOperation { Change.OldNode: TableDefinition oldTable, Change.NewNode: TableDefinition newTable } alter
                 // A foreign table's column holds no rows here: dropping or retyping one loses nothing (G-133).
-                => !newTable.IsForeign && AlterOperation.GetDestructiveColumnReasons(oldTable, newTable) is { Count: > 0 } reasons
+                => !newTable.IsForeign && AlterOperation.GetDestructiveColumnReasons(oldTable, newTable, alter.PartitionParent) is { Count: > 0 } reasons
                     ? new DestructiveOperation { Operation = alter, Reasons = reasons }
                     : null,
             AlterOperation { Change.OldNode: TypeDefinition oldType, Change.NewNode: TypeDefinition newType } alter

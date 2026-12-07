@@ -382,7 +382,7 @@ public sealed partial class ScriptGenerator
                 }
                 else
                 {
-                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
+                    AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns, graph);
                 }
             }
         }
@@ -420,7 +420,7 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns);
+            AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns, graph);
         }
 
         AddUnorderedOperations(operations, removedChanges.Where(change => !cascadedFunctions.Contains(change.NodeId)), orderedNodeIdSet, static removedChange => new DropOperation
@@ -858,7 +858,8 @@ public sealed partial class ScriptGenerator
         IReadOnlySet<string> replaceInPlace,
         IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
         ColumnTextCasts textCasts,
-        IReadOnlyDictionary<string, IReadOnlySet<string>> swappedColumns)
+        IReadOnlyDictionary<string, IReadOnlySet<string>> swappedColumns,
+        DependencyGraph graph)
     {
         if (replaceInPlace.Contains(modified.NodeId))
         {
@@ -935,6 +936,9 @@ public sealed partial class ScriptGenerator
             TextCastColumns = modified.NewNode is TableDefinition newTable && modified.OldNode is TableDefinition oldTable ? textCasts.Of(oldTable, newTable) : ColumnTextCasts.Empty,
             SwappedColumns = modified.NewNode is TableDefinition swappedTable ? ColumnCollationChanges.Of(swappedColumns, swappedTable) : ColumnCollationChanges.Empty,
             CompositeMoveColumns = compositeMoves,
+            PartitionParent = modified.NewNode is TableDefinition { PartitionOfTableName: { } parentName } partition
+                && graph.Nodes.TryGetValue(DatabaseModel.CreateKey(partition.PartitionOfSchemaName ?? partition.SchemaName, parentName), out var parentNode)
+                && graph.IsTargetNode(parentNode.NodeId) ? parentNode.SemanticNode as TableDefinition : null,
         });
     }
 
