@@ -2932,7 +2932,8 @@ public sealed partial class LiveDatabaseModelLoader
                    fns_mfinal.nspname, f_mfinal.proname, a.aggmfinalextra, a.aggmfinalmodify::text,
                    a.aggminitval,
                    sortns.nspname, sortop.oprname,
-                   p.proparallel::text
+                   p.proparallel::text,
+                   pg_catalog.obj_description(p.oid, 'pg_proc')
             from pg_catalog.pg_aggregate a
             inner join pg_catalog.pg_proc p on p.oid = a.aggfnoid
             inner join pg_catalog.pg_namespace ns on ns.oid = p.pronamespace
@@ -3000,7 +3001,8 @@ public sealed partial class LiveDatabaseModelLoader
                 MovingFinalModify: reader.GetString(29),
                 MovingInitialValue: Text(30),
                 SortOperator: Text(32) is { } sortName ? QualifyOperator(Text(31), sortName) : null,
-                Parallel: reader.GetString(33)));
+                Parallel: reader.GetString(33),
+                Comment: Text(34)));
         }
 
         return aggregates;
@@ -3009,7 +3011,8 @@ public sealed partial class LiveDatabaseModelLoader
     /// <summary>
     /// <c>CREATE AGGREGATE</c> for a live one (G-130), the same shape <c>CreateOperation.GenerateCreateAggregate</c> writes for a project's. An option that is
     /// PostgreSQL's default is left out (<c>PARALLEL = UNSAFE</c>, <c>FINALFUNC_MODIFY</c> when it is what the kind of aggregate gets), and an ordered-set aggregate
-    /// keeps the <c>ORDER BY</c> that <c>pg_get_function_identity_arguments</c> writes; <c>aggkind</c> <c>h</c> is <c>HYPOTHETICAL</c>.
+    /// keeps the <c>ORDER BY</c> that <c>pg_get_function_identity_arguments</c> writes; <c>aggkind</c> <c>h</c> is <c>HYPOTHETICAL</c>. Its comment follows, when it has one
+    /// (G-428).
     /// </summary>
     internal static string BuildCreateAggregateStatement(LiveAggregateSnapshot aggregate)
     {
@@ -3106,7 +3109,12 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         var arguments = string.IsNullOrWhiteSpace(aggregate.Arguments) ? "*" : aggregate.Arguments;
-        return $"CREATE AGGREGATE {QualifyIdentifier(aggregate.SchemaName, aggregate.Name)} ({arguments}) ({string.Join(", ", options)});";
+        var create = $"CREATE AGGREGATE {QualifyIdentifier(aggregate.SchemaName, aggregate.Name)} ({arguments}) ({string.Join(", ", options)});";
+
+        // Its comment (G-428), named by the same argument list, so a snapshot and a scaffolded file both carry it.
+        return aggregate.Comment is null
+            ? create
+            : $"{create}\nCOMMENT ON AGGREGATE {QualifyIdentifier(aggregate.SchemaName, aggregate.Name)} ({arguments}) IS {QuoteLiteral(aggregate.Comment)};";
     }
 
     /// <summary>
@@ -3968,7 +3976,8 @@ internal sealed record LiveAggregateSnapshot(
     string MovingFinalModify,
     string? MovingInitialValue,
     string? SortOperator,
-    string Parallel);
+    string Parallel,
+    string? Comment = null);
 
 /// <summary>A table of a live publication (G-134): its column list (empty when every column is published) and its row filter as <c>pg_get_expr</c> prints it.</summary>
 internal sealed record LivePublicationTable(string SchemaName, string TableName, IReadOnlyList<string> Columns, string? Filter);

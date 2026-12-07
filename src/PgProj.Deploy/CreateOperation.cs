@@ -804,8 +804,19 @@ public sealed record class CreateOperation : SqlOperation
         }
 
         options.RemoveAll(static option => option.EndsWith('\0'));
-        return $"CREATE AGGREGATE {FormatAggregateName(aggregate)} ({FormatAggregateArguments(aggregate, withNames: true)}) (\n    {string.Join(",\n    ", options)}\n);";
+        return AppendComment(
+            $"CREATE AGGREGATE {FormatAggregateName(aggregate)} ({FormatAggregateArguments(aggregate, withNames: true)}) (\n    {string.Join(",\n    ", options)}\n);",
+            GenerateAggregateComment(aggregate, clear: false));
     }
+
+    /// <summary>
+    /// <c>COMMENT ON AGGREGATE schema.name (types) IS 'text'</c> (G-428), the aggregate named as <c>DROP AGGREGATE</c> names it (<c>*</c> for none, <c>ORDER BY</c> for an
+    /// ordered-set one). Null when it has no comment, unless <paramref name="clear"/>, which writes <c>IS NULL</c> then.
+    /// </summary>
+    internal static string? GenerateAggregateComment(AggregateDefinition aggregate, bool clear)
+        => aggregate.Comment is null && !clear
+            ? null
+            : $"COMMENT ON AGGREGATE {FormatAggregateName(aggregate)} ({FormatAggregateArguments(aggregate)}) IS {(aggregate.Comment is null ? "NULL" : QuoteLiteral(aggregate.Comment))};";
 
     /// <summary>
     /// <c>CREATE COLLATION</c> (G-148): the provider, then the locale (an ICU or builtin collation's) or <c>LC_COLLATE</c> and <c>LC_CTYPE</c> (a libc collation's), then

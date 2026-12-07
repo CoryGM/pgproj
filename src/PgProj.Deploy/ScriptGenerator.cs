@@ -1181,8 +1181,9 @@ public sealed partial class ScriptGenerator
             // Except that its firing mode is changed in place (G-257).
             ChangeNodeKind.Rule => !IsChangeOnlyTo<RuleDefinition>(modified, nameof(RuleDefinition.EnabledState)),
 
-            // An aggregate has no ALTER for its functions, types, or options, so a modified one is dropped and created again (G-130).
-            ChangeNodeKind.Aggregate => true,
+            // An aggregate has no ALTER for its functions, types, or options, so a modified one is dropped and created again (G-130); a change to only its comment is
+            // made in place with COMMENT ON AGGREGATE (G-428).
+            ChangeNodeKind.Aggregate => !IsCommentOnlyChange<AggregateDefinition>(modified, nameof(AggregateDefinition.Comment)),
 
             // A collation has no ALTER for its provider, locale, rules, or determinism, so a modified one is dropped and created again (G-148).
             ChangeNodeKind.Collation => !IsCommentOnlyChange<CollationDefinition>(modified, nameof(CollationDefinition.Comment)),

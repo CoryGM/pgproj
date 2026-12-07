@@ -111,15 +111,6 @@ public sealed class RoutineCommentDeclarationTests
     }
 
     [TestMethod]
-    public void OnFunctionNamingAnAggregateIsReportedAsNotModeled()
-    {
-        // PostgreSQL accepts it (an aggregate is a function to COMMENT ON FUNCTION); pgproj does not model an aggregate's comment.
-        var model = Build("create aggregate public.agg(integer) (sfunc = int4pl, stype = integer);\ncomment on function public.agg is 'x';");
-
-        AssertWarning(model, "names an aggregate");
-    }
-
-    [TestMethod]
     public void ASignatureWrittenWithAnotherSpellingStillMatches()
     {
         var model = Build(Overloads + "comment on function public.f(int4) is 'the integer f'; comment on function f(pg_catalog.text) is 'the text f';");

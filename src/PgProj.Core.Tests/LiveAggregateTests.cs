@@ -151,6 +151,37 @@ public sealed class LiveAggregateTests
         Assert.IsFalse(files.Any(static f => f.RelativePath.Contains("Aggregate", StringComparison.Ordinal)));
     }
 
+    [TestMethod]
+    public void AnAggregatesCommentIsWrittenAfterItAndReadBack()
+    {
+        // G-428: named by pg_get_function_identity_arguments' list, as CREATE AGGREGATE is; (*) for none, ORDER BY kept.
+        Assert.AreEqual(
+            "CREATE AGGREGATE public.mysum (integer) (SFUNC = public.step, STYPE = integer, INITCOND = '0');\nCOMMENT ON AGGREGATE public.mysum (integer) IS 'it''s a sum';",
+            LiveDatabaseModelLoader.BuildCreateAggregateStatement(Sum() with { Comment = "it's a sum" }));
+        StringAssert.EndsWith(
+            LiveDatabaseModelLoader.BuildCreateAggregateStatement(Sum() with { Name = "c", Arguments = string.Empty, InitialValue = null, Comment = "a count" }),
+            "\nCOMMENT ON AGGREGATE public.c (*) IS 'a count';");
+        StringAssert.EndsWith(
+            LiveDatabaseModelLoader.BuildCreateAggregateStatement(Sum() with { Name = "o", Arguments = "double precision ORDER BY double precision", Kind = "o", DirectArguments = 1, FinalModify = "w", InitialValue = null, Comment = "ordered" }),
+            "\nCOMMENT ON AGGREGATE public.o (double precision ORDER BY double precision) IS 'ordered';");
+
+        var live = Load(Sum() with { Comment = "it's a sum" });
+        Assert.AreEqual("it's a sum", live.Aggregates.Values.Single().Comment);
+        Assert.AreEqual(0, live.Diagnostics.Count, string.Join("; ", live.Diagnostics.Select(static d => d.Message)));
+        Assert.IsNull(Load(Sum()).Aggregates.Values.Single().Comment);
+    }
+
+    [TestMethod]
+    public void TheScaffoldWritesAnAggregatesCommentInItsFile()
+    {
+        var files = LiveDatabaseModelLoader.BuildScaffoldFiles(
+            [new LiveSchemaSnapshot("public")], [], [], [], [], [Step], [], [], [], [], [],
+            aggregates: [Sum() with { Comment = "the sum" }]);
+
+        var file = files.Single(static f => f.RelativePath == "Schema/public/Aggregate/mysum.sql");
+        StringAssert.Contains(file.Content, "COMMENT ON AGGREGATE public.mysum (integer) IS 'the sum';");
+    }
+
     private static DatabaseModel Load(LiveAggregateSnapshot aggregate)
     {
         var sql = LiveDatabaseModelLoader.GenerateSnapshotSql([new LiveSchemaSnapshot("public")], [], [], [], functions: [Step], aggregates: [aggregate]);

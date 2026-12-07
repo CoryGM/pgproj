@@ -38,6 +38,8 @@ public sealed record class AlterOperation : SqlOperation
             TextSearchConfigurationDefinition newConfiguration when Change.OldNode is TextSearchConfigurationDefinition oldConfiguration => TextSearchSqlBuilder.AlterConfiguration(oldConfiguration, newConfiguration),
             CollationDefinition newCollation => CommentSqlHelper.GenerateObjectComment("COLLATION", newCollation.SchemaName, newCollation.Name, newCollation.Comment)
                 ?? CommentSqlHelper.GenerateObjectCommentClear("COLLATION", newCollation.SchemaName, newCollation.Name),
+            // An aggregate is altered only for its comment (G-428); any other change drops and creates it.
+            AggregateDefinition newAggregate => CreateOperation.GenerateAggregateComment(newAggregate, clear: true)!,
             StatisticsDefinition newStatistics => CommentSqlHelper.GenerateObjectComment("STATISTICS", newStatistics.SchemaName, newStatistics.Name, newStatistics.Comment)
                 ?? CommentSqlHelper.GenerateObjectCommentClear("STATISTICS", newStatistics.SchemaName, newStatistics.Name),
             OwnerDefinition newOwner => OwnerSqlBuilder.Alter(newOwner),

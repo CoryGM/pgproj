@@ -8,7 +8,7 @@ These are supported:
 - **Partitioning:** `PARTITION BY` and `PARTITION OF`.
 - **Comments** on schemas, tables, columns (of a table, a view, a materialized view, or a composite type), table constraints, triggers, row-level
   security policies, views, materialized views, indexes, sequences, types (a domain's too, set with `COMMENT ON TYPE` or `COMMENT ON DOMAIN`),
-  extensions, functions, procedures, collations, extended statistics, and text search dictionaries and configurations. A comment on any other kind is
+  extensions, functions, procedures, aggregates, collations, extended statistics, and text search dictionaries and configurations. A comment on any other kind is
   reported as not modeled.
 
 [What is supported](supported-objects.md) lists every object kind.
@@ -150,13 +150,13 @@ Most comments are compared like any other property. These follow their own rules
 - **A column of a view, a materialized view, or a composite type** (`COMMENT ON COLUMN v.a`) is compared like a table column's comment, changed in
   place without rebuilding the view or the type, put back when a view is dropped and created again for a dependency, scaffolded by `init`, and shown by
   `document`.
-- **A function's or a procedure's comment** goes on the routine PostgreSQL picks, in whichever of the project's files the comment is. With argument types
+- **A function's, a procedure's, or an aggregate's comment** goes on the routine PostgreSQL picks, in whichever of the project's files the comment is. With argument types
   (`COMMENT ON FUNCTION app.f(integer)`, or `app.f()` for the one with no arguments) it is the routine with those types, and no other; without them
   (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name: `COMMENT ON FUNCTION` looks among functions and aggregates,
   `COMMENT ON PROCEDURE` among procedures, so a function and a procedure of one name each take their own. As PostgreSQL does, `build` refuses a comment
   whose name is not unique among routines of its kind, or that names only a routine of the other kind; one naming a routine the project does not declare is
-  a warning and is ignored, and one `ON FUNCTION` that names an aggregate is reported as not modeled, as `COMMENT ON AGGREGATE` is. Before pgproj 0.5.0
-  such a comment could land on another overload of the same name, and one in a file read before its routine's was lost.
+  a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). Before pgproj 0.5.0 such a
+  comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).
 

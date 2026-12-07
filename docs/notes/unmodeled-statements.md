@@ -27,7 +27,7 @@ Each warning names the statement as the first column says.
 | `ALTER ... RENAME`, `ALTER ... SET SCHEMA`, `ALTER ... DEPENDS ON EXTENSION` | A rename is written as the new name; a column rename is declared with `-- @renamed-from` ([renaming columns](../renaming-columns.md)). |
 | `ALTER ... OWNER TO` | For a kind whose owner is not modeled (a language, an index, which follows its table), or an owner that is not a named role (`CURRENT_USER`); see [owners](owners.md). |
 | `CREATE SCHEMA ... AUTHORIZATION` | Only when the owner is not a named role (`CURRENT_USER`); the schema is still created, without that owner. |
-| `COMMENT ON` an event trigger, a rule, an operator, an aggregate, a cast, a publication, a domain's constraint (`CONSTRAINT ... ON DOMAIN`), or another kind not listed under [comments](storage-partitioning-and-comments.md) | Those comments are not modeled. |
+| `COMMENT ON` an event trigger, a rule, an operator, a cast, a publication, a domain's constraint (`CONSTRAINT ... ON DOMAIN`), or another kind not listed under [comments](storage-partitioning-and-comments.md) | Those comments are not modeled. |
 | `CREATE TEMPORARY TABLE`, `VIEW`, and `SEQUENCE` | A temporary object lasts only for the session that creates it. |
 | `SET search_path`, `RESET search_path` | Unqualified names follow the project's `searchPath`, not the file. |
 | `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `TRUNCATE`, `COPY`, `SELECT`, `SELECT INTO`, `CREATE TABLE AS`, `DROP`, `DO`, `CALL`, `REFRESH MATERIALIZED VIEW` | They change data or run code, which `publish` never does from a schema file; the warning says to put them in the `predeploy` or `postdeploy` script. |

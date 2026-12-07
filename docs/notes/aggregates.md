@@ -28,6 +28,23 @@ An aggregate cannot be altered, so any change is a drop and a create.
 - A function under it that has to be dropped and created again rebuilds it too.
 - Removing one is a destructive change, so `publish --execute` refuses it without `--allow-destructive`.
 
+## Comments
+
+A comment on an aggregate is compared as a function's is, and changed in place with `COMMENT ON AGGREGATE`, without dropping the aggregate. When the
+aggregate is dropped and created again, its comment is written again. `init` writes it after the `CREATE AGGREGATE`, and a comment the project does not
+state is cleared, as a function's is. Either statement sets it, in any of the project's files, as PostgreSQL reads them:
+
+```sql
+COMMENT ON AGGREGATE app.total(integer) IS 'Sums the amounts.';
+COMMENT ON AGGREGATE app.counted(*) IS 'Counts the rows.';                  -- (*) is the aggregate with no arguments
+COMMENT ON AGGREGATE app.pick(float8 ORDER BY float8) IS 'An ordered set.'; -- or app.pick(float8, float8)
+COMMENT ON FUNCTION app.total(integer) IS 'Sums the amounts.';              -- an aggregate is a function to COMMENT ON FUNCTION
+```
+
+`COMMENT ON FUNCTION app.total`, without an argument list, takes the schema's one function or aggregate of that name, as for a function (see
+[comments](storage-partitioning-and-comments.md#comments)). As in PostgreSQL, `build` refuses `COMMENT ON AGGREGATE` naming a function, or
+`COMMENT ON PROCEDURE` naming an aggregate. A comment naming an aggregate the project does not declare is a warning and is ignored.
+
 ## Privileges
 
 A grant or revoke on an aggregate names it as a function (`GRANT EXECUTE ON FUNCTION app.ag(int) TO reader`, `REVOKE ALL ON FUNCTION app.ag(int) FROM
@@ -50,9 +67,10 @@ AGGREGATE`. `PUBLIC`'s default is handled as a routine's is (see [routine privil
 
 - The aggregates PostgreSQL ships and one an extension owns are left alone. When `schemas` is set, only the aggregates in one of those schemas are
   managed.
-- `DROP AGGREGATE`, `ALTER AGGREGATE`, and `COMMENT ON AGGREGATE` are warned about and ignored, and an aggregate's comment is not read. Its privileges are
-  read (see Privileges above, and [routine privileges](routine-privileges.md#aggregates)); `REVOKE ... ON ALL FUNCTIONS IN SCHEMA` is not modeled, as for
-  functions. Its owner is read too: see [Owners](owners.md).
+- `DROP AGGREGATE` and `ALTER AGGREGATE` are warned about and ignored, as `DROP FUNCTION` and `ALTER FUNCTION` are: a project states the aggregate as it
+  should be. The exception is `ALTER AGGREGATE ... OWNER TO`, which sets its owner (see [Owners](owners.md)). Its privileges are read (see Privileges
+  above, and [routine privileges](routine-privileges.md#aggregates)); `REVOKE ... ON ALL FUNCTIONS IN SCHEMA` is not modeled, as for functions.
+- `document` does not list aggregates, so an aggregate's comment is not shown there.
 - A hypothetical-set aggregate needs a function written in C, which pgproj does not deploy, so this kind is not tested against a server.
 
 ---

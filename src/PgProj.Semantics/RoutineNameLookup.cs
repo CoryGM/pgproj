@@ -35,9 +35,17 @@ internal static class RoutineNameLookup
         };
     }
 
-    /// <summary>Whether a statement naming a <paramref name="statementKind"/> may name a routine of <paramref name="kind"/>: an aggregate is a function to it.</summary>
+    /// <summary>
+    /// Whether a statement naming a <paramref name="statementKind"/> may name a routine of <paramref name="kind"/>: an aggregate is a function to it, and only an
+    /// aggregate is one to <c>AGGREGATE</c> (G-428).
+    /// </summary>
     public static bool Accepts(string statementKind, string kind)
-        => statementKind == "procedure" ? kind == "procedure" : kind is "function" or "aggregate";
+        => statementKind switch
+        {
+            "procedure" => kind == "procedure",
+            "aggregate" => kind == "aggregate",
+            _ => kind is "function" or "aggregate",
+        };
 
     /// <summary>The project's routines of every kind named as given, in key order, so a result never depends on the order the files were read in.</summary>
     public static IEnumerable<Match> Named(DatabaseModel model, string? schemaName, string name)

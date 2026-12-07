@@ -164,6 +164,33 @@ public sealed class ObjectCommentParsingTests
     }
 
     [TestMethod]
+    [DataRow("COMMENT ON AGGREGATE app.ag(integer) IS 'x';", "int4")]
+    [DataRow("COMMENT ON AGGREGATE app.ag(VARIADIC integer) IS 'x';", "int4")]
+    [DataRow("COMMENT ON AGGREGATE app.ag(float8 ORDER BY float8) IS 'x';", "float8, float8")]
+    [DataRow("COMMENT ON AGGREGATE app.ag(*) IS 'x';", null)]
+    public void ACommentOnAnAggregateIsReadWithItsFlattenedArgumentTypes(string sql, string? signature)
+    {
+        // G-428: PostgreSQL looks an aggregate up by its argument types flattened, ORDER BY and VARIADIC dropped; (*) is none.
+        var tree = new PgQueryParser().Parse(sql);
+        var comment = tree.Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(0, tree.Diagnostics.Count, "no longer reported as not modeled");
+        Assert.AreEqual("Aggregate", comment.ObjectKind);
+        Assert.AreEqual("app", comment.SchemaName);
+        Assert.AreEqual("ag", comment.TableName);
+        Assert.AreEqual("x", comment.CommentText);
+        Assert.IsFalse(comment.ArgumentsUnspecified);
+        if (signature is null)
+        {
+            Assert.IsTrue(string.IsNullOrEmpty(comment.ArgumentTypeSignature), comment.ArgumentTypeSignature);
+        }
+        else
+        {
+            Assert.AreEqual(signature, comment.ArgumentTypeSignature?.Replace("pg_catalog.", string.Empty, StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
     public void CommentOnDomainIsReadAsACommentOnTheType()
     {
         var tree = new PgQueryParser().Parse("COMMENT ON DOMAIN app.amount IS 'An amount.';");

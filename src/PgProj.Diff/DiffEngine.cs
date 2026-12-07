@@ -1963,7 +1963,7 @@ public sealed class DiffEngine
     }
 
     /// <summary>
-    /// What differs between two aggregates of one name and argument types (G-130): whether it is an ordered-set aggregate, and each option in comparison form
+    /// What differs between two aggregates of one name and argument types (G-130): whether it is an ordered-set aggregate, the comment (G-428), and each option in comparison form
     /// (<see cref="AggregateDefinition.NormalizedOptions"/>: PostgreSQL's defaults left out, so an option one side states and the other leaves at its default is not a
     /// change). A function, or the sort operator, is compared without a leading <c>public.</c> or <c>pg_catalog.</c>, which a live read does not write.
     /// </summary>
@@ -1980,6 +1980,8 @@ public sealed class DiffEngine
             AddValueDifference(details, "Option:" + option, isName ? WithoutSearchPathSchema(oldValue) : oldValue, isName ? WithoutSearchPathSchema(newValue) : newValue, StringComparison.Ordinal);
         }
 
+        // Compared as a function's is (G-428): a comment the project does not state is cleared.
+        AddValueDifference(details, nameof(AggregateDefinition.Comment), oldAggregate.Comment, newAggregate.Comment, StringComparison.Ordinal);
         return details;
     }
 

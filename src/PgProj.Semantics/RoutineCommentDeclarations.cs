@@ -3,16 +3,17 @@ using PgProj.Parser;
 namespace PgProj.Semantics;
 
 /// <summary>
-/// <c>COMMENT ON FUNCTION</c> and <c>COMMENT ON PROCEDURE</c> (G-427), applied after every file is declared, so the comment may sit in a different file from the
-/// routine, before it or after. The routine is the one PostgreSQL picks:
+/// <c>COMMENT ON FUNCTION</c>, <c>COMMENT ON PROCEDURE</c> (G-427) and <c>COMMENT ON AGGREGATE</c> (G-428), applied after every file is declared, so the comment may
+/// sit in a different file from the routine, before it or after. The routine is the one PostgreSQL picks:
 /// <list type="bullet">
 /// <item>Without an argument list (<c>COMMENT ON FUNCTION app.f</c>): the schema's one routine of that kind and name (<see cref="RoutineNameLookup"/>). Two of
 /// that kind, or only one of the other kind, is an error, as PostgreSQL refuses it.</item>
 /// <item>With one (<c>app.f(integer)</c>, or <c>app.f()</c> for the routine with no arguments): the routine of that kind with those argument types, and no other.
-/// A procedure named <c>ON FUNCTION</c> with its argument types (or a function <c>ON PROCEDURE</c>) is an error, PostgreSQL's "is not a function".</item>
+/// A procedure named <c>ON FUNCTION</c> with its argument types (or a function <c>ON PROCEDURE</c> or <c>ON AGGREGATE</c>) is an error, PostgreSQL's "is not a
+/// function". <c>COMMENT ON AGGREGATE</c> always has one (<c>(*)</c> is none), its types flattened as PostgreSQL looks them up.</item>
 /// </list>
-/// A routine the project does not declare is a warning and the comment is ignored (it may be an extension's, which the project does not model). A comment
-/// <c>ON FUNCTION</c> that names an aggregate is reported as not modeled, as <c>COMMENT ON AGGREGATE</c> is.
+/// <c>ON FUNCTION</c> finds an aggregate too, as in PostgreSQL. A routine the project does not declare is a warning and the comment is ignored (it may be an
+/// extension's, which the project does not model).
 /// </summary>
 internal static class RoutineCommentDeclarations
 {
@@ -23,6 +24,7 @@ internal static class RoutineCommentDeclarations
 
         if (model.Functions is not IDictionary<string, FunctionDefinition> functions
             || model.Procedures is not IDictionary<string, ProcedureDefinition> procedures
+            || model.Aggregates is not IDictionary<string, AggregateDefinition> aggregates
             || model.Diagnostics is not List<SemanticDiagnostic> diagnostics)
         {
             throw new InvalidOperationException($"{nameof(DatabaseModel)} must be backed by mutable collections during declaration.");
@@ -30,10 +32,10 @@ internal static class RoutineCommentDeclarations
 
         foreach (var tree in trees)
         {
-            foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind is "Function" or "Procedure"))
+            foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind is "Function" or "Procedure" or "Aggregate"))
             {
                 var location = SemanticLocation.Of(tree.FilePath, node.Range) ?? new SemanticLocation(tree.FilePath, null);
-                var kind = node.ObjectKind == "Function" ? "function" : "procedure";
+                var kind = node.ObjectKind.ToLowerInvariant();
                 var name = node.TableName ?? string.Empty;
                 var written = string.IsNullOrWhiteSpace(node.SchemaName) ? name : $"{node.SchemaName}.{name}";
                 var statement = $"COMMENT ON {kind.ToUpperInvariant()} {written}";
@@ -62,7 +64,7 @@ internal static class RoutineCommentDeclarations
                     {
                         var shown = $"{written}({node.ArgumentTypeSignature})";
                         diagnostics.Add(withSignature.Length > 0
-                            ? SemanticDiagnostics.Error($"COMMENT ON {kind.ToUpperInvariant()} {shown}: {shown} is not a {kind}, so PostgreSQL refuses it. Write COMMENT ON {withSignature[0].Kind.ToUpperInvariant()}.", location, nameof(RoutineCommentDeclarations))
+                            ? SemanticDiagnostics.Error($"COMMENT ON {kind.ToUpperInvariant()} {shown}: {shown} is not {(kind == "aggregate" ? "an" : "a")} {kind}, so PostgreSQL refuses it. Write COMMENT ON {withSignature[0].Kind.ToUpperInvariant()}.", location, nameof(RoutineCommentDeclarations))
                             : NotDeclared($"COMMENT ON {kind.ToUpperInvariant()} {shown}", location));
                         continue;
                     }
@@ -76,11 +78,8 @@ internal static class RoutineCommentDeclarations
                     case ProcedureDefinition procedure:
                         procedures[procedure.Key] = procedures[procedure.Key] with { Comment = node.CommentText };
                         break;
-                    default:
-                        diagnostics.Add(SemanticDiagnostics.Warning(
-                            $"{statement} names an aggregate, and a comment on an aggregate (COMMENT ON AGGREGATE) is not modeled; the statement is ignored.",
-                            location,
-                            nameof(RoutineCommentDeclarations)));
+                    case AggregateDefinition aggregate:
+                        aggregates[aggregate.Key] = aggregates[aggregate.Key] with { Comment = node.CommentText };
                         break;
                 }
             }

@@ -77,6 +77,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   routine of the other kind has; a routine the project does not declare is a warning. See
   [comments](docs/notes/storage-partitioning-and-comments.md#comments).
 
+- **A comment on an aggregate is deployed and compared:** `COMMENT ON AGGREGATE`, and `COMMENT ON FUNCTION` naming an aggregate, were warned about and
+  ignored, and an aggregate's comment was never read from the database, so `init` lost it and a `publish` that dropped and created the aggregate again
+  removed it. Now the comment is compared as a function's is and changed in place with `COMMENT ON AGGREGATE`, without dropping the aggregate. It comes
+  back when the aggregate is created again, and `init` writes it. The aggregate is found as PostgreSQL finds it: `(*)` is the one with no arguments, and an
+  ordered-set aggregate's types may be written with `ORDER BY` or flattened. A comment the project does not state is cleared, as a function's is. See
+  [aggregates](docs/notes/aggregates.md#comments).
+
 ## [0.4.0] - 2026-12-05
 
 ### Installing
