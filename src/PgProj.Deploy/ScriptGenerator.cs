@@ -30,6 +30,7 @@ public sealed partial class ScriptGenerator
                 && !(change.NewNode is TypeDefinition newType && SqlOperation.IsExtension(newType)
                     && (change.OldNode is not TypeDefinition oldType || AlterOperation.ExtensionAlterStatements(oldType, newType).Count == 0)))
             .ToArray();
+        modifiedChanges = WithParentRenames(modifiedChanges, graph);
         var removedChanges = changes.Removed.Where(static change => !IsColumnChange(change.Node)).ToArray();
         // The columns whose collation changed, from the column changes, for the table's alter to write (G-356).
         var recollatedColumns = ColumnCollationChanges.ByTable(changes.Modified);
@@ -407,11 +408,18 @@ public sealed partial class ScriptGenerator
             }
         }
 
-        for (var i = 0; i < operations.Count && madeWay.Count > 0; i++)
+        var columnDrops = FindColumnDropsByTable(modifiedChanges, removedByNodeId, graph);
+        var columnAdds = FindColumnAddsInChildren(modifiedChanges, graph);
+        for (var i = 0; i < operations.Count && (madeWay.Count > 0 || columnDrops.Count > 0 || columnAdds.Count > 0); i++)
         {
-            if (operations[i] is AlterOperation { Change.NewNode: TableDefinition } alter && madeWay.TryGetValue(alter.NodeId, out var columns))
+            if (operations[i] is AlterOperation { Change.NewNode: TableDefinition } alter)
             {
-                operations[i] = alter with { GeneratedColumnsMadeWay = columns };
+                operations[i] = alter with
+                {
+                    GeneratedColumnsMadeWay = madeWay.GetValueOrDefault(alter.NodeId) ?? alter.GeneratedColumnsMadeWay,
+                    ColumnDrops = columnDrops.GetValueOrDefault(alter.NodeId) ?? alter.ColumnDrops,
+                    ColumnAddsInChildren = columnAdds.GetValueOrDefault(alter.NodeId) ?? alter.ColumnAddsInChildren,
+                };
             }
         }
 
@@ -965,9 +973,7 @@ public sealed partial class ScriptGenerator
             TextCastColumns = modified.NewNode is TableDefinition newTable && modified.OldNode is TableDefinition oldTable ? textCasts.Of(oldTable, newTable) : ColumnTextCasts.Empty,
             SwappedColumns = modified.NewNode is TableDefinition swappedTable ? ColumnCollationChanges.Of(swappedColumns, swappedTable) : ColumnCollationChanges.Empty,
             CompositeMoveColumns = compositeMoves,
-            PartitionParent = modified.NewNode is TableDefinition { PartitionOfTableName: { } parentName } partition
-                && graph.Nodes.TryGetValue(DatabaseModel.CreateKey(partition.PartitionOfSchemaName ?? partition.SchemaName, parentName), out var parentNode)
-                && graph.IsTargetNode(parentNode.NodeId) ? parentNode.SemanticNode as TableDefinition : null,
+            Parents = modified is { OldNode: TableDefinition liveTable, NewNode: TableDefinition projectTable } ? KeptParents(liveTable, projectTable, graph) : [],
         });
     }
 

@@ -35,7 +35,10 @@ public sealed partial class ScriptGenerator
 
             var changed = newParent.Columns
                 .Select(column => (New: column, Old: LiveColumn(oldParent, column)))
-                .Where(static pair => pair.Old is not null && (WritesDefault(pair.Old, pair.New) || SetsChildDefaultsAside(pair.Old, pair.New)))
+                // One that a table above both added, which this table gives its own default (G-441): the tables below it have none of theirs yet.
+                .Where(pair => pair.Old is null
+                    ? ColumnOf(KeptParents(oldParent, newParent, graph), pair.New.Name) is { } above && HasPlainDefault(pair.New) && !SameDefault(above, pair.New)
+                    : WritesDefault(pair.Old, pair.New) || SetsChildDefaultsAside(pair.Old, pair.New))
                 .ToArray();
             if (changed.Length == 0)
             {
@@ -52,7 +55,7 @@ public sealed partial class ScriptGenerator
                 foreach (var (parentColumn, oldParentColumn) in changed)
                 {
                     var newColumn = newChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, parentColumn.Name));
-                    var oldColumn = oldChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, oldParentColumn!.Name));
+                    var oldColumn = oldParentColumn is null ? newColumn : oldChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, oldParentColumn.Name));
                     if (newColumn is null || oldColumn is null || !HasPlainDefault(newColumn) || !HasPlainDefault(oldColumn)
                         || SameDefault(parentColumn, newColumn) || !SameDefault(oldColumn, newColumn) || !restored.Add((newChild.Key, newColumn.Name)))
                     {
@@ -65,7 +68,7 @@ public sealed partial class ScriptGenerator
                         NodeId = newChild.Key,
                         NodeKind = ChangeNodeKind.Table,
                         Statement = $"ALTER TABLE ONLY {EnumSwapSql.Qualify(newChild.SchemaName, newChild.Name)} ALTER COLUMN {EnumSwapSql.Quote(newColumn.Name)} {action}",
-                        Reason = $"{DatabaseModel.ShownKey(newChild.Key)} keeps its own default for {newColumn.Name}: {(WritesDefault(oldParentColumn!, parentColumn) ? $"PostgreSQL gave it the new one of {DatabaseModel.ShownKey(newParent.Key)} above" : "it was set aside above")}.",
+                        Reason = $"{DatabaseModel.ShownKey(newChild.Key)} keeps its own default for {newColumn.Name}: {(oldParentColumn is null || WritesDefault(oldParentColumn, parentColumn) ? $"PostgreSQL gave it the new one of {DatabaseModel.ShownKey(newParent.Key)} above" : "it was set aside above")}.",
                     });
                 }
             }

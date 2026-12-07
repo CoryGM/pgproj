@@ -8,6 +8,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A column of an `INHERITS` parent can be renamed, added, and changed whatever the child states for it:** `publish` repeated on the child what PostgreSQL had
+  carried down from the parent, and failed: for any rename; for a column added with the child's own default; and, when the child lists the column too, for one
+  added, retyped, or given another generation expression. The change is now made once, and the child gets what it states otherwise. See
+  [table inheritance](docs/notes/inheritance.md).
+
 - **A `CHECK`, index or statistics expression follows a column's change of type:** PostgreSQL keeps such an expression with casts to the old type (after
   `numeric` to `bigint`, `(total)::numeric >= (0)::numeric`), so `diff` reported it after the publish, and refuses the change when the expression does not fit the
   new type. `publish` now drops each `CHECK`, and each index, exclusion constraint and statistics object with an expression or predicate on the column, first,

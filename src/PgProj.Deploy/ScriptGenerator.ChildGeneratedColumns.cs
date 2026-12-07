@@ -38,6 +38,8 @@ public sealed partial class ScriptGenerator
             var leaving = ColumnsNoLongerInTheWay(oldTable, newTable);
             var columns = oldTable.Columns
                 .Where(column => column.IsGenerated && column.InheritedFromTable is null && leaving.Contains(column.Name)
+                    // One the parent has too is dropped with the parent's (G-441).
+                    && !oldTable.InheritsFrom.Any(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column.Name) is not null)
                     && !newTable.Columns.Any(renamed => renamed.RenamedFrom is { } before && SqlIdentifiers.NameComparer.Equals(before, column.Name)))
                 .ToArray();
             if (columns.Length == 0)
