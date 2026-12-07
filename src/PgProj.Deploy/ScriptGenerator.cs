@@ -331,6 +331,9 @@ public sealed partial class ScriptGenerator
 
         // A child's own default makes way for its parent's change of type (G-435).
         operations.AddRange(SetChildDefaultsAside(modifiedChanges, graph));
+        // So does a child's generated column that its own alter drops, adds again, or makes ordinary (G-434).
+        var madeWay = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        operations.AddRange(MakeWayInChildren(modifiedChanges, graph, recollatedColumns, madeWay));
 
         // Phase 2: creates and alters, dependency-first (forward topological order). This
         // covers added objects, the create-half of modified drop-and-recreate objects, and
@@ -395,6 +398,14 @@ public sealed partial class ScriptGenerator
                 {
                     AddModifiedOperations(operations, modified, replaceInPlace, recollatedColumns, textCasts, swappedColumns, graph);
                 }
+            }
+        }
+
+        for (var i = 0; i < operations.Count && madeWay.Count > 0; i++)
+        {
+            if (operations[i] is AlterOperation { Change.NewNode: TableDefinition } alter && madeWay.TryGetValue(alter.NodeId, out var columns))
+            {
+                operations[i] = alter with { GeneratedColumnsMadeWay = columns };
             }
         }
 

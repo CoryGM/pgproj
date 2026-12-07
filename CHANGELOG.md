@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A parent table's column can be dropped or retyped when a child's generated column that uses it changes too:** with an `INHERITS` child whose generated
+  column the same publish drops, gives another expression, or makes ordinary, `publish` changed the parent's column first, which PostgreSQL refuses while the
+  generated column uses it. The generated column now goes first. See [generated columns](docs/notes/generated-columns.md).
+
 - **A parent table's column can change type when a child has its own default for it:** with an `INHERITS` child that states its own default, `publish` changed
   the type on the parent, which PostgreSQL carries to the child, and then on the child too, which it refuses (`cannot alter inherited column`). A default of a
   child or partition that has no cast to the new type (`text` to an enum) also made the change fail when the parent has no default; it is now set aside and

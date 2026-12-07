@@ -10,7 +10,8 @@ it back in the next. A generated column whose expression changes in the same pub
 too: it stops being generated first, and keeps its values.
 
 The same goes for a column the publish drops: the generated column that uses it is dropped, dropped and added again, or made ordinary first. One the project
-leaves as it is cannot work without the column, so `publish` refuses.
+leaves as it is cannot work without the column, so `publish` refuses. Both also hold for a column of a parent table that an
+`INHERITS` child's generated column uses, except when the publish renames the generated column too: PostgreSQL then refuses it.
 
 PostgreSQL drops a column's indexes, constraints, and extended statistics with the column. So when a generated column is dropped and added again (a virtual one that becomes ordinary too), `publish`
 drops each one that uses it first and creates it again after, with the foreign keys that reference it, and gives the privileges on the column again. The

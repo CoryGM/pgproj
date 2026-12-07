@@ -25,11 +25,17 @@ public sealed record class AlterOperation : SqlOperation
     /// <summary>The project's table that this one is a partition of, when it has it: a partition's columns are added, dropped, and renamed through it (G-436).</summary>
     public TableDefinition? PartitionParent { get; init; }
 
+    /// <summary>
+    /// The generated columns, by live name, that a statement before this alter has already dropped or made ordinary, so that a table this one inherits from could
+    /// change a column they use (G-434).
+    /// </summary>
+    public IReadOnlySet<string> GeneratedColumnsMadeWay { get; init; } = ColumnCollationChanges.Empty;
+
     public override string GenerateSql()
         => Change.NewNode switch
         {
             SequenceDefinition sequence => GenerateAlterSequence(sequence, Change.Details),
-            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns, PartitionParent),
+            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns, PartitionParent, GeneratedColumnsMadeWay),
             TypeDefinition newType when Change.OldNode is TypeDefinition oldType => GenerateAlterType(oldType, newType),
             IndexDefinition newIndex when Change.OldNode is IndexDefinition oldIndex => GenerateAlterIndex(oldIndex, newIndex, Change.Details),
             ViewDefinition newView => GenerateAlterView(Change.OldNode as ViewDefinition, newView),
@@ -657,6 +663,47 @@ public sealed record class AlterOperation : SqlOperation
             && (!one.IsGenerated || (one.IsVirtual == other.IsVirtual && string.Equals(first, second, StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// The statements after which a generated column is not in the way of a change to the columns it uses: dropped, when it goes or is added again with another
+    /// expression; made ordinary, keeping its values; or none, when it stays as it is. <paramref name="after"/> is null when the column goes.
+    /// </summary>
+    internal static IReadOnlyList<string> MakeGeneratedColumnWay(TableDefinition table, ColumnDefinition before, ColumnDefinition? after)
+    {
+        var qualifiedName = FormatQualifiedName(table.SchemaName, table.Name);
+        var quotedColumn = QuoteIdentifier(before.Name);
+        var drop = $"ALTER TABLE {qualifiedName} DROP COLUMN {quotedColumn};";
+        if (after is null)
+        {
+            return [drop];
+        }
+
+        if (after.IsGenerated)
+        {
+            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, after);
+            return !string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != after.IsVirtual ? [drop] : [];
+        }
+
+        var statements = new List<string>();
+        if (before.IsVirtual)
+        {
+            // PostgreSQL 18 has no DROP EXPRESSION for a virtual column, which stores nothing: it is made again as a stored one first, so its values are kept (G-433).
+            statements.Add(drop);
+            statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(before with { IsVirtual = false })};");
+            if (before.Comment is not null && string.Equals(before.Comment, after.Comment, StringComparison.Ordinal))
+            {
+                statements.Add(CommentSqlHelper.GenerateColumnComment(table.SchemaName, table.Name, before.Name, before.Comment));
+            }
+
+            if (!before.AllowsNull && before.NotNullComment is not null && before.NotNullName is not null)
+            {
+                statements.Add(CommentSqlHelper.GenerateNotNullConstraintComment(table.SchemaName, table.Name, before.NotNullName, before.NotNullComment));
+            }
+        }
+
+        statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP EXPRESSION;");
+        return statements;
+    }
+
     private static string GenerateAlterTable(
         TableDefinition oldTable,
         TableDefinition newTable,
@@ -665,7 +712,8 @@ public sealed record class AlterOperation : SqlOperation
         IReadOnlyDictionary<string, string> textCastColumns,
         IReadOnlySet<string> swappedColumns,
         IReadOnlyDictionary<string, CompositeColumnMove> compositeMoveColumns,
-        TableDefinition? partitionParent)
+        TableDefinition? partitionParent,
+        IReadOnlySet<string>? generatedColumnsMadeWay = null)
     {
         var qualifiedName = FormatQualifiedName(newTable.SchemaName, newTable.Name);
 
@@ -789,33 +837,10 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
-            if (!newColumn.IsGenerated)
+            // A renamed column has its new name by now.
+            if (generatedColumnsMadeWay?.Contains(before.Name) != true)
             {
-                if (before.IsVirtual)
-                {
-                    // PostgreSQL 18 has no DROP EXPRESSION for a virtual column, which stores nothing: it is made again as a stored one first, so its values are kept (G-433).
-                    statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(newColumn.Name)};");
-                    statements.Add($"ALTER TABLE {qualifiedName} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(before with { Name = newColumn.Name, IsVirtual = false })};");
-                    if (before.Comment is not null && string.Equals(before.Comment, newColumn.Comment, StringComparison.Ordinal))
-                    {
-                        statements.Add(CommentSqlHelper.GenerateColumnComment(newTable.SchemaName, newTable.Name, newColumn.Name, newColumn.Comment));
-                    }
-
-                    if (!before.AllowsNull && before.NotNullComment is not null && before.NotNullName is not null)
-                    {
-                        statements.Add(CommentSqlHelper.GenerateNotNullConstraintComment(newTable.SchemaName, newTable.Name, before.NotNullName, before.NotNullComment));
-                    }
-                }
-
-                statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP EXPRESSION;");
-                continue;
-            }
-
-            var (beforeGenerated, afterGenerated) = ColumnDefinition.GetComparableGeneratedExpressions(before, newColumn);
-            if (!string.Equals(beforeGenerated, afterGenerated, StringComparison.Ordinal) || before.IsVirtual != newColumn.IsVirtual)
-            {
-                // A renamed column has its new name by now.
-                statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(renamed ? newColumn.Name : before.Name)};");
+                statements.AddRange(MakeGeneratedColumnWay(newTable, before with { Name = newColumn.Name }, newColumn));
             }
         }
 
@@ -830,7 +855,8 @@ public sealed record class AlterOperation : SqlOperation
 
             // A column a type's rebuild has already dropped, before the old type, is not dropped again (G-393).
             var droppedWithParent = parentColumns is not null && !parentColumns.ContainsKey(oldColumn.Name);
-            if (!typed && !droppedWithParent && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn) && !swappedColumns.Contains(oldColumn.Name))
+            if (!typed && !droppedWithParent && !newColumns.ContainsKey(oldColumn.Name) && !ThroughKeptParent(oldColumn) && !swappedColumns.Contains(oldColumn.Name)
+                && generatedColumnsMadeWay?.Contains(oldColumn.Name) != true)
             {
                 statements.Add($"ALTER TABLE {qualifiedName} DROP COLUMN {QuoteIdentifier(oldColumn.Name)};");
             }
