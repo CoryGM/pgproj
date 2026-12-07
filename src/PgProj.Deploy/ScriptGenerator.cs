@@ -410,7 +410,8 @@ public sealed partial class ScriptGenerator
 
         var columnDrops = FindColumnDropsByTable(modifiedChanges, removedByNodeId, graph);
         var columnAdds = FindColumnAddsInChildren(modifiedChanges, graph);
-        for (var i = 0; i < operations.Count && (madeWay.Count > 0 || columnDrops.Count > 0 || columnAdds.Count > 0); i++)
+        var notNullNames = FindNotNullNamesBelow(modifiedChanges, graph);
+        for (var i = 0; i < operations.Count && (madeWay.Count > 0 || columnDrops.Count > 0 || columnAdds.Count > 0 || notNullNames.Count > 0); i++)
         {
             if (operations[i] is AlterOperation { Change.NewNode: TableDefinition } alter)
             {
@@ -418,6 +419,7 @@ public sealed partial class ScriptGenerator
                 {
                     GeneratedColumnsMadeWay = madeWay.GetValueOrDefault(alter.NodeId) ?? alter.GeneratedColumnsMadeWay,
                     ColumnDrops = columnDrops.GetValueOrDefault(alter.NodeId) ?? alter.ColumnDrops,
+                    NotNullNamesBelow = notNullNames.GetValueOrDefault(alter.NodeId) ?? alter.NotNullNamesBelow,
                     ColumnAddsInChildren = columnAdds.GetValueOrDefault(alter.NodeId) ?? alter.ColumnAddsInChildren,
                 };
             }

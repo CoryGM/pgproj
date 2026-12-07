@@ -109,6 +109,89 @@ public sealed partial class ScriptGenerator
     }
 
     /// <summary>
+    /// For each column that an alter makes NOT NULL, or adds as NOT NULL, the partitions and children already in the database that name the constraint otherwise
+    /// (G-438), the furthest down first. A column added to a child that lists it has its constraint from that (<see cref="FindColumnAddsInChildren"/>). An identity
+    /// column is NOT NULL from the start, and a <c>NOT VALID</c> or <c>NO INHERIT</c> one has a statement of its own.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<(string Table, string Name)>>> FindNotNullNamesBelow(IReadOnlyList<ModifiedChange> modifiedChanges, DependencyGraph graph)
+    {
+        var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<(string Table, string Name)>>>(SqlIdentifiers.NameComparer);
+        var children = LiveChildren(graph);
+        foreach (var change in modifiedChanges)
+        {
+            if (change is not { OldNode: TableDefinition oldTable, NewNode: TableDefinition newTable } || !children.ContainsKey(oldTable.Key))
+            {
+                continue;
+            }
+
+            var parents = KeptParents(oldTable, newTable, graph);
+            var madeAgain = ColumnsMadeAgain(oldTable, newTable).Values.ToHashSet(SqlIdentifiers.NameComparer);
+            var names = new Dictionary<string, IReadOnlyList<(string Table, string Name)>>(SqlIdentifiers.NameComparer);
+            foreach (var column in newTable.Columns)
+            {
+                var live = LiveColumn(oldTable, column);
+                if (column.AllowsNull || column.NotNullIsNotValid || column.NotNullNoInherit || !string.IsNullOrWhiteSpace(column.IdentityGeneration)
+                    || ColumnOf(parents, column.Name) is { AllowsNull: false })
+                {
+                    continue;
+                }
+
+                var below = new List<(string Table, string Name)>();
+                if (live is { AllowsNull: false } && !madeAgain.Contains(column.Name))
+                {
+                    // Already NOT NULL: PostgreSQL renames the constraint only when every table below has it under the same name.
+                    if (live.NotNullName is { } liveName && column.NotNullName is { } newName && !string.Equals(liveName, newName, StringComparison.Ordinal))
+                    {
+                        below.AddRange(Descendants(oldTable.Key, children)
+                            .Select(table => (Table: table, Column: ColumnOf(table, live.Name)))
+                            .Where(pair => pair.Column is { AllowsNull: false, NotNullName: { } own } && !string.Equals(own, liveName, StringComparison.Ordinal))
+                            .Select(static pair => (EnumSwapSql.Qualify(pair.Table.SchemaName, pair.Table.Name), pair.Column!.NotNullName!)));
+                        if (below.Count > 0)
+                        {
+                            names[column.Name] = below;
+                        }
+                    }
+
+                    continue;
+                }
+
+                AddNames(oldTable.Key, column.Name, column.NotNullName ?? $"{newTable.Name}_{column.Name}_not_null", live is null || madeAgain.Contains(column.Name), below);
+                if (below.Count > 0)
+                {
+                    names[column.Name] = below;
+                }
+            }
+
+            if (names.Count > 0)
+            {
+                result[change.NodeId] = names;
+            }
+        }
+
+        return result;
+
+        void AddNames(string table, string name, string parentName, bool added, List<(string Table, string Name)> names)
+        {
+            foreach (var child in (children.GetValueOrDefault(table) ?? []).OrderBy(static child => child.Key, StringComparer.Ordinal))
+            {
+                if (!graph.IsTargetNode(child.Key) || !graph.Nodes.TryGetValue(child.Key, out var node) || node.SemanticNode is not TableDefinition target
+                    || !LiveParents(target).Contains(table, SqlIdentifiers.NameComparer) || ColumnOf(target, name) is not { } column)
+                {
+                    continue;
+                }
+
+                var ownName = column.NotNullName is { Length: > 0 } stated ? stated : parentName;
+                AddNames(child.Key, name, ownName, added, names);
+                var addedByItself = added && target.PartitionOfTableName is null && column.InheritedFromTable is null;
+                if (!string.Equals(ownName, parentName, StringComparison.Ordinal) && !column.NotNullNoInherit && !addedByItself && (added || LiveColumn(child, column) is not { AllowsNull: false }))
+                {
+                    names.Add((EnumSwapSql.Qualify(target.SchemaName, target.Name), ownName));
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The statements that drop a column of an <c>INHERITS</c> parent where a plain <c>DROP COLUMN</c> would do the wrong thing to a child, by the column's live name:
     /// <list type="bullet">
     /// <item>a child that only inherits the column and has it as its own in the project would lose its values (G-440), and so would one that stops inheriting;</item>

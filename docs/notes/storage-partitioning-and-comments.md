@@ -70,8 +70,7 @@ CREATE TABLE child PARTITION OF parent (
 - Once the partition exists, a change to the list is made in place (`ALTER COLUMN ... SET DEFAULT`, a dropped and added constraint).
 - A column is added to, dropped from, or renamed on the partitioned table, and PostgreSQL carries the change to its partitions. A partition that lists its
   own columns and is attached needs the same edit in the project; a rename is stated once, on the partitioned table. What a partition states for an added
-  column (its own default, a comment) is set on the partition. Its own name for an added column's NOT NULL is not: PostgreSQL 18 gives it the
-  partitioned table's, and cannot rename it there, so leave the name out.
+  column (its own default, a comment, a name for its [NOT NULL](not-null.md)) is set on the partition.
 - A partition's own default, or its having none (a partition attached with its own columns), stays when the parent's default changes. PostgreSQL carries
   the parent's `SET DEFAULT` or `DROP DEFAULT` down to every partition, so `publish` puts the partition's own back at the end of the script. The same
   goes for an `INHERITS` child.

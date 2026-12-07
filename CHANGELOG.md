@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ### Commands
 
+- **A partition's or child's own name for a `NOT NULL` constraint is kept (PostgreSQL 18):** when a column was added as `NOT NULL` to the parent, or made
+  `NOT NULL` there, `publish` tried to rename the constraint on the partition, which PostgreSQL refuses. The partition's is now added first, under its name, and
+  merged with the parent's. A rename PostgreSQL cannot make is refused before anything runs. See [`NOT NULL`](docs/notes/not-null.md).
+
 - **A column moved from a parent table to its `INHERITS` child keeps the child's values:** `publish` dropped the column from the parent, and PostgreSQL dropped
   it from the child with it, values and all; the next publish added it to the child again, empty. The parent's column is now dropped with `ALTER TABLE ONLY`,
   and then dropped from the other children. See [table inheritance](docs/notes/inheritance.md).
