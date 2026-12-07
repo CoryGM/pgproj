@@ -1707,7 +1707,7 @@ public sealed record class CreateOperation : SqlOperation
             _ => null, // "s" (MATCH SIMPLE) and null/unknown codes are the implicit default.
         };
 
-    private static string NormalizeParenthesizedExpression(string expression)
+    internal static string NormalizeParenthesizedExpression(string expression)
     {
         var trimmed = expression.Trim();
         if (!(trimmed.StartsWith('(') && trimmed.EndsWith(')') && FirstParenthesisClosesAtEnd(trimmed)))

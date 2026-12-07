@@ -14,6 +14,60 @@ public sealed class InheritedColumnEndToEndTests
     private const string TwoParents = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.q (id int, v int); CREATE TABLE public.k (z int) INHERITS (public.p, public.q);" + Grandchild;
     private const string Listed = "CREATE TABLE public.p (id int, v int); CREATE TABLE public.k (v int, z int) INHERITS (public.p);" + Grandchild;
 
+    /// <summary>The expression of p, then of k, then of g (empty when it only inherits it), before and after, and whether PostgreSQL 16 can do it.</summary>
+    [TestMethod]
+    [DataRow("2,5,", "2,7,", "14", false, DisplayName = "the child's changes")]
+    [DataRow("2,5,", "3,7,", "14", true, DisplayName = "both change")]
+    [DataRow("2,5,", "2,2,", "4", false, DisplayName = "the child's becomes the parent's")]
+    [DataRow("2,5,", "2,,", "4", false, DisplayName = "the child takes the parent's")]
+    [DataRow("2,5,9", "2,7,8", "16", false, DisplayName = "the child's and the grandchild's change")]
+    [DataRow("2,5,9", "3,5,8", "16", false, DisplayName = "the parent's and the grandchild's change")]
+    [DataRow("2,5,9", "2,7,9", "18", false, DisplayName = "the child's changes above a grandchild's own")]
+    [DataRow("2,5,", "2,m,", "8", false, DisplayName = "the child's changes to use a column added with it")]
+    public async Task AChildsOwnGenerationExpressionCanChange(string before, string after, string value, bool on16)
+    {
+        var major = await ServerMajorAsync();
+        if (major < 16)
+        {
+            Assert.Inconclusive("A child's own expression for its parent's generated column needs PostgreSQL 16.");
+        }
+
+        static string Build(string factors)
+        {
+            var parts = factors.Split(',').Select(static factor => factor.Length == 0 ? string.Empty : $"{(factor == "m" ? "m int DEFAULT 4, " : string.Empty)}x int GENERATED ALWAYS AS (id * {factor}) STORED, ").ToArray();
+            return $"CREATE TABLE public.p ({parts[0]}id int); CREATE TABLE public.k ({parts[1]}z int) INHERITS (public.p); CREATE TABLE public.g ({parts[2]}y int) INHERITS (public.k); CREATE INDEX k_x ON public.k (x);";
+        }
+
+        var database = await CreateDatabaseAsync("g441");
+        var directory = CreateProjectDirectory("g441");
+        try
+        {
+            var (projectFile, connection) = (ProjectFile(directory), ConnectionStringFor(database));
+            WriteSchema(directory, Build(before));
+            var first = await RunAsync("publish", "--project", projectFile, "--target-connection", connection, "--execute");
+            Assert.AreEqual(0, first.ExitCode, first.Output);
+            await ExecuteAsync(connection, "INSERT INTO public.g (id) VALUES (2);");
+
+            WriteSchema(directory, Build(after));
+            var second = await RunAsync("publish", "--project", projectFile, "--target-connection", connection, "--execute", "--allow-destructive");
+            if (major == 16 && !on16)
+            {
+                Assert.AreNotEqual(0, second.ExitCode, second.Output);
+                Assert.Contains("only PostgreSQL 17 and later can change it", second.Output);
+                return;
+            }
+
+            Assert.AreEqual(0, second.ExitCode, second.Output);
+            await AssertDiffIsEmptyAsync(projectFile, connection);
+            Assert.AreEqual(value, await ScalarTextAsync(connection, "SELECT x::text FROM public.g"), second.Output);
+        }
+        finally
+        {
+            await DropDatabaseAsync(database);
+            TryDeleteDirectory(directory);
+        }
+    }
+
     [TestMethod]
     [DataRow(Plain, "CREATE TABLE public.p (id int,\n-- @renamed-from: v\nw int); CREATE TABLE public.k (z int) INHERITS (public.p);" + Grandchild, "w", "5", DisplayName = "renamed")]
     [DataRow(Plain + " ALTER TABLE ONLY public.k ALTER COLUMN v SET DEFAULT 4;",

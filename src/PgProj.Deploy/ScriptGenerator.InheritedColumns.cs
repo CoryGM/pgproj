@@ -99,10 +99,83 @@ public sealed partial class ScriptGenerator
                     continue;
                 }
 
+                // A child's own expression, unchanged, stays, with what is below it.
+                if (LiveColumn(child, column) is { IsGenerated: true, InheritedFromTable: null } kept && AlterOperation.SameGeneration(kept, column))
+                {
+                    continue;
+                }
+
                 Add(child.Key, name, statements);
                 if (column.InheritedFromTable is null && (LiveColumn(child, column) is not { } live || (live.IsGenerated && !AlterOperation.SameGeneration(live, column))))
                 {
                     statements.Add($"ALTER TABLE {EnumSwapSql.Qualify(target.SchemaName, target.Name)} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(column with { GenerationIsInherited = false })};");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The generated columns of <c>INHERITS</c> children whose expression changes while a kept parent has the column too (G-441), by table. PostgreSQL refuses to drop
+    /// one, so it is changed with <c>SET EXPRESSION</c> (17 and later), on each table below that changes with it too, or not at all when the parent's changes: the
+    /// parent's alter has then dropped it and added it again.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> FindGeneratedInPlace(IReadOnlyList<ModifiedChange> modifiedChanges, DependencyGraph graph)
+    {
+        var result = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>>(SqlIdentifiers.NameComparer);
+        var children = LiveChildren(graph);
+        foreach (var change in modifiedChanges)
+        {
+            if (change is not { OldNode: TableDefinition { InheritsFrom.Count: > 0 } oldTable, NewNode: TableDefinition newTable })
+            {
+                continue;
+            }
+
+            var parents = KeptParents(oldTable, newTable, graph);
+            var columns = new Dictionary<string, IReadOnlyList<string>>(SqlIdentifiers.NameComparer);
+            foreach (var column in newTable.Columns)
+            {
+                if (!Changes(oldTable, column) || ColumnOf(parents, column.Name) is not { } above)
+                {
+                    continue;
+                }
+
+                var statements = new List<string>();
+                if (parents.Any(parent => graph.ReplacedTables.TryGetValue(parent.Key, out var live) && ColumnOf(parent, column.Name) is { } parentColumn && Changes(live, parentColumn)))
+                {
+                    // One that ends up as its parent's is the parent's (the alter sees to it).
+                    if (AlterOperation.SameGeneration(above, column))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    Set(oldTable, newTable, column, statements);
+                }
+
+                columns[column.Name] = statements;
+            }
+
+            if (columns.Count > 0)
+            {
+                result[change.NodeId] = columns;
+            }
+        }
+
+        return result;
+
+        static bool Changes(TableDefinition live, ColumnDefinition column)
+            => column.IsGenerated && LiveColumn(live, column) is { IsGenerated: true } before && !AlterOperation.SameGeneration(before, column);
+
+        void Set(TableDefinition live, TableDefinition target, ColumnDefinition column, List<string> statements)
+        {
+            statements.Add(AlterOperation.SetExpression(target, column));
+            foreach (var child in (children.GetValueOrDefault(live.Key) ?? []).OrderBy(static child => child.Key, StringComparer.Ordinal))
+            {
+                if (graph.IsTargetNode(child.Key) && graph.Nodes.TryGetValue(child.Key, out var node) && node.SemanticNode is TableDefinition below
+                    && below.InheritsFrom.Contains(live.Key, SqlIdentifiers.NameComparer) && ColumnOf(below, column.Name) is { } own && Changes(child, own))
+                {
+                    Set(child, below, own, statements);
                 }
             }
         }
