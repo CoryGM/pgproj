@@ -982,7 +982,8 @@ public sealed class DiffEngine
         // What the project's default-privilege rules may give an object is allowed, not required (G-339, option (c)).
         var tolerated = GrantExpansion.DefaultPrivilegeTolerance(newModel);
 
-        var inEffect = new HashSet<GrantAtom>();
+        // An owner's own privileges are not among the live grants: a grant to the owner is in effect when it holds them, and keeps them (G-448).
+        var inEffect = GrantExpansion.KeptOwnerPrivileges(oldModel.OwnerPrivileges, newModel).ToHashSet();
         foreach (var oldGrant in oldGrants)
         {
             var atoms = GrantExpansion.Expand(oldGrant, oldModel, connectedRole);

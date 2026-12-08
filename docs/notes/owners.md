@@ -30,6 +30,11 @@ runs against databases whose roles are named differently ([Excluding grants and 
 - An object that `publish` drops and creates again (a view rebuilt around a column change, for one) is given the owner the project states.
 - The role must exist ([Roles](roles.md)). PostgreSQL itself requires an event trigger's owner to be a superuser.
 
+## Granting to the owner
+
+An owner has every privilege on its own objects, so a `GRANT` to it is not needed, and `init` does not write one. A project may state it: it is in effect as long
+as the owner has the privilege, and is made again if it was revoked from the owner, or when the publish gives the object to another role.
+
 ## Sequences a column owns
 
 The owner of a sequence a column owns follows the column's table, so `init` does not write one, and PostgreSQL refuses a project that states one. The

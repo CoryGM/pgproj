@@ -23,6 +23,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **`integer[][]` is `integer[]` in an argument list, as in PostgreSQL:** a `GRANT`, `REVOKE` or `OWNER TO` on `f(integer[][])` did not find the function, and an operator,
   aggregate or cast declared with such a type was reported as removed and added by every `diff`. See [privileges on functions](docs/notes/routine-privileges.md).
 
+- **A `GRANT` to the role that owns the object is no longer reported by every `diff`:** it was never seen as in effect, so `diff --exit-code` always failed and each publish
+  ran it again. See [owners](docs/notes/owners.md#granting-to-the-owner).
+
 ## [0.5.0] - 2026-12-07
 
 ### Commands

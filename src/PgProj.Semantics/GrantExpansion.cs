@@ -313,6 +313,60 @@ public static class GrantExpansion
         }
     }
 
+    /// <summary>
+    /// The live <paramref name="ownerPrivileges"/> (G-448) that are still there once the owners <paramref name="project"/> states are set: <c>ALTER ... OWNER TO</c> moves
+    /// the old owner's privileges to the new one, on the table's columns and the sequences its columns own too.
+    /// </summary>
+    public static IEnumerable<GrantAtom> KeptOwnerPrivileges(IReadOnlySet<GrantAtom> ownerPrivileges, DatabaseModel project)
+    {
+        ArgumentNullException.ThrowIfNull(ownerPrivileges);
+        ArgumentNullException.ThrowIfNull(project);
+
+        if (ownerPrivileges.Count == 0 || project.Owners.Count == 0)
+        {
+            return ownerPrivileges;
+        }
+
+        var statedOwners = new Dictionary<string, string>(StringComparer.Ordinal);
+        var tableOwners = new List<(string ColumnPrefix, string Role)>();
+        foreach (var owner in project.Owners.Values)
+        {
+            var target = owner.Target switch
+            {
+                FunctionDefinition function => ObjectTarget("function", function.SchemaName, RoutineObjectName(function)),
+                AggregateDefinition aggregate => ObjectTarget("function", aggregate.SchemaName, RoutineObjectName(aggregate)),
+                ProcedureDefinition procedure => ObjectTarget("procedure", procedure.SchemaName, RoutineObjectName(procedure)),
+                TableDefinition or ViewDefinition => ObjectTarget("table", owner.SchemaName, owner.ObjectName),
+                SequenceDefinition => ObjectTarget("sequence", owner.SchemaName, owner.ObjectName),
+                TypeDefinition => ObjectTarget("type", owner.SchemaName, owner.ObjectName),
+                _ => $"{owner.ObjectKind}:{owner.ObjectName}",
+            };
+            statedOwners[target] = owner.OwnerRole;
+            if (owner.Target is TableDefinition or ViewDefinition)
+            {
+                tableOwners.Add(($"column:{owner.SchemaName ?? DefaultSchema}.{owner.ObjectName}.", owner.OwnerRole));
+            }
+        }
+
+        // The roles that lose a table, and with it the sequences its columns own. Which those are is not known here, so every sequence such a role owns counts: at
+        // worst a grant that holds is made again, in a publish that changes an owner anyway.
+        var losesATable = ownerPrivileges
+            .Where(atom => atom.Target.StartsWith("table:", StringComparison.Ordinal) && statedOwners.TryGetValue(atom.Target, out var role) && role != atom.Grantee)
+            .Select(static atom => atom.Grantee)
+            .ToHashSet(StringComparer.Ordinal);
+        return ownerPrivileges.Where(atom =>
+        {
+            if (statedOwners.TryGetValue(atom.Target, out var role))
+            {
+                return role == atom.Grantee;
+            }
+
+            return atom.Target.StartsWith("column:", StringComparison.Ordinal)
+                ? !tableOwners.Any(table => table.Role != atom.Grantee && atom.Target.StartsWith(table.ColumnPrefix, StringComparison.Ordinal))
+                : !atom.Target.StartsWith("sequence:", StringComparison.Ordinal) || !losesATable.Contains(atom.Grantee);
+        });
+    }
+
     private static IEnumerable<string> PrivilegesFor(IReadOnlyList<string> privileges, IReadOnlyList<string> fullSet)
     {
         var expanded = privileges.Count == 0 || privileges.Any(static privilege => string.Equals(privilege, AllPrivileges, StringComparison.OrdinalIgnoreCase))

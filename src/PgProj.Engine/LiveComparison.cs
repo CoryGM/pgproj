@@ -74,6 +74,7 @@ internal sealed class LiveComparison
         ArgumentNullException.ThrowIfNull(projectModel);
 
         var liveModel = await BuildLiveDatabaseModelAsync(connection, cancellationToken, scopeSchemas, excludeGrants, excludeRoleMemberships, excludeOwners, scopeExtensions);
+        await _liveDatabaseModelLoader.ReadOwnerPrivilegesAsync(connection, projectModel, liveModel, scopeSchemas, cancellationToken);
         ApplyServerDefaultTablespace(projectModel, liveModel);
         await RenderProjectViewsAsync(connection, projectModel, liveModel, cancellationToken);
         await RenderProjectRoutineBodiesAsync(connection, projectModel, liveModel, cancellationToken);
