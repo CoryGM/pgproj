@@ -11,6 +11,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **A `CHECK` that names a `public` function or type with its schema is no longer dropped and added by every publish:** PostgreSQL gives `CHECK (public.is_ok(a))` back
   as `CHECK (is_ok(a))`, and `diff` took the two names for two functions. Each publish scanned the table again under an `ACCESS EXCLUSIVE` lock.
 
+- **A comment on a function, procedure or aggregate with an array argument goes on it:** `COMMENT ON FUNCTION f(integer[])` was read as `f(integer)`, so the comment was
+  ignored with a warning, or put on that overload. For a name with no overloads this worked before 0.5.0. Comments 0.5.0 left out are added by the next publish. See
+  [comments](docs/notes/storage-partitioning-and-comments.md#comments).
+
 ## [0.5.0] - 2026-12-07
 
 ### Commands
