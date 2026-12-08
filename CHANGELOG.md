@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
 ### Installing
 
 - **The apt and dnf repositories have a new address, `https://packages.hiddenkeyadventures.com`.** If you installed pgproj from `corygm.github.io/pgproj`, switch to it: the
