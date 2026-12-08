@@ -1491,10 +1491,20 @@ public sealed class DiffEngine
                 newConstraint.NormalizedExpressions.Count > 0 ? newConstraint.NormalizedExpressions : [newConstraint.RawCheckExpression ?? string.Empty]);
         }
 
+        // G-443: a CHECK's lists are read from its expression, so PostgreSQL's renderings of it, when they are the same, settle them too.
+        if (oldConstraint.ServerRenderedCheck is not null
+            && string.Equals(oldConstraint.ServerRenderedCheck, newConstraint.ServerRenderedCheck, StringComparison.Ordinal))
+        {
+            return details;
+        }
+
         AddListDifference(details, nameof(ConstraintDefinition.ReferencedTables), oldConstraint.ReferencedTables, newConstraint.ReferencedTables);
         AddListDifference(details, nameof(ConstraintDefinition.ReferencedColumns), oldConstraint.ReferencedColumns, newConstraint.ReferencedColumns);
-        AddListDifference(details, nameof(ConstraintDefinition.ReferencedTypes), oldConstraint.ReferencedTypes, newConstraint.ReferencedTypes);
-        AddListDifference(details, nameof(ConstraintDefinition.ReferencedFunctions), oldConstraint.ReferencedFunctions, newConstraint.ReferencedFunctions);
+
+        // The database gives an expression back without the schema of a name on the search path (is_ok for public.is_ok), so that schema is not compared, as it is
+        // not in the expression itself (G-443).
+        AddSearchPathNameListDifference(details, nameof(ConstraintDefinition.ReferencedTypes), oldConstraint.ReferencedTypes, newConstraint.ReferencedTypes);
+        AddSearchPathNameListDifference(details, nameof(ConstraintDefinition.ReferencedFunctions), oldConstraint.ReferencedFunctions, newConstraint.ReferencedFunctions);
 
         return details;
     }
@@ -2671,6 +2681,16 @@ public sealed class DiffEngine
         }
 
         AddOrUpdateDetail(details, propertyName, null, items);
+    }
+
+    /// <summary><see cref="AddListDifference"/> for names compared as <see cref="WithoutSearchPathSchema"/> gives them; a difference shows them as they are.</summary>
+    private static void AddSearchPathNameListDifference(ICollection<ModificationDetail> details, string propertyName, IReadOnlyList<string> oldValues, IReadOnlyList<string> newValues)
+    {
+        if (!NormalizeValues(oldValues.Select(static name => WithoutSearchPathSchema(name)!))
+            .SequenceEqual(NormalizeValues(newValues.Select(static name => WithoutSearchPathSchema(name)!)), PgProj.Parser.SqlIdentifiers.NameComparer))
+        {
+            AddListDifference(details, propertyName, oldValues, newValues);
+        }
     }
 
     private static void AddListDifference(ICollection<ModificationDetail> details, string propertyName, IEnumerable<string> oldValues, IEnumerable<string> newValues)

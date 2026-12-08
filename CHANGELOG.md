@@ -6,6 +6,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Commands
+
+- **A `CHECK` that names a `public` function or type with its schema is no longer dropped and added by every publish:** PostgreSQL gives `CHECK (public.is_ok(a))` back
+  as `CHECK (is_ok(a))`, and `diff` took the two names for two functions. Each publish scanned the table again under an `ACCESS EXCLUSIVE` lock.
+
 ## [0.5.0] - 2026-12-07
 
 ### Commands
