@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Installs pgproj from the repositories in <site dir> (packaging/linux/build-repository.sh), the way a user does, in clean containers of one
 # architecture, and runs the smoke test (G-331): apt on Debian 12 and Ubuntu 24.04, and dnf on Fedora, each checking the signatures (apt the
-# signed Release; dnf the signed metadata and packages). The site is served over HTTP from another container for the run.
+# signed Release; dnf the signed metadata and packages). The site is served over HTTP from another container for the run; an https:// address instead of
+# a directory is a published site, installed from where it is.
 #
-# Usage: packaging/linux/verify-repository.sh <site dir> <channel> <version> <rid>   (channel: stable or testing; rid: linux-x64 or linux-arm64)
+# Usage: packaging/linux/verify-repository.sh <site dir or https address> <channel> <version> <rid>   (channel: stable or testing; rid: linux-x64 or linux-arm64)
 # Needs Docker; linux-arm64 on an x64 machine needs QEMU (docker/setup-qemu-action, or tonistiigi/binfmt).
 set -euo pipefail
 
-site="$(cd "${1:?usage: verify-repository.sh <site dir> <channel> <version> <rid>}" && pwd)"
+site="${1:?usage: verify-repository.sh <site dir or https address> <channel> <version> <rid>}"
+[[ "$site" == https://* ]] || site="$(cd "$site" && pwd)"
 channel="${2:?}"
 version="${3:?}"
 rid="${4:?}"
@@ -29,13 +31,17 @@ cleanup() {
 }
 trap cleanup EXIT
 docker network create "$network" >/dev/null
-MSYS_NO_PATHCONV=1 docker run -d --name "$server" --network "$network" -v "$(host "$site"):/site:ro" -w /site python:3-alpine \
-    python -m http.server 8000 >/dev/null
-url="http://$server:8000"
-for _ in $(seq 1 30); do
-    docker exec "$server" wget -q -O /dev/null http://localhost:8000/pgproj.asc 2>/dev/null && break
-    sleep 1
-done
+if [[ "$site" == https://* ]]; then
+    url="${site%/}"
+else
+    MSYS_NO_PATHCONV=1 docker run -d --name "$server" --network "$network" -v "$(host "$site"):/site:ro" -w /site python:3-alpine \
+        python -m http.server 8000 >/dev/null
+    url="http://$server:8000"
+    for _ in $(seq 1 30); do
+        docker exec "$server" wget -q -O /dev/null http://localhost:8000/pgproj.asc 2>/dev/null && break
+        sleep 1
+    done
+fi
 
 run() {
     MSYS_NO_PATHCONV=1 docker run --rm --platform "$platform" --network "$network" -v "$(host "$packaging"):/packaging:ro" "$@"

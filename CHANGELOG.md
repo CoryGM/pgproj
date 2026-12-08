@@ -6,6 +6,19 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Installing
+
+- **The apt and dnf repositories have a new address, `https://packages.hiddenkeyadventures.com`.** If you installed pgproj from `corygm.github.io/pgproj`, switch to it: the
+  old address still works, but will stop in a later release. The signing key is the same. Packages are now downloaded from this project's GitHub releases, so a firewall
+  must allow `github.com` and `release-assets.githubusercontent.com`.
+
+  ```sh
+  # Debian, Ubuntu
+  sudo sed -i 's|https://corygm.github.io/pgproj|https://packages.hiddenkeyadventures.com|' /etc/apt/sources.list.d/pgproj.list
+  # Fedora, RHEL
+  sudo sed -i 's|https://corygm.github.io/pgproj|https://packages.hiddenkeyadventures.com|' /etc/yum.repos.d/pgproj*.repo
+  ```
+
 ### Commands
 
 - **A `CHECK` that names a `public` function or type with its schema is no longer dropped and added by every publish:** PostgreSQL gives `CHECK (public.is_ok(a))` back

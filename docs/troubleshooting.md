@@ -61,6 +61,23 @@ The current CPU is missing one or more of the baseline instruction sets.
 packages) carry .NET 11 from the release after 0.3.0, which needs an x86-64-v2 processor on x64 (one with SSE4.2 and POPCNT) and, on Windows on Arm,
 one with LSE. Use the .NET tool (`dotnet tool install --global pgproj`) on .NET 10, which still runs on such a processor, or a release up to 0.3.0.
 
+### The apt and dnf repositories have a new address
+
+Since 0.5.1 they are at `https://packages.hiddenkeyadventures.com`. A system set up before that uses `https://corygm.github.io/pgproj`, which will stop working
+in a later release; `apt update` or `dnf upgrade` then fails for pgproj. Switch it:
+
+```sh
+# Debian, Ubuntu
+sudo sed -i 's|https://corygm.github.io/pgproj|https://packages.hiddenkeyadventures.com|' /etc/apt/sources.list.d/pgproj.list
+sudo apt update
+
+# Fedora, RHEL
+sudo sed -i 's|https://corygm.github.io/pgproj|https://packages.hiddenkeyadventures.com|' /etc/yum.repos.d/pgproj*.repo
+```
+
+The signing key is the same. The packages are downloaded from the project's GitHub releases, so a firewall must allow `github.com` and
+`release-assets.githubusercontent.com` too.
+
 ### No usable version of libssl was found
 
 ```text

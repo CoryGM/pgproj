@@ -2,7 +2,8 @@
 # Downloads, from this repository's GitHub releases, the .deb and .rpm packages of each channel of the apt and dnf repositories (G-331):
 #   stable   the newest <keep> releases that are not pre-releases (default 3), so a user can go back a version or two;
 #   testing  the newest pre-release when it is newer than the newest release, and otherwise the newest release, so the channel always has one.
-# Older versions are left out: GitHub Pages serves at most 1 GB, and each version's four packages are about 160 MB. Prints each channel's tags.
+# Older versions are left out: GitHub Pages serves at most 1 GB, and each version's four packages are about 170 MB. Prints each channel's tags.
+# Each directory also gets urls.tsv, every file's name and its address on the GitHub Release (packaging/linux/build-redirect-site.sh, G-449).
 #
 # Usage: packaging/linux/collect-releases.sh <stable dir> <testing dir> [keep]   (needs gh, authenticated; GH_TOKEN in a workflow)
 set -euo pipefail
@@ -40,7 +41,10 @@ fi
 
 download() {
     gh release download "$1" --dir "$2" --pattern '*.deb' --pattern '*.rpm' --skip-existing
+    gh release view "$1" --json assets --jq '.assets[] | [.name, .url] | @tsv' >> "$2/urls.tsv"
 }
+rm -f "$stable/urls.tsv" "$testing/urls.tsv"
+
 for tag in "${stable_tags[@]}"; do download "$tag" "$stable"; done
 [[ -z "$testing_tag" ]] || download "$testing_tag" "$testing"
 

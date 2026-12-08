@@ -41,19 +41,22 @@ The builds are self-contained: **no .NET installation is needed** to run them. T
 SSE4.2 and POPCNT) and, on Windows on Arm, one with LSE. If you have .NET 10 or 11, the .NET tool is the quickest way.
 
 **Debian, Ubuntu, Fedora, RHEL:** install from pgproj's signed package repositories, so updates come with the system's own (amd64/x86_64 and
-arm64/aarch64; [all the details](https://corygm.github.io/pgproj/)):
+arm64/aarch64; [all the details](https://packages.hiddenkeyadventures.com/)):
 
 ```sh
 # Debian, Ubuntu
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://corygm.github.io/pgproj/pgproj.asc | sudo tee /etc/apt/keyrings/pgproj.asc >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/pgproj.asc] https://corygm.github.io/pgproj/apt stable main" | sudo tee /etc/apt/sources.list.d/pgproj.list
+curl -fsSL https://packages.hiddenkeyadventures.com/pgproj.asc | sudo tee /etc/apt/keyrings/pgproj.asc >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/pgproj.asc] https://packages.hiddenkeyadventures.com/apt stable main" | sudo tee /etc/apt/sources.list.d/pgproj.list
 sudo apt update && sudo apt install pgproj
 
 # Fedora, RHEL
-sudo curl -fsSL -o /etc/yum.repos.d/pgproj.repo https://corygm.github.io/pgproj/pgproj.repo
+sudo curl -fsSL -o /etc/yum.repos.d/pgproj.repo https://packages.hiddenkeyadventures.com/pgproj.repo
 sudo dnf install pgproj
 ```
+
+Installed before 0.5.1? Your system still uses the old address, `corygm.github.io/pgproj`, which will stop working in a later release.
+[Switch it to the new one](docs/troubleshooting.md#the-apt-and-dnf-repositories-have-a-new-address).
 
 **With .NET 10 or 11** (any of the platforms below): install the [.NET tool](https://www.nuget.org/packages/pgproj) from nuget.org, and update it with
 `dotnet tool update --global pgproj`. Unlike the other builds it needs the .NET 10 or .NET 11 runtime installed.

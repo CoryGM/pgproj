@@ -13,8 +13,11 @@ name: Release
 # (packaging/nuget/verify-tool.sh: installed with dotnet tool install and smoke-tested), attached, and pushed beside it, the same way.
 #
 # The Linux packages are signed (G-331): the .rpm files, the release's SHA256SUMS.txt (SHA256SUMS.txt.asc), and the signed apt and dnf
-# repositories that a tag publishes to GitHub Pages (https://corygm.github.io/pgproj, packaging/linux/build-repository.sh). Without the key a
-# throwaway one is used to test every signing step, and nothing signed with it is released or published.
+# repositories (packaging/linux/build-repository.sh), which a tag publishes to two addresses: https://packages.hiddenkeyadventures.com, the one users
+# are given, an Azure Static Web App that redirects each package to its GitHub Release (G-449, packaging/linux/build-redirect-site.sh); and
+# https://corygm.github.io/pgproj, the first one, on GitHub Pages. Without the key a throwaway one is used to test every signing step, and nothing
+# signed with it is released or published. A manual run with "package_site_only" builds no version: it publishes the Azure site from the releases
+# there are.
 #
 # The Windows files (pgproj.exe, PgProj.*.dll, the .msi) are signed with Azure Artifact Signing (G-333): the windows job runs in the environment
 # "release" (which allows tags v* and the branch main), and signtool with Microsoft's plugin logs in to Azure with GitHub's OIDC token, through a
@@ -25,6 +28,7 @@ name: Release
 #                                  secrets of the environment "release": the app registration allowed to sign with the certificate profile
 #   LINUX_SIGNING_KEY              the Linux signing key, an armored OpenPGP secret key (DEVELOPING.md, "Releasing", Signing)
 #   LINUX_SIGNING_PASSPHRASE       its passphrase
+#   PACKAGE_SITE_TOKEN             the deployment token of the Azure Static Web App; without it that site is not published
 # Without them the Windows files are built unsigned, and the Linux .rpm files and checksums are unsigned and no repository is published. macOS
 # files are never signed by an Apple Developer ID or notarized.
 
@@ -32,6 +36,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      package_site_only:
+        description: Only publish packages.hiddenkeyadventures.com, from the existing releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,6 +52,7 @@ env:
 jobs:
   version:
     name: Version
+    if: ${{ !inputs.package_site_only }} # every other job but package-site needs this one, and is skipped with it
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -507,3 +517,67 @@ jobs:
         id: deploy
         if: env.HAS_LINUX_SIGNING_KEY == 'true'
         uses: actions/deploy-pages@v5
+
+  package-site:
+    name: Publish packages.hiddenkeyadventures.com
+    if: ${{ !cancelled() && (inputs.package_site_only || (github.ref_type == 'tag' && needs.release.result == 'success')) }}
+    needs: [version, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: package-site
+      cancel-in-progress: false
+    env:
+      PUBLISH: ${{ secrets.LINUX_SIGNING_KEY != '' && secrets.PACKAGE_SITE_TOKEN != '' }}
+      SITE: https://packages.hiddenkeyadventures.com
+    steps:
+      - name: Without the signing key and the site's token nothing is published
+        if: env.PUBLISH != 'true'
+        run: |
+          echo "::warning::LINUX_SIGNING_KEY or PACKAGE_SITE_TOKEN is not set, so $SITE was not published."
+          [[ "${{ inputs.package_site_only }}" != "true" ]]
+
+      - uses: actions/checkout@v7
+        if: env.PUBLISH == 'true'
+
+      - name: Build the site from the releases
+        id: build
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+          LINUX_SIGNING_PASSPHRASE: ${{ secrets.LINUX_SIGNING_PASSPHRASE }}
+        run: |
+          packaging/linux/signing-key.sh "$RUNNER_TEMP/signing"
+          packaging/linux/collect-releases.sh packages/stable packages/testing | tee collected.txt
+          packaging/linux/build-repository.sh site "$RUNNER_TEMP/signing" packages/stable packages/testing
+          packaging/linux/build-redirect-site.sh site redirect-site packages/stable packages/testing
+          rm -rf "$RUNNER_TEMP/signing"
+          # What the published site must install: this tag's version, or the newest release.
+          channel=stable
+          if [[ "${{ needs.version.outputs.prerelease }}" == "true" ]]; then channel=testing; fi
+          version="${{ needs.version.outputs.version }}"
+          [[ -n "$version" ]] || version="$(sed -nE 's/^stable: v([^ ]+).*/\1/p' collected.txt)"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The CLI and not Azure/static-web-apps-deploy: it is told the environment, where the action works it out from the branch, and a tag has none.
+      - name: Deploy to Azure Static Web Apps
+        if: env.PUBLISH == 'true'
+        env:
+          SWA_CLI_DEPLOYMENT_TOKEN: ${{ secrets.PACKAGE_SITE_TOKEN }}
+        run: npx --yes @azure/static-web-apps-cli@2.1.0 deploy ./redirect-site --env production
+
+      - name: Wait until the new indexes are served
+        if: env.PUBLISH == 'true'
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -fsSL "$SITE/apt/dists/${{ steps.build.outputs.channel }}/InRelease" | cmp -s - "redirect-site/apt/dists/${{ steps.build.outputs.channel }}/InRelease"; then exit 0; fi
+            sleep 10
+          done
+          echo "$SITE does not serve the indexes just deployed" >&2
+          exit 1
+
+      - name: Install from the published site in clean containers
+        if: env.PUBLISH == 'true'
+        run: packaging/linux/verify-repository.sh "$SITE" "${{ steps.build.outputs.channel }}" "${{ steps.build.outputs.version }}" linux-x64

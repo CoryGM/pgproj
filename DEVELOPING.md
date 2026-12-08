@@ -296,8 +296,8 @@ version, for example `0.1.0-preview.0.181`; `pgproj --version` prints it (System
    has no section for it, its notes are the `[Unreleased]` section (`packaging/release-notes.sh`), so step 1 waits for the final version.
 3. The `Release` workflow (`.github/workflows/release.yml`) builds Linux, then Windows, then macOS, installs and runs every package,
    and creates the GitHub Release with the archives, `.deb`, `.rpm` (signed), `.msi`, `SHA256SUMS.txt` and its signature, the Linux signing key, and a
-   CycloneDX SBOM. Then it rebuilds the signed apt and dnf repositories from the releases and publishes them to GitHub Pages (job `repository`, below,
-   Signing). It also packs the engine's NuGet
+   CycloneDX SBOM. Then it rebuilds the signed apt and dnf repositories from the releases and publishes them to
+   `packages.hiddenkeyadventures.com` and to GitHub Pages (jobs `package-site` and `repository`, below, Signing). It also packs the engine's NuGet
    package, `PgProj.Engine` (G-319), verifies it on Linux, Windows, and macOS with a program that uses it (`packaging/nuget/verify-package.sh`), attaches the
    `.nupkg` and `.snupkg` to the release, and pushes them to nuget.org last (job `nuget-publish`), only when the repository variable `NUGET_PUBLISH` is `true`
    (set once the Trusted Publishing policy exists; without it the release is made and nuget.org is skipped). The CLI as a .NET tool, the package
@@ -333,7 +333,7 @@ packaging/linux/verify-packages.sh dist 0.1.0 linux-x64     # installs each in a
 packaging/linux/signing-key.sh signing                      # the key from LINUX_SIGNING_KEY, or else a throwaway one (Docker)
 packaging/linux/sign-rpms.sh dist signing                   # signs and checks the .rpm files
 packaging/linux/build-repository.sh site signing stable/ testing/   # the apt and dnf repositories from two folders of packages
-packaging/linux/verify-repository.sh site stable 0.1.0 linux-x64   # installs from them with apt and dnf in clean containers
+packaging/linux/verify-repository.sh site stable 0.1.0 linux-x64   # installs from them with apt and dnf in clean containers (or from an https:// address)
 packaging/publish-unix.sh osx-arm64 0.1.0 dist              # run on a Mac: it signs ad hoc with codesign
 packaging/smoke-test.sh path/to/pgproj 0.1.0                # starts pgproj and builds packaging/smoke
 dotnet pack src/PgProj.Engine/PgProj.Engine.csproj -c Release -o nupkg
@@ -373,10 +373,16 @@ that builds them, which must be a runtime with OpenSSL 4 support (.NET 10.0.15 o
   the unsigned ones in the build's artifacts; it also builds the repositories from that build and installs from them with apt (Debian 12, Ubuntu 24.04)
   and dnf (Fedora) on amd64 and arm64. Without the secrets `LINUX_SIGNING_KEY` and `LINUX_SIGNING_PASSPHRASE` it does all of that with a throwaway key,
   and nothing is released signed or published.
-  - *The repositories* (job `repository`, on a tag): GitHub Pages serves `https://corygm.github.io/pgproj` (Settings, Pages, Source: GitHub Actions; the
+  - *The repositories' address* (G-449; job `package-site`, on a tag): users are given `https://packages.hiddenkeyadventures.com`, an Azure Static Web App
+    on the free plan. It serves the key, the repository files and the signed indexes, and redirects each package to its GitHub Release
+    (`packaging/linux/build-redirect-site.sh`, which stops if a package is not byte for byte the released one). The job deploys with the app's deployment
+    token, the secret `PACKAGE_SITE_TOKEN`, then installs from the live site with apt and dnf. To publish it without a release, from any branch: Actions,
+    Release, Run workflow, tick **Only publish packages.hiddenkeyadventures.com**.
+  - *The old address* (job `repository`, on a tag): GitHub Pages serves `https://corygm.github.io/pgproj` (Settings, Pages, Source: GitHub Actions; the
     `github-pages` environment allows tags `v*`). Each tag rebuilds the whole site from the GitHub Releases (`packaging/linux/collect-releases.sh`):
     `stable` holds the three newest releases, and `testing` the newest pre-release when it is newer than the newest release, or else the newest release.
-    Pages serves at most 1 GB, and a version's four packages are about 160 MB. An older `.rpm` that was released unsigned is signed as it goes in.
+    Pages serves at most 1 GB, and a version's four packages are about 170 MB. Its page and `.repo`
+    files name the new address. An older `.rpm` that was released unsigned is signed as it goes in.
   - *Making the key* (once, on a trusted machine; Git for Windows includes `gpg`):
 
     ```sh
@@ -395,7 +401,7 @@ it is private, because attestations for private repositories need a plan this pr
 
 **Tools.** MinVer (versions), nfpm (`.deb`, `.rpm`; container image `ghcr.io/goreleaser/nfpm`), WiX 5.0.2 (MSI), CycloneDX (SBOM), `NuGet/login` (Trusted
 Publishing), GnuPG, `rpmsign` and `createrepo_c` (in a Fedora container) and `apt-ftparchive` (in a Debian one) for the Linux signing and repositories, and
-`actions/upload-pages-artifact` and `actions/deploy-pages` (GitHub Pages). WiX 6
+`actions/upload-pages-artifact` and `actions/deploy-pages` (GitHub Pages), and the Static Web Apps CLI (`@azure/static-web-apps-cli`, pinned). WiX 6
 and later make the person installing it accept a fee-related EULA (`wix eula accept`), so 5.0.2 is pinned deliberately.
 
 ---
