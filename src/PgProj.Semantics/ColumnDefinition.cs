@@ -222,7 +222,7 @@ public sealed record ColumnDefinition(
         ArgumentNullException.ThrowIfNull(newColumn);
 
         return oldColumn.ServerRenderedGeneratedExpression is not null && newColumn.ServerRenderedGeneratedExpression is not null
-            ? (oldColumn.ServerRenderedGeneratedExpression, newColumn.ServerRenderedGeneratedExpression)
+            ? (oldColumn.ServerRenderedGeneratedExpression, PgProj.Parser.ServerRendering.Align(oldColumn.ServerRenderedGeneratedExpression, newColumn.ServerRenderedGeneratedExpression))
             : (oldColumn.NormalizedGeneratedExpression, newColumn.NormalizedGeneratedExpression);
     }
 
@@ -237,7 +237,7 @@ public sealed record ColumnDefinition(
 
         return !oldColumn.IsGenerated && !newColumn.IsGenerated
             && oldColumn.ServerRenderedDefault is not null && newColumn.ServerRenderedDefault is not null
-            ? (oldColumn.ServerRenderedDefault, newColumn.ServerRenderedDefault)
+            ? (oldColumn.ServerRenderedDefault, PgProj.Parser.ServerRendering.Align(oldColumn.ServerRenderedDefault, newColumn.ServerRenderedDefault))
             : (oldColumn.GetComparableDefaultExpression(), newColumn.GetComparableDefaultExpression());
     }
 

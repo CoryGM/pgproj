@@ -1222,7 +1222,7 @@ public sealed class DiffEngine
         // not a set comparison, the same reasoning as an index's key columns.
         // G-365: PostgreSQL's renderings of both keys decide when both tables have one; otherwise each element, an expression by its canonical tree.
         var samePartitionKey = oldTable.ServerRenderedPartitionKey is not null && newTable.ServerRenderedPartitionKey is not null
-            ? string.Equals(oldTable.ServerRenderedPartitionKey, newTable.ServerRenderedPartitionKey, StringComparison.Ordinal)
+            ? PgProj.Parser.ServerRendering.Same(oldTable.ServerRenderedPartitionKey, newTable.ServerRenderedPartitionKey, PgProj.Parser.ServerRenderingKind.PartitionKey)
             : SamePartitionKey(oldTable.PartitionKeyElements, _oldModel, oldTable.SchemaName, newTable.PartitionKeyElements, _newModel, newTable.SchemaName);
         if (!samePartitionKey)
         {
@@ -1436,7 +1436,7 @@ public sealed class DiffEngine
         // G-366: the WHERE is compared on PostgreSQL's renderings when both sides have one, otherwise on its canonical tree, and as written only when a side has
         // no tree; the values shown are the predicates as written.
         var sameExclusionPredicate = oldConstraint.ServerRenderedExclusionPredicate is not null && newConstraint.ServerRenderedExclusionPredicate is not null
-            ? string.Equals(oldConstraint.ServerRenderedExclusionPredicate, newConstraint.ServerRenderedExclusionPredicate, StringComparison.Ordinal)
+            ? PgProj.Parser.ServerRendering.Same(oldConstraint.ServerRenderedExclusionPredicate, newConstraint.ServerRenderedExclusionPredicate)
             : oldConstraint.NormalizedExclusionPredicateExpression is not null && newConstraint.NormalizedExclusionPredicateExpression is not null
                 ? string.Equals(oldConstraint.NormalizedExclusionPredicateExpression, newConstraint.NormalizedExclusionPredicateExpression, StringComparison.Ordinal)
                 : string.Equals(oldConstraint.RawExclusionPredicateExpression, newConstraint.RawExclusionPredicateExpression, StringComparison.Ordinal);
@@ -1461,7 +1461,7 @@ public sealed class DiffEngine
         // the way the stored expression does.
         if (oldConstraint.ServerRenderedCheck is not null && newConstraint.ServerRenderedCheck is not null)
         {
-            if (!string.Equals(oldConstraint.ServerRenderedCheck, newConstraint.ServerRenderedCheck, StringComparison.Ordinal))
+            if (!PgProj.Parser.ServerRendering.Same(oldConstraint.ServerRenderedCheck, newConstraint.ServerRenderedCheck))
             {
                 AddOrUpdateDetail(
                     details,
@@ -1493,7 +1493,7 @@ public sealed class DiffEngine
 
         // G-443: a CHECK's lists are read from its expression, so PostgreSQL's renderings of it, when they are the same, settle them too.
         if (oldConstraint.ServerRenderedCheck is not null
-            && string.Equals(oldConstraint.ServerRenderedCheck, newConstraint.ServerRenderedCheck, StringComparison.Ordinal))
+            && PgProj.Parser.ServerRendering.Same(oldConstraint.ServerRenderedCheck, newConstraint.ServerRenderedCheck))
         {
             return details;
         }
@@ -1535,7 +1535,7 @@ public sealed class DiffEngine
                 && oldRendered[element] is { } oldText && newRendered[element] is { } newText)
             {
                 oldElements[element] = oldElements[element] with { NormalizedExpression = oldText };
-                newElements[element] = newElements[element] with { NormalizedExpression = newText };
+                newElements[element] = newElements[element] with { NormalizedExpression = PgProj.Parser.ServerRendering.Align(oldText, newText) };
             }
         }
 
@@ -1639,7 +1639,7 @@ public sealed class DiffEngine
         // the stored predicate does.
         if (oldIndex.ServerRenderedPredicate is not null && newIndex.ServerRenderedPredicate is not null)
         {
-            if (!string.Equals(oldIndex.ServerRenderedPredicate, newIndex.ServerRenderedPredicate, StringComparison.Ordinal))
+            if (!PgProj.Parser.ServerRendering.Same(oldIndex.ServerRenderedPredicate, newIndex.ServerRenderedPredicate))
             {
                 AddOrUpdateDetail(
                     details,
@@ -1690,7 +1690,7 @@ public sealed class DiffEngine
             if (oldKeys[key].RawExpression is not null && newKeys[key].RawExpression is not null && oldRendered[key] is { } oldText && newRendered[key] is { } newText)
             {
                 oldKeys[key] = oldKeys[key] with { NormalizedExpression = oldText };
-                newKeys[key] = newKeys[key] with { NormalizedExpression = newText };
+                newKeys[key] = newKeys[key] with { NormalizedExpression = PgProj.Parser.ServerRendering.Align(oldText, newText) };
             }
         }
 
@@ -1797,7 +1797,7 @@ public sealed class DiffEngine
         // derived from the body.
         if (oldFunction.ServerRenderedBody is not null && newFunction.ServerRenderedBody is not null)
         {
-            AddValueDifference(details, nameof(FunctionDefinition.ServerRenderedBody), oldFunction.ServerRenderedBody, newFunction.ServerRenderedBody, StringComparison.Ordinal);
+            AddValueDifference(details, nameof(FunctionDefinition.ServerRenderedBody), oldFunction.ServerRenderedBody, PgProj.Parser.ServerRendering.Align(oldFunction.ServerRenderedBody, newFunction.ServerRenderedBody, PgProj.Parser.ServerRenderingKind.RoutineBody), StringComparison.Ordinal);
             return details;
         }
 
@@ -1825,6 +1825,17 @@ public sealed class DiffEngine
     {
         // PostgreSQL's renderings of the defaults when both sides have them (G-387), else the canonical forms.
         var rendered = oldSignature?.HasServerRenderedDefaults == true && newSignature?.HasServerRenderedDefaults == true;
+        if (rendered && oldSignature!.Parameters.Count == newSignature!.Parameters.Count)
+        {
+            newSignature = newSignature with
+            {
+                Parameters = [.. newSignature.Parameters.Select((parameter, index) => parameter with
+                {
+                    ServerRenderedDefault = PgProj.Parser.ServerRendering.Align(oldSignature.Parameters[index].ServerRenderedDefault, parameter.ServerRenderedDefault),
+                })],
+            };
+        }
+
         var oldParameters = RoutineSignatureComparison.Parameters(oldSignature, rendered);
         var newParameters = RoutineSignatureComparison.Parameters(newSignature, rendered);
         if (!oldParameters.SequenceEqual(newParameters, StringComparer.Ordinal))
@@ -1849,7 +1860,7 @@ public sealed class DiffEngine
 
         if (oldProcedure.ServerRenderedBody is not null && newProcedure.ServerRenderedBody is not null)
         {
-            AddValueDifference(details, nameof(ProcedureDefinition.ServerRenderedBody), oldProcedure.ServerRenderedBody, newProcedure.ServerRenderedBody, StringComparison.Ordinal);
+            AddValueDifference(details, nameof(ProcedureDefinition.ServerRenderedBody), oldProcedure.ServerRenderedBody, PgProj.Parser.ServerRendering.Align(oldProcedure.ServerRenderedBody, newProcedure.ServerRenderedBody, PgProj.Parser.ServerRenderingKind.RoutineBody), StringComparison.Ordinal);
             return details;
         }
 
@@ -1885,7 +1896,7 @@ public sealed class DiffEngine
         // Compared on PostgreSQL's own rendering of both when there is one (G-245), else on the canonical form; the values shown are the expressions as written (the same
         // reasoning as a trigger's WHEN).
         var sameUsing = oldPolicy.ServerRenderedUsing is not null && newPolicy.ServerRenderedUsing is not null
-            ? string.Equals(oldPolicy.ServerRenderedUsing, newPolicy.ServerRenderedUsing, StringComparison.Ordinal)
+            ? PgProj.Parser.ServerRendering.Same(oldPolicy.ServerRenderedUsing, newPolicy.ServerRenderedUsing)
             : string.Equals(oldPolicy.NormalizedUsingExpression, newPolicy.NormalizedUsingExpression, StringComparison.Ordinal);
         if (!sameUsing)
         {
@@ -1893,7 +1904,7 @@ public sealed class DiffEngine
         }
 
         var sameWithCheck = oldPolicy.ServerRenderedWithCheck is not null && newPolicy.ServerRenderedWithCheck is not null
-            ? string.Equals(oldPolicy.ServerRenderedWithCheck, newPolicy.ServerRenderedWithCheck, StringComparison.Ordinal)
+            ? PgProj.Parser.ServerRendering.Same(oldPolicy.ServerRenderedWithCheck, newPolicy.ServerRenderedWithCheck)
             : string.Equals(oldPolicy.NormalizedWithCheckExpression, newPolicy.NormalizedWithCheckExpression, StringComparison.Ordinal);
         if (!sameWithCheck)
         {
@@ -1962,7 +1973,7 @@ public sealed class DiffEngine
 
         if (oldRule.ServerRenderedDefinition is not null && newRule.ServerRenderedDefinition is not null)
         {
-            AddValueDifference(details, nameof(RuleDefinition.ServerRenderedDefinition), oldRule.ServerRenderedDefinition, newRule.ServerRenderedDefinition, StringComparison.Ordinal);
+            AddValueDifference(details, nameof(RuleDefinition.ServerRenderedDefinition), oldRule.ServerRenderedDefinition, PgProj.Parser.ServerRendering.Align(oldRule.ServerRenderedDefinition, newRule.ServerRenderedDefinition, PgProj.Parser.ServerRenderingKind.Statement), StringComparison.Ordinal);
         }
         else
         {
@@ -2063,7 +2074,7 @@ public sealed class DiffEngine
         // On PostgreSQL's renderings when both sides have one (G-366), otherwise on the canonical form.
         string ExpressionSet(StatisticsDefinition statistics)
             => oldStatistics.ServerRenderedExpressions is not null && newStatistics.ServerRenderedExpressions is not null
-                ? string.Join(", ", statistics.ServerRenderedExpressions!.Order(StringComparer.Ordinal))
+                ? string.Join(", ", statistics.ServerRenderedExpressions!.Select(text => PgProj.Parser.ServerRendering.AlignToAny(oldStatistics.ServerRenderedExpressions, text)).Order(StringComparer.Ordinal))
                 : PlainExpressionSet(statistics);
 
         static string PlainExpressionSet(StatisticsDefinition statistics)
@@ -2198,7 +2209,7 @@ public sealed class DiffEngine
                 // On PostgreSQL's renderings when both sides have one (G-366), otherwise on the canonical form.
                 if (oldTable.ServerRenderedFilter is not null && newTable.ServerRenderedFilter is not null)
                 {
-                    AddValueDifference(details, $"Table:{key}:Filter", oldTable.ServerRenderedFilter, newTable.ServerRenderedFilter, StringComparison.Ordinal);
+                    AddValueDifference(details, $"Table:{key}:Filter", oldTable.ServerRenderedFilter, PgProj.Parser.ServerRendering.Align(oldTable.ServerRenderedFilter, newTable.ServerRenderedFilter), StringComparison.Ordinal);
                 }
                 else
                 {
@@ -2311,7 +2322,7 @@ public sealed class DiffEngine
 
         // Compared on PostgreSQL's renderings when both have one (G-352), otherwise on the canonical form; the values shown are the conditions as written.
         var sameWhenCondition = oldTrigger.ServerRenderedWhenCondition is not null && newTrigger.ServerRenderedWhenCondition is not null
-            ? string.Equals(oldTrigger.ServerRenderedWhenCondition, newTrigger.ServerRenderedWhenCondition, StringComparison.Ordinal)
+            ? PgProj.Parser.ServerRendering.Same(oldTrigger.ServerRenderedWhenCondition, newTrigger.ServerRenderedWhenCondition)
             : string.Equals(oldTrigger.NormalizedWhenCondition, newTrigger.NormalizedWhenCondition, StringComparison.Ordinal);
         if (!sameWhenCondition)
         {
@@ -2377,7 +2388,7 @@ public sealed class DiffEngine
         // parsed body and the lists derived from it would, and without PostgreSQL's own rewrites of the view.
         if (oldView.ServerRenderedBody is not null && newView.ServerRenderedBody is not null)
         {
-            AddValueDifference(details, nameof(ViewDefinition.ServerRenderedBody), oldView.ServerRenderedBody, newView.ServerRenderedBody, StringComparison.Ordinal);
+            AddValueDifference(details, nameof(ViewDefinition.ServerRenderedBody), oldView.ServerRenderedBody, PgProj.Parser.ServerRendering.Align(oldView.ServerRenderedBody, newView.ServerRenderedBody, PgProj.Parser.ServerRenderingKind.Statement), StringComparison.Ordinal);
             return details;
         }
 
@@ -2456,6 +2467,15 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(TypeDefinition.DomainRawDefaultExpression), oldType.GetComparableDomainDefaultExpression(), newType.GetComparableDomainDefaultExpression(), StringComparison.Ordinal);
         // Compared as PostgreSQL stores them when the server rendered every check of both sides (G-288): it adds casts the written text lacks.
         var rendered = AllRendered(oldType) && AllRendered(newType);
+        if (rendered)
+        {
+            var oldChecks = oldType.DomainCheckConstraints.Select(static check => check.ServerRenderedCheck).ToArray();
+            newType = newType with
+            {
+                DomainCheckConstraints = newType.DomainCheckConstraints.Select(check => check with { ServerRenderedCheck = PgProj.Parser.ServerRendering.AlignToAny(oldChecks, check.ServerRenderedCheck) }).ToArray(),
+            };
+        }
+
         AddListDifference(details, nameof(TypeDefinition.DomainCheckConstraints), FormatDomainCheckConstraints(oldType, rendered: rendered), FormatDomainCheckConstraints(newType, rendered: rendered));
 
         // A check the database has not validated and the project states valid is a change (G-233); a validated one satisfies a NOT VALID statement.

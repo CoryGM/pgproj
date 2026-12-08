@@ -62,7 +62,7 @@ public static class TriggerWhenConditionCanonicalizer
     /// the statement bounds, and the list bounds PostgreSQL 18 adds to an <c>IN</c> list (<c>rexpr_list_start</c>/<c>rexpr_list_end</c>) and an
     /// array constructor (<c>list_start</c>/<c>list_end</c>).
     /// </summary>
-    private static bool IsPositionKey(string key)
+    internal static bool IsPositionKey(string key)
         => key is "location" or "stmt_len" or "stmt_location" or "list_start" or "list_end" or "rexpr_list_start" or "rexpr_list_end";
 
     private static JsonNode? Transform(JsonNode? node, Func<string, string?>? columnBaseType)

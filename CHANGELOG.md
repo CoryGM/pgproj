@@ -15,6 +15,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   ignored with a warning, or put on that overload. For a name with no overloads this worked before 0.5.0. Comments 0.5.0 left out are added by the next publish. See
   [comments](docs/notes/storage-partitioning-and-comments.md#comments).
 
+- **A condition that differs only in how its `AND`s or `OR`s are nested is no longer a change:** `a AND (b AND c)` is `a AND b AND c`. PostgreSQL doesn't always read its
+  own printed form back with the same nesting, so after a dump and restore, or with a project `init` wrote, `diff` could report a trigger that compares rows or a
+  `CHECK` with a `BETWEEN`, and `publish` made it again. It applies to everything compared as PostgreSQL stores it, such as generated columns, index predicates, policies,
+  and views. See [definitions PostgreSQL rewrites](docs/notes/views.md#definitions-postgresql-rewrites).
+
 ## [0.5.0] - 2026-12-07
 
 ### Commands
