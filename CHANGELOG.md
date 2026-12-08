@@ -20,6 +20,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `CHECK` with a `BETWEEN`, and `publish` made it again. It applies to everything compared as PostgreSQL stores it, such as generated columns, index predicates, policies,
   and views. See [definitions PostgreSQL rewrites](docs/notes/views.md#definitions-postgresql-rewrites).
 
+- **`integer[][]` is `integer[]` in an argument list, as in PostgreSQL:** a `GRANT`, `REVOKE` or `OWNER TO` on `f(integer[][])` did not find the function, and an operator,
+  aggregate or cast declared with such a type was reported as removed and added by every `diff`. See [privileges on functions](docs/notes/routine-privileges.md).
+
 ## [0.5.0] - 2026-12-07
 
 ### Commands

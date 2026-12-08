@@ -28,6 +28,8 @@ refuses the statement (a `build` error), as PostgreSQL does, when two routines o
 A name the project does not declare at all, such as a routine an extension makes, is a warning and the statement is ignored: write its argument types. `f()`, with empty parentheses, is always the routine with no arguments. Before pgproj 0.5.0 a routine named
 without an argument list was taken to be the one with no arguments, so `publish` failed (`function ... does not exist`) for one that has arguments.
 
+An array argument may be written with any number of dimensions, since PostgreSQL has one array type for them: `f(integer[][])` is `f(integer[])`.
+
 ## What `publish` does
 
 - **A routine the project creates** is created, then its `REVOKE` and grants are applied after it.
