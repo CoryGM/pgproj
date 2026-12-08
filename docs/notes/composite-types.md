@@ -79,7 +79,7 @@ ALTER TABLE "app"."homes" ALTER COLUMN "home" TYPE app.address
 ```
 
 - Each of the new type's fields is taken from the old field of its name, and is null when the old type has none. Reordered fields keep their values.
-- A field the new type does not have (`n` above) is dropped with its values. Like any type change, the move waits for `--allow-destructive`.
+- A field the new type does not have (`n` above) is dropped with its values. The move waits for `--allow-destructive`.
 - The value is read back through its text, so each field is parsed by its new type, as a column's value is in a type's rebuild: a value that does not fit
   (`value too long for type character varying(5)`) stops the publish and nothing is applied. A field moved to a type that reads its text (`int` to
   `bigint`, one enum to another, one range type to another) comes through. One whose text the new type cannot read (`boolean` to `integer`, which has a
