@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the signed apt and dnf repositories of pgproj (G-331) in <site dir>, which GitHub Pages serves (release.yml):
+# Builds the signed apt and dnf repositories of pgproj (G-331) in <site dir>, which GitHub Pages serves, and Azure without the packages
+# (packaging/linux/build-redirect-site.sh), both from release.yml:
 #
 #   pgproj.asc                          the public key the repositories and the .rpm packages are signed with
 #   pgproj.repo, pgproj-testing.repo    dnf/yum repository files
@@ -11,9 +12,9 @@
 # The channels are stable (releases) and testing (the newest release candidate, or the newest release when no candidate is newer;
 # packaging/linux/collect-releases.sh chooses them). <stable dir> and <testing dir> hold each channel's .deb and .rpm packages; either may be empty
 # (stable is, until the first release), and its indexes are then empty, so a source list or repository file that names it still works. The key is the
-# one in <signing dir> (packaging/linux/signing-key.sh). PGPROJ_REPOSITORY_URL is the address the site is served at, written into the repository files
-# and the page (default https://corygm.github.io/pgproj). Debian's tools build the apt side and Fedora's the dnf side, each in a container, so it runs
-# the same on a runner and on a developer's machine.
+# one in <signing dir> (packaging/linux/signing-key.sh). PGPROJ_REPOSITORY_URL is the address users are given, written into the repository files
+# and the page (default https://packages.hiddenkeyadventures.com, on both sites, so a new install never uses the old address). Debian's
+# tools build the apt side and Fedora's the dnf side, each in a container, so it runs the same on a runner and on a developer's machine.
 #
 # Usage: packaging/linux/build-repository.sh <site dir> <signing dir> <stable dir> <testing dir>
 set -euo pipefail
@@ -24,7 +25,7 @@ signing="$(cd "${2:?$usage}" && pwd)"
 stable="$(cd "${3:?$usage}" && pwd)"
 testing="$(cd "${4:?$usage}" && pwd)"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-url="${PGPROJ_REPOSITORY_URL:-https://corygm.github.io/pgproj}"
+url="${PGPROJ_REPOSITORY_URL:-https://packages.hiddenkeyadventures.com}"
 # Docker on Windows (Git Bash) needs a Windows path for a mount; elsewhere the path is used as it is.
 host() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 

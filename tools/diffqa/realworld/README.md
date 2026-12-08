@@ -115,6 +115,29 @@ table the fill step skipped, and a table only one version has, are not checked.
 First run on 2026-12-06 (with the code for 0.5.0): Discourse and OpenStreetMap clean (14 pairs); every GitLab pair refused by G-423 (its partitions' indexes on
 `ci_runners` attached to the wrong parents in the base database), so GitLab's replay waits on that gap.
 
+## A project of your own (G-445)
+
+The sweep's main path tests SQL that `init` wrote, so it says little about SQL a person wrote: a name PostgreSQL gives back another way, a comment on one overload of
+several. `project.sh` takes a real pgproj project from anywhere on the machine (it is copied into `work/realworld/project`, not tracked, and never written to) and
+checks this checkout's build against it. **Run it on at least one real project before each release.**
+
+```sh
+tools/diffqa/realworld/project.sh <directory that holds pgproj.json>
+EXPECTED_WARNINGS="missing function 'public.unaccent'" BASE_VERSION=0.5.0 tools/diffqa/realworld/project.sh <directory>
+```
+
+It exits 0 only when every check passes:
+
+- **reference:** plain `psql` runs the project's own files in a database of its own, so pgproj is not judged by itself. A file that needs a later one waits for the next
+  pass; files that need each other run statement by statement. Two `CREATE TABLE`s with inline foreign keys to each other cannot be run that way, and the check
+  says so.
+- **build:** no errors, and no warnings but those `EXPECTED_WARNINGS` matches (a call to an extension's function is always one).
+- **publish** into an empty database, with the project's pre- and post-deploy scripts: `diff --exit-code` 0, a `pg_dump --schema-only` equal to the reference's (comments,
+  owners, and privileges included), and a second publish that makes no constraint, index, trigger, routine, or relation again (their OIDs are compared).
+- **upgrade:** the last release (downloaded, checked against its `SHA256SUMS.txt`) publishes into an empty database and this build publishes over it: the same `diff`
+  and dump.
+- **init** from the reference: no warnings, and `diff --exit-code` 0.
+
 ## Random edits to a scaffolded schema (G-419)
 
 The project `init` scaffolds for each schema (`work/realworld/rw-out/<name>/init`) can also be given to the schema mutation fuzzer, which makes random edits

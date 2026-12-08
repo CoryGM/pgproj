@@ -140,6 +140,12 @@ public sealed record DatabaseModel
     public string? ConnectedRole { get; set; }
 
     /// <summary>
+    /// For a live model, what the owners the project grants to hold on their own objects (G-448), which <see cref="Grants"/> leaves out; empty otherwise. It answers
+    /// whether a grant to an owner is in effect, and is never a privilege to revoke.
+    /// </summary>
+    public IReadOnlySet<GrantAtom> OwnerPrivileges { get; set; } = new HashSet<GrantAtom>();
+
+    /// <summary>
     /// The name of the connected database's default tablespace (<c>pg_database.dattablespace</c>), for a model read from a live database (G-153); null otherwise.
     /// A table written with <c>TABLESPACE</c> naming it is stored as having no tablespace of its own, so the project's clause is the same as none.
     /// </summary>

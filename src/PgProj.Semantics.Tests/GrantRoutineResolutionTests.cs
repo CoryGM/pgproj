@@ -33,6 +33,23 @@ public sealed class GrantRoutineResolutionTests
     }
 
     [TestMethod]
+    [DataRow("integer[]")]
+    [DataRow("integer[][]")]
+    [DataRow("integer[3][3]")]
+    [DataRow("integer ARRAY")]
+    public void AnArrayArgumentIsOneTypeWhateverItsDimensions(string written)
+    {
+        // G-447: f(integer[][]) was a function the project does not declare.
+        var model = Build("create function public.f(a integer[][]) returns integer language sql as $$ select 1 $$; "
+            + "create function public.f(a integer) returns integer language sql as $$ select 1 $$; "
+            + $"grant execute on function public.f({written}) to r; alter function public.f({written}) owner to r;");
+
+        Assert.AreEqual("function:public.f(int4[])->r", Describe(model).Single());
+        Assert.IsTrue(model.Functions.ContainsKey("public.f(int4[])"));
+        Assert.IsFalse(model.Diagnostics.Any(static diagnostic => diagnostic.Severity >= SemanticDiagnosticSeverity.Warning), Messages(model));
+    }
+
+    [TestMethod]
     public void TheFunctionMayBeInALaterFile()
     {
         var parser = new PgQueryParser();

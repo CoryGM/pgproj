@@ -75,6 +75,10 @@ An index key written with a `COLLATE` around it is compared as PostgreSQL stores
 `(name COLLATE "und-x-icu")` is the column `name` with that collation, and `(lower(name) COLLATE "C")` is the expression `lower(name)` with the collation
 `C`. Another collation is still a change, and the index is deployed as you wrote it.
 
+PostgreSQL keeps how the `AND`s inside an `AND` are nested, and the `OR`s inside an `OR`, and what it prints doesn't always read back with the same nesting.
+That nesting never changes what a condition means, so it is not compared: `a AND (b AND c)` is `a AND b AND c`. The conditions, their order, and an `OR`
+inside an `AND` are.
+
 So a definition written differently from how PostgreSQL prints it is not a change, and a materialized view isn't rebuilt on every publish. A default
 written with a cast (`'{}'::text[]`, `'new'::my_enum`), which is how `pgproj init` writes defaults, builds without diagnostics.
 

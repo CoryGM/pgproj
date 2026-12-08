@@ -191,6 +191,21 @@ public sealed class ObjectCommentParsingTests
     }
 
     [TestMethod]
+    [DataRow("COMMENT ON FUNCTION app.r(integer[], app.mood[], text) IS 'x';", "pg_catalog.int4[], app.mood[], text")]
+    [DataRow("COMMENT ON FUNCTION app.r(p integer[]) IS 'x';", "pg_catalog.int4[]")]
+    [DataRow("COMMENT ON FUNCTION app.r(VARIADIC integer[]) IS 'x';", "pg_catalog.int4[]")]
+    [DataRow("COMMENT ON PROCEDURE app.r(integer ARRAY) IS 'x';", "pg_catalog.int4[]")]
+    [DataRow("COMMENT ON AGGREGATE app.r(integer[]) IS 'x';", "pg_catalog.int4[]")]
+    [DataRow("COMMENT ON ROUTINE app.r(integer[]) IS 'x';", "pg_catalog.int4[]")]
+    public void ARoutineCommentsArrayArgumentKeepsItsBrackets(string sql, string signature)
+    {
+        // G-444: f(integer[]) was read as f(integer).
+        var comment = new PgQueryParser().Parse(sql).Nodes.OfType<ObjectCommentNode>().Single();
+
+        Assert.AreEqual(signature, comment.ArgumentTypeSignature);
+    }
+
+    [TestMethod]
     [DataRow("COMMENT ON ROUTINE app.r(integer) IS 'x';", false)]
     [DataRow("COMMENT ON ROUTINE app.r IS 'x';", true)]
     public void ACommentOnARoutineIsReadAsARoutinesComment(string sql, bool unspecified)

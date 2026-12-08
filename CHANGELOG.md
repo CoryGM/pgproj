@@ -6,6 +6,41 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
+### Installing
+
+- **The apt and dnf repositories have a new address, `https://packages.hiddenkeyadventures.com`.** If you installed pgproj from `corygm.github.io/pgproj`, switch to it: the
+  old address still works, but will stop in a later release. The signing key is the same. Packages are now downloaded from this project's GitHub releases, so a firewall
+  must allow `github.com` and `release-assets.githubusercontent.com`.
+
+  ```sh
+  # Debian, Ubuntu
+  sudo sed -i 's|https://corygm.github.io/pgproj|https://packages.hiddenkeyadventures.com|' /etc/apt/sources.list.d/pgproj.list
+  # Fedora, RHEL
+  sudo sed -i 's|https://corygm.github.io/pgproj|https://packages.hiddenkeyadventures.com|' /etc/yum.repos.d/pgproj*.repo
+  ```
+
+### Commands
+
+- **A `CHECK` that names a `public` function or type with its schema is no longer dropped and added by every publish:** PostgreSQL gives `CHECK (public.is_ok(a))` back
+  as `CHECK (is_ok(a))`, and `diff` took the two names for two functions. Each publish scanned the table again under an `ACCESS EXCLUSIVE` lock.
+
+- **A comment on a function, procedure or aggregate with an array argument goes on it:** `COMMENT ON FUNCTION f(integer[])` was read as `f(integer)`, so the comment was
+  ignored with a warning, or put on that overload. For a name with no overloads this worked before 0.5.0. Comments 0.5.0 left out are added by the next publish. See
+  [comments](docs/notes/storage-partitioning-and-comments.md#comments).
+
+- **A condition that differs only in how its `AND`s or `OR`s are nested is no longer a change:** `a AND (b AND c)` is `a AND b AND c`. PostgreSQL doesn't always read its
+  own printed form back with the same nesting, so after a dump and restore, or with a project `init` wrote, `diff` could report a trigger that compares rows or a
+  `CHECK` with a `BETWEEN`, and `publish` made it again. It applies to everything compared as PostgreSQL stores it, such as generated columns, index predicates, policies,
+  and views. See [definitions PostgreSQL rewrites](docs/notes/views.md#definitions-postgresql-rewrites).
+
+- **`integer[][]` is `integer[]` in an argument list, as in PostgreSQL:** a `GRANT`, `REVOKE` or `OWNER TO` on `f(integer[][])` did not find the function, and an operator,
+  aggregate or cast declared with such a type was reported as removed and added by every `diff`. See [privileges on functions](docs/notes/routine-privileges.md).
+
+- **A `GRANT` to the role that owns the object is no longer reported by every `diff`:** it was never seen as in effect, so `diff --exit-code` always failed and each publish
+  ran it again. See [owners](docs/notes/owners.md#granting-to-the-owner).
+
 ## [0.5.0] - 2026-12-07
 
 ### Commands

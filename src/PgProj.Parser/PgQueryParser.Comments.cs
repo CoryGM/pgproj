@@ -219,7 +219,13 @@ public sealed partial class PgQueryParser
             var typeName = TryFindQualifiedNameUnderProperty(argElement, "names");
             if (!string.IsNullOrWhiteSpace(typeName))
             {
-                argumentTypes.Add(typeName);
+                // The brackets are part of the type: f(integer[]) and f(integer) are two functions (G-444). PostgreSQL has one array type whatever the
+                // dimensions written (integer[][] is integer[]), and a routine's declared parameter is read the same way.
+                var isArray = TryGetDirectProperty(argElement, "TypeName", out var argumentType)
+                    && argumentType.TryGetProperty("arrayBounds", out var bounds)
+                    && bounds.ValueKind == JsonValueKind.Array
+                    && bounds.GetArrayLength() > 0;
+                argumentTypes.Add(isArray ? typeName + "[]" : typeName);
             }
         }
 

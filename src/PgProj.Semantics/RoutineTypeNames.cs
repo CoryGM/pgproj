@@ -7,7 +7,7 @@ namespace PgProj.Semantics;
 /// without modifiers (PostgreSQL does not keep them for routine parameters, so <c>varchar(10)</c> is <c>varchar</c>), and with
 /// the long spellings folded (<c>integer</c> and <c>pg_catalog.int4</c> are one type, and so are <c>character varying</c> and
 /// <c>varchar</c>), and without a leading <c>public.</c>, which a live read (pinned to the <c>public</c> search path) never writes and a project may
-/// (G-137). The type as written stays on the routine for deployment; this is for comparison only.
+/// (G-137). An array has one <c>[]</c> whatever the dimensions written: PostgreSQL has one array type, so <c>integer[][]</c> is <c>integer[]</c> (G-447). The type as written stays on the routine for deployment; this is for comparison only.
 /// </summary>
 public static class RoutineTypeNames
 {
@@ -23,7 +23,7 @@ public static class RoutineTypeNames
         var arrayMarks = string.Empty;
         while (text.EndsWith("[]", StringComparison.Ordinal))
         {
-            arrayMarks += "[]";
+            arrayMarks = "[]";
             text = text[..^2].TrimEnd();
         }
 

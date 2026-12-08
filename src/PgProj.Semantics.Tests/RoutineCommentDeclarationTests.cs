@@ -28,6 +28,32 @@ public sealed class RoutineCommentDeclarationTests
     }
 
     [TestMethod]
+    [DataRow("integer[]")]
+    [DataRow("int[]")]
+    [DataRow("a integer[]")]
+    [DataRow("integer[][]")]
+    [DataRow("integer[3]")]
+    public void AnArrayArgumentIsTheArrayOverload(string written)
+    {
+        // G-444: the comment landed on f(integer). PostgreSQL ignores the number of dimensions and their sizes.
+        var model = Build(Overloads + "create function public.f(a integer[]) returns integer language sql as $$ select 1 $$;\n"
+            + $"comment on function public.f({written}) is 'the array f';\ncomment on function public.f(integer) is 'the integer f';");
+
+        Assert.AreEqual("the array f", model.Functions["public.f(int4[])"].Comment);
+        Assert.AreEqual("the integer f", model.Functions["public.f(int4)"].Comment);
+        AssertNoWarnings(model);
+    }
+
+    [TestMethod]
+    public void AnArrayArgumentNoFunctionHasCommentsNothing()
+    {
+        var model = Build(Overloads + "comment on function public.g(integer[]) is 'no such g';");
+
+        Assert.IsNull(model.Functions["public.g(int4)"].Comment);
+        AssertWarning(model, "the project does not declare it");
+    }
+
+    [TestMethod]
     public void ANameThatIsNotUniqueIsAnErrorAndCommentsNothing()
     {
         // PostgreSQL: function name "public.f" is not unique.

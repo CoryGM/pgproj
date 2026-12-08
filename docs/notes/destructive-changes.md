@@ -22,7 +22,9 @@ with `--dry-run` before you run it, try changes on a copy first, and keep backup
 - a revoked grant or role membership (a genuine `REVOKE`, not a narrower re-grant), unless `excludeGrants`/`excludeRoleMemberships` leaves it out of the model, and `PUBLIC`'s default taken away from a type, domain, or routine that already exists ([type privileges](type-privileges.md), [routine privileges](routine-privileges.md)), or from the `public` schema, which always exists ([public schema privileges](public-schema-privileges.md));
 - a changed owner of an existing object, since the old owner loses the privileges it had as the owner (setting the owner of a new object is not destructive).
 
-This is deliberately conservative: any column type change is treated as destructive, even a widening one PostgreSQL could apply losslessly (`integer` to `bigint`), because telling a safe widening from a truncating narrowing in general needs per-type knowledge pgproj does not attempt. Rebuilding an index, a constraint, a plain view, a type, or a function, procedure, or trigger from source is not destructive, even when it is deployed as drop and create, since nothing is lost. A changed partition strategy or key is not covered by `--allow-destructive` at all: `publish` refuses it with no way to proceed.
+This is deliberately conservative: a column type change that is not one of the widenings above is treated as destructive, even where no stored value would be lost.
+
+Rebuilding an index, a constraint, a plain view, a type, or a function, procedure, or trigger from source is not destructive, even when it is deployed as drop and create, since nothing is lost. A changed partition strategy or key is not covered by `--allow-destructive` at all: `publish` refuses it with no way to proceed.
 
 `--output`/`--dry-run` always show the full script regardless of this check. `--execute` runs the script in a single transaction, so a failure partway leaves nothing applied; a script that is printed or written carries the same transaction (`BEGIN;` ... `COMMIT;`), so `psql -f deploy.sql` gives the same guarantee.
 

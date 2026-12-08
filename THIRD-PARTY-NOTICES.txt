@@ -66,7 +66,7 @@ ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 --------------------------------------------------------------------------------
-Npgquery 1.1.0 (the package that carries the libpg_query binaries)
+Npgquery (the package that carries the libpg_query binaries)
 https://github.com/JaredMSFT/Npgquery
 --------------------------------------------------------------------------------
 
