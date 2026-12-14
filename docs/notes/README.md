@@ -12,7 +12,7 @@ How to use hkmast beyond one project deployed to one database. The three ways in
 - [Promoting between environments](promoting-environments.md) — a live database as the desired state: `--source-connection`, `--target-connection`, parity checks, and CI
 - [CI/CD](../ci.md) — checking every pull request, catching drift, and deploying with a review, with GitHub Actions workflows
 - [Troubleshooting](../troubleshooting.md) — what a message means and what to do about it
-- [Why hkmast?](../why-hkmast.md) — hkmast side by side with EF Core migrations, Flyway, Atlas, and pgCodeKeeper, and which fits which situation
+- [Why hkmast?](../why-hkmast.md) — hkmast side by side with EF Core migrations, Flyway, Atlas, pgCodeKeeper, and pgschema, and which fits which situation
 - [Moving from pgproj to hkmast](renamed-from-pgproj.md) — what to rename after 0.6.0, and how long the old names are read
 - [Using hkmast as a library](../library.md) — `Hkmast.Engine` for an editor, a language server, or a web service: the file sources, the calls, their results, and the JSON document
 

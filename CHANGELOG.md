@@ -16,6 +16,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **The library `PgProj.Engine` is now `Hkmast.Engine`,** with `Hkmast` namespaces and `HkmastEngine` for `PgProjEngine`. Nothing else in its API changed. The build error
   `PGPROJ001` is `HKMAST001`.
 
+### Documentation
+
+- **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
+
 ## [0.5.1] - 2026-12-08
 
 ### Installing
