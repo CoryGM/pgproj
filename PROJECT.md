@@ -23,7 +23,7 @@ pgproj brings this experience to PostgreSQL.
 
 PostgreSQL has good schema tools, but none that works the way SSDT does for a .NET team: the schema kept as plain SQL files, compiled and checked
 before a database is involved, and deployed from the .NET toolchain. Migration tools (EF Core migrations, Flyway, DbUp) record changes rather than the
-schema; state-based tools such as Atlas and pgCodeKeeper compare schemas, each with its own focus ([Why pgproj?](docs/why-pgproj.md) compares them).
+schema; state-based tools such as Atlas, pgCodeKeeper, and pgschema compare schemas, each with its own focus ([Why pgproj?](docs/why-pgproj.md) compares them).
 
 pgproj fills that niche by treating SQL as a **compilable language** and database schemas as **semantic programs**.
 

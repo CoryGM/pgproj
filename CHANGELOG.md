@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Documentation
+
+- **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
+
 ## [0.5.1] - 2026-12-08
 
 ### Installing
