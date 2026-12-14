@@ -18,7 +18,7 @@ TABLES = "app.customer, app.orders, app.tag, app.event"
 SMALL, LARGE = 2_000, 2_000_000
 SECONDS = 25  # how long the writers write
 # Open gaps these checks meet: counted and shown, not failures. A gap that is fixed is taken out, and its check then fails if it comes back.
-KNOWN = {"G-452", "G-453"}
+KNOWN = {"G-452"}
 failures = 0
 met = {}
 proxy = Proxy((HOST, 5432))

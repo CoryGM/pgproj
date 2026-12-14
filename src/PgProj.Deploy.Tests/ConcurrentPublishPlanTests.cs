@@ -223,6 +223,32 @@ public sealed class ConcurrentPublishPlanTests
     }
 
     [TestMethod]
+    public void AConstraintTheDatabaseHasNotValidIsValidatedAfterTheCommit()
+    {
+        // G-453: what a publish that stopped between its commit and its validations leaves.
+        const string Check = "ALTER TABLE public.t ADD CONSTRAINT t_v CHECK (v > 0)";
+        const string Other = "CREATE TABLE public.o (id integer PRIMARY KEY);\n";
+        const string Fk = "ALTER TABLE public.t ADD CONSTRAINT t_fk FOREIGN KEY (v) REFERENCES public.o (id)";
+        var plan = Plan(Table + Other + Check + " NOT VALID;" + Fk + " NOT VALID;", Table + Other + Check + ";" + Fk + ";");
+
+        Assert.DoesNotContain("CONSTRAINT", TransactionalSql(plan));
+        CollectionAssert.AreEquivalent(
+            new[] { "ALTER TABLE \"public\".\"t\" VALIDATE CONSTRAINT \"t_v\";", "ALTER TABLE \"public\".\"t\" VALIDATE CONSTRAINT \"t_fk\";" },
+            plan.AfterCommit.Select(static step => step.Sql).ToArray());
+    }
+
+    [TestMethod]
+    public void WhatElseChangesAboutAConstraintToValidateStaysInTheTransaction()
+    {
+        const string Check = "ALTER TABLE public.t ADD CONSTRAINT t_v CHECK (v > 0)";
+        var plan = Plan(Table + Check + " NOT VALID;", Table + Check + ";\nCOMMENT ON CONSTRAINT t_v ON public.t IS 'positive';");
+
+        StringAssert.Contains(TransactionalSql(plan), "COMMENT ON CONSTRAINT \"t_v\" ON \"public\".\"t\" IS 'positive';");
+        Assert.DoesNotContain("VALIDATE", TransactionalSql(plan));
+        CollectionAssert.AreEqual(new[] { "ALTER TABLE \"public\".\"t\" VALIDATE CONSTRAINT \"t_v\";" }, plan.AfterCommit.Select(static step => step.Sql).ToArray());
+    }
+
+    [TestMethod]
     public void AnExclusionConstraintStaysInTheTransaction()
     {
         var plan = Plan(Table, Table + "ALTER TABLE public.t ADD CONSTRAINT t_v_excl EXCLUDE USING btree (v WITH =);");

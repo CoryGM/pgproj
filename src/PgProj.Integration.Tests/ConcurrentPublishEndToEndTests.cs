@@ -114,6 +114,49 @@ public sealed class ConcurrentPublishEndToEndTests
         }
     }
 
+    /// <summary>G-453: a constraint an earlier publish left <c>NOT VALID</c> was validated inside the transaction, which then held its other locks for the whole scan.</summary>
+    [TestMethod]
+    public async Task AConstraintLeftNotValidIsValidatedAfterTheCommit()
+    {
+        var databaseName = await CreateDatabaseAsync("g453");
+        var projectDirectory = CreateProjectDirectory("g453");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            await ExecuteAsync(connectionString, """
+                CREATE TABLE public.o (id int PRIMARY KEY);
+                CREATE TABLE public.t (id int NOT NULL, v int);
+                ALTER TABLE public.t ADD CONSTRAINT t_v CHECK (v > 0) NOT VALID;
+                ALTER TABLE public.t ADD CONSTRAINT t_fk FOREIGN KEY (v) REFERENCES public.o (id) NOT VALID;
+                CREATE TABLE public.p (id int NOT NULL, v int) PARTITION BY RANGE (id);
+                CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);
+                ALTER TABLE public.p ADD CONSTRAINT p_v CHECK (v > 0) NOT VALID;
+                INSERT INTO public.o VALUES (1); INSERT INTO public.t VALUES (1, 1); INSERT INTO public.p VALUES (1, 1);
+                """);
+            WriteSchema(projectDirectory, """
+                CREATE TABLE public.o (id int PRIMARY KEY);
+                CREATE TABLE public.t (id int NOT NULL, v int, added int, CONSTRAINT t_v CHECK (v > 0), CONSTRAINT t_fk FOREIGN KEY (v) REFERENCES public.o (id));
+                CREATE TABLE public.p (id int NOT NULL, v int, CONSTRAINT p_v CHECK (v > 0)) PARTITION BY RANGE (id);
+                CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (10);
+                """);
+
+            var script = (await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--concurrently", "--dry-run")).Output;
+            Assert.IsLessThan(script.IndexOf("VALIDATE CONSTRAINT", StringComparison.Ordinal), script.IndexOf("-- pgproj --concurrently:", StringComparison.Ordinal), script);
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--concurrently", "--execute");
+            Assert.AreEqual(0, published.ExitCode, published.Output);
+            StringAssert.Contains(published.Output, "validate constraint t_fk on public.t");
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_constraint WHERE NOT convalidated"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
+
     [TestMethod]
     public async Task AnInvalidIndexIsReportedRebuiltAndLeftOutOfInit()
     {

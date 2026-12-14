@@ -59,7 +59,7 @@ Copilot must preserve:
 - --concurrently (`publish`: after the transaction commits, one statement at a time, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
   (a partitioned table: `ON ONLY` the parent in the transaction, then each partition's built and attached; an index the project writes `ON ONLY` a partitioned table stays in the transaction), swap in a changed plain index built under `<name>_pgproj_new`,
   build a new unique key or a primary key on columns already `NOT NULL` as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK` added
-  `NOT VALID` (a foreign key on a partitioned table only from PostgreSQL 18); a failed step has what it built dropped, is named, and exits `1`; a printed or written
+  `NOT VALID` (a foreign key on a partitioned table only from PostgreSQL 18) and each the database already has `NOT VALID` (G-453); a failed step has what it built dropped, is named, and exits `1`; a printed or written
   script puts these below the line `-- pgproj --concurrently: ...`; not with `--comments-only`; no `pgproj.json` setting — G-271, design approved with corrections
   by the user 2026-10-14. Also: an `INVALID` index is read (`diff` reports `Valid`), rebuilt by `publish`, and left out by `init` with a warning)
 - --apply-secrets [names] (`publish`: send the secrets of user mappings that exist again, every variable their options name or only those listed, as `ALTER USER MAPPING ... OPTIONS (SET|ADD ...)`; a secret is otherwise sent only on create; `PublishRequest.ApplySecrets` — G-132, G-336's rotation option (c), the user's design of 2026-11-10)

@@ -32,7 +32,8 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 /// <item>A changed plain index is built concurrently under a temporary name, the old one dropped concurrently, and the new one renamed. One a whole index created in the
 /// transaction on a table it is a partition of would adopt (G-422) is dropped in the transaction instead, before that index, and built concurrently after.</item>
 /// <item>A new foreign key or <c>CHECK</c> is added <c>NOT VALID</c> in the transaction and validated after it (a foreign key on a partitioned table stays in the
-/// transaction before PostgreSQL 18, which is the first to accept <c>NOT VALID</c> for one).</item>
+/// transaction before PostgreSQL 18, which is the first to accept <c>NOT VALID</c> for one). One the database already has <c>NOT VALID</c>, such as after a publish that
+/// stopped before validating it, is only validated after the commit (G-453).</item>
 /// <item>A new unique constraint, and a primary key whose columns are already <c>NOT NULL</c>, are built as a unique index concurrently and then added
 /// <c>USING INDEX</c>.</item>
 /// </list>
@@ -131,6 +132,24 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
         foreach (var operation in operations)
         {
+            // A constraint the database has NOT VALID and the project wants valid (G-453): its scan leaves the transaction, as a new one's does; what else changes about it stays.
+            if (operation is AlterOperation { Change: { NewNode: ConstraintDefinition validated } change } alter
+                && change.Details.Any(static detail => detail.PropertyName == nameof(ConstraintDefinition.IsNotValid)))
+            {
+                var remaining = change.Details.Where(static detail => detail.PropertyName != nameof(ConstraintDefinition.IsNotValid)).ToList();
+                if (remaining.Count == 0)
+                {
+                    moved.Add(alter);
+                }
+                else
+                {
+                    replaced[alter] = alter with { Change = change with { Details = remaining } };
+                }
+
+                validationSteps.Add(ValidateStep(validated));
+                continue;
+            }
+
             if (operation is not CreateOperation create)
             {
                 continue;
@@ -247,9 +266,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         }
 
                         replaced[create] = create with { Node = constraint with { IsNotValid = true } };
-                        validationSteps.Add(new AfterCommitStep(
-                            $"ALTER TABLE {Qualify(constraint.SchemaName, constraint.TableName!)} VALIDATE CONSTRAINT {Quote(constraint.Name)};",
-                            $"validate constraint {constraint.Name} on {Display(constraint.SchemaName, constraint.TableName!)}"));
+                        validationSteps.Add(ValidateStep(constraint));
                         break;
                     }
 
@@ -517,6 +534,11 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             && constraint.PrimaryKeyColumns.Count > 0
             && constraint.PrimaryKeyColumns.All(column => liveTable.Columns.Any(live => string.Equals(live.Name, column, StringComparison.Ordinal) && !live.AllowsNull));
     }
+
+    private static AfterCommitStep ValidateStep(ConstraintDefinition constraint)
+        => new(
+            $"ALTER TABLE {Qualify(constraint.SchemaName, constraint.TableName!)} VALIDATE CONSTRAINT {Quote(constraint.Name)};",
+            $"validate constraint {constraint.Name} on {Display(constraint.SchemaName, constraint.TableName!)}");
 
     private static IEnumerable<AfterCommitStep> KeySteps(ConstraintDefinition constraint)
     {

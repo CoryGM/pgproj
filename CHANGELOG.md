@@ -13,6 +13,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   outcome isn't known and how to find out. One lost after everything was done is no longer reported as a failure. See
   [locks and large tables](docs/notes/locks.md#--concurrently).
 
+- **`publish --concurrently` validates every foreign key and `CHECK` after the commit:** one the database already had `NOT VALID`, such as after a publish that stopped partway,
+  was validated inside the transaction, which held its other locks for as long as the scan took.
+
 ### Documentation
 
 - **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
