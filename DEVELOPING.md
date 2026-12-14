@@ -175,6 +175,10 @@ To find gaps rather than test a change, use the differential QA harness in [`too
 regression SQL into a database, round-trips it through `init`/`publish` and through its `pg_dump`, and compares the dumps. It writes a triage
 report grouping every failure and difference. The real-world sweep, which runs pgproj over the schemas of GitLab, Synapse, MusicBrainz, and other projects (fetched, not stored here), is [`tools/diffqa/realworld`](tools/diffqa/realworld/README.md). Its `history.sh` replays real schema histories (Discourse, OpenStreetMap, GitLab) to test `publish` over a database that already exists, with rows in it.
 
+[`tools/diffqa/faults`](tools/diffqa/faults/README.md) (G-420) publishes to a database that `pgbench` is writing to, and loses the connection or the server at every
+statement of a publish, in turn. It checks that the transaction is applied whole or not at all, that running the publish again finishes the work, and that writers wait
+no longer than the lock timeout. Run it after a change to how a script is run, or to what `--concurrently` leaves for after the commit.
+
 **The schema mutation fuzzer** (G-419) is part of the Docker suite (`SchemaFuzzEndToEndTests`, category `Fuzz`). Each case makes random edits to a project:
 columns added, dropped, retyped, and renamed; defaults, nullability, constraints, indexes, views, and function attributes changed; statements dropped; tables
 added. It publishes the edited project into an empty database and over a database made from the original, and checks that both publishes succeed, that

@@ -7,7 +7,7 @@ This finds where pgproj and PostgreSQL disagree. It loads PostgreSQL's own regre
 
 Any `build` error, failed `init` or `publish`, or dump difference is a candidate gap. Each still has to be confirmed before it's opened as one. The regression SQL is test data: it's only ever run with `psql` against a throwaway container.
 
-The same idea over real projects' schemas (GitLab, Synapse, MusicBrainz, and others) is [`realworld/`](realworld/README.md).
+The same idea over real projects' schemas (GitLab, Synapse, MusicBrainz, and others) is [`realworld/`](realworld/README.md). [`faults/`](faults/README.md) checks the publish itself: on a database being written to, and with the connection or server lost partway.
 
 ## Run it
 
