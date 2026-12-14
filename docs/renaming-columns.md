@@ -82,19 +82,19 @@ rolled back. A view whose columns change in another way as well is dropped and c
 
 ## How it flows through the pipeline
 
-1. **Parsing** (`PgProj.Parser.PgQueryParser`): `TryCreateColumnNode`
+1. **Parsing** (`Hkmast.Parser.PgQueryParser`): `TryCreateColumnNode`
    inspects the raw SQL immediately preceding the column's `ColumnDef`
    node (using the AST's `location` offset) for a `-- @renamed-from:`
    comment, and if found, stores the old name in `ColumnNode.RenamedFrom`.
-2. **Semantic mapping** (`PgProj.Semantics.ColumnPass`): `RenamedFrom` is
+2. **Semantic mapping** (`Hkmast.Semantics.ColumnPass`): `RenamedFrom` is
    copied onto the resulting `ColumnDefinition`.
-3. **Diffing** (`PgProj.Diff.DiffEngine.DiffColumns`): before matching
+3. **Diffing** (`Hkmast.Diff.DiffEngine.DiffColumns`): before matching
    columns by identity key, any new column with a non-null `RenamedFrom`
    is paired with the old column of that name (if it exists and hasn't
    already been claimed by another rename). The pair is recorded as a
    `Modified` column change instead of a `Removed` + `Added` pair, with a
    `Name` modification detail describing the old and new names.
-4. **Deployment** (`PgProj.Deploy.AlterOperation.GenerateAlterTable`):
+4. **Deployment** (`Hkmast.Deploy.AlterOperation.GenerateAlterTable`):
    renamed columns are emitted first as
    `ALTER TABLE ... RENAME COLUMN <old> TO <new>;`, ahead of any other
    `ALTER TABLE` statements (type changes, nullability, defaults) for the

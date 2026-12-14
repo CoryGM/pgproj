@@ -48,7 +48,7 @@ pgproj parses SQL with PostgreSQL's own parser, a native library it carries for 
 silicon). On another platform (an Intel Mac, 32-bit Windows, a musl Linux such as Alpine) the library is not there, and every file reports this error;
 the .NET tool (`dotnet tool install --global pgproj`) installs on such a platform, and then reports it too.
 Run pgproj on a supported platform, or in a Debian or Ubuntu based container on one that is not. A .NET program that uses the
-[`PgProj.Engine` package](library.md#referencing-it) and builds for an unsupported runtime (`-r osx-x64`, `-r linux-musl-x64`) gets error `PGPROJ001`
+[`Hkmast.Engine` package](library.md#referencing-it) and builds for an unsupported runtime (`-r osx-x64`, `-r linux-musl-x64`) gets error `PGPROJ001`
 at build time instead; built for no runtime in particular, it gets this error when it runs on one.
 
 ### The current CPU is missing one or more of the baseline instruction sets

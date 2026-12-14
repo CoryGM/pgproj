@@ -22,7 +22,7 @@ Copilot must not:
 - change option meanings
 - change required/optional status unless instructed
 
-`pgproj init` scaffolds a new project from a live database through the engine (`PgProjEngine.ScaffoldAsync`), which calls
+`pgproj init` scaffolds a new project from a live database through the engine (`HkmastEngine.ScaffoldAsync`), which calls
 `LiveDatabaseModelLoader`, the same class `diff`/`publish` use (through the engine) to read one. See `copilot-instructions.md` §1, "Live Database Loader / Scaffold", for the
 full rule: any gap that adds support for a PostgreSQL feature a live database can contain is not done until
 `init`'s scaffold output covers it too, or the gap's issue says explicitly why not.
@@ -97,7 +97,7 @@ Copilot must preserve:
 - (G-163) `COMMENT ON TRIGGER` is modeled on the same rules as a constraint's comment: `init` scaffolds it, `diff` and `publish` compare and apply a comment the project states (in place, without dropping the trigger), a recreated trigger keeps its comment, and `document` lists each table's triggers with their comments.
 - (G-164) `COMMENT ON POLICY` is modeled on the same rules as a trigger's comment: `init` scaffolds it, `diff` and `publish` compare and apply a comment the project states (in place, without dropping the policy), a recreated policy keeps its comment, and `document` lists each table's row-level security policies with their comments.
 - `about` (a sixth command, G-332, the user's design of 2026-10-23): --project, --target-connection, --source-connection (each resolved as the other commands
-  resolve it: the option, the environment variable, then `pgproj.json`), --verbose / --quiet. It prints `PgProjEngine.AboutAsync`'s result for a bug report:
+  resolve it: the option, the environment variable, then `pgproj.json`), --verbose / --quiet. It prints `HkmastEngine.AboutAsync`'s result for a bug report:
   the version, how pgproj was installed (`InstallKind`, the shell's), the operating system, the runtime, whether libpg_query loads, the project as read (not
   built), and each database with where its connection string came from and, connected to within five seconds, the server's version and the role's
   privileges. It exits 0 whatever it could not read (a missing project, a refused login); it only reads; it never prints a password.
@@ -139,7 +139,7 @@ Copilot must not:
 - introduce new required options
 - remove existing examples
 
-How help is laid out (G-168): `HelpLayout` (`src/PgProj.Cli/HelpLayout.cs`) prints `--help` for every command, not System.CommandLine's
+How help is laid out (G-168): `HelpLayout` (`src/Hkmast.Cli/HelpLayout.cs`) prints `--help` for every command, not System.CommandLine's
 own help. When writing help text:
 - Give each command a one-line summary with `HelpLayout.SetSummary`; the root's command list shows it, and it heads the command's help.
 - Write a command's description one source line per paragraph, list item (`  - ...`), or table row (`  @term    text`): the layout wraps
@@ -177,7 +177,7 @@ Copilot may:
 What the CLI owns, as the reference shell over the engine (`docs/shells.md`): the commands and their options and help, reading the
 connection environment variables, building the engine's requests, printing results (text and `--format json`), writing the files the
 engine returns, the placement of files already there (`--erd-existing`, `--existing`), password masking in what it prints, and the exit
-codes. What a command does is the engine's (`PgProj.Engine`); a change to it is made there.
+codes. What a command does is the engine's (`Hkmast.Engine`); a change to it is made there.
 
 ---
 

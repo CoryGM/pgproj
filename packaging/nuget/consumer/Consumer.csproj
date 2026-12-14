@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A program that uses the PgProj.Engine package as a user's would (G-319): packaging/nuget/verify-package.sh builds, publishes, and runs it
+  <!-- A program that uses the Hkmast.Engine package as a user's would (G-319): packaging/nuget/verify-package.sh builds, publishes, and runs it
        against a packed package before it is published. The version is the package's, given on the command line, and so is the framework, once for each
        the package targets (G-357); this one is the default. -->
   <PropertyGroup>
@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="PgProj.Engine" Version="$(PgProjEngineVersion)" />
+    <PackageReference Include="Hkmast.Engine" Version="$(HkmastEngineVersion)" />
   </ItemGroup>
 
 </Project>

@@ -15,7 +15,7 @@ statements that bring a database there.
 - **Start from what you have.** `pgproj init` turns an existing database into a project, one file per object; `pgproj document` writes a data dictionary
   and diagram from your comments.
 
-It works with PostgreSQL 14, 15, 16, 17, and 18, runs on Windows, Linux, and macOS, and is also a .NET library, `PgProj.Engine`, for building it into
+It works with PostgreSQL 14, 15, 16, 17, and 18, runs on Windows, Linux, and macOS, and is also a .NET library, `Hkmast.Engine`, for building it into
 your own tools. Choosing between pgproj, EF Core migrations, Flyway, Atlas, or pgCodeKeeper? [Why pgproj?](docs/why-pgproj.md) compares them and
 says which fits which situation.
 
@@ -332,16 +332,16 @@ option in full, including `--verbose` and `--quiet`, `--format json` for editors
 
 ## Using pgproj as a library
 
-Every command runs through `PgProj.Engine`, a .NET library, and your code can call it the same way:
+Every command runs through `Hkmast.Engine`, a .NET library, and your code can call it the same way:
 
 ```sh
-dotnet add package PgProj.Engine
+dotnet add package Hkmast.Engine
 ```
 
 ```csharp
-using PgProj.Engine;
+using Hkmast.Engine;
 
-var result = await new PgProjEngine().BuildAsync(new BuildRequest { ProjectFilePath = "pgproj.json" });
+var result = await new HkmastEngine().BuildAsync(new BuildRequest { ProjectFilePath = "pgproj.json" });
 foreach (var diagnostic in result.Diagnostics)
 {
     Console.WriteLine($"{diagnostic.File}:{diagnostic.Line}:{diagnostic.Column}: [{diagnostic.Severity}] {diagnostic.Message}");

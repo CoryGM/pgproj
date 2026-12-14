@@ -10,7 +10,7 @@ this repository without breaking architectural invariants or changing behavior.
 Document only behavior that exists in code. Read the relevant source first:
 
 - `InitCommand.cs`, `BuildCommand.cs`, `DiffCommand.cs`, `PublishCommand.cs`, `DocumentCommand.cs` — CLI command behavior (options, help, what is printed and written)
-- `src/PgProj.Engine/PgProjEngine*.cs` and the request and result records beside them — what each command does, its statuses, warnings, and refusals; `docs/library.md` describes them, and `LibraryExamplesTests` runs its examples, so the page is changed with them
+- `src/Hkmast.Engine/HkmastEngine*.cs` and the request and result records beside them — what each command does, its statuses, warnings, and refusals; `docs/library.md` describes them, and `LibraryExamplesTests` runs its examples, so the page is changed with them
 - `Program.cs` — root command behavior
 - `PgProjectLoader.cs` — `pgproj.json` behavior
 - `ScriptGenerator.cs` — SQL generation behavior

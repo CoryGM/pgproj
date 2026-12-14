@@ -61,7 +61,7 @@ function Sign-File([string[]]$Path) {
 
 if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 # The CLI targets .NET 10 and 11 for the .NET tool (G-357); the self-contained build carries the .NET 11 runtime.
-Invoke-Native dotnet publish (Join-Path $root 'src\PgProj.Cli\PgProj.Cli.csproj') `
+Invoke-Native dotnet publish (Join-Path $root 'src\Hkmast.Cli\Hkmast.Cli.csproj') `
     --framework net11.0 --configuration Release --runtime $Rid --self-contained true `
     -p:DebugType=none -p:DebugSymbols=false "-p:MinVerVersion=$Version" --output $publishDir
 
@@ -76,7 +76,7 @@ Copy-Item -Recurse (Join-Path $root 'docs\notes') $docsDir
 Copy-Item (Join-Path $root 'docs\renaming-columns.md') $docsDir
 
 # Our own binaries only; the .NET runtime files are already signed by Microsoft.
-Sign-File (Get-ChildItem $publishDir -Include 'pgproj.exe', 'PgProj.*.dll' -Recurse | ForEach-Object FullName)
+Sign-File (Get-ChildItem $publishDir -Include 'pgproj.exe', 'Hkmast.*.dll' -Recurse | ForEach-Object FullName)
 
 $zip = Join-Path $Output "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }

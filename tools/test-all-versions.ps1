@@ -34,7 +34,7 @@ if (-not $NoBuild) {
 # The unit tests do not depend on the server, so they run once.
 $unitLog = Join-Path $logs 'unit.log'
 $unitFailed = $false
-foreach ($project in Get-ChildItem src -Directory -Filter '*.Tests' | Where-Object Name -ne 'PgProj.Integration.Tests') {
+foreach ($project in Get-ChildItem src -Directory -Filter '*.Tests' | Where-Object Name -ne 'Hkmast.Integration.Tests') {
     dotnet test $project.FullName --no-build --nologo *>> $unitLog
     if ($LASTEXITCODE -ne 0) { $unitFailed = $true }
 }
@@ -45,7 +45,7 @@ Write-Host "Integration tests: $($Versions -join ' '), at most $MaxParallel at a
 $results = $Versions | ForEach-Object -ThrottleLimit $MaxParallel -Parallel {
     $version = $_
     $log = Join-Path $using:logs "pg$version.log"
-    $start = [System.Diagnostics.ProcessStartInfo]::new('dotnet', "test src/PgProj.Integration.Tests --no-build --nologo")
+    $start = [System.Diagnostics.ProcessStartInfo]::new('dotnet', "test src/Hkmast.Integration.Tests --no-build --nologo")
     $start.WorkingDirectory = $using:repo
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
@@ -64,7 +64,7 @@ $results = $Versions | ForEach-Object -ThrottleLimit $MaxParallel -Parallel {
 $status = if ($unitFailed) { 1 } else { 0 }
 Write-Host ''
 foreach ($result in $results | Sort-Object Version) {
-    $summary = (Select-String -Path $result.Log -Pattern '^(Passed|Failed)!' | Select-Object -First 1).Line -replace ' - PgProj.*', '' -replace ',? *Duration:.*', ''
+    $summary = (Select-String -Path $result.Log -Pattern '^(Passed|Failed)!' | Select-Object -First 1).Line -replace ' - Hkmast.*', '' -replace ',? *Duration:.*', ''
     if ($result.ExitCode -eq 124) { $summary = "TIMED OUT after $TimeoutMinutes minutes" }
     if ($result.ExitCode -ne 0) { $status = 1 }
     Write-Host ("PostgreSQL {0,-3} {1}  ({2})" -f $result.Version, ($summary ?? 'no result'), $result.Log)

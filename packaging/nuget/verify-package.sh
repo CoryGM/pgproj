@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verifies a packed PgProj.Engine package as a user would meet it (G-319), before it is published:
+# Verifies a packed Hkmast.Engine package as a user would meet it (G-319), before it is published:
 #   1. its contents: the seven assemblies, libpg_query for the five supported runtimes and no other, the build check, the readme and notices;
 #   2. a program that references it builds for no runtime in particular and runs (the native library found under runtimes/<rid>/native);
 #   3. the same program published for this machine's runtime runs (the library beside it);
@@ -11,7 +11,7 @@ export MSYS_NO_PATHCONV=1
 packages="$(cd "${1:?usage: verify-package.sh <folder with the .nupkg> <version>}" && pwd)"
 version="${2:?usage: verify-package.sh <folder with the .nupkg> <version>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-nupkg="$packages/PgProj.Engine.$version.nupkg"
+nupkg="$packages/Hkmast.Engine.$version.nupkg"
 [[ -f "$nupkg" ]] || { echo "no $nupkg" >&2; exit 1; }
 
 # dotnet on Windows needs C:/... paths, not /c/....
@@ -29,12 +29,12 @@ import sys, zipfile
 names = set(zipfile.ZipFile(sys.argv[1]).namelist())
 # The engine targets .NET 10 and 11 (G-357): each framework's folder holds the seven assemblies and the documentation.
 frameworks = ["net10.0", "net11.0"]
-expected = {f"lib/{tfm}/PgProj.{name}.dll" for tfm in frameworks for name in ["Engine", "Core", "Parser", "Semantics", "Dependencies", "Diff", "Deploy"]} | {
-    f"lib/{tfm}/PgProj.Engine.xml" for tfm in frameworks} | {
+expected = {f"lib/{tfm}/Hkmast.{name}.dll" for tfm in frameworks for name in ["Engine", "Core", "Parser", "Semantics", "Dependencies", "Diff", "Deploy"]} | {
+    f"lib/{tfm}/Hkmast.Engine.xml" for tfm in frameworks} | {
     "runtimes/win-x64/native/libpg_query.dll", "runtimes/win-arm64/native/libpg_query.dll",
     "runtimes/linux-x64/native/libpg_query.so", "runtimes/linux-arm64/native/libpg_query.so",
     "runtimes/osx-arm64/native/libpg_query.dylib",
-    "buildTransitive/PgProj.Engine.targets", "README.md", "NOTICE", "THIRD-PARTY-NOTICES.txt",
+    "buildTransitive/Hkmast.Engine.targets", "README.md", "NOTICE", "THIRD-PARTY-NOTICES.txt",
 }
 missing = sorted(expected - names)
 other_runtimes = sorted(name for name in names if name.startswith("runtimes/") and name not in expected)
@@ -70,18 +70,18 @@ project="$(winpath "$work/Consumer.csproj")"
 rid="$(dotnet --info | sed -n 's/^ *RID: *//p' | head -n 1)"
 for tfm in net10.0 net11.0; do
     echo "== 2. $tfm: build for no runtime in particular, and run"
-    dotnet run --project "$project" -c Release -p:ConsumerFramework="$tfm" -p:PgProjEngineVersion="$version"
+    dotnet run --project "$project" -c Release -p:ConsumerFramework="$tfm" -p:HkmastEngineVersion="$version"
 
     echo "== 3. $tfm: publish for this machine's runtime ($rid), and run"
     # Framework-dependent, so it runs on the installed runtime of that framework.
-    dotnet publish "$project" -c Release -p:ConsumerFramework="$tfm" -r "$rid" --self-contained false -p:PgProjEngineVersion="$version" -o "$(winpath "$work/published-$tfm")" -nologo
+    dotnet publish "$project" -c Release -p:ConsumerFramework="$tfm" -r "$rid" --self-contained false -p:HkmastEngineVersion="$version" -o "$(winpath "$work/published-$tfm")" -nologo
     exe="$work/published-$tfm/Consumer"
     [[ -f "$exe.exe" ]] && exe="$exe.exe"
     "$exe"
 done
 
 echo "== 4. a runtime the package does not support fails the build"
-if output="$(dotnet build "$project" -c Release -r osx-x64 -p:PgProjEngineVersion="$version" -nologo 2>&1)"; then
+if output="$(dotnet build "$project" -c Release -r osx-x64 -p:HkmastEngineVersion="$version" -nologo 2>&1)"; then
     echo "$output"
     echo "a build for osx-x64 succeeded; it should fail with PGPROJ001" >&2
     exit 1
@@ -93,4 +93,4 @@ if ! grep -q "PGPROJ001" <<<"$output"; then
 fi
 echo "osx-x64: refused with PGPROJ001"
 
-echo "package verified: PgProj.Engine $version"
+echo "package verified: Hkmast.Engine $version"

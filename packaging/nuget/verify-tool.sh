@@ -29,7 +29,7 @@ names = set(zipfile.ZipFile(sys.argv[1]).namelist())
 tools = ["tools/net10.0/any/", "tools/net11.0/any/"]
 expected = {"README.md", "NOTICE", "THIRD-PARTY-NOTICES.txt"}
 for tool in tools:
-    expected |= {tool + name for name in ["pgproj.dll", "pgproj.runtimeconfig.json", "DotnetToolSettings.xml", "PgProj.Engine.dll"]} | {
+    expected |= {tool + name for name in ["pgproj.dll", "pgproj.runtimeconfig.json", "DotnetToolSettings.xml", "Hkmast.Engine.dll"]} | {
         tool + "runtimes/win-x64/native/libpg_query.dll", tool + "runtimes/win-arm64/native/libpg_query.dll",
         tool + "runtimes/linux-x64/native/libpg_query.so", tool + "runtimes/linux-arm64/native/libpg_query.so",
         tool + "runtimes/osx-arm64/native/libpg_query.dylib",

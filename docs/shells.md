@@ -1,6 +1,6 @@
 # Adding a shell
 
-A **shell** is a front end over pgproj's engine: the command line, an editor extension, a language server, a web API. The engine (`PgProj.Engine`) does the
+A **shell** is a front end over pgproj's engine: the command line, an editor extension, a language server, a web API. The engine (`Hkmast.Engine`) does the
 work: it reads the project, parses it, compares it, plans and runs a publish, scaffolds, and documents. A shell decides where the project's files come from, asks
 the engine, and shows or stores what it returns. This page is for a developer adding one. How to call the engine, with examples, is
 [Using pgproj as a library](library.md); read it first.
@@ -43,7 +43,7 @@ does not give it, the engine gains it (see the last section), and every shell th
 
 ## The command line, the reference shell
 
-`src/PgProj.Cli` is the shell every other one can copy from. Its output is fixed by `tools/engine-parity/parity.sh`, which compares it with a build from before
+`src/Hkmast.Cli` is the shell every other one can copy from. Its output is fixed by `tools/engine-parity/parity.sh`, which compares it with a build from before
 the engine existed.
 
 | File | What it does |
@@ -70,7 +70,7 @@ shell outside this repository does both through the public API.
 
 - **Files:** an `OverlayFileSource` over the disk. Set a buffer when a document is opened or changed, with the editor's version; remove it when it is closed.
 - **When to build:** on open and on save, or on change after a short pause. Cancel the build in flight when a newer one starts (a `CancellationTokenSource`
-  per build). One `PgProjEngine` serves every build. Keep one `ParseCache` per open project and pass it on every build of it (`BuildRequest.ParseCache`):
+  per build). One `HkmastEngine` serves every build. Keep one `ParseCache` per open project and pass it on every build of it (`BuildRequest.ParseCache`):
   a build after an edit parses only the files that changed. The semantic checks still run over the whole project, which on a very large one (thousands of
   files) takes a second or more, so build there after typing stops or on save. As the person types, `CheckDocumentAsync` gives the document's own syntax
   diagnostics in milliseconds (pass the same `ParseCache`); show them, and replace them with the build's when it arrives.
@@ -93,7 +93,7 @@ shell outside this repository does both through the public API.
   Connection strings come from the server's configuration, keyed by something the caller may name, not from the request body.
 - **Time:** give each request a `CancellationTokenSource` with a timeout, and cancel it when the client disconnects. A cancelled run ends with an
   `OperationCanceledException`, never a half result.
-- **One engine for all requests:** `PgProjEngine` is stateless and safe from several threads. A file source is read by one run at a time and must not change
+- **One engine for all requests:** `HkmastEngine` is stateless and safe from several threads. A file source is read by one run at a time and must not change
   while a run reads it.
 - **Responses:** `BuildResult.ToJson()` and `CompareResult.ToJson()` are the documents the command line prints; the other results have no JSON of their own, so
   pick the properties you return. Map `ProjectNotFound`, `ProjectInvalid`, and `Refused` to a client error, `ConnectionFailed` to a gateway error, `Locked` (a table another session holds; worth a retry) to a service-unavailable error (a source that changed while it was read is `ConnectionFailed` too, its message saying to run it again),
@@ -123,7 +123,7 @@ The engine is a .NET library, so a VS Code extension in TypeScript or a page in 
 
 ## When a shell needs more from the engine
 
-The engine's public surface is guarded: `PublicApiTests` compares it with `src/PgProj.Engine.Tests/PublicApi.txt` and fails on any difference.
+The engine's public surface is guarded: `PublicApiTests` compares it with `src/Hkmast.Engine.Tests/PublicApi.txt` and fails on any difference.
 
 1. **Ask first.** The public API is a public shape (`docs/ai/copilot-instructions.md` §1): a change is made on purpose, with the owner's agreement.
 2. **Add, do not change.** A new `init` property on a request or result, a new status value at the end, a new entry point. Never a positional parameter on

@@ -37,7 +37,7 @@ pgproj fills that niche by treating SQL as a **compilable language** and databas
 - Compare two semantic models (project vs live database)  
 - Produce precise added/removed/modified change sets  
 - Generate deterministic SQL migration scripts  
-- Run all of it as a library (`PgProj.Engine`) that any front end can call and get structured results from  
+- Run all of it as a library (`Hkmast.Engine`) that any front end can call and get structured results from  
 - Provide a CLI (`init`, `build`, `diff`, `publish`, `document`, `about`) for scaffolding, validation, comparison, and deployment, as the first front end over that library  
 
 This mirrors the SSDT workflow, but for PostgreSQL.
@@ -68,7 +68,7 @@ pgproj is built as a multi-stage compiler pipeline:
    Converts changes into SQL operations and generates migration scripts.
 
 7. **Engine**  
-   Runs the pipeline as a library (`PgProj.Engine`): reads a project's files from disk, memory, or an editor's unsaved buffers, and builds,
+   Runs the pipeline as a library (`Hkmast.Engine`): reads a project's files from disk, memory, or an editor's unsaved buffers, and builds,
    compares, publishes, scaffolds, and documents. It returns structured results (statuses, diagnostics with their ranges, change sets, typed
    warnings and refusals, scripts, files' text) and never prints, writes a file, or exits.
 

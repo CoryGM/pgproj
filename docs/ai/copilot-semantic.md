@@ -141,7 +141,7 @@ Copilot must not:
 The template G-127 to G-139 followed, and every kind since. All of it additive (`init` properties, new collections); never a positional parameter on an
 existing record (§6). (Moved here from the maintainer's gap analysis on 2026-12-03.)
 
-1. **Parser:** a `*Node` (`src/PgProj.Parser`), read in `PgQueryParser` from the statement's tree (dump the tree first with a scratch test calling
+1. **Parser:** a `*Node` (`src/Hkmast.Parser`), read in `PgQueryParser` from the statement's tree (dump the tree first with a scratch test calling
    `PgQueryParser.TryParseStatementsJson` by reflection, then delete it), an accessor on `SqlSyntaxTree`, removed from `UnmodeledStatementReader.StatementKinds`
    and added to `ModeledStatements` (or the `DefineStmt`/`CommentStmt` special cases). A schema-scoped kind gets its default schema in `DefaultSchema`. A clause
    of an existing statement that you now read is moved from the ignored table to the read table of `ClauseCoverage` (G-227), so the tables stay true (an ignored
@@ -149,7 +149,7 @@ existing record (§6). (Moved here from the maintainer's gap analysis on 2026-12
    and names a known node type). A later `ALTER` that changes an object is folded onto it before the passes by a marker node and an applier
    (`AlterTableColumnApplier`, `AlterDomainCheckApplier`, `AlterPublicationApplier`); the marker needs entries in `DefaultSchema`, `SearchPathQualifier`, and
    `UnmodeledStatementReader`.
-2. **Model:** a `*Definition` (`ISemanticNode`) in `src/PgProj.Semantics`, a `DatabaseModel` collection with `Empty`, `TryGet*`, and `GetAllNodes`;
+2. **Model:** a `*Definition` (`ISemanticNode`) in `src/Hkmast.Semantics`, a `DatabaseModel` collection with `Empty`, `TryGet*`, and `GetAllNodes`;
    `DeclarationPass` (`Declare*`/`Map*`, duplicates are errors through `AddDefinition`); normalization in `SemanticDiffNormalizationPass` (§3); `SearchPathQualifier`
    and `SearchPathValidationPass` when it names types, functions, or relations; dependencies through `ReferencedTables/Types/Functions/Operators` (and
    `ReferencedViews`), which `DependencyAnalyzer` turns into edges; `QueryBodyBindingPass` when its body is SQL.
@@ -159,7 +159,7 @@ existing record (§6). (Moved here from the maintainer's gap analysis on 2026-12
    `droppedRoutines` and the allowed rebuild types in `ScriptGenerator`. A statement only a superuser can run goes on `SuperuserStatements`' list.
 5. **Live read and `init`:** a `Read*Async` in `LiveDatabaseModelLoader` (exclude what PostgreSQL ships, `oid >= 16384`, and extension-owned objects, `pg_depend`
    `deptype 'e'`; scope by `schemas` with `CreateCommand(sql, connection, scopeSchemas)`), a snapshot record, a statement builder, the snapshot text in
-   `GenerateSnapshotSql`, and the scaffold file in `BuildScaffoldFiles`; the kind's entry removed from `InitProjectFile.UnreadObjectKinds` (`src/PgProj.Engine`;
+   `GenerateSnapshotSql`, and the scaffold file in `BuildScaffoldFiles`; the kind's entry removed from `InitProjectFile.UnreadObjectKinds` (`src/Hkmast.Engine`;
    `InitCommand.UnreadObjectKinds` is the CLI's copy for its help and notice), with the same entry removed from the expected list in
    `InitCommandTests.HelpNamesEveryObjectKindInitCannotRead`, and the Docker `InitCommandEndToEndTests` assertion on the notice must name a kind that is still unread.
 6. **Tests at every layer**, as `copilot-tests.md` §7 lists.
@@ -175,7 +175,7 @@ to files. New support always starts by reading more from PgQuery's JSON, then mo
 
 | Need | Mechanism |
 |---|---|
-| Compare something PostgreSQL rewrites | `RolledBackRendering` (savepoint per object inside a transaction that is always rolled back) with a `Server*Renderer` per kind in `src/PgProj.Core` (`View`, `RoutineBody`, `Default`, `GeneratedExpression`, `IndexPredicate`, `PartitionBound`, `CheckConstraint`, `DomainCheck`, `Rule`, `Policy`, `TriggerCondition`); the live side carries the rendering it was read with. A role without the privilege falls back to comparing text. Each transaction comes from `RenderingTransaction.BeginAsync` (its `lock_timeout`, `--lock-timeout` or 2s, G-358); a renderer that drops a live object (`Rule`, `Policy`, `TriggerCondition`) uses a transaction per object (`View` keeps one, since its column renames feed later rounds). Every renderer passes its `LiveComparison`'s `RenderingLockWaits`, a name for each object, and the live table when it touches one: a lock not granted is recorded there, later renderings on that table are skipped, and the run warns about what was left without a rendering. |
+| Compare something PostgreSQL rewrites | `RolledBackRendering` (savepoint per object inside a transaction that is always rolled back) with a `Server*Renderer` per kind in `src/Hkmast.Core` (`View`, `RoutineBody`, `Default`, `GeneratedExpression`, `IndexPredicate`, `PartitionBound`, `CheckConstraint`, `DomainCheck`, `Rule`, `Policy`, `TriggerCondition`); the live side carries the rendering it was read with. A role without the privilege falls back to comparing text. Each transaction comes from `RenderingTransaction.BeginAsync` (its `lock_timeout`, `--lock-timeout` or 2s, G-358); a renderer that drops a live object (`Rule`, `Policy`, `TriggerCondition`) uses a transaction per object (`View` keeps one, since its column renames feed later rounds). Every renderer passes its `LiveComparison`'s `RenderingLockWaits`, a name for each object, and the live table when it touches one: a lock not granted is recorded there, later renderings on that table are skipped, and the run warns about what was left without a rendering. |
 | Take dependents out of the way of a drop or retype, and put them back | `LiveDatabaseModelLoader.ReadDependenciesAsync` and `ReadRoutineDependenciesAsync` read `pg_depend` into `LiveDependency` (`ReferencedKind`: `relation`, `routine`, `operator`); `ScriptGenerator.FindDependentRebuilds` decides, `BlockedOperation` refuses what the project does not have. |
 | A column list for something that copies another's columns | `PartitionColumnInheritancePass` (partitions), `TypedTableExpansion` (typed tables). |
 | Comparison form of an expression | `NormalizeTreeExpression` / `TriggerWhenConditionCanonicalizer`; a comparison-only form beside the raw one (§3). |

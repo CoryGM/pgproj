@@ -12,7 +12,7 @@ The same idea over real projects' schemas (GitLab, Synapse, MusicBrainz, and oth
 ## Run it
 
 You need Docker, the .NET SDK, `gh`, Python 3, and Git Bash or another POSIX shell. The harness runs the `pgproj` command, and every command runs through
-the engine (`PgProj.Engine`), so a defect it finds is in the engine or the projects below it unless only the printed text is wrong.
+the engine (`Hkmast.Engine`), so a defect it finds is in the engine or the projects below it unless only the printed text is wrong.
 
 No server publishes a host port. Each version's server (`diffqa<version>`) and pgproj share a Docker network of their own (`diffqa`): pgproj is a
 self-contained `linux-x64` build of this checkout (`work/pgproj-linux`), run in a container (`mcr.microsoft.com/dotnet/runtime-deps:10.0`) with `work` mounted

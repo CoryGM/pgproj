@@ -36,13 +36,13 @@ All contributors (human or AI) must follow these rules.
 
 pgproj is composed of seven major subsystems:
 
-1. Parser (`PgProj.Parser`)
-2. Semantic Model & Passes (`PgProj.Semantics`)
-3. Dependency Graph (`PgProj.Dependencies`)
-4. Diff Engine (`PgProj.Diff`)
-5. Deployment / SQL Generation (`PgProj.Deploy`)
-6. Engine, the pipeline as a library (`PgProj.Engine`)
-7. CLI (`PgProj.Cli`)
+1. Parser (`Hkmast.Parser`)
+2. Semantic Model & Passes (`Hkmast.Semantics`)
+3. Dependency Graph (`Hkmast.Dependencies`)
+4. Diff Engine (`Hkmast.Diff`)
+5. Deployment / SQL Generation (`Hkmast.Deploy`)
+6. Engine, the pipeline as a library (`Hkmast.Engine`)
+7. CLI (`Hkmast.Cli`)
 
 Each subsystem has strict invariants.  
 Do not modify cross-layer behavior without explicit approval.
@@ -116,7 +116,7 @@ your contributions. If you contribute on behalf of an employer, read section 6 o
 
 Unless explicitly approved:
 
-- Public API shapes, above all the engine's: `PgProjEngine`, its requests and results, `IProjectFileSource` and its sources (`PublicApiTests` fails on a change),
+- Public API shapes, above all the engine's: `HkmastEngine`, its requests and results, `IProjectFileSource` and its sources (`PublicApiTests` fails on a change),
   and the JSON document `build --format json` and `diff --format json` write
 - Semantic model types
 - Diff output structure

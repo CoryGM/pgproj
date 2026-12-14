@@ -5,7 +5,7 @@ name: Release
 #   Run manually (workflow_dispatch)             ->  builds and verifies everything and keeps the files as workflow artifacts,
 #                                                    without creating a release (a dry run).
 # The version is the tag without its v (MinVer). Linux is built first, then Windows, then macOS; the release waits for all three.
-# The engine's NuGet package, PgProj.Engine (G-319), is packed with the same version, verified on Linux, Windows, and macOS by a program that
+# The engine's NuGet package, Hkmast.Engine (G-319), is packed with the same version, verified on Linux, Windows, and macOS by a program that
 # uses it (packaging/nuget/verify-package.sh), attached to the release, and pushed to nuget.org last, with Trusted Publishing: nuget.org trusts
 # this workflow file of this repository (a policy on the CoryGM account), so no API key is stored here. The push runs only when the repository
 # variable NUGET_PUBLISH is "true" (Settings > Secrets and variables > Actions > Variables), set once the policy exists; without it a tag makes
@@ -19,7 +19,7 @@ name: Release
 # signed with it is released or published. A manual run with "package_site_only" builds no version: it publishes the Azure site from the releases
 # there are.
 #
-# The Windows files (pgproj.exe, PgProj.*.dll, the .msi) are signed with Azure Artifact Signing (G-333): the windows job runs in the environment
+# The Windows files (pgproj.exe, Hkmast.*.dll, the .msi) are signed with Azure Artifact Signing (G-333): the windows job runs in the environment
 # "release" (which allows tags v* and the branch main), and signtool with Microsoft's plugin logs in to Azure with GitHub's OIDC token, through a
 # federated credential that trusts that environment (packaging/windows/build-packages.ps1). No certificate or key is stored here.
 #
@@ -69,7 +69,7 @@ jobs:
       - name: Work out the version
         id: version
         run: |
-          version="$(dotnet msbuild src/PgProj.Cli/PgProj.Cli.csproj -restore -t:MinVer -getProperty:MinVerVersion -nologo)"
+          version="$(dotnet msbuild src/Hkmast.Cli/Hkmast.Cli.csproj -restore -t:MinVer -getProperty:MinVerVersion -nologo)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
           echo "Version: $version"
@@ -325,15 +325,15 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
-      - name: Pack PgProj.Engine
+      - name: Pack Hkmast.Engine
         run: |
-          dotnet pack src/PgProj.Engine/PgProj.Engine.csproj -c Release -o nupkg
-          test -f "nupkg/PgProj.Engine.${{ needs.version.outputs.version }}.nupkg"
-          test -f "nupkg/PgProj.Engine.${{ needs.version.outputs.version }}.snupkg"
+          dotnet pack src/Hkmast.Engine/Hkmast.Engine.csproj -c Release -o nupkg
+          test -f "nupkg/Hkmast.Engine.${{ needs.version.outputs.version }}.nupkg"
+          test -f "nupkg/Hkmast.Engine.${{ needs.version.outputs.version }}.snupkg"
 
       - name: Pack the .NET tool pgproj
         run: |
-          dotnet pack src/PgProj.Cli/PgProj.Cli.csproj -c Release -o nupkg
+          dotnet pack src/Hkmast.Cli/Hkmast.Cli.csproj -c Release -o nupkg
           test -f "nupkg/pgproj.${{ needs.version.outputs.version }}.nupkg"
 
       - uses: actions/upload-artifact@v7
@@ -402,8 +402,8 @@ jobs:
       - name: Software bill of materials
         run: |
           dotnet tool install --global CycloneDX
-          dotnet restore src/PgProj.Cli/PgProj.Cli.csproj
-          dotnet-CycloneDX src/PgProj.Cli/PgProj.Cli.csproj --output dist --filename "pgproj-${{ needs.version.outputs.version }}.sbom.cdx.json" --output-format Json
+          dotnet restore src/Hkmast.Cli/Hkmast.Cli.csproj
+          dotnet-CycloneDX src/Hkmast.Cli/Hkmast.Cli.csproj --output dist --filename "pgproj-${{ needs.version.outputs.version }}.sbom.cdx.json" --output-format Json
 
       - name: Checksums
         working-directory: dist
@@ -462,8 +462,8 @@ jobs:
         with:
           user: CoryGM # the nuget.org profile that owns the package and the Trusted Publishing policy
 
-      - name: Push PgProj.Engine and its symbols
-        run: dotnet nuget push "nupkg/PgProj.Engine.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Push Hkmast.Engine and its symbols
+        run: dotnet nuget push "nupkg/Hkmast.Engine.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       - name: Push the .NET tool pgproj
         run: dotnet nuget push "nupkg/pgproj.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

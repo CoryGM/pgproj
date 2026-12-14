@@ -27,7 +27,7 @@ fi
 # The unit tests do not depend on the server, so they run once.
 unit_failed=0
 for project in src/*.Tests; do
-  [ "$(basename "$project")" = "PgProj.Integration.Tests" ] && continue
+  [ "$(basename "$project")" = "Hkmast.Integration.Tests" ] && continue
   dotnet test "$project" --no-build --nologo >> "$logs/unit.log" 2>&1 || unit_failed=1
 done
 echo "Unit tests: $(grep -cE '^Passed!' "$logs/unit.log") project(s) passed, $(grep -cE '^Failed!' "$logs/unit.log") failed (log: $logs/unit.log)"
@@ -36,7 +36,7 @@ run_version() {
   local version=$1
   local log="$logs/pg$version.log"
   PGPROJ_TEST_POSTGRES_IMAGE="postgres:$version-alpine" timeout "${timeout_minutes}m" \
-    dotnet test src/PgProj.Integration.Tests --no-build --nologo > "$log" 2>&1
+    dotnet test src/Hkmast.Integration.Tests --no-build --nologo > "$log" 2>&1
   echo $? > "$logs/pg$version.exit"
 }
 
@@ -54,7 +54,7 @@ status=$unit_failed
 echo
 for version in "${versions[@]}"; do
   code=$(cat "$logs/pg$version.exit" 2>/dev/null || echo 1)
-  summary=$(grep -E '^(Passed|Failed)!' "$logs/pg$version.log" | sed -E 's/ - PgProj.*//; s/,? *Duration:.*//')
+  summary=$(grep -E '^(Passed|Failed)!' "$logs/pg$version.log" | sed -E 's/ - Hkmast.*//; s/,? *Duration:.*//')
   if [ "$code" = 124 ]; then
     summary="TIMED OUT after $timeout_minutes minutes"
   fi

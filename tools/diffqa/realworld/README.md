@@ -38,7 +38,7 @@ names its table `ttrss_error_log`.
 
 ## Running it
 
-You need Docker, the .NET SDK, `curl`, Python 3, and Git Bash or another POSIX shell. Every command runs through the engine, `PgProj.Engine`, so that is where a defect found here usually is.
+You need Docker, the .NET SDK, `curl`, Python 3, and Git Bash or another POSIX shell. Every command runs through the engine, `Hkmast.Engine`, so that is where a defect found here usually is.
 
 No server publishes a host port. The servers and pgproj share a Docker network of their own (`rwqa`, or `RW_NETWORK`): `runall.sh` publishes a self-contained
 `linux-x64` build of this checkout into `work/realworld/rw-tools/pgproj-linux` and runs each command in a container (`mcr.microsoft.com/dotnet/runtime-deps:10.0`)

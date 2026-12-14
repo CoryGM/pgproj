@@ -30,7 +30,7 @@ check() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1${3:+ ($3)}"
 
 if [ "${NO_BUILD:-}" != 1 ]; then
   rm -rf "$work/rw-tools/pgproj-linux"
-  dotnet publish "$repo/src/PgProj.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$work/rw-tools/pgproj-linux" > "$work/rw-tools/publish.log" 2>&1 \
+  dotnet publish "$repo/src/Hkmast.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$work/rw-tools/pgproj-linux" > "$work/rw-tools/publish.log" 2>&1 \
     || { echo "the Linux build failed: $work/rw-tools/publish.log" >&2; exit 2; }
 fi
 

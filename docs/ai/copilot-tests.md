@@ -24,13 +24,13 @@ Copilot must not:
 ## 2. Test Coverage Priorities
 
 Copilot should prioritize tests for:
-- SQL parsing (PgProj.Parser)
-- Semantic model construction (PgProj.Semantics)
-- Dependency graph correctness (PgProj.Dependencies)
-- DiffEngine correctness (PgProj.Diff)
-- SQL generation (PgProj.Deploy)
-- The engine's calls and results (PgProj.Engine: statuses, typed warnings and refusals, file sources, the public surface in `PublicApi.txt`, the library page's examples)
-- CLI behavior (PgProj.Cli: options, help, what it prints and exits with)
+- SQL parsing (Hkmast.Parser)
+- Semantic model construction (Hkmast.Semantics)
+- Dependency graph correctness (Hkmast.Dependencies)
+- DiffEngine correctness (Hkmast.Diff)
+- SQL generation (Hkmast.Deploy)
+- The engine's calls and results (Hkmast.Engine: statuses, typed warnings and refusals, file sources, the public surface in `PublicApi.txt`, the library page's examples)
+- CLI behavior (Hkmast.Cli: options, help, what it prints and exits with)
 
 ---
 
@@ -129,7 +129,7 @@ the G-106 example statements were swapped as each kind was modeled). The change 
 - **Both directions, for every comparison.** Diff a model against itself and assert an empty change set; diff two inputs that differ only cosmetically
   (whitespace, identifier casing, order within an order-insensitive collection) and assert no change; diff two inputs that genuinely differ and assert the
   change. The last is the one that catches a missed migration, the dangerous direction. Every lossy normalization needs both.
-- **Tests at every layer the change touches** (parser, semantics, diff, deploy, live loader in `PgProj.Core.Tests`, engine, CLI), with real SQL snippets.
+- **Tests at every layer the change touches** (parser, semantics, diff, deploy, live loader in `Hkmast.Core.Tests`, engine, CLI), with real SQL snippets.
 - **Include the plain shapes:** unnamed constraints, the `public` schema, a second `publish` after the first. A pass on an older server says nothing about what
   18 adds.
 - **A new object kind, or new data a live database can hold, gets a Docker end-to-end test** on every supported version (`tools/test-all-versions.sh`; a

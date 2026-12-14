@@ -35,8 +35,8 @@ Code, through `CLAUDE.local.md`), they bind too, and say what else to read at th
 
 ### 0a. Session brief
 
-- **Layout:** `src/PgProj.*` (Parser, Semantics, Dependencies, Diff, Deploy, Core, Engine, Cli, each with its `.Tests`, and
-  `PgProj.Integration.Tests`, the Docker suite); the rules in `docs/ai/`; user documents in the root and `docs/`; `samples/`; `tools/`
+- **Layout:** `src/Hkmast.*` (Parser, Semantics, Dependencies, Diff, Deploy, Core, Engine, Cli, each with its `.Tests`, and
+  `Hkmast.Integration.Tests`, the Docker suite); the rules in `docs/ai/`; user documents in the root and `docs/`; `samples/`; `tools/`
   (`test-all-versions`, `diffqa`, `engine-parity`).
 - **Gaps** are GitHub issues labelled `gap`, titled `G-nn — <title>` (`gh issue list --label gap`). Refer to a gap by its `G-nn`. Before saying an
   item is still open, check GitHub.
@@ -74,11 +74,11 @@ Copilot must preserve the following architectural rules:
 - **Deployment** (`copilot-deploy.md`): `ScriptGenerator` and the `SqlOperation` classes define the SQL; its semantics do not change
   (formatting may).
 
-### Engine (`PgProj.Engine`, G-309)
+### Engine (`Hkmast.Engine`, G-309)
 - The engine is the pipeline as a library. Copilot must not give it a console, command-line parsing, or exit codes, and must not make it
   read a project's file any other way than through `IProjectFileSource`.
-- Its public API (`PgProjEngine`, the request and result types, `IProjectFileSource`) must not change shape without explicit
-  instruction: `PgProj.Engine.Tests/PublicApiTests` fails on a change, and `PublicApi.txt` is replaced only on purpose.
+- Its public API (`HkmastEngine`, the request and result types, `IProjectFileSource`) must not change shape without explicit
+  instruction: `Hkmast.Engine.Tests/PublicApiTests` fails on a change, and `PublicApi.txt` is replaced only on purpose.
 - Its JSON document (`BuildResult.ToJson`, `CompareResult.ToJson`; what `build --format json` and `diff --format json` print) is a public
   shape too: properties are only added; `schemaVersion` changes only when one is removed or changes meaning, which needs explicit instruction.
 - The CLI is a shell over the engine (`copilot-architecture.md` §3, `docs/shells.md`): what pgproj does is decided in the engine or below it,
@@ -96,9 +96,9 @@ Copilot must preserve the following architectural rules:
 - Copilot must not change required/optional flags without explicit instruction.
 
 ### Live Database Loader / Scaffold (`pgproj init`)
-- `LiveDatabaseModelLoader` (`PgProj.Core`) is read by two consumers, both through the engine: `diff`/`publish` (via
+- `LiveDatabaseModelLoader` (`Hkmast.Core`) is read by two consumers, both through the engine: `diff`/`publish` (via
   `LoadAsync`, called by the engine's `LiveComparison`, for comparison) and `init` (via `LoadForScaffoldAsync`/`BuildScaffoldFiles`
-  in `LiveDatabaseModelLoader.Scaffold.cs`, called by `PgProjEngine.ScaffoldAsync`, for writing a new project's SQL files). A change to what the live loader can read — a new object kind, or new
+  in `LiveDatabaseModelLoader.Scaffold.cs`, called by `HkmastEngine.ScaffoldAsync`, for writing a new project's SQL files). A change to what the live loader can read — a new object kind, or new
   structural data on an existing one — is not finished until both consumers reflect it.
 - Whenever Copilot adds parser/semantic/diff/deploy support for a PostgreSQL feature that a live database can
   contain, Copilot must also update `LiveDatabaseModelLoader` to read it back, and update
@@ -238,8 +238,8 @@ Copilot should:
 
 ## 9. Development Commands
 
-- Build: `dotnet build` (picks up `pgproj.slnx` automatically).
-- Run all tests: `dotnet test` — `src/PgProj.Integration.Tests` spins up a disposable PostgreSQL container via
+- Build: `dotnet build` (picks up `hkmast.slnx` automatically).
+- Run all tests: `dotnet test` — `src/Hkmast.Integration.Tests` spins up a disposable PostgreSQL container via
   Testcontainers, so Docker must be running or those tests fail with "Failed to connect to Docker endpoint"
   (other test projects are unaffected); run it after any change to `LiveDatabaseModelLoader` or deployment SQL
   generation.
@@ -254,12 +254,12 @@ Copilot should:
   default and the baseline the same way. See `DEVELOPING.md` §7.
 - Run a single test: `dotnet test --filter "FullyQualifiedName~ClassName.MethodName"` (tests use MSTest, not
   xUnit/NUnit).
-- Run the CLI from source: `dotnet run --project src/PgProj.Cli --framework net11.0 -- build --project ./pgproj.json` (swap `build`
+- Run the CLI from source: `dotnet run --project src/Hkmast.Cli --framework net11.0 -- build --project ./pgproj.json` (swap `build`
   for `diff`/`publish`/`init` and their options).
-- Each `src/<Project>.Tests` project tests only `<Project>`; `PgProj.Integration.Tests` is the only one that
+- Each `src/<Project>.Tests` project tests only `<Project>`; `Hkmast.Integration.Tests` is the only one that
   talks to a real (containerized) PostgreSQL server, exercising the full publish/rollback/re-diff workflow.
-  `PgProj.Engine.Tests` tests the engine's calls and results without a server, guards its public surface
-  (`PublicApi.txt`), and runs the examples of `docs/library.md`; `PgProj.Cli.Tests` tests the CLI as a shell
+  `Hkmast.Engine.Tests` tests the engine's calls and results without a server, guards its public surface
+  (`PublicApi.txt`), and runs the examples of `docs/library.md`; `Hkmast.Cli.Tests` tests the CLI as a shell
   (options, help, what it prints and exits with).
 - Output parity of the CLI with the build before the engine: `tools/engine-parity/parity.sh` (its header says how).
 

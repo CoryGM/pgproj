@@ -10,7 +10,7 @@ You will need:
 
 - .NET 11 SDK 11.0.100 or a later 11.0 SDK. `global.json` pins it: the newest .NET 11 SDK installed is used (`rollForward: latestFeature`), never a later major version, even
   where one is installed. The libraries and the CLI target .NET 10 and 11 (`net10.0;net11.0`, G-357), so the NuGet package and the .NET tool work on either;
-  the tests and the self-contained builds are .NET 11. `dotnet run --project src/PgProj.Cli` needs `--framework net11.0` (or `net10.0`), and so does a
+  the tests and the self-contained builds are .NET 11. `dotnet run --project src/Hkmast.Cli` needs `--framework net11.0` (or `net10.0`), and so does a
   `dotnet publish` of it. Running the .NET 10 build, as `packaging/nuget/verify-package.sh` and `verify-tool.sh` do, needs the .NET 10 runtime too.  
 - PostgreSQL 14, 15, 16, 17, or 18 (local or remote). These are the versions the Docker suite is run against (G-120, G-269). The parser is
   libpg_query with PostgreSQL 18's grammar (NuGet `Npgquery`, native library only), which parses every version's SQL. The PostgreSQL 18
@@ -26,16 +26,16 @@ You will need:
 
 The repository is organized into clearly separated subsystems:
 
-- PgProj.Parser — SQL parsing via PgQuery  
-- PgProj.Semantics — semantic model and binding passes  
-- PgProj.Dependencies — dependency graph analysis  
-- PgProj.Diff — diff engine comparing semantic models  
-- PgProj.Deploy — SQL generation and deployment operations  
-- PgProj.Engine — the pipeline as a library (G-309): the project's files read through `IProjectFileSource`, `PgProjEngine.BuildAsync`, `CompareAsync`, `PublishAsync`, `ScaffoldAsync`, `DocumentAsync`; no console, no command-line parsing, no exit codes, no files written  
-- PgProj.Cli — command-line interface (init, build, diff, publish, document); the reference shell over the engine (docs/shells.md)  
+- Hkmast.Parser — SQL parsing via PgQuery  
+- Hkmast.Semantics — semantic model and binding passes  
+- Hkmast.Dependencies — dependency graph analysis  
+- Hkmast.Diff — diff engine comparing semantic models  
+- Hkmast.Deploy — SQL generation and deployment operations  
+- Hkmast.Engine — the pipeline as a library (G-309): the project's files read through `IProjectFileSource`, `HkmastEngine.BuildAsync`, `CompareAsync`, `PublishAsync`, `ScaffoldAsync`, `DocumentAsync`; no console, no command-line parsing, no exit codes, no files written  
+- Hkmast.Cli — command-line interface (init, build, diff, publish, document); the reference shell over the engine (docs/shells.md)  
 - src/*.Tests — unit and integration tests  
 - docs/notes/ — user documentation, one page per topic (linked from README.md)  
-- docs/library.md — using `PgProj.Engine` as a library (its examples are compiled and run by `LibraryExamplesTests`)  
+- docs/library.md — using `Hkmast.Engine` as a library (its examples are compiled and run by `LibraryExamplesTests`)  
 - docs/shells.md — adding a front end (a shell) over the engine; the CLI is the reference one  
 - samples/ — example projects: `MultiSchema` (several schemas, pre/post-deploy scripts) and `SchemaPerTenant` (a schema per tenant)  
 - tools/ — `test-all-versions` (the Docker suite on every supported PostgreSQL version), `diffqa` (the differential QA harness), `engine-parity` (compares the CLI's output with a baseline build, G-309), `CleanDirectories.ps1` (deletes every `bin` and `obj` folder)  
@@ -92,34 +92,34 @@ Example:
 
 pgproj is built as a layered pipeline:
 
-### 6.1 Parser (PgProj.Parser)
+### 6.1 Parser (Hkmast.Parser)
 - Uses PgQuery to parse SQL into AST nodes.
 
-### 6.2 Semantic Passes (PgProj.Semantics)
+### 6.2 Semantic Passes (Hkmast.Semantics)
 - Bind names, types, and references.
 - Build a fully bound DatabaseModel.
 - Produce semantic diagnostics.
 
-### 6.3 Dependency Graph (PgProj.Dependencies)
+### 6.3 Dependency Graph (Hkmast.Dependencies)
 - Analyze object dependencies.
 - Order operations.
 - Detect cycles.
 
-### 6.4 Diff Engine (PgProj.Diff)
+### 6.4 Diff Engine (Hkmast.Diff)
 - Compare two semantic models.
 - Produce added/removed/modified changes.
 
-### 6.5 Deployment (PgProj.Deploy)
+### 6.5 Deployment (Hkmast.Deploy)
 - Convert changes into SQL operations.
 - Generate scripts via ScriptGenerator.
 
-### 6.6 Engine (PgProj.Engine)
-- The pipeline as a library, and the only way the commands run it. `PgProjEngine.BuildAsync` (what `build` does), `CompareAsync` (`diff`: the live read, the server renderings, tenants, source mode in memory), `PublishAsync` (`publish`: the plan, the checks as typed `PublishNotice` warnings and refusals, and with `PublishMode.Execute` the run, in transactions, with `--concurrently`, `--comments-only`, and tenants), `ScaffoldAsync` (`init`), and `DocumentAsync` (`document`).
+### 6.6 Engine (Hkmast.Engine)
+- The pipeline as a library, and the only way the commands run it. `HkmastEngine.BuildAsync` (what `build` does), `CompareAsync` (`diff`: the live read, the server renderings, tenants, source mode in memory), `PublishAsync` (`publish`: the plan, the checks as typed `PublishNotice` warnings and refusals, and with `PublishMode.Execute` the run, in transactions, with `--concurrently`, `--comments-only`, and tenants), `ScaffoldAsync` (`init`), and `DocumentAsync` (`document`).
 - A run reads the project's files once, through `IProjectFileSource` (disk, memory, or an editor's unsaved buffers over disk), into a snapshot, and returns a result record: a `Status` for every problem a user can cause, an exception only for a defect or a cancellation. It never prints, writes a file, parses a command line, or exits.
 - Hooks let a shell act between steps (`AfterBuild`, `AfterPlan`, `AfterScaffold`); progress is `IProgress<EngineEvent>`; `BuildResult.ToJson` and `CompareResult.ToJson` are the JSON document `build --format json` and `diff --format json` print.
-- Its public surface is guarded by `PublicApiTests` (`src/PgProj.Engine.Tests/PublicApi.txt`): change it on purpose, with the owner's agreement and a CHANGELOG entry. How to call it: [`docs/library.md`](docs/library.md) (its examples are run by `LibraryExamplesTests`).
+- Its public surface is guarded by `PublicApiTests` (`src/Hkmast.Engine.Tests/PublicApi.txt`): change it on purpose, with the owner's agreement and a CHANGELOG entry. How to call it: [`docs/library.md`](docs/library.md) (its examples are run by `LibraryExamplesTests`).
 
-### 6.7 Shells: the CLI (PgProj.Cli)
+### 6.7 Shells: the CLI (Hkmast.Cli)
 - A shell turns a person's or a program's request into an engine request, and the result into what its world shows. The CLI is the first shell and the reference: it parses the options of init, build, diff, publish, and document (`--project`, `--source-connection`, `--target-connection`, `--output`, `--execute`, `--dry-run`, ...), reads the connection variables, calls the engine, prints and writes what it returns, and maps statuses to exit codes. Its output is fixed by `tools/engine-parity/parity.sh`.
 - A new shell (an editor extension, a language server, a web API) follows [`docs/shells.md`](docs/shells.md) and holds no pipeline logic.
 
@@ -133,7 +133,7 @@ dotnet test
 
 Tests live under src/*.Tests.
 
-`src/PgProj.Integration.Tests` runs the publish/rollback/re-diff workflow against a disposable PostgreSQL
+`src/Hkmast.Integration.Tests` runs the publish/rollback/re-diff workflow against a disposable PostgreSQL
 container (Testcontainers), so **Docker must be running** for `dotnet test` to pass. Without Docker those
 tests fail with "Failed to connect to Docker endpoint"; the other test projects are unaffected. Run the
 integration tests after any change to `LiveDatabaseModelLoader` or deployment SQL generation.
@@ -155,11 +155,11 @@ time (each starts its own container), with a timeout per version, and prints a l
     tools/test-all-versions.ps1 -Versions 15, 18 -MaxParallel 2
 
 The runs share the built test DLLs, so do not rebuild while one is going (`NO_BUILD=1` or `-NoBuild` skips the script's own build). One version
-by hand: `PGPROJ_TEST_POSTGRES_IMAGE=postgres:15-alpine dotnet test src/PgProj.Integration.Tests`. CI runs the five as a parallel matrix on every
+by hand: `PGPROJ_TEST_POSTGRES_IMAGE=postgres:15-alpine dotnet test src/Hkmast.Integration.Tests`. CI runs the five as a parallel matrix on every
 pull request.
 
 **A test for one version range** says so with `[PostgreSqlVersion(Minimum = 18)]` or `[PostgreSqlVersion(Maximum = 17)]`
-(`src/PgProj.Integration.Tests/PostgreSqlVersionAttribute.cs`); on any other version it is reported as skipped with the reason. The version is
+(`src/Hkmast.Integration.Tests/PostgreSqlVersionAttribute.cs`); on any other version it is reported as skipped with the reason. The version is
 read from the image tag. A test that checks different results on different versions branches on `ServerMajorAsync()` in its body instead.
 
 **A test that diffs a live model and a project model itself** (rather than through the CLI) uses `EndToEndSupport.DiffAsPublishedAsync`, which has the
@@ -182,11 +182,11 @@ added. It publishes the edited project into an empty database and over a databas
 column order). An edit PostgreSQL itself refuses is discarded, and the log says why. Every suite run makes the same 12 cases (seed 419); a longer run selects
 the test and sets its size:
 
-    PGPROJ_FUZZ_CASES=500 dotnet test src/PgProj.Integration.Tests --filter "TestCategory=Fuzz"
-    PGPROJ_FUZZ_SEED=random PGPROJ_FUZZ_EDITS=5 PGPROJ_FUZZ_CASES=200 dotnet test src/PgProj.Integration.Tests --filter "TestCategory=Fuzz"
-    PGPROJ_FUZZ_SEED=419 PGPROJ_FUZZ_CASE=52 dotnet test src/PgProj.Integration.Tests --filter "TestCategory=Fuzz"   # one case again
+    PGPROJ_FUZZ_CASES=500 dotnet test src/Hkmast.Integration.Tests --filter "TestCategory=Fuzz"
+    PGPROJ_FUZZ_SEED=random PGPROJ_FUZZ_EDITS=5 PGPROJ_FUZZ_CASES=200 dotnet test src/Hkmast.Integration.Tests --filter "TestCategory=Fuzz"
+    PGPROJ_FUZZ_SEED=419 PGPROJ_FUZZ_CASE=52 dotnet test src/Hkmast.Integration.Tests --filter "TestCategory=Fuzz"   # one case again
 
-Add `--logger "console;verbosity=detailed"` to see a line per case. It edits the project in `src/PgProj.Integration.Tests/Fuzz/Corpus` unless
+Add `--logger "console;verbosity=detailed"` to see a line per case. It edits the project in `src/Hkmast.Integration.Tests/Fuzz/Corpus` unless
 `PGPROJ_FUZZ_PROJECT` names another project's directory, such as one `init` scaffolded from a real database (the real-world sweep leaves one per schema in
 `tools/diffqa/work/realworld/rw-out/<name>/init`); run that on an image with what the project needs (`PGPROJ_TEST_POSTGRES_IMAGE=pgvector/pgvector:pg18`).
 A failing case is shrunk to the fewest of its edits that still fail the same way, and the test fails with a report (in the test results directory, or in
@@ -214,7 +214,7 @@ When adding support for new PostgreSQL features:
 3. Add or update semantic passes.  
 4. Update dependency extraction.  
 5. Update diff logic.  
-6. Update SQL generation, and in `PgProj.Engine` whatever the feature adds to a command's run: a check before `publish` runs is a `PublishNotice` (a new
+6. Update SQL generation, and in `Hkmast.Engine` whatever the feature adds to a command's run: a check before `publish` runs is a `PublishNotice` (a new
    `PublishNoticeKind` at the end of the enum) found in the engine, never in a shell, and a statement only a superuser can run goes on `SuperuserStatements`.  
 7. Update `LiveDatabaseModelLoader` and its `init` scaffold output so both `diff`/`publish` (reading a live
    database) and `init` (scaffolding a new project from one) cover the feature — see `copilot-instructions.md`
@@ -281,12 +281,12 @@ please:
 
 **Platforms.** `linux-x64`, `linux-arm64`, `win-x64`, `win-arm64`, and `osx-arm64`. There is no `osx-x64`: the `Npgquery` package
 that carries libpg_query has no Intel Mac library. The projects are not tied to a platform: `dotnet build` and `dotnet test` work on
-Linux, Windows, and macOS, and the build output carries libpg_query for every platform under `runtimes/<rid>/native` (`PgProj.Parser`
+Linux, Windows, and macOS, and the build output carries libpg_query for every platform under `runtimes/<rid>/native` (`Hkmast.Parser`
 copies them; `PgQueryInterop` loads the one for the running platform). A `dotnet publish -r <rid>` keeps only that platform's library.
 
 **Versions.** The version is the git tag `vX.Y.Z` (MinVer, `src/Identity.props`, which the CLI and the engine's package share, so one tag versions both). An untagged commit builds as a pre-release of the next
 version, for example `0.1.0-preview.0.181`; `pgproj --version` prints it (System.CommandLine's default option on the root command;
-`PgProj.Cli.Tests/VersionOptionTests.cs` runs it, G-167). Do not set a version by hand.
+`Hkmast.Cli.Tests/VersionOptionTests.cs` runs it, G-167). Do not set a version by hand.
 
 **Cutting a release.**
 
@@ -298,26 +298,26 @@ version, for example `0.1.0-preview.0.181`; `pgproj --version` prints it (System
    and creates the GitHub Release with the archives, `.deb`, `.rpm` (signed), `.msi`, `SHA256SUMS.txt` and its signature, the Linux signing key, and a
    CycloneDX SBOM. Then it rebuilds the signed apt and dnf repositories from the releases and publishes them to
    `packages.hiddenkeyadventures.com` and to GitHub Pages (jobs `package-site` and `repository`, below, Signing). It also packs the engine's NuGet
-   package, `PgProj.Engine` (G-319), verifies it on Linux, Windows, and macOS with a program that uses it (`packaging/nuget/verify-package.sh`), attaches the
+   package, `Hkmast.Engine` (G-319), verifies it on Linux, Windows, and macOS with a program that uses it (`packaging/nuget/verify-package.sh`), attaches the
    `.nupkg` and `.snupkg` to the release, and pushes them to nuget.org last (job `nuget-publish`), only when the repository variable `NUGET_PUBLISH` is `true`
    (set once the Trusted Publishing policy exists; without it the release is made and nuget.org is skipped). The CLI as a .NET tool, the package
    `pgproj` (G-323), goes the same way beside it: packed, installed with `dotnet tool install` and smoke-tested on Linux, Windows, and macOS
    (`packaging/nuget/verify-tool.sh`), attached, and pushed. Running the workflow by hand (Actions, Run workflow) is a dry
    run: it builds and verifies everything, the package included, and keeps the files as workflow artifacts; nothing is published.
 
-**The NuGet package.** One package, `PgProj.Engine`: the engine and the six assemblies it is built on (its project references are `PrivateAssets="all"` and
+**The NuGet package.** One package, `Hkmast.Engine`: the engine and the six assemblies it is built on (its project references are `PrivateAssets="all"` and
 packed into `lib/net10.0` and `lib/net11.0` by the `PackInnerAssemblies` target; their `.pdb` files go to the `.snupkg`), `libpg_query` for the five runtimes under
-`runtimes/<rid>/native`, a dependency on Npgsql, and `buildTransitive/PgProj.Engine.targets`, which fails a consumer's build for any other runtime
+`runtimes/<rid>/native`, a dependency on Npgsql, and `buildTransitive/Hkmast.Engine.targets`, which fails a consumer's build for any other runtime
 (`PGPROJ001`). `PackageRuntimesTests` checks that the parser's libraries, the package's, the build check, and the package readme name the same runtimes. It is
 pushed with nuget.org's **Trusted Publishing**: the policy on the `CoryGM` nuget.org account trusts `release.yml` of `CoryGM/pgproj`, and the job exchanges
 GitHub's OIDC token for a one-hour key (`NuGet/login`), so no API key is stored. The package is not author-signed; nuget.org signs every package it publishes.
 A project that references the engine's project (the tests, the CLI) references the inner projects it uses itself.
 
-**The .NET tool.** `pgproj` (`dotnet tool install --global pgproj`) is `src/PgProj.Cli` packed with `PackAsTool` (its readme is `src/PgProj.Cli/README.md`):
+**The .NET tool.** `pgproj` (`dotnet tool install --global pgproj`) is `src/Hkmast.Cli` packed with `PackAsTool` (its readme is `src/Hkmast.Cli/README.md`):
 framework-dependent, so it needs the .NET 10 or 11 runtime (it carries a build for each), with every assembly it uses and `libpg_query` for the five runtimes under
 `tools/<net10.0|net11.0>/any/runtimes/<rid>/native` (a build without a runtime identifier keeps them all). It is pushed by the same Trusted Publishing policy, whose
-scope must allow the package `pgproj` as well as `PgProj.*`. On a platform without a library (an Intel Mac, a musl Linux) it installs, and every file
-reports `Unable to load libpg_query` (`docs/troubleshooting.md`). Every public member of the engine has an XML comment, which the package carries for IntelliSense: a public member without one fails the build (CS1591 is an error in `PgProj.Engine.csproj`).
+scope must allow the package `pgproj` as well as `Hkmast.*`. On a platform without a library (an Intel Mac, a musl Linux) it installs, and every file
+reports `Unable to load libpg_query` (`docs/troubleshooting.md`). Every public member of the engine has an XML comment, which the package carries for IntelliSense: a public member without one fails the build (CS1591 is an error in `Hkmast.Engine.csproj`).
 
 `CI` (`.github/workflows/ci.yml`) builds and runs the unit tests on Linux, Windows, and macOS, and the Docker integration suite on
 PostgreSQL 14, 15, 16, 17, and 18, for every push to `main` and every pull request.
@@ -336,9 +336,9 @@ packaging/linux/build-repository.sh site signing stable/ testing/   # the apt an
 packaging/linux/verify-repository.sh site stable 0.1.0 linux-x64   # installs from them with apt and dnf in clean containers (or from an https:// address)
 packaging/publish-unix.sh osx-arm64 0.1.0 dist              # run on a Mac: it signs ad hoc with codesign
 packaging/smoke-test.sh path/to/pgproj 0.1.0                # starts pgproj and builds packaging/smoke
-dotnet pack src/PgProj.Engine/PgProj.Engine.csproj -c Release -o nupkg
+dotnet pack src/Hkmast.Engine/Hkmast.Engine.csproj -c Release -o nupkg
 packaging/nuget/verify-package.sh nupkg 0.1.0               # the package's contents; a program using it built, published, and run
-dotnet pack src/PgProj.Cli/PgProj.Cli.csproj -c Release -o nupkg
+dotnet pack src/Hkmast.Cli/Hkmast.Cli.csproj -c Release -o nupkg
 packaging/nuget/verify-tool.sh nupkg 0.1.0                  # the tool's contents; installed with dotnet tool install, and smoke-tested
 ```
 
@@ -354,7 +354,7 @@ that builds them, which must be a runtime with OpenSSL 4 support (.NET 10.0.15 o
 
 **Signing.**
 
-- *Windows* (G-333): the workflow signs `pgproj.exe` and `PgProj.*.dll` before they are zipped and packed into the MSI, then the MSI, with **Azure
+- *Windows* (G-333): the workflow signs `pgproj.exe` and `Hkmast.*.dll` before they are zipped and packed into the MSI, then the MSI, with **Azure
   Artifact Signing** (account `pgprojsigning` in East US, certificate profile `pgprojrelease`, subject `CN=Cory Maass`), timestamped by
   `http://timestamp.acs.microsoft.com` (the service's certificates last about three days), and checks each with `signtool verify /pa`. Nothing secret is
   stored: the `windows` job runs in the environment `release` (Settings, Environments; it allows tags `v*` and the branch `main`, so a dry run signs

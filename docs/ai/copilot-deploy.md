@@ -15,7 +15,7 @@ SQL generation lives in:
 - `ScriptGenerator` — turns a diff + dependency graph into an `OperationBatch`
 - `ScriptWriter` — renders the final script text
 
-The script `publish` runs is composed in `PgProj.Engine` (G-309c): `PgProjEngine.PublishAsync` plans it from `PublishUnit` and `ScriptComposition`, checks it
+The script `publish` runs is composed in `Hkmast.Engine` (G-309c): `HkmastEngine.PublishAsync` plans it from `PublishUnit` and `ScriptComposition`, checks it
 (warnings and refusals are typed `PublishNotice`s whose texts are what `pgproj publish` prints), and with `PublishMode.Execute` runs it through
 `ScriptExecution`; the engine never writes a file, so `--output` is the CLI writing `PublishResult.Script`. A change to what is checked, or its words, is a
 change to `publish`'s output (see `copilot-cli.md`) and to `PublicApi.txt` only if a public member moves.

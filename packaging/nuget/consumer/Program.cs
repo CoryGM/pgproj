@@ -1,7 +1,7 @@
-// What a user of the PgProj.Engine package does first (G-319): build a project held in memory, and check one document. Parsing goes through the
+// What a user of the Hkmast.Engine package does first (G-319): build a project held in memory, and check one document. Parsing goes through the
 // native libpg_query the package carries, so a run that succeeds shows the library was found and loaded on this platform.
-using PgProj.Core;
-using PgProj.Engine;
+using Hkmast.Core;
+using Hkmast.Engine;
 
 var root = Path.Combine(Path.GetTempPath(), "pgproj-consumer");
 var projectFile = Path.Combine(root, "pgproj.json");
@@ -10,7 +10,7 @@ var files = new InMemoryFileSource()
     .Set(Path.Combine(root, "sql", "customer.sql"), "CREATE TABLE public.customer (id bigint PRIMARY KEY, email text NOT NULL);\n")
     .Set(Path.Combine(root, "sql", "orders.sql"), "CREATE TABLE public.orders (id bigint PRIMARY KEY, customer_id bigint REFERENCES public.customer (id));\n");
 
-var engine = new PgProjEngine();
+var engine = new HkmastEngine();
 var build = await engine.BuildAsync(new BuildRequest { Files = files, ProjectFilePath = projectFile });
 Console.WriteLine($"build: {build.Status}, {build.Documents.Count} documents, {build.ErrorCount} errors");
 foreach (var diagnostic in build.Diagnostics)

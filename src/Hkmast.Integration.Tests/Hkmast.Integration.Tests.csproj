@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+	<TargetFramework>net11.0</TargetFramework>
+	<LangVersion>latest</LangVersion>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="MSTest" Version="4.5.3" />
+	<PackageReference Include="Npgsql" Version="11.0.0" />
+	<PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<ProjectReference Include="..\Hkmast.Core\Hkmast.Core.csproj" />
+	<ProjectReference Include="..\Hkmast.Parser\Hkmast.Parser.csproj" />
+	<ProjectReference Include="..\Hkmast.Semantics\Hkmast.Semantics.csproj" />
+	<ProjectReference Include="..\Hkmast.Dependencies\Hkmast.Dependencies.csproj" />
+	<ProjectReference Include="..\Hkmast.Diff\Hkmast.Diff.csproj" />
+	<ProjectReference Include="..\Hkmast.Deploy\Hkmast.Deploy.csproj" />
+	<ProjectReference Include="..\Hkmast.Cli\Hkmast.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<None Include="Fuzz\Corpus\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+</Project>
