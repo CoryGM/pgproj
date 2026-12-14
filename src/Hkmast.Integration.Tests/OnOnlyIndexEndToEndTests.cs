@@ -55,7 +55,7 @@ public sealed class OnOnlyIndexEndToEndTests
 
             // init reads ON ONLY back, and its project publishes the same state into another database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsTrue(

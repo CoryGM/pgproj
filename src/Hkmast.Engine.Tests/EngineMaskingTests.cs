@@ -12,7 +12,7 @@ public sealed class EngineMaskingTests
     public async Task AStatusMessageIsMaskedByEveryCallThatReadsAProject()
     {
         // The loader names the missing pre-deploy script by its path, and this path holds a password.
-        var fixture = new ProjectFixture().With("pgproj.json", $$"""{ "name": "fixture", "version": "1", "source": "./sql", "predeploy": "./password={{Secret}}.sql" }""");
+        var fixture = new ProjectFixture().With("hkmast.json", $$"""{ "name": "fixture", "version": "1", "source": "./sql", "predeploy": "./password={{Secret}}.sql" }""");
         var engine = new HkmastEngine();
         var token = TestContext.CancellationToken;
 

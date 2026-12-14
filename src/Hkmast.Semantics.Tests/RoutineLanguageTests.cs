@@ -4,7 +4,7 @@ namespace Hkmast.Semantics.Tests;
 
 /// <summary>
 /// G-211: any routine language is accepted (the user's option A): PostgreSQL rejects one it does not have at publish. A routine in a language whose
-/// body pgproj does not read (PL/Perl, PL/Python, PL/Tcl, PL/v8, ...) gets one warning, since the objects its body uses are not ordered before it;
+/// body hkmast does not read (PL/Perl, PL/Python, PL/Tcl, PL/v8, ...) gets one warning, since the objects its body uses are not ordered before it;
 /// <c>sql</c> and <c>plpgsql</c> bodies are read, and <c>internal</c> and <c>c</c> name compiled code.
 /// </summary>
 [TestClass]
@@ -16,7 +16,7 @@ public sealed class RoutineLanguageTests
     [DataRow("pltcl")]
     [DataRow("plv8")]
     [DataRow("plsomethingnew")]
-    public void ARoutineInALanguagePgprojDoesNotReadIsAcceptedWithOneWarning(string language)
+    public void ARoutineInALanguageHkmastDoesNotReadIsAcceptedWithOneWarning(string language)
     {
         var model = Build($"CREATE FUNCTION public.f(a int) RETURNS int LANGUAGE {language} AS $$ body $$; CREATE PROCEDURE public.p() LANGUAGE {language} AS $$ body $$;");
 
@@ -30,7 +30,7 @@ public sealed class RoutineLanguageTests
     [DataRow("plpgsql", "AS $$ BEGIN RETURN 1; END $$")]
     [DataRow("internal", "AS 'int4abs'")]
     [DataRow("c", "AS '$libdir/plpgsql', 'plpgsql_call_handler'")]
-    public void ARoutineInALanguagePgprojReadsOrThatIsCompiledHasNoWarning(string language, string body)
+    public void ARoutineInALanguageHkmastReadsOrThatIsCompiledHasNoWarning(string language, string body)
     {
         var model = Build($"CREATE FUNCTION public.f(a int) RETURNS int LANGUAGE {language} {body};");
 

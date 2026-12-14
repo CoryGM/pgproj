@@ -5,7 +5,7 @@ namespace Hkmast.Core.Tests;
 
 /// <summary>
 /// G-151: the tablespaces a project's tables name that the server lacks are found and named, so that <c>publish --execute</c> can refuse
-/// before the server fails partway through the deployment. pgproj never creates a tablespace.
+/// before the server fails partway through the deployment. hkmast never creates a tablespace.
 /// </summary>
 [TestClass]
 public sealed class ServerTablespaceRequirementsTests

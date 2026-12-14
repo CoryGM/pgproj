@@ -8,7 +8,7 @@ namespace Hkmast.Integration.Tests;
 /// G-77: real <c>CREATE DOMAIN</c> support against a real server - base type, DEFAULT, NOT NULL, and CHECK
 /// constraints - including redeploying a later change to one of those with in-place <c>ALTER DOMAIN</c> rather
 /// than dropping the domain (which fails while any column still uses it, the case this gap exists for), and
-/// <c>pgproj init</c> scaffolding the same structure back out of a live database.
+/// <c>hkmast init</c> scaffolding the same structure back out of a live database.
 /// </summary>
 [TestClass]
 public sealed class DomainEndToEndTests
@@ -26,14 +26,14 @@ public sealed class DomainEndToEndTests
     public async Task PublishExecute_CreatesADomainWithFullStructure_AndReDiffsEmpty()
     {
         var databaseName = $"g77_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g77-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g77-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g77", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), Sql);
 
@@ -89,7 +89,7 @@ public sealed class DomainEndToEndTests
     public async Task Init_ScaffoldsADomainWithFullStructure_ThatDiffsEmptyAgainstTheSameDatabase()
     {
         var databaseName = $"g77init_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g77init-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g77init-" + Guid.NewGuid().ToString("N"));
 
         await CreateDatabaseAsync(databaseName);
         try
@@ -102,7 +102,7 @@ public sealed class DomainEndToEndTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var initResult = await RunAsync("init", "--project", projectFile, "--output", Path.Combine(projectDirectory, "sql"), "--source-connection", connectionString);
             Assert.AreEqual(0, initResult.ExitCode, "init failed.\n" + initResult.Output);
 
@@ -150,14 +150,14 @@ public sealed class DomainEndToEndTests
             """;
 
         var databaseName = $"g98_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g98-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g98-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g98", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(sqlFile, UnnamedSql);
@@ -205,14 +205,14 @@ public sealed class DomainEndToEndTests
             """;
 
         var databaseName = $"g109_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g109-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g109-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g109", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(sqlFile, BaseSql);
@@ -278,7 +278,7 @@ public sealed class DomainEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { InitCommand.Create(context), BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { InitCommand.Create(context), BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

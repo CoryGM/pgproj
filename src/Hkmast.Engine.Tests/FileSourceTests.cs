@@ -6,7 +6,7 @@ namespace Hkmast.Engine.Tests;
 [TestClass]
 public sealed class FileSourceTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "pgproj-source-tests");
+    private static readonly string Root = Path.Combine(Path.GetTempPath(), "hkmast-source-tests");
 
     [TestMethod]
     public void AnInMemorySourceFindsFilesByPatternAndFolder()
@@ -101,7 +101,7 @@ public sealed class FileSourceTests
     public void IncludesAndATenantFileAreReadFromMemory()
     {
         var fixture = new ProjectFixture()
-            .With("pgproj.json", """
+            .With("hkmast.json", """
                 {
                   "name": "t", "version": "1", "source": "./sql",
                   "tenants": { "template": "./sql/Tenant", "prefix": "tenant", "file": "./tenants.csv" }
@@ -142,7 +142,7 @@ public sealed class FileSourceTests
     [TestMethod]
     public void ASourceWithoutTheProjectFileIsAFileNotFound()
     {
-        var path = Path.Combine(Root, "pgproj.json");
+        var path = Path.Combine(Root, "hkmast.json");
 
         var exception = Assert.Throws<FileNotFoundException>(() => new PgProjectLoader().Load(new InMemoryFileSource(), path));
 
@@ -167,14 +167,14 @@ public sealed class FileSourceTests
 
     private static IEnumerable<(string Name, Func<ProjectFixture, ProjectFixture> Configure)> InvalidProjects()
     {
-        yield return ("invalid json", f => f.With("pgproj.json", "{ not json"));
-        yield return ("missing name", f => f.With("pgproj.json", """{ "version": "1", "source": "./sql" }"""));
-        yield return ("missing source folder", f => f.With("pgproj.json", """{ "name": "n", "version": "1", "source": "./nowhere" }"""));
-        yield return ("missing predeploy", f => f.With("pgproj.json", """{ "name": "n", "version": "1", "source": "./sql", "predeploy": "./scripts/none.sql" }"""));
+        yield return ("invalid json", f => f.With("hkmast.json", "{ not json"));
+        yield return ("missing name", f => f.With("hkmast.json", """{ "version": "1", "source": "./sql" }"""));
+        yield return ("missing source folder", f => f.With("hkmast.json", """{ "name": "n", "version": "1", "source": "./nowhere" }"""));
+        yield return ("missing predeploy", f => f.With("hkmast.json", """{ "name": "n", "version": "1", "source": "./sql", "predeploy": "./scripts/none.sql" }"""));
         yield return ("include of a missing file", f => f.With(Path.Combine("scripts", "pre.sql"), ":r ./gone.sql\n"));
-        yield return ("removed connectionString", f => f.With("pgproj.json", """{ "name": "n", "version": "1", "source": "./sql", "connectionString": "Host=x" }"""));
+        yield return ("removed connectionString", f => f.With("hkmast.json", """{ "name": "n", "version": "1", "source": "./sql", "connectionString": "Host=x" }"""));
         yield return ("tenant file without a tenant column", f => f
-            .With("pgproj.json", """{ "name": "n", "version": "1", "source": "./sql", "tenants": { "template": "./sql/Tenant", "prefix": "tenant", "file": "./t.csv" } }""")
+            .With("hkmast.json", """{ "name": "n", "version": "1", "source": "./sql", "tenants": { "template": "./sql/Tenant", "prefix": "tenant", "file": "./t.csv" } }""")
             .With(Path.Combine("sql", "Tenant", "t.sql"), "SELECT 1;")
             .With("t.csv", "name\nx\n"));
     }

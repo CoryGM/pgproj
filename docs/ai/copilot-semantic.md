@@ -1,4 +1,4 @@
-# GitHub Copilot Semantic Model Instructions for pgproj
+# GitHub Copilot Semantic Model Instructions for hkmast
 
 These instructions tell GitHub Copilot how to safely modify semantic passes
 without breaking the meaning of the semantic model or the compiler pipeline.
@@ -164,7 +164,7 @@ existing record (§6). (Moved here from the maintainer's gap analysis on 2026-12
    `InitCommandTests.HelpNamesEveryObjectKindInitCannotRead`, and the Docker `InitCommandEndToEndTests` assertion on the notice must name a kind that is still unread.
 6. **Tests at every layer**, as `copilot-tests.md` §7 lists.
 7. **Docs:** a page in `docs/notes/` listed in its index, `supported-objects.md` and `unmodeled-statements.md`, `docs/commands.md` (the list of unread kinds in
-   the `init` section; `InitCoverageListTests` checks it), `pgproj.json.md` (the `schemas` scoping sentence), and `CHANGELOG.md`.
+   the `init` section; `InitCoverageListTests` checks it), `hkmast.json.md` (the `schemas` scoping sentence), and `CHANGELOG.md`.
 
 **The fidelity boundary.** The live model is rebuilt by re-parsing generated snapshot SQL through the project parser
 (`LiveDatabaseModelLoader.GenerateSnapshotSql`, read back with `BuildModelFromSnapshotSql`), so a detail is comparable only when the catalog reader, the snapshot

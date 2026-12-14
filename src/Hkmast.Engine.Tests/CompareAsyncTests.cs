@@ -42,9 +42,9 @@ public sealed class CompareAsyncTests
     [TestMethod]
     public async Task AnInvalidProjectFileIsAStatusWithTheLoadersMessage()
     {
-        var files = new InMemoryFileSource().Set(Path.Combine(Path.GetTempPath(), "pgproj-compare", "pgproj.json"), "{ not json");
+        var files = new InMemoryFileSource().Set(Path.Combine(Path.GetTempPath(), "hkmast-compare", "hkmast.json"), "{ not json");
 
-        var result = await new HkmastEngine().CompareAsync(new CompareRequest { Files = files, ProjectFilePath = Path.Combine(Path.GetTempPath(), "pgproj-compare", "pgproj.json") }, TestContext.CancellationToken);
+        var result = await new HkmastEngine().CompareAsync(new CompareRequest { Files = files, ProjectFilePath = Path.Combine(Path.GetTempPath(), "hkmast-compare", "hkmast.json") }, TestContext.CancellationToken);
 
         Assert.AreEqual(CompareStatus.ProjectInvalid, result.Status);
         StringAssert.Contains(result.Message, "contains invalid JSON");
@@ -99,7 +99,7 @@ public sealed class CompareAsyncTests
         var result = await new HkmastEngine().CompareAsync(new CompareRequest { Files = fixture.InMemory(), ProjectFilePath = fixture.ProjectFile }, TestContext.CancellationToken);
 
         Assert.AreEqual(CompareStatus.Refused, result.Status);
-        Assert.AreEqual("A PostgreSQL target connection string is required. Specify --target-connection, set PGPROJ_TARGET_CONNECTION, or add targetConnectionString to pgproj.json.", result.Message);
+        Assert.AreEqual("A PostgreSQL target connection string is required. Specify --target-connection, set HKMAST_TARGET_CONNECTION, or add targetConnectionString to hkmast.json.", result.Message);
     }
 
     [TestMethod]
@@ -125,7 +125,7 @@ public sealed class CompareAsyncTests
             TestContext.CancellationToken);
 
         Assert.AreEqual(CompareStatus.Refused, result.Status);
-        Assert.AreEqual("--tenants is only for a project with tenants ('tenants' in pgproj.json).", result.Message);
+        Assert.AreEqual("--tenants is only for a project with tenants ('tenants' in hkmast.json).", result.Message);
     }
 
     [TestMethod]
@@ -159,7 +159,7 @@ public sealed class CompareAsyncTests
         {
             Status = CompareStatus.Succeeded,
             ProjectName = "app",
-            ProjectFilePath = Path.Combine(Path.GetTempPath(), "pgproj.json"),
+            ProjectFilePath = Path.Combine(Path.GetTempPath(), "hkmast.json"),
             SourcePath = Path.Combine(Path.GetTempPath(), "sql"),
             Documents = [new DocumentInfo(Path.Combine(Path.GetTempPath(), "sql", "a.sql"), 3)],
             Diagnostics = [new EngineDiagnostic(EngineSeverity.Warning, "look", Path.Combine(Path.GetTempPath(), "sql", "a.sql"), 2, 5, 2, 9)],
@@ -175,7 +175,7 @@ public sealed class CompareAsyncTests
         Assert.AreEqual(1, root.GetProperty("schemaVersion").GetInt32());
         Assert.AreEqual("succeeded", root.GetProperty("status").GetString());
         Assert.AreEqual("app", root.GetProperty("project").GetProperty("name").GetString());
-        Assert.AreEqual("pgproj.json", root.GetProperty("project").GetProperty("file").GetString());
+        Assert.AreEqual("hkmast.json", root.GetProperty("project").GetProperty("file").GetString());
         Assert.AreEqual("a.sql", root.GetProperty("documents")[0].GetProperty("path").GetString());
         Assert.AreEqual(3, root.GetProperty("documents")[0].GetProperty("version").GetInt32());
         var diagnostic = root.GetProperty("diagnostics")[0];

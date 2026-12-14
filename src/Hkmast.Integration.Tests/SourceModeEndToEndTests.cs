@@ -33,14 +33,14 @@ public sealed class SourceModeEndToEndTests
         return (name, connection);
     }
 
-    private static string NoProject(string directory) => Path.Combine(directory, "none", "pgproj.json");
+    private static string NoProject(string directory) => Path.Combine(directory, "none", "hkmast.json");
 
     [TestMethod]
     public async Task ThePublishedTargetMatchesTheSourceWithNoProjectFile()
     {
         var (sourceName, source) = await NewDatabaseAsync("g304b_src", Schema);
         var (targetName, target) = await NewDatabaseAsync("g304b_tgt");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304b-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304b-" + Guid.NewGuid().ToString("N"));
         try
         {
             var project = NoProject(directory);
@@ -86,7 +86,7 @@ public sealed class SourceModeEndToEndTests
     public async Task ADatabaseCannotBeItsOwnSource()
     {
         var (name, connection) = await NewDatabaseAsync("g304b_same", Schema);
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304b-same-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304b-same-" + Guid.NewGuid().ToString("N"));
         try
         {
             var project = NoProject(directory);
@@ -117,7 +117,7 @@ public sealed class SourceModeEndToEndTests
         var (devName, dev) = await NewDatabaseAsync("g304b_dev", Schema);
         var (qaName, qa) = await NewDatabaseAsync("g304b_qa");
         var (prodName, prod) = await NewDatabaseAsync("g304b_prod");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304b-promo-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304b-promo-" + Guid.NewGuid().ToString("N"));
         try
         {
             var project = NoProject(directory);
@@ -151,7 +151,7 @@ public sealed class SourceModeEndToEndTests
     {
         var (sourceName, source) = await NewDatabaseAsync("g304b_keep_src", "CREATE TABLE kept (id int PRIMARY KEY);");
         var (targetName, target) = await NewDatabaseAsync("g304b_keep_tgt", "CREATE TABLE kept (id int PRIMARY KEY); CREATE TABLE only_in_prod (id int PRIMARY KEY); INSERT INTO only_in_prod VALUES (1);");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304b-keep-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304b-keep-" + Guid.NewGuid().ToString("N"));
         try
         {
             var project = NoProject(directory);
@@ -252,7 +252,7 @@ public sealed class SourceModeEndToEndTests
     {
         var (sourceName, source) = await NewDatabaseAsync("g304b_json_src", "CREATE TABLE t (id int);");
         var (targetName, target) = await NewDatabaseAsync("g304b_json_tgt");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304b-json-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304b-json-" + Guid.NewGuid().ToString("N"));
         var tenantProject = CreateProjectDirectory("g304b-tenants", """, "tenants": { "template": "./sql/Tenant", "prefix": "shop" }""");
         try
         {

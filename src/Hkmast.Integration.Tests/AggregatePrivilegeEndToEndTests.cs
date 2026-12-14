@@ -120,7 +120,7 @@ public sealed class AggregatePrivilegeEndToEndTests
         var role = NewRole();
         var databaseName = await CreateDatabaseAsync("g400i");
         var secondDatabase = await CreateDatabaseAsync("g400j");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g400-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g400-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE ROLE {role} NOLOGIN;");
@@ -135,7 +135,7 @@ public sealed class AggregatePrivilegeEndToEndTests
                 GRANT EXECUTE ON FUNCTION app.named(integer) TO {role};
                 """);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
 

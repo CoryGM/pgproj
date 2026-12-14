@@ -23,7 +23,7 @@ public sealed class ViewOptionsEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g180");
         var projectDirectory = CreateProjectDirectory("g180");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g180-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g180-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -47,7 +47,7 @@ public sealed class ViewOptionsEndToEndTests
             Assert.DoesNotContain("CREATE OR REPLACE VIEW", secondScript, StringComparison.Ordinal);
 
             // init writes the options back into each view's file, and that project converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var viewFile = Directory.EnumerateFiles(scaffoldDirectory, "ev3.sql", SearchOption.AllDirectories).Single();

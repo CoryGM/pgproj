@@ -55,10 +55,10 @@ public sealed record class EnumSwapRenameOperation : SqlOperation
         => $"ALTER TYPE {EnumSwapSql.Qualify(SchemaName, TypeName)} RENAME TO {EnumSwapSql.Quote(OldName(TypeName))};";
 
     /// <summary>
-    /// The name the old type is kept under while its columns move: <c>&lt;type&gt;_pgproj_old</c> (decision 5 as revised on 2026-11-09), the type's name
+    /// The name the old type is kept under while its columns move: <c>&lt;type&gt;_hkmast_old</c> (decision 5 as revised on 2026-11-09), the type's name
     /// shortened, a character at a time, so it fits PostgreSQL's 63 bytes.
     /// </summary>
-    public static string OldName(string typeName) => SwapName(typeName, "_pgproj_old");
+    public static string OldName(string typeName) => SwapName(typeName, "_hkmast_old");
 
     /// <summary>The type's name with <paramref name="suffix"/>, the name shortened, a character at a time, so the whole fits PostgreSQL's 63 bytes.</summary>
     public static string SwapName(string typeName, string suffix)
@@ -114,28 +114,28 @@ public sealed record class EnumSwapOperation : SqlOperation
             {
                 // The project moves the column off the type (G-389): straight to its new type, as the table's alter would, rather than into the rebuilt type first.
                 statements.Add(
-                    "DO $pgproj$" + Environment.NewLine
+                    "DO $hkmast$" + Environment.NewLine
                     + "BEGIN" + Environment.NewLine
                     + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {movedTo} USING {name}::{(column.MovedThrough is null ? string.Empty : column.MovedThrough + "::")}{movedTo};" + Environment.NewLine
                     + "EXCEPTION WHEN invalid_text_representation THEN" + Environment.NewLine
                     + $"    RAISE EXCEPTION 'the column % holds a value its new type % cannot take, so it was not moved: %', {columnText}, {EnumSwapSql.Literal(movedTo)}, SQLERRM" + Environment.NewLine
                     + "        USING HINT = 'Change or delete those rows first (a pre-deploy script can), or keep the column''s type.';" + Environment.NewLine
                     + "END" + Environment.NewLine
-                    + "$pgproj$;");
+                    + "$hkmast$;");
             }
             else if (column.IsMoved)
             {
                 var (newType, viaText) = column.IsArray ? ($"{type}[]", "text[]") : (type, "text");
                 var typeText = EnumSwapSql.Literal($"{(SchemaName is null ? string.Empty : SchemaName + ".")}{TypeName}");
                 statements.Add(
-                    "DO $pgproj$" + Environment.NewLine
+                    "DO $hkmast$" + Environment.NewLine
                     + "BEGIN" + Environment.NewLine
                     + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {newType} USING {name}::{viaText}::{newType};" + Environment.NewLine
                     + "EXCEPTION WHEN invalid_text_representation THEN" + Environment.NewLine
                     + $"    RAISE EXCEPTION 'the column % holds a label the enum type % no longer has, so the type was not rebuilt: %', {columnText}, {typeText}, SQLERRM" + Environment.NewLine
                     + "        USING HINT = 'Change or delete those rows first (a pre-deploy script can), or keep the label.';" + Environment.NewLine
                     + "END" + Environment.NewLine
-                    + "$pgproj$;");
+                    + "$hkmast$;");
             }
             if (column.DefaultExpression is { } expression)
             {

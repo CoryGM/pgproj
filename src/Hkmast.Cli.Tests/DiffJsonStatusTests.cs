@@ -14,14 +14,14 @@ public sealed class DiffJsonStatusTests
     [TestMethod]
     public async Task AProjectWithErrorsIsAFailedDocumentWithItsDiagnostics()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g316-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g316-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         try
         {
-            File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "broken", "version": "1", "source": "./sql" }""");
+            File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "broken", "version": "1", "source": "./sql" }""");
             File.WriteAllText(Path.Combine(directory, "sql", "broken.sql"), "CREATE TABLE b (a int, ;\n");
 
-            var (exitCode, output) = await DiffJsonAsync(Path.Combine(directory, "pgproj.json"));
+            var (exitCode, output) = await DiffJsonAsync(Path.Combine(directory, "hkmast.json"));
 
             Assert.AreEqual(1, exitCode);
             using var json = JsonDocument.Parse(output);
@@ -41,7 +41,7 @@ public sealed class DiffJsonStatusTests
     [TestMethod]
     public async Task AMissingProjectIsADocumentThatSaysSo()
     {
-        var (exitCode, output) = await DiffJsonAsync(Path.Combine(Path.GetTempPath(), "pgproj-g316-none", "pgproj.json"));
+        var (exitCode, output) = await DiffJsonAsync(Path.Combine(Path.GetTempPath(), "hkmast-g316-none", "hkmast.json"));
 
         Assert.AreEqual(1, exitCode);
         using var json = JsonDocument.Parse(output);
@@ -52,7 +52,7 @@ public sealed class DiffJsonStatusTests
     /// <summary>Runs <c>diff --format json</c> in process with an unreachable target, and returns what it wrote to standard output.</summary>
     private static async Task<(int ExitCode, string Output)> DiffJsonAsync(string projectFile)
     {
-        var root = new RootCommand("pgproj") { DiffCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { DiffCommand.Create(new CliContext()) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();

@@ -1,6 +1,6 @@
 namespace Hkmast.Core.Tests;
 
-/// <summary>G-87: excludeGrants/excludeRoleMemberships are optional, additive pgproj.json fields; both default to false (today's behavior: included).</summary>
+/// <summary>G-87: excludeGrants/excludeRoleMemberships are optional, additive hkmast.json fields; both default to false (today's behavior: included).</summary>
 [TestClass]
 public sealed class PgProjectLoaderExcludeGrantsTests
 {
@@ -95,10 +95,10 @@ public sealed class PgProjectLoaderExcludeGrantsTests
         public string Path { get; }
 
         public static TemporaryProjectDirectory Create()
-            => new(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"pgproj-{Guid.NewGuid():N}"));
+            => new(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hkmast-{Guid.NewGuid():N}"));
 
         public string WriteProject(string content)
-            => WriteFile("pgproj.json", content);
+            => WriteFile("hkmast.json", content);
 
         public string WriteFile(string relativePath, string content)
         {

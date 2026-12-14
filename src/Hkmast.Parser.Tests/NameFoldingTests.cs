@@ -1,7 +1,7 @@
 namespace Hkmast.Parser.Tests;
 
 /// <summary>
-/// G-206: a name typed outside SQL (<c>pgproj.json</c>, a command-line option, <c>@renamed-from</c>) is read as PostgreSQL and <c>pg_dump -n</c> read a
+/// G-206: a name typed outside SQL (<c>hkmast.json</c>, a command-line option, <c>@renamed-from</c>) is read as PostgreSQL and <c>pg_dump -n</c> read a
 /// name: folded to lower case unless it is double-quoted. Names in the model are then compared exactly (<see cref="SqlIdentifiers.NameComparer"/>).
 /// </summary>
 [TestClass]

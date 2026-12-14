@@ -7,7 +7,7 @@ using Hkmast.Parser;
 namespace Hkmast.Cli;
 
 /// <summary>
-/// <c>pgproj about</c> (G-332): pgproj's version and environment, the project it finds, and the target and source databases with where each connection came
+/// <c>hkmast about</c> (G-332): hkmast's version and environment, the project it finds, and the target and source databases with where each connection came
 /// from and what the server says, for a bug report. The engine finds it all (<see cref="HkmastEngine.AboutAsync"/>); the command prints it. It exits 0 whatever
 /// it could not read: a missing project or an unreachable database is part of the report.
 /// </summary>
@@ -20,20 +20,20 @@ public static class AboutCommand
         var projectOption = new Option<string>("--project")
         {
             HelpName = "path",
-            Description = "Path to the pgproj.json project file to describe. Defaults to 'pgproj.json' in the current directory. A project that is not there is reported, not an error.",
-            DefaultValueFactory = _ => "pgproj.json",
+            Description = "Path to the hkmast.json project file to describe. Defaults to 'hkmast.json' in the current directory. A project that is not there is reported, not an error.",
+            DefaultValueFactory = static _ => FormerNames.DefaultProjectFile(),
         };
         var targetOption = new Option<string?>("--target-connection")
         {
             HelpName = "connection-string",
             Description = "The target database, as diff and publish take it. " +
-                $"If not given, the {ConnectionSettings.TargetVariable} environment variable is used, then targetConnectionString from pgproj.json.",
+                $"If not given, the {ConnectionSettings.TargetVariable} environment variable is used, then targetConnectionString from hkmast.json.",
         };
         var sourceOption = new Option<string?>("--source-connection")
         {
             HelpName = "connection-string",
             Description = "The source database, as init and document take it. " +
-                $"If not given, the {ConnectionSettings.SourceVariable} environment variable is used, then sourceConnectionString from pgproj.json.",
+                $"If not given, the {ConnectionSettings.SourceVariable} environment variable is used, then sourceConnectionString from hkmast.json.",
         };
 
         var command = new Command("about")
@@ -41,22 +41,22 @@ public static class AboutCommand
             Description =
                 """
                 Prints what a bug report needs, in a form safe to paste into an issue:
-                  - pgproj: its version, how it was installed, the operating system and its architecture, the .NET runtime, and whether PostgreSQL's parser (libpg_query) loads on this machine.
-                  - The project: the pgproj.json it finds (or that it finds none), its name, source folder and number of SQL files, schemas, search path, deploy scripts, and tenants. The project is read, not built: pgproj build checks it.
-                  - The target and source databases: where each connection string came from (the option, the environment variable, or pgproj.json, in that order, as the other commands take them), the host, port, database, and user, and, connected to, the server's PostgreSQL version, whether the role is a superuser, and whether it can create temporary objects (without that, diff compares views and defaults as text, which can show changes that are not there).
+                  - hkmast: its version, how it was installed, the operating system and its architecture, the .NET runtime, and whether PostgreSQL's parser (libpg_query) loads on this machine.
+                  - The project: the hkmast.json it finds (or that it finds none), its name, source folder and number of SQL files, schemas, search path, deploy scripts, and tenants. The project is read, not built: hkmast build checks it.
+                  - The target and source databases: where each connection string came from (the option, the environment variable, or hkmast.json, in that order, as the other commands take them), the host, port, database, and user, and, connected to, the server's PostgreSQL version, whether the role is a superuser, and whether it can create temporary objects (without that, diff compares views and defaults as text, which can show changes that are not there).
 
                 A database it cannot reach within five seconds, or that refuses the login, is reported with the reason, and about still exits with 0. It only reads: it changes nothing in a database.
 
                 No password is ever printed. Host names and paths are; remove them before pasting if they are private.
 
                 Examples:
-                  pgproj about
-                  pgproj about --project ./db/pgproj.json
-                  pgproj about --target-connection "Host=localhost;Database=app;Username=postgres"
+                  hkmast about
+                  hkmast about --project ./db/hkmast.json
+                  hkmast about --target-connection "Host=localhost;Database=app;Username=postgres"
                 """,
         };
 
-        HelpLayout.SetSummary(command, "Print pgproj's version and environment, the project it finds, and its databases, for a bug report.");
+        HelpLayout.SetSummary(command, "Print hkmast's version and environment, the project it finds, and its databases, for a bug report.");
         command.Options.Add(projectOption);
         command.Options.Add(targetOption);
         command.Options.Add(sourceOption);
@@ -72,7 +72,7 @@ public static class AboutCommand
                 var result = await new HkmastEngine().AboutAsync(
                     new AboutRequest
                     {
-                        ProjectFilePath = parseResult.GetValue(projectOption) ?? "pgproj.json",
+                        ProjectFilePath = parseResult.GetValue(projectOption) ?? "hkmast.json",
                         TargetConnectionString = target,
                         TargetConnectionOrigin = targetOrigin,
                         SourceConnectionString = source,
@@ -105,11 +105,12 @@ public static class AboutCommand
             return (optionValue, optionName);
         }
 
-        var fromEnvironment = Environment.GetEnvironmentVariable(variable);
-        return string.IsNullOrWhiteSpace(fromEnvironment) ? (null, null) : (fromEnvironment, $"the {variable} environment variable");
+        return FormerNames.ReadVariable(variable, Environment.GetEnvironmentVariable) is { } read
+            ? (read.Value, $"the {read.Name} environment variable")
+            : (null, null);
     }
 
-    /// <summary>The CLI's own version, as <c>pgproj --version</c> prints it.</summary>
+    /// <summary>The CLI's own version, as <c>hkmast --version</c> prints it.</summary>
     private static string CliVersion()
         => typeof(AboutCommand).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
@@ -123,7 +124,7 @@ public static class AboutCommand
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(variableNames);
 
-        yield return $"pgproj {cliVersion}" + (result.EngineVersion == cliVersion ? string.Empty : $" (engine {result.EngineVersion})");
+        yield return $"hkmast {cliVersion}" + (result.EngineVersion == cliVersion ? string.Empty : $" (engine {result.EngineVersion})");
         yield return $"  Installed as: {installKind}";
         yield return $"  Operating system: {result.OperatingSystem} ({result.OperatingSystemArchitecture}" +
             (result.ProcessArchitecture == result.OperatingSystemArchitecture ? ")" : $", running as {result.ProcessArchitecture})");

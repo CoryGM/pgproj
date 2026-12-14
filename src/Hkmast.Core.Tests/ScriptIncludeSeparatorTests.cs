@@ -7,7 +7,7 @@ namespace Hkmast.Core.Tests;
 [TestClass]
 public sealed class ScriptIncludeSeparatorTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "pgproj-g317");
+    private static readonly string Root = Path.Combine(Path.GetTempPath(), "hkmast-g317");
 
     private static string At(params string[] parts) => Path.Combine([Root, .. parts]);
 
@@ -62,13 +62,13 @@ public sealed class ScriptIncludeSeparatorTests
     {
         // Arrange: the layout of samples/MultiSchema before its includes were written with /, kept here as the backslash fixture.
         var source = new InMemoryFileSource(caseSensitive: true)
-            .Set(At("pgproj.json"), """{ "name": "p", "version": "1", "source": "./Schema", "postdeploy": "./Scripts/postdeploy.sql" }""")
+            .Set(At("hkmast.json"), """{ "name": "p", "version": "1", "source": "./Schema", "postdeploy": "./Scripts/postdeploy.sql" }""")
             .Set(At("Schema", "t.sql"), "CREATE TABLE t (id int);\n")
             .Set(At("Scripts", "postdeploy.sql"), ":r .\\Seed\\PrincipalSeed.sql\n")
             .Set(At("Scripts", "Seed", "PrincipalSeed.sql"), "INSERT INTO t VALUES (1);\n");
 
         // Act
-        var project = new PgProjectLoader().Load(source, At("pgproj.json"));
+        var project = new PgProjectLoader().Load(source, At("hkmast.json"));
 
         // Assert
         StringAssert.Contains(project.PostDeployScriptContent, "INSERT INTO t VALUES (1);");

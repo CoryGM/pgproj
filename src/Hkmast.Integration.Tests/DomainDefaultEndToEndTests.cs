@@ -13,7 +13,7 @@ public sealed class DomainDefaultEndToEndTests
     public async Task ADomainDefaultThatCallsAFunctionOfAnotherSchemaIsScaffoldedWithItsSchema()
     {
         var databaseName = await CreateDatabaseAsync("g244");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g244-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g244-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g244b");
         try
         {
@@ -29,7 +29,7 @@ public sealed class DomainDefaultEndToEndTests
                 CREATE TABLE s.tbl (a int DEFAULT foo(5), b s.d, c s.t, e s.n);
                 """);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var built = await RunAsync("build", "--project", scaffoldProject);

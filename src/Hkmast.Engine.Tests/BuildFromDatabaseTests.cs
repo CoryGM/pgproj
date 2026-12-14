@@ -29,7 +29,7 @@ public sealed class BuildFromDatabaseTests
     public async Task AProjectWithTenantsIsRefusedBeforeAnyDatabaseIsTouched()
     {
         var fixture = new ProjectFixture()
-            .With("pgproj.json", """{ "name": "shop", "version": "1", "source": "./sql", "tenants": { "template": "./sql/Tenant", "prefix": "tenant" } }""")
+            .With("hkmast.json", """{ "name": "shop", "version": "1", "source": "./sql", "tenants": { "template": "./sql/Tenant", "prefix": "tenant" } }""")
             .With(Path.Combine("sql", "Tenant", "orders.sql"), "CREATE TABLE orders (id bigint PRIMARY KEY);\n");
 
         // Port 1 is never reached: the project is read, and refused, first.
@@ -44,7 +44,7 @@ public sealed class BuildFromDatabaseTests
     [TestMethod]
     public async Task AProjectFileThatIsNotValidIsProjectInvalidBeforeAnyDatabaseIsTouched()
     {
-        var fixture = new ProjectFixture().With("pgproj.json", "{ not json");
+        var fixture = new ProjectFixture().With("hkmast.json", "{ not json");
 
         var result = await new HkmastEngine().BuildAsync(
             new BuildRequest { Files = fixture.InMemory(), ProjectFilePath = fixture.ProjectFile, SourceConnectionString = "Host=127.0.0.1;Port=1;Database=app" },

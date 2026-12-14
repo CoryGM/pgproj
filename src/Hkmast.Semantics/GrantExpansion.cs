@@ -145,7 +145,7 @@ public static class GrantExpansion
     /// <summary>
     /// What the default-privilege rules of <paramref name="project"/> may give an object (G-339, option (c), the user's decision of 2026-11-09): a privilege a rule
     /// would give an object of its kind, globally or in the object's schema, is allowed and not required, since PostgreSQL applies a rule only to what is created
-    /// after it and pgproj cannot know which existing objects were. A rule of any <c>FOR ROLE</c> counts. <c>TABLES</c> covers tables and views (whose grants are
+    /// after it and hkmast cannot know which existing objects were. A rule of any <c>FOR ROLE</c> counts. <c>TABLES</c> covers tables and views (whose grants are
     /// <c>table:</c>), <c>FUNCTIONS</c> functions and procedures, <c>TYPES</c> types and domains, <c>SCHEMAS</c> schemas.
     /// </summary>
     public static Func<GrantAtom, bool> DefaultPrivilegeTolerance(DatabaseModel project)

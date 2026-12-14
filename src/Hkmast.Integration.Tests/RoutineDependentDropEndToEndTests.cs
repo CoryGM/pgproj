@@ -7,7 +7,7 @@ namespace Hkmast.Integration.Tests;
 /// <summary>
 /// G-105 against a real server, starting from the audit's repro: changing a function's return type needs <c>DROP FUNCTION</c>, which
 /// failed with <c>2BP01: cannot drop function ... because other objects depend on it</c> while a column default used it. Everything the
-/// database records as using the routine is now taken off before the drop and put back after the create, and something pgproj doesn't
+/// database records as using the routine is now taken off before the drop and put back after the create, and something hkmast doesn't
 /// model is refused before anything runs.
 /// </summary>
 [TestClass]
@@ -72,13 +72,13 @@ public sealed class RoutineDependentDropEndToEndTests
     }
 
     [TestMethod]
-    public async Task SomethingPgprojDoesNotModelIsRefusedBeforeAnythingRuns()
+    public async Task SomethingHkmastDoesNotModelIsRefusedBeforeAnythingRuns()
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
             var projectFile = await WriteProjectAsync(directory, Int);
             Assert.AreEqual(0, (await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute")).ExitCode);
-            // An operator backed by the function: PostgreSQL won't drop the function under it, and pgproj doesn't model operators.
+            // An operator backed by the function: PostgreSQL won't drop the function under it, and hkmast doesn't model operators.
             await ExecuteAsync(connectionString, "CREATE OPERATOR s.#! (RIGHTARG = int, FUNCTION = s.next_code);");
 
             await File.WriteAllTextAsync(Path.Combine(directory, "sql", "schema.sql"), BigInt);
@@ -92,7 +92,7 @@ public sealed class RoutineDependentDropEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = $"g105_{Guid.NewGuid():N}";
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g105-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g105-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'g105_reader') THEN CREATE ROLE g105_reader; END IF; IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'g105_owner') THEN CREATE ROLE g105_owner; END IF; END $$;");
@@ -109,7 +109,7 @@ public sealed class RoutineDependentDropEndToEndTests
 
     private static async Task<string> WriteProjectAsync(string directory, string sql)
     {
-        var projectFile = Path.Combine(directory, "pgproj.json");
+        var projectFile = Path.Combine(directory, "hkmast.json");
         await File.WriteAllTextAsync(projectFile, "{ \"name\": \"g105\", \"version\": \"1.0\", \"source\": \"./sql\" }");
         await File.WriteAllTextAsync(Path.Combine(directory, "sql", "schema.sql"), sql);
         return projectFile;
@@ -146,7 +146,7 @@ public sealed class RoutineDependentDropEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

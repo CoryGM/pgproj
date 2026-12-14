@@ -15,7 +15,7 @@ public sealed class SequenceUnloggedEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g224");
         var projectDirectory = CreateProjectDirectory("g224");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g224-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g224-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -36,7 +36,7 @@ public sealed class SequenceUnloggedEndToEndTests
             Assert.AreEqual("3", await ScalarTextAsync(connectionString, "SELECT nextval('public.s')::text;"), "The counter is kept.");
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "l.sql", SearchOption.AllDirectories).Single()), "CREATE UNLOGGED SEQUENCE");

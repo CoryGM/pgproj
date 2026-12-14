@@ -29,7 +29,7 @@ public sealed class PartitionOfElementListEndToEndTests
         var databaseName = await CreateDatabaseAsync("g266");
         var secondDatabase = await CreateDatabaseAsync("g266b");
         var projectDirectory = CreateProjectDirectory("g266");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g266-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g266-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -56,7 +56,7 @@ public sealed class PartitionOfElementListEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init writes the partitions its own way (ALTER TABLE ONLY ... SET DEFAULT; on 18, created and attached for its own NOT NULL names); that publishes and converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

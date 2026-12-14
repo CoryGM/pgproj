@@ -11,7 +11,7 @@ namespace Hkmast.Integration.Tests;
 /// G-24c (Phase 5) against a real server: before this, a partitioned parent and its partitions were read back from a live
 /// database as flat, unrelated ordinary tables with no partitioning information at all (confirmed while scoping this gap), so
 /// <c>diff</c>/<c>--dry-run</c> against an already-partitioned database silently misrepresented it. <see cref="TablePartitioningEndToEndTests"/>
-/// (Phase 6) covers the full native-vs-pgproj-deployed oracle; this covers only reading an existing (natively created) hierarchy.
+/// (Phase 6) covers the full native-vs-hkmast-deployed oracle; this covers only reading an existing (natively created) hierarchy.
 /// </summary>
 [TestClass]
 public sealed class TablePartitioningLiveLoaderEndToEndTests

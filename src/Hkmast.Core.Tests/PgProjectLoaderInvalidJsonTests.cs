@@ -1,15 +1,15 @@
 namespace Hkmast.Core.Tests;
 
 /// <summary>
-/// G-381: an error in <c>pgproj.json</c> gave the JSON reader's own position, a line counted from 0 and a column in bytes (<c>LineNumber: 2 |
-/// BytePositionInLine: 2</c>). It now gives the line counted from 1 and the column in characters, as every other position pgproj reports.
+/// G-381: an error in <c>hkmast.json</c> gave the JSON reader's own position, a line counted from 0 and a column in bytes (<c>LineNumber: 2 |
+/// BytePositionInLine: 2</c>). It now gives the line counted from 1 and the column in characters, as every other position hkmast reports.
 /// </summary>
 [TestClass]
 public sealed class PgProjectLoaderInvalidJsonTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "pgproj-g381");
+    private static readonly string Root = Path.Combine(Path.GetTempPath(), "hkmast-g381");
 
-    private static string ProjectFile => Path.Combine(Root, "pgproj.json");
+    private static string ProjectFile => Path.Combine(Root, "hkmast.json");
 
     [TestMethod]
     public void ABadTokenIsReportedAtItsLineAndColumnCountedFromOne()

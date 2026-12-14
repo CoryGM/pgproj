@@ -1,6 +1,6 @@
 namespace Hkmast.Core.Tests;
 
-/// <summary>G-93: <c>searchPath</c> is an optional <c>pgproj.json</c> list; without it the path is <c>public</c> and <c>publish</c> does not pin one.</summary>
+/// <summary>G-93: <c>searchPath</c> is an optional <c>hkmast.json</c> list; without it the path is <c>public</c> and <c>publish</c> does not pin one.</summary>
 [TestClass]
 public sealed class PgProjectLoaderSearchPathTests
 {
@@ -38,11 +38,11 @@ public sealed class PgProjectLoaderSearchPathTests
 
     private static PgProject Load(string extraProperty)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"pgproj-{Guid.NewGuid():N}");
+        var directory = Path.Combine(Path.GetTempPath(), $"hkmast-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         try
         {
-            var projectPath = Path.Combine(directory, "pgproj.json");
+            var projectPath = Path.Combine(directory, "hkmast.json");
             File.WriteAllText(projectPath, $$"""{ "name": "test", "version": "1.0.0", "source": "sql"{{extraProperty}} }""");
             return new PgProjectLoader().Load(projectPath);
         }

@@ -26,7 +26,7 @@ public sealed class PolicySubqueryEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g238");
         var projectDirectory = CreateProjectDirectory("g238");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g238-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g238-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g238b");
         try
         {
@@ -59,7 +59,7 @@ public sealed class PolicySubqueryEndToEndTests
             WriteSchema(projectDirectory, Tables + Policies);
 
             // init writes the subquery with its parentheses, so the scaffold builds, publishes into a second database, and converges there.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var built = await RunAsync("build", "--project", scaffoldProject);

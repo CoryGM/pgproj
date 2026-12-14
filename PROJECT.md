@@ -1,12 +1,12 @@
-# pgproj — A PostgreSQL Schema Compiler, Diff Engine, and Deployment Tool  
+# Hidden Key Model and Schema Tool (hkmast) — A PostgreSQL Schema Compiler, Diff Engine, and Deployment Tool  
 ### (A PostgreSQL equivalent to SSDT for SQL Server)
 
-pgproj is a full PostgreSQL schema compiler designed to give Postgres developers
+hkmast is a full PostgreSQL schema compiler designed to give Postgres developers
 the same capabilities SQL Server developers get from SSDT (SQL Server Data Tools)
 in Visual Studio — but using plain SQL files, modern compiler techniques, and a
 cross‑platform CLI instead of proprietary project formats.
 
-The goal of pgproj is to make PostgreSQL schema management deterministic,
+The goal of hkmast is to make PostgreSQL schema management deterministic,
 repeatable, and compiler‑accurate, with a workflow similar to SSDT:
 
 - Author schema objects in source‑controlled files  
@@ -15,17 +15,17 @@ repeatable, and compiler‑accurate, with a workflow similar to SSDT:
 - Generate safe, deterministic migration scripts  
 - Deploy changes with confidence  
 
-pgproj brings this experience to PostgreSQL.
+hkmast brings this experience to PostgreSQL.
 
 ---
 
-## Why pgproj exists
+## Why hkmast exists
 
 PostgreSQL has good schema tools, but none that works the way SSDT does for a .NET team: the schema kept as plain SQL files, compiled and checked
 before a database is involved, and deployed from the .NET toolchain. Migration tools (EF Core migrations, Flyway, DbUp) record changes rather than the
-schema; state-based tools such as Atlas and pgCodeKeeper compare schemas, each with its own focus ([Why pgproj?](docs/why-pgproj.md) compares them).
+schema; state-based tools such as Atlas and pgCodeKeeper compare schemas, each with its own focus ([Why hkmast?](docs/why-hkmast.md) compares them).
 
-pgproj fills that niche by treating SQL as a **compilable language** and database schemas as **semantic programs**.
+hkmast fills that niche by treating SQL as a **compilable language** and database schemas as **semantic programs**.
 
 ---
 
@@ -46,7 +46,7 @@ This mirrors the SSDT workflow, but for PostgreSQL.
 
 ## High-Level Architecture
 
-pgproj is built as a multi-stage compiler pipeline:
+hkmast is built as a multi-stage compiler pipeline:
 
 1. **Parser**  
    Converts SQL into an AST using PgQuery.
@@ -73,15 +73,15 @@ pgproj is built as a multi-stage compiler pipeline:
    warnings and refusals, scripts, files' text) and never prints, writes a file, or exits.
 
 8. **Shells**  
-   The front ends over the engine. The CLI is the first and the reference: `pgproj init`, `pgproj build`, `pgproj diff`, `pgproj publish`, and
-   `pgproj document` turn options into requests and results into text, files, and exit codes. An editor extension, a language server, and a web
+   The front ends over the engine. The CLI is the first and the reference: `hkmast init`, `hkmast build`, `hkmast diff`, `hkmast publish`, and
+   `hkmast document` turn options into requests and results into text, files, and exit codes. An editor extension, a language server, and a web
    front end are the intended others; each calls the same engine and gets the same results ([`docs/shells.md`](docs/shells.md)).
 
 ---
 
-## How pgproj relates to SSDT
+## How hkmast relates to SSDT
 
-pgproj provides PostgreSQL developers with the same benefits SSDT provides for SQL Server:
+hkmast provides PostgreSQL developers with the same benefits SSDT provides for SQL Server:
 
 - **Schema-as-code**  
   The schema lives in source control as SQL files.
@@ -101,7 +101,7 @@ pgproj provides PostgreSQL developers with the same benefits SSDT provides for S
 - **Repeatable deployments**  
   The same input always produces the same output.
 
-The difference is that pgproj is:
+The difference is that hkmast is:
 
 - cross-platform  
 - editor‑agnostic  
@@ -113,7 +113,7 @@ The difference is that pgproj is:
 
 ## End Goal
 
-The end goal of pgproj is to be a **first-class PostgreSQL schema compiler** that:
+The end goal of hkmast is to be a **first-class PostgreSQL schema compiler** that:
 
 - fully understands a database schema  
 - detects changes with compiler-level precision  
@@ -122,5 +122,5 @@ The end goal of pgproj is to be a **first-class PostgreSQL schema compiler** tha
 - can be built into editors and services, not only run from a terminal  
 - provides an SSDT-like experience for PostgreSQL  
 
-pgproj makes PostgreSQL schema management as reliable as managing source code.
+hkmast makes PostgreSQL schema management as reliable as managing source code.
 

@@ -327,7 +327,7 @@ public sealed partial class ScriptGenerator
                 NodeId = change.NodeId,
                 NodeKind = change.NodeKind,
                 Message = $"The domain {change.NodeId} changes its collation, but PostgreSQL cannot do that in place and refuses to drop a domain that {userList} use{(users.Count == 1 ? "s" : string.Empty)}. "
-                    + "pgproj does not rebuild what uses it: create the domain under a new name with the new collation, change those columns to it (ALTER COLUMN ... TYPE new_domain), drop the old domain, and rename the new one.",
+                    + "hkmast does not rebuild what uses it: create the domain under a new name with the new collation, change those columns to it (ALTER COLUMN ... TYPE new_domain), drop the old domain, and rename the new one.",
             };
         }
 
@@ -338,7 +338,7 @@ public sealed partial class ScriptGenerator
                 NodeId = change.NodeId,
                 NodeKind = change.NodeKind,
                 Message = $"The foreign table {change.NodeId} {(table.IsForeign && change.OldNode is TableDefinition { IsForeign: true } ? "moves to another server" : table.IsForeign ? "becomes a foreign table" : "stops being a foreign table")}, which PostgreSQL cannot do in place, so it would have to be dropped and created again, and {userList} use{(users.Count == 1 ? "s" : string.Empty)} it. "
-                    + "pgproj does not rebuild what uses a foreign table: change those objects first, or make the change by hand.",
+                    + "hkmast does not rebuild what uses a foreign table: change those objects first, or make the change by hand.",
             };
         }
 
@@ -360,19 +360,19 @@ public sealed partial class ScriptGenerator
                 NodeKind = change.NodeKind,
                 Message = $"The base type {change.NodeId} changes an option that PostgreSQL cannot change in place (ALTER TYPE ... SET changes only RECEIVE, SEND, TYPMOD_IN, TYPMOD_OUT, ANALYZE, SUBSCRIPT, and STORAGE), "
                     + $"so it would have to be dropped and created again with its functions, and {userList} use{(users.Count == 1 ? "s" : string.Empty)} it. "
-                    + "pgproj does not rebuild what uses a base type: change those objects first, or make the change by hand.",
+                    + "hkmast does not rebuild what uses a base type: change those objects first, or make the change by hand.",
             };
         }
 
         if (change.NewNode is TypeDefinition)
         {
-            // PostgreSQL has no ALTER TYPE ... DROP VALUE and no way to reorder labels; only inserting a label (ADD VALUE) is done in place (G-183). pgproj
+            // PostgreSQL has no ALTER TYPE ... DROP VALUE and no way to reorder labels; only inserting a label (ADD VALUE) is done in place (G-183). hkmast
             // rebuilds the type under table columns (G-191); what is refused here is the rest.
             return new BlockedOperation
             {
                 NodeId = change.NodeId,
                 NodeKind = change.NodeKind,
-                Message = $"The enum type {change.NodeId} loses or reorders a label, which PostgreSQL cannot do in place, so pgproj rebuilds the type under the columns that use it; "
+                Message = $"The enum type {change.NodeId} loses or reorders a label, which PostgreSQL cannot do in place, so hkmast rebuilds the type under the columns that use it; "
                     + $"it cannot here: {swapRefusal ?? $"{userList} use{(users.Count == 1 ? "s" : string.Empty)} it"}. "
                     + "Change that use first, or make the change by hand: rename the type, create the new one, change the columns to it (ALTER COLUMN ... TYPE ... USING column::text::new_type), and drop the old type. "
                     + "Adding a label, and renaming one marked -- @renamed-label: old -> new above the CREATE TYPE, are done in place.",
@@ -390,7 +390,7 @@ public sealed partial class ScriptGenerator
         {
             NodeId = change.NodeId,
             NodeKind = change.NodeKind,
-            Message = $"The {what} {DatabaseModel.DisplayKey(change.NodeId)} changed its {kind}, but PostgreSQL cannot alter that and refuses to drop one that {list} use{(users.Count == 1 ? "s" : string.Empty)}. pgproj does not rebuild what uses it: {way}.",
+            Message = $"The {what} {DatabaseModel.DisplayKey(change.NodeId)} changed its {kind}, but PostgreSQL cannot alter that and refuses to drop one that {list} use{(users.Count == 1 ? "s" : string.Empty)}. hkmast does not rebuild what uses it: {way}.",
         };
     }
 
@@ -410,14 +410,14 @@ public sealed partial class ScriptGenerator
                 _ => ChangeNodeKind.View,
             },
             Message = kind == "other"
-                ? $"{key} is in the way because {reason}. It is not something pgproj models, so it can't be recreated: drop it first, "
+                ? $"{key} is in the way because {reason}. It is not something hkmast models, so it can't be recreated: drop it first, "
                     + "or change the routine only in ways CREATE OR REPLACE can make (the body, not its arguments or return type)."
                 : kind == "generated column"
                 // PostgreSQL 16 has no ALTER COLUMN ... SET EXPRESSION, so the column would have to be dropped and added, rewriting the
                 // table; that is left to the user (the approved plan, decision 2).
-                ? $"The generated column {key} is in the way because {reason}. PostgreSQL cannot change it in place, so pgproj does not "
+                ? $"The generated column {key} is in the way because {reason}. PostgreSQL cannot change it in place, so hkmast does not "
                     + "drop and re-add it. Remove the generated column in one publish, make this change, and add it back in the next."
-                : $"The {kind} {DatabaseModel.ShownKey(key)} must be dropped and recreated because {reason}, but it is not in this project, so pgproj cannot recreate it. "
+                : $"The {kind} {DatabaseModel.ShownKey(key)} must be dropped and recreated because {reason}, but it is not in this project, so hkmast cannot recreate it. "
                     + "Add it to the project (or to its \"schemas\"), or drop it first.",
         };
 

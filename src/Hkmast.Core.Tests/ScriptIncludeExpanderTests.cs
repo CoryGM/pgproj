@@ -196,7 +196,7 @@ public sealed class ScriptIncludeExpanderTests
 
         public static TempDirectory Create()
         {
-            var directory = new TempDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"pgproj-g124-{Guid.NewGuid():N}"));
+            var directory = new TempDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hkmast-g124-{Guid.NewGuid():N}"));
             Directory.CreateDirectory(directory.Path);
             return directory;
         }

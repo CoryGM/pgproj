@@ -6,7 +6,7 @@ namespace Hkmast.Parser.Tests;
 
 /// <summary>
 /// G-272: a statement whose parse tree nests deeper than 64 levels (a sum of about 23 terms) made the JSON reader throw, and the whole file
-/// was dropped with a warning. Trees are now read at any depth libpg_query returns, on a large stack; a statement deeper than pgproj reads,
+/// was dropped with a warning. Trees are now read at any depth libpg_query returns, on a large stack; a statement deeper than hkmast reads,
 /// or a tree that cannot be read, is an error.
 /// </summary>
 [TestClass]
@@ -66,7 +66,7 @@ public sealed class DeepStatementParsingTests
     }
 
     [TestMethod]
-    public void AStatementDeeperThanPgprojReadsIsAnErrorNamingItAndTheOthersAreRead()
+    public void AStatementDeeperThanHkmastReadsIsAnErrorNamingItAndTheOthersAreRead()
     {
         // libpg_query refuses a statement long before MaxStatementDepth, so the tree is made by hand: a real first statement, and a second
         // whose body is nested past the limit.

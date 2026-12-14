@@ -2,7 +2,7 @@ namespace Hkmast.Parser;
 
 /// <summary>
 /// The end of a deploy script's last statement (G-379). <c>build</c> checks each pre- or post-deploy script file on its own, and psql ends a file's last
-/// statement at the end of the file, so a script whose last statement has no <c>;</c> is valid. Where pgproj puts such a script before other SQL (the next
+/// statement at the end of the file, so a script whose last statement has no <c>;</c> is valid. Where hkmast puts such a script before other SQL (the next
 /// operation, the next script, what follows an <c>:r</c> line), the statement is given its <c>;</c>, or it would run into what follows. Found with
 /// PostgreSQL's lexer, so a <c>;</c> inside a string, a comment, or a dollar-quoted body is not taken for one.
 /// </summary>

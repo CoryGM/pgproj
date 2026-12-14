@@ -33,7 +33,7 @@ public sealed class IdentityChangeEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g214");
         var projectDirectory = CreateProjectDirectory("g214");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g214-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g214-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -58,7 +58,7 @@ public sealed class IdentityChangeEndToEndTests
             Assert.AreEqual("17 4 -", await ScalarTextAsync(connectionString, "INSERT INTO public.t (d) VALUES (NULL) RETURNING b::text || ' ' || c::text || ' ' || coalesce(d::text, '-');"));
             Assert.AreEqual("5", await ScalarTextAsync(connectionString, "SELECT seqincrement::text FROM pg_sequence WHERE seqrelid = pg_get_serial_sequence('public.t', 'b')::regclass;"));
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var tableFile = File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "t.sql", SearchOption.AllDirectories).Single());

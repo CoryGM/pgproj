@@ -4,8 +4,8 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-309d: <see cref="HkmastEngine.ScaffoldAsync"/> returns the files <c>pgproj init</c> writes, as text, and writes none itself: the same database scaffolded both ways
-/// gives the same SQL files, <c>pgproj.json</c>, and tenant file, and the engine's run leaves its output folder untouched.
+/// G-309d: <see cref="HkmastEngine.ScaffoldAsync"/> returns the files <c>hkmast init</c> writes, as text, and writes none itself: the same database scaffolded both ways
+/// gives the same SQL files, <c>hkmast.json</c>, and tenant file, and the engine's run leaves its output folder untouched.
 /// </summary>
 [TestClass]
 public sealed class ScaffoldAsyncEndToEndTests
@@ -24,14 +24,14 @@ public sealed class ScaffoldAsyncEndToEndTests
     public async Task TheEngineReturnsWhatInitWritesAndWritesNothing()
     {
         var database = await CreateDatabaseAsync("g309d");
-        var cliDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g309d-cli-" + Guid.NewGuid().ToString("N"));
-        var engineDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g309d-engine-" + Guid.NewGuid().ToString("N"));
+        var cliDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g309d-cli-" + Guid.NewGuid().ToString("N"));
+        var engineDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g309d-engine-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(database);
             await ExecuteAsync(connectionString, Sql);
 
-            var init = await RunAsync("init", "--project", Path.Combine(cliDirectory, "pgproj.json"), "--source-connection", connectionString, "--tenant-prefix", "tenant", "--tenant-file", "--report", "--erd");
+            var init = await RunAsync("init", "--project", Path.Combine(cliDirectory, "hkmast.json"), "--source-connection", connectionString, "--tenant-prefix", "tenant", "--tenant-file", "--report", "--erd");
             Assert.AreEqual(0, init.ExitCode, init.Output);
 
             InitResult? seen = null;
@@ -39,7 +39,7 @@ public sealed class ScaffoldAsyncEndToEndTests
                 new ScaffoldRequest
                 {
                     SourceConnectionString = connectionString,
-                    ProjectFilePath = Path.Combine(engineDirectory, "pgproj.json"),
+                    ProjectFilePath = Path.Combine(engineDirectory, "hkmast.json"),
                     TenantPrefix = "tenant",
                     TenantFile = true,
                     Report = true,
@@ -66,7 +66,7 @@ public sealed class ScaffoldAsyncEndToEndTests
                 Assert.AreEqual(written[file.RelativePath], file.Content, file.RelativePath);
             }
 
-            Assert.AreEqual(File.ReadAllText(Path.Combine(cliDirectory, "pgproj.json")), result.ProjectFileText);
+            Assert.AreEqual(File.ReadAllText(Path.Combine(cliDirectory, "hkmast.json")), result.ProjectFileText);
             Assert.AreEqual(File.ReadAllText(Path.Combine(cliDirectory, InitResult.TenantFileName)), result.TenantFileText);
 
             // What init printed after writing the files is what the result carries.
@@ -106,7 +106,7 @@ public sealed class ScaffoldAsyncEndToEndTests
                 new ScaffoldRequest
                 {
                     SourceConnectionString = ConnectionStringFor(database),
-                    ProjectFilePath = Path.Combine(Path.GetTempPath(), "pgproj-g309d-" + Guid.NewGuid().ToString("N"), "pgproj.json"),
+                    ProjectFilePath = Path.Combine(Path.GetTempPath(), "hkmast-g309d-" + Guid.NewGuid().ToString("N"), "hkmast.json"),
                     IncludeSchemas = ["nope"],
                     AfterScaffold = (_, _) =>
                     {

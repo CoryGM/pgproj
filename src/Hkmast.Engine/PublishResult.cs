@@ -58,7 +58,7 @@ public enum PublishNoticeKind
     Unsupported,
 
     /// <summary>
-    /// A change to an object something still uses that PostgreSQL will not let pgproj carry out: a collation, a text search dictionary's template, a configuration's
+    /// A change to an object something still uses that PostgreSQL will not let hkmast carry out: a collation, a text search dictionary's template, a configuration's
     /// parser (G-148). Part of the <see cref="Unsupported"/> refusal, whose text names both; the refusal itself is this kind when every item is one (G-316).
     /// </summary>
     BlockedChange,
@@ -117,7 +117,7 @@ public enum PublishNoticeKind
 
 /// <summary>One thing a warning or refusal names (G-316): an object of the model, a role, a tablespace, a feature, or a statement, so a shell can go to it.</summary>
 /// <param name="Kind">What the item is about: the notice's kind, or, in an <see cref="PublishNoticeKind.Unsupported"/> refusal, <see cref="PublishNoticeKind.BlockedChange"/> for a blocked change.</param>
-/// <param name="Text">The item as <c>pgproj publish</c> lists it.</param>
+/// <param name="Text">The item as <c>hkmast publish</c> lists it.</param>
 /// <param name="NodeKind">The kind of the object, when it is an object of the model.</param>
 /// <param name="NodeId">The object's key in the model (<c>schema.name</c>, ...), or the role's, tablespace's, or schema's name; null for a feature.</param>
 /// <param name="Detail">What is said about it: why it is destructive, the lock it takes, what names it, the version it needs.</param>
@@ -125,10 +125,10 @@ public enum PublishNoticeKind
 public sealed record PublishItem(PublishNoticeKind Kind, string Text, ChangeNodeKind? NodeKind = null, string? NodeId = null, string? Detail = null, string? Part = null);
 
 /// <summary>
-/// One warning or refusal of a publish (G-309c), with the items it names and the text <c>pgproj publish</c> prints for it.
+/// One warning or refusal of a publish (G-309c), with the items it names and the text <c>hkmast publish</c> prints for it.
 /// </summary>
 /// <param name="Kind">What it is about.</param>
-/// <param name="Text">The text as <c>pgproj publish</c> prints it (possibly several lines).</param>
+/// <param name="Text">The text as <c>hkmast publish</c> prints it (possibly several lines).</param>
 /// <param name="Items">What it names; empty when it names nothing.</param>
 /// <param name="Part">The part of a tenants publish it is for (<c>shared schemas</c> or a tenant's schema); null for the whole publish.</param>
 /// <param name="ForKeptScript">
@@ -172,7 +172,7 @@ public sealed record PublishPart
 }
 
 /// <summary>A statement that failed during <see cref="PublishMode.Execute"/> (G-309c).</summary>
-/// <param name="Message">What <c>pgproj publish</c> prints: PostgreSQL's <c>SQLSTATE: message</c>, then its detail, its hint, the statement, and what became of the transaction.</param>
+/// <param name="Message">What <c>hkmast publish</c> prints: PostgreSQL's <c>SQLSTATE: message</c>, then its detail, its hint, the statement, and what became of the transaction.</param>
 /// <param name="SqlState">PostgreSQL's SQLSTATE, or null when the failure was not the server's.</param>
 /// <param name="Detail">The server's detail, when it gave one and the connection string does not redact it.</param>
 /// <param name="Hint">The server's hint.</param>
@@ -203,7 +203,7 @@ public sealed record PublishExecution
     /// <summary>For a project with tenants, the parts after the failed one, which were not started.</summary>
     public IReadOnlyList<string> NotStarted { get; init; } = [];
 
-    /// <summary>What <c>pgproj publish</c> says about a failed run, a line each: the failure, and for a project with tenants what was published and what was not (G-316).</summary>
+    /// <summary>What <c>hkmast publish</c> says about a failed run, a line each: the failure, and for a project with tenants what was published and what was not (G-316).</summary>
     public IReadOnlyList<string> FailureReport { get; init; } = [];
 }
 
@@ -232,14 +232,14 @@ public sealed record PublishResult
     public IReadOnlyList<PublishPart> Parts { get; init; } = [];
 
     /// <summary>
-    /// What to look at before the script is run, in the order <c>pgproj publish</c> prints it; each is also reported, as it is found, as an
+    /// What to look at before the script is run, in the order <c>hkmast publish</c> prints it; each is also reported, as it is found, as an
     /// <see cref="EngineEventKind.Notice"/> event carrying it. After a run, the notices found while it ran are at the end.
     /// </summary>
     public IReadOnlyList<PublishNotice> Warnings { get; init; } = [];
 
     /// <summary>
     /// What stopped <see cref="PublishMode.Execute"/> before anything ran (for a project with tenants whose tenants were read after the shared part, before any tenant
-    /// ran), as <c>pgproj publish</c> prints it; empty otherwise.
+    /// ran), as <c>hkmast publish</c> prints it; empty otherwise.
     /// </summary>
     public IReadOnlyList<PublishNotice> Refusals { get; init; } = [];
 

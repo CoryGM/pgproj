@@ -46,9 +46,9 @@ public sealed class TenantPublishEndToEndTests
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
             Assert.AreEqual(0, dryRun.ExitCode, dryRun.Output);
             // G-165: each part carries its own BEGIN and COMMIT; the warning says the parts are separate transactions and advises ON_ERROR_STOP.
-            StringAssert.Contains(dryRun.Output, "-- pgproj: tenant tenant_acme (a transaction of its own)\nBEGIN;\n\nSET search_path TO tenant_acme, platform, public;".ReplaceLineEndings());
+            StringAssert.Contains(dryRun.Output, "-- hkmast: tenant tenant_acme (a transaction of its own)\nBEGIN;\n\nSET search_path TO tenant_acme, platform, public;".ReplaceLineEndings());
             StringAssert.Contains(dryRun.Output, "CREATE SCHEMA IF NOT EXISTS \"tenant_globex\"");
-            StringAssert.Contains(dryRun.Output, "are transactions of their own, as pgproj publish --execute runs them");
+            StringAssert.Contains(dryRun.Output, "are transactions of their own, as hkmast publish --execute runs them");
             StringAssert.Contains(dryRun.Output, "psql -v ON_ERROR_STOP=1 -f <file>");
 
             var publish = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
@@ -85,7 +85,7 @@ public sealed class TenantPublishEndToEndTests
             var dropped = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--allow-destructive");
             Assert.AreEqual(0, dropped.ExitCode, dropped.Output);
             StringAssert.Contains(dropped.Output, "tenant_globex is no longer a tenant");
-            StringAssert.Contains(dropped.Output, "pgproj left the schema and everything in it as they are");
+            StringAssert.Contains(dropped.Output, "hkmast left the schema and everything in it as they are");
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "select count(*)::text from pg_namespace where nspname = 'tenant_globex'"));
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "select count(*)::text from pg_tables where schemaname = 'tenant_globex' and tablename = 'orders'"));
         }

@@ -4,7 +4,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Core.Tests;
 
 /// <summary>
-/// G-166: pgproj never drops a schema (the user's decision: warn, do not change the behaviour). <c>diff</c> and <c>publish</c> name the
+/// G-166: hkmast never drops a schema (the user's decision: warn, do not change the behaviour). <c>diff</c> and <c>publish</c> name the
 /// schemas the database has objects in that the project no longer does, so the user knows what a publish leaves behind.
 /// </summary>
 [TestClass]
@@ -87,8 +87,8 @@ public sealed class UndroppedSchemasTests
         var two = UndroppedSchemas.Describe(["old", "zed"]);
 
         // Assert
-        StringAssert.StartsWith(one, "Warning: pgproj does not drop schemas; schema old ");
-        StringAssert.StartsWith(two, "Warning: pgproj does not drop schemas; schemas old, zed ");
+        StringAssert.StartsWith(one, "Warning: hkmast does not drop schemas; schema old ");
+        StringAssert.StartsWith(two, "Warning: hkmast does not drop schemas; schemas old, zed ");
         StringAssert.Contains(one, "DROP SCHEMA");
     }
 

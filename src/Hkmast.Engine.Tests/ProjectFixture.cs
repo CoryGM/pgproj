@@ -11,8 +11,8 @@ internal sealed class ProjectFixture
 {
     public ProjectFixture()
     {
-        Root = Path.Combine(Path.GetTempPath(), "pgproj-engine-" + Guid.NewGuid().ToString("N"));
-        Files[Path.Combine(Root, "pgproj.json")] = """
+        Root = Path.Combine(Path.GetTempPath(), "hkmast-engine-" + Guid.NewGuid().ToString("N"));
+        Files[Path.Combine(Root, "hkmast.json")] = """
             {
               "name": "fixture",
               "version": "1",
@@ -30,7 +30,7 @@ internal sealed class ProjectFixture
 
     public string Root { get; }
 
-    public string ProjectFile => Path.Combine(Root, "pgproj.json");
+    public string ProjectFile => Path.Combine(Root, "hkmast.json");
 
     /// <summary>Every file of the project: full path to text.</summary>
     public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);

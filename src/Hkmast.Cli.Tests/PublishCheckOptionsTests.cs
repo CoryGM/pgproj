@@ -69,7 +69,7 @@ public sealed class PublishCheckOptionsTests
     public void PublishTakesTheOptionAndItsHelpSaysWhatItDoes()
     {
         var command = PublishCommand.Create(new CliContext());
-        var root = new RootCommand("pgproj") { command };
+        var root = new RootCommand("hkmast") { command };
 
         Assert.IsEmpty(root.Parse(["publish", "--execute", "--allow-lock-limit"]).Errors);
         StringAssert.Contains(command.Description, "unless --allow-lock-limit is also given");

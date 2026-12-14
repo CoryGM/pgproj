@@ -8,7 +8,7 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-70 against a real server. PostgreSQL keeps the case of a quoted identifier, so <c>CREATE TABLE "MyTable" ("Mixed" integer)</c> makes a
-/// table named <c>MyTable</c>. The model used to fold every name to lower case, so pgproj deployed <c>mytable</c>, and anything that named
+/// table named <c>MyTable</c>. The model used to fold every name to lower case, so hkmast deployed <c>mytable</c>, and anything that named
 /// the quoted spelling (a trigger, a function or view body, an application) failed or reached a different object. Every kind of object
 /// below must be deployed under exactly the name the project wrote, read back as the same object, and removed cleanly.
 /// </summary>
@@ -213,7 +213,7 @@ public sealed class MixedCaseIdentifierEndToEndTests
         await using var connection = await OpenConnectionAsync();
         try
         {
-            // A space, an embedded quote, and lower-case words PostgreSQL reserves: each must stay quoted wherever pgproj writes it,
+            // A space, an embedded quote, and lower-case words PostgreSQL reserves: each must stay quoted wherever hkmast writes it,
             // including in the CHECK, index, view and trigger text it regenerates.
             var source = $$""""
                 CREATE SCHEMA {{schema}};

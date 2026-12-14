@@ -20,7 +20,7 @@ project states any owner, `build`, `diff`, and `publish` say how many objects st
 23 objects state no owner (ALTER ... OWNER TO); their owners are not compared.
 ```
 
-`excludeOwners` in `pgproj.json` (overridable per run with `--exclude-owners`, in either direction) leaves owners out on both sides, for a project that
+`excludeOwners` in `hkmast.json` (overridable per run with `--exclude-owners`, in either direction) leaves owners out on both sides, for a project that
 runs against databases whose roles are named differently ([Excluding grants and owners](excluding-grants-and-owners.md)).
 
 ## Changing an owner
@@ -43,7 +43,7 @@ sequence have different owners.
 
 ## Not modeled
 
-`OWNER TO CURRENT_USER`, an index's owner (it follows its table), and the owner of a kind of object pgproj does not model (a
+`OWNER TO CURRENT_USER`, an index's owner (it follows its table), and the owner of a kind of object hkmast does not model (a
 language, a conversion, ...) are each reported as not modeled.
 
 ---

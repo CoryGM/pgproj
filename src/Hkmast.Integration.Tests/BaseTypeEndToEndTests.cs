@@ -185,7 +185,7 @@ public sealed class BaseTypeEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g267i");
         var secondDatabase = await CreateDatabaseAsync("g267j");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g267-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g267-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -198,7 +198,7 @@ public sealed class BaseTypeEndToEndTests
                 COMMENT ON TYPE public.xvec IS 'a vector';
                 """ + UsesSql + "CREATE FUNCTION public.plain() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;\n");
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse(scaffolded.Output.Contains("Left out a base type", StringComparison.Ordinal), "A base type is not left out any more.\n" + scaffolded.Output);

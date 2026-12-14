@@ -41,7 +41,7 @@ internal sealed record PublishUnit(
 
     /// <summary>
     /// Plans one part from its comparison. <paramref name="searchPath"/> is the path its statements need: null for the project's own (G-93, the script is
-    /// headed by <c>SET search_path</c> only when <c>pgproj.json</c> sets one), or a tenant's schema then <c>searchPath</c> (G-290), always written.
+    /// headed by <c>SET search_path</c> only when <c>hkmast.json</c> sets one), or a tenant's schema then <c>searchPath</c> (G-290), always written.
     /// <paramref name="deployScripts"/> are the pre- and post-deploy scripts this part runs (G-290e: <see cref="DeployScripts"/>): the project's for an
     /// ordinary project or the shared part, a tenant's for a tenant.
     /// </summary>

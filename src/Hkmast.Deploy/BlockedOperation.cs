@@ -1,7 +1,7 @@
 namespace Hkmast.Deploy;
 
 /// <summary>
-/// An operation pgproj knows is needed but cannot carry out, emitted as a <c>-- TODO:</c> placeholder so <c>publish --execute</c> refuses
+/// An operation hkmast knows is needed but cannot carry out, emitted as a <c>-- TODO:</c> placeholder so <c>publish --execute</c> refuses
 /// the script (G-28) and names the object, rather than letting the server fail halfway (G-103).
 /// </summary>
 public sealed record class BlockedOperation : SqlOperation

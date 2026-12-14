@@ -3,13 +3,13 @@ namespace Hkmast.Core;
 /// <summary>Where a project's tenants come from (G-290).</summary>
 public enum TenantSource
 {
-    /// <summary>The database's schemas named <c>prefix_...</c>. pgproj creates no tenant schema: the application does.</summary>
+    /// <summary>The database's schemas named <c>prefix_...</c>. hkmast creates no tenant schema: the application does.</summary>
     Schemas,
 
-    /// <summary>The identifiers a query returns; pgproj creates a tenant schema the database does not have yet.</summary>
+    /// <summary>The identifiers a query returns; hkmast creates a tenant schema the database does not have yet.</summary>
     Query,
 
-    /// <summary>The identifiers a CSV file lists; pgproj creates a tenant schema the database does not have yet.</summary>
+    /// <summary>The identifiers a CSV file lists; hkmast creates a tenant schema the database does not have yet.</summary>
     File,
 }
 
@@ -17,7 +17,7 @@ public enum TenantSource
 public sealed record TenantFileEntry(string Identifier, int Line);
 
 /// <summary>
-/// The <c>tenants</c> block of <c>pgproj.json</c> (G-290): a database with a schema per tenant, each holding the same objects. The template folder holds those
+/// The <c>tenants</c> block of <c>hkmast.json</c> (G-290): a database with a schema per tenant, each holding the same objects. The template folder holds those
 /// objects once, written without a schema; each tenant's schema is <c>prefix_identifier</c>. The template is read once per tenant with that schema as the
 /// default schema and first on the search path, and checked by <c>build</c> in the stand-in schema, the prefix itself, which no tenant's schema can be.
 /// </summary>
@@ -50,7 +50,7 @@ public sealed record class PgProjectTenants(string TemplatePath, string Prefix, 
     /// <summary>Runs when this tenant has changes in the publish.</summary>
     public const string TenantChanged = "tenant-changed";
 
-    /// <summary>Runs when pgproj creates the tenant's schema, or fills it for the first time (it has no objects yet).</summary>
+    /// <summary>Runs when hkmast creates the tenant's schema, or fills it for the first time (it has no objects yet).</summary>
     public const string TenantCreated = "tenant-created";
 
     /// <summary>The variables a tenant's scripts have, and their values for <paramref name="identifier"/> (G-290e).</summary>

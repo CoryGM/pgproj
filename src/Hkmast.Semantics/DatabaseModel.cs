@@ -152,7 +152,7 @@ public sealed record DatabaseModel
     public string? DefaultTablespaceName { get; set; }
 
     /// <summary>
-    /// The project's <c>pgproj.json</c> <c>schemas</c> list (G-83), empty for a project that never populates it or for a
+    /// The project's <c>hkmast.json</c> <c>schemas</c> list (G-83), empty for a project that never populates it or for a
     /// model built without one (for example, the live database's reconstructed snapshot). See
     /// <see cref="SchemaScopeSeverity"/> for how this changes the severity of an otherwise-unresolvable reference.
     /// </summary>
@@ -166,7 +166,7 @@ public sealed record DatabaseModel
 
     /// <summary>
     /// The project's <c>searchPath</c> (G-93): the schemas an unqualified reference is found in, in order, after <c>pg_catalog</c>. <c>public</c>
-    /// alone unless <c>pgproj.json</c> says otherwise, and for a model read from a live database.
+    /// alone unless <c>hkmast.json</c> says otherwise, and for a model read from a live database.
     /// </summary>
     public IReadOnlyList<string> SearchPath { get; set; } = ["public"];
 
@@ -559,7 +559,7 @@ public sealed record DatabaseModel
     }
 
     /// <summary>
-    /// A key as pgproj has always shown it (G-374): a trigger's and a policy's key without the kind it carries in the model, which is the key they had before
+    /// A key as hkmast has always shown it (G-374): a trigger's and a policy's key without the kind it carries in the model, which is the key they had before
     /// they carried it (<c>schema.table.name</c>), so the text, the JSON, and the script that name one read as they did. Any other key is returned as it is.
     /// </summary>
     public static string ShownKey(string key)

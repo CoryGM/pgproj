@@ -26,7 +26,7 @@ public sealed class LiveTextRewriteQuotingEndToEndTests
         var databaseName = await CreateDatabaseAsync("g380");
         var secondDatabase = await CreateDatabaseAsync("g380b");
         var projectDirectory = CreateProjectDirectory("g380");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g380-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g380-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -43,7 +43,7 @@ public sealed class LiveTextRewriteQuotingEndToEndTests
             Assert.DoesNotContain("DROP", again.Output, again.Output);
 
             // init reads the same definitions, and its project creates the same objects in a second database.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

@@ -31,7 +31,7 @@ public sealed class LiveScanScopeEndToEndTests
     public async Task AnObjectInAnUndeclaredSchemaIsInvisibleToDiffAndPublish_ButTheProjectsOwnUnlistedSchemaStillWorks()
     {
         var databaseName = $"g85_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g85-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g85-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
@@ -42,7 +42,7 @@ public sealed class LiveScanScopeEndToEndTests
             // Another project already owns this schema and table; this project never declares it anywhere.
             await ExecuteAsync(connectionString, "CREATE SCHEMA other_team; CREATE TABLE other_team.customers (id bigint PRIMARY KEY);");
 
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var scopedProjectJson = """{ "name": "g85", "version": "1.0", "source": "./sql", "schemas": ["app"] }""";
             await File.WriteAllTextAsync(projectFile, scopedProjectJson);
             // The project only lists "app" in schemas, but its own SQL also declares a table in "reporting" - the
@@ -102,7 +102,7 @@ public sealed class LiveScanScopeEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(Func<CliContext, Command> createCommand, params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { createCommand(context) };
+        var root = new RootCommand("hkmast") { createCommand(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

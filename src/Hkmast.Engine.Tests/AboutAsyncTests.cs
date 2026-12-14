@@ -14,7 +14,7 @@ public sealed class AboutAsyncTests
 
     public TestContext TestContext { get; set; } = null!;
 
-    private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "pgproj.json"));
+    private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "hkmast.json"));
 
     [TestMethod]
     public async Task WithoutAProjectItDescribesTheEnvironmentAndNothingElse()
@@ -113,7 +113,7 @@ public sealed class AboutAsyncTests
         Assert.AreEqual("shop_test", target.Database);
         Assert.AreEqual("postgres", target.Username);
         var source = result.Source!;
-        Assert.AreEqual("sourceConnectionString in pgproj.json", source.Origin);
+        Assert.AreEqual("sourceConnectionString in hkmast.json", source.Origin);
         Assert.AreEqual("prod.example", source.Host);
         Assert.AreEqual("reader", source.Username);
         Assert.IsNull(source.ServerVersion);
@@ -138,7 +138,7 @@ public sealed class AboutAsyncTests
         var result = await new HkmastEngine().AboutAsync(new AboutRequest { Files = files, ProjectFilePath = ProjectFile, Connect = false }, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreEqual("targetConnectionString in pgproj.json", result.Target!.Origin);
+        Assert.AreEqual("targetConnectionString in hkmast.json", result.Target!.Origin);
         Assert.AreEqual("db.example", result.Target.Host);
         Assert.IsNull(result.Target.Username);
         Assert.IsNull(result.Source);

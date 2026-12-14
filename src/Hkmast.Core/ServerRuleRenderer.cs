@@ -105,7 +105,7 @@ public sealed class ServerRuleRenderer
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
-            $"pgproj_rule_{position}",
+            $"hkmast_rule_{position}",
             [
                 $"DROP RULE {name} ON {table};",
                 rule.RawDefinition!.TrimEnd().TrimEnd(';') + ";",

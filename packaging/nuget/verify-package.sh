@@ -3,7 +3,7 @@
 #   1. its contents: the seven assemblies, libpg_query for the five supported runtimes and no other, the build check, the readme and notices;
 #   2. a program that references it builds for no runtime in particular and runs (the native library found under runtimes/<rid>/native);
 #   3. the same program published for this machine's runtime runs (the library beside it);
-#   4. a build for a runtime the package does not support (osx-x64) fails with PGPROJ001.
+#   4. a build for a runtime the package does not support (osx-x64) fails with HKMAST001.
 # Usage: packaging/nuget/verify-package.sh <folder with the .nupkg> <version>
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
@@ -83,14 +83,14 @@ done
 echo "== 4. a runtime the package does not support fails the build"
 if output="$(dotnet build "$project" -c Release -r osx-x64 -p:HkmastEngineVersion="$version" -nologo 2>&1)"; then
     echo "$output"
-    echo "a build for osx-x64 succeeded; it should fail with PGPROJ001" >&2
+    echo "a build for osx-x64 succeeded; it should fail with HKMAST001" >&2
     exit 1
 fi
-if ! grep -q "PGPROJ001" <<<"$output"; then
+if ! grep -q "HKMAST001" <<<"$output"; then
     echo "$output"
-    echo "a build for osx-x64 failed, but not with PGPROJ001" >&2
+    echo "a build for osx-x64 failed, but not with HKMAST001" >&2
     exit 1
 fi
-echo "osx-x64: refused with PGPROJ001"
+echo "osx-x64: refused with HKMAST001"
 
 echo "package verified: Hkmast.Engine $version"

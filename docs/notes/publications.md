@@ -48,7 +48,7 @@ PostgreSQL 15 and later accept only a simple expression in a table's `WHERE`, an
 A column of a user-defined type that the filter does not read is no problem. Built-in types, operators, collations (`COLLATE "C"`), and immutable built-in
 functions (`abs`, `lower`) are accepted.
 
-What the check cannot decide is left to the server, which still refuses it at `publish`: a built-in function that is stable and not in pgproj's list
+What the check cannot decide is left to the server, which still refuses it at `publish`: a built-in function that is stable and not in hkmast's list
 of known ones (`to_char(timestamptz, text)`, a cast of `timestamptz` to `date`), and a cast that PostgreSQL does through text (`n::text`). A function or
 type that is neither built in nor declared by the project (an extension's, or a typo) is a warning, and an error only when the project lists `schemas`
 that include its schema and declares no extension, as a missing function is.

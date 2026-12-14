@@ -26,11 +26,11 @@ public sealed class DeployScriptStatementBoundaryEndToEndTests
                 DELETE FROM log;
                 -- */
                 DO $é$ BEGIN PERFORM 1; PERFORM 2; END $é$;
-                SELECT set_config('pgproj_test.step', 'pre; ran', true)
+                SELECT set_config('hkmast_test.step', 'pre; ran', true)
                 """);
             File.WriteAllText(Path.Combine(directory, "post.sql"), """
                 :r seed.sql
-                INSERT INTO public.log VALUES (current_setting('pgproj_test.step'));
+                INSERT INTO public.log VALUES (current_setting('hkmast_test.step'));
                 INSERT INTO public.log VALUES ('post') -- the last one
                 """);
             File.WriteAllText(Path.Combine(directory, "seed.sql"), "DO $é$ BEGIN INSERT INTO public.log VALUES ('é; body'); END $é$\n");
@@ -66,12 +66,12 @@ public sealed class DeployScriptStatementBoundaryEndToEndTests
             var connectionString = ConnectionStringFor(databaseName);
             var projectFile = ProjectFile(directory);
             await ExecuteAsync(connectionString, "CREATE TABLE public.t (id int);");
-            WriteSchema(directory, "CREATE TABLE public.t (id int);\nCOMMENT ON TABLE public.t IS 'ends $pgproj_comments_only$ here';\n");
+            WriteSchema(directory, "CREATE TABLE public.t (id int);\nCOMMENT ON TABLE public.t IS 'ends $hkmast_comments_only$ here';\n");
 
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--comments-only");
 
             Assert.AreEqual(0, published.ExitCode, published.Output);
-            Assert.AreEqual("ends $pgproj_comments_only$ here", await ScalarTextAsync(connectionString, "select obj_description('public.t'::regclass, 'pg_class')"));
+            Assert.AreEqual("ends $hkmast_comments_only$ here", await ScalarTextAsync(connectionString, "select obj_description('public.t'::regclass, 'pg_class')"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
         }
         finally

@@ -2,7 +2,7 @@ using Hkmast.Core;
 
 namespace Hkmast.Engine;
 
-/// <summary>The formats <c>pgproj document</c> writes.</summary>
+/// <summary>The formats <c>hkmast document</c> writes.</summary>
 public enum DocFormat
 {
     /// <summary>One HTML page, <c>database-documentation.html</c>, with the dictionary and the diagram.</summary>
@@ -25,7 +25,7 @@ public sealed record DocumentRequest
     /// <summary>The path of the project file in <see cref="Files"/>. Not read when <see cref="SourceConnectionString"/> is given.</summary>
     public string? ProjectFilePath { get; init; }
 
-    /// <summary>The project's settings, for a caller with no <c>pgproj.json</c>. Needs <see cref="RootDirectory"/>.</summary>
+    /// <summary>The project's settings, for a caller with no <c>hkmast.json</c>. Needs <see cref="RootDirectory"/>.</summary>
     public ProjectSettings? Settings { get; init; }
 
     /// <summary>The directory relative paths in <see cref="Settings"/> are resolved against.</summary>

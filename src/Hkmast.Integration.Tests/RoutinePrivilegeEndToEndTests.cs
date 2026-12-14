@@ -209,7 +209,7 @@ public sealed class RoutinePrivilegeEndToEndTests
         var role = NewRole();
         var databaseName = await CreateDatabaseAsync("g338i");
         var secondDatabase = await CreateDatabaseAsync("g338j");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g338-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g338-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE ROLE {role} NOLOGIN;");
@@ -224,7 +224,7 @@ public sealed class RoutinePrivilegeEndToEndTests
                 ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
                 """);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var fFile = File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "f.sql", SearchOption.AllDirectories).Single());

@@ -751,7 +751,7 @@ public sealed partial class PgQueryParser
             "ROLESPEC_CURRENT_ROLE" => "current_role",
             "ROLESPEC_SESSION_USER" => "session_user",
             "ROLESPEC_CURRENT_USER" => "current_user",
-            _ => "a role pgproj cannot read by name",
+            _ => "a role hkmast cannot read by name",
         };
 
         if (LocationOf(role, "RoleSpec") is { } location
@@ -768,7 +768,7 @@ public sealed partial class PgQueryParser
         var table = string.IsNullOrEmpty(schemaName) ? tableName : $"{schemaName}.{tableName}";
         context.Diagnostics.Add(LocatedAt(
             SqlDiagnosticSeverity.Error,
-            $"The policy {policyName} on {table} is for {written}, which names whoever runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).",
+            $"The policy {policyName} on {table} is for {written}, which names whoever runs publish, not a fixed role, so hkmast refuses it; name the role instead (TO role_name).",
             nameof(PgQueryParser),
             context.Sql,
             start,

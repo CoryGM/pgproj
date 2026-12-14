@@ -95,7 +95,7 @@ public sealed class SchemaElementConcurrentEndToEndTests
             // A round trip through init into a second database.
             WriteSchema(projectDirectory, Objects + Table + Index + ";");
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

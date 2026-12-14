@@ -16,13 +16,13 @@ public sealed class MaterializedViewTablespaceEndToEndTests
         const string tablespace = "g219_ts";
         var databaseName = await CreateDatabaseAsync("g219");
         var projectDirectory = CreateProjectDirectory("g219");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g219-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g219-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             await PostgresContainerFixture.CreateTablespaceDirectoryAsync("/tmp/g219_ts");
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE TABLESPACE {tablespace} LOCATION '/tmp/g219_ts';");
             var connectionString = ConnectionStringFor(databaseName);
-            // A second table access method, which pgproj does not model: it is the database's, made here as a DBA would.
+            // A second table access method, which hkmast does not model: it is the database's, made here as a DBA would.
             await ExecuteAsync(connectionString, "CREATE ACCESS METHOD heap2 TYPE TABLE HANDLER heap_tableam_handler;");
             var projectFile = ProjectFile(projectDirectory);
             WriteSchema(projectDirectory, $"CREATE TABLE public.t (a int);\nCREATE MATERIALIZED VIEW public.mv USING heap TABLESPACE {tablespace} AS SELECT a FROM public.t;\n");
@@ -38,7 +38,7 @@ public sealed class MaterializedViewTablespaceEndToEndTests
             Assert.AreEqual("heap2", await ScalarTextAsync(connectionString, "SELECT am.amname FROM pg_class c JOIN pg_am am ON am.oid = c.relam WHERE c.oid = 'public.mv'::regclass;"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "mv.sql", SearchOption.AllDirectories).Single()), $"USING heap2 TABLESPACE {tablespace} AS");

@@ -28,7 +28,7 @@ public sealed class ExpressionAsWrittenEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g207");
         var projectDirectory = CreateProjectDirectory("g207");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g207-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g207-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -44,7 +44,7 @@ public sealed class ExpressionAsWrittenEndToEndTests
             Assert.AreEqual("search_path=pg_catalog, public", await ScalarTextAsync(connectionString, "SELECT array_to_string(proconfig, '|') FROM pg_proc WHERE proname = 'f';"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

@@ -56,7 +56,7 @@ public sealed class TextClippingAtTheCutTests
 
         AssertNoLoneSurrogate(name);
         Assert.IsLessThanOrEqualTo(63, System.Text.Encoding.UTF8.GetByteCount(name));
-        Assert.AreEqual(new string('a', 49) + "_pgproj_new", name);
+        Assert.AreEqual(new string('a', 49) + "_hkmast_new", name);
     }
 
     [TestMethod]
@@ -65,7 +65,7 @@ public sealed class TextClippingAtTheCutTests
         var name = EnumSwapRenameOperation.OldName(new string('a', 49) + Emoji);
 
         AssertNoLoneSurrogate(name);
-        Assert.AreEqual(new string('a', 49) + "_pgproj_old", name);
+        Assert.AreEqual(new string('a', 49) + "_hkmast_old", name);
     }
 
     private static void AssertNoLoneSurrogate(string text)

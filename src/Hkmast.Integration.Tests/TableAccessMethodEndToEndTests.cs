@@ -15,11 +15,11 @@ public sealed class TableAccessMethodEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g223");
         var projectDirectory = CreateProjectDirectory("g223");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g223-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g223-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            // A second table access method, which pgproj does not model: it is the database's, made here as a DBA would.
+            // A second table access method, which hkmast does not model: it is the database's, made here as a DBA would.
             await ExecuteAsync(connectionString, "CREATE ACCESS METHOD heap2 TYPE TABLE HANDLER heap_tableam_handler;");
             var projectFile = ProjectFile(projectDirectory);
             WriteSchema(projectDirectory, "CREATE TABLE public.t (a int) USING heap2;\nCREATE TABLE public.u (a int) USING heap;\nCREATE TABLE public.plain (a int);\n");
@@ -36,7 +36,7 @@ public sealed class TableAccessMethodEndToEndTests
             Assert.AreEqual("heap2 2", await ScalarTextAsync(connectionString, "SELECT am.amname || ' ' || (SELECT count(*) FROM public.u) FROM pg_class c JOIN pg_am am ON am.oid = c.relam WHERE c.oid = 'public.u'::regclass;"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "u.sql", SearchOption.AllDirectories).Single()), "USING heap2");

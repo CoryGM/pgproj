@@ -1,47 +1,47 @@
-# pgproj in CI/CD
+# hkmast in CI/CD
 
-How to run pgproj in a pipeline: check every change, catch drift in a database, and deploy with a review. The examples are GitHub Actions; every step
+How to run hkmast in a pipeline: check every change, catch drift in a database, and deploy with a review. The examples are GitHub Actions; every step
 is a shell command, so they translate directly to GitLab CI, Azure Pipelines, or any other runner.
 
 Three exit codes matter in a pipeline:
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
-| `pgproj build` | the project has no errors | it has errors, or could not be read | |
-| `pgproj diff --exit-code` | the database matches the project | an error | the database differs from the project |
-| `pgproj publish --execute` | the script ran (or there was nothing to do) | an error, or a refusal; nothing was changed | |
+| `hkmast build` | the project has no errors | it has errors, or could not be read | |
+| `hkmast diff --exit-code` | the database matches the project | an error | the database differs from the project |
+| `hkmast publish --execute` | the script ran (or there was nothing to do) | an error, or a refusal; nothing was changed | |
 
-Warnings never fail a step. Connection strings come from `PGPROJ_TARGET_CONNECTION` and `PGPROJ_SOURCE_CONNECTION`, so keep them in your secrets, never on
-the command line; pgproj masks passwords in everything it prints.
+Warnings never fail a step. Connection strings come from `HKMAST_TARGET_CONNECTION` and `HKMAST_SOURCE_CONNECTION`, so keep them in your secrets, never on
+the command line; hkmast masks passwords in everything it prints.
 
-## Installing pgproj in a job
+## Installing hkmast in a job
 
 The release builds are self-contained, so a job needs no .NET. Pin the version, check the download against the release's checksums, and put the folder on
 the `PATH`:
 
 ```yaml
 env:
-  PGPROJ_VERSION: 0.1.0
+  HKMAST_VERSION: 0.6.0
 
 steps:
-  - name: Install pgproj
+  - name: Install hkmast
     run: |
-      base="https://github.com/CoryGM/pgproj/releases/download/v${PGPROJ_VERSION}"
-      archive="pgproj-${PGPROJ_VERSION}-linux-x64.tar.gz"
+      base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+      archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
       curl -fsSLO "$base/$archive"
       curl -fsSLO "$base/SHA256SUMS.txt"
       sha256sum --check --ignore-missing SHA256SUMS.txt
       tar -xzf "$archive"
-      echo "$PWD/pgproj-${PGPROJ_VERSION}-linux-x64" >> "$GITHUB_PATH"
-  - run: pgproj --version
+      echo "$PWD/hkmast-${HKMAST_VERSION}-linux-x64" >> "$GITHUB_PATH"
+  - run: hkmast --version
 ```
 
-On an Arm64 runner use `linux-arm64`; on a Windows runner download the `win-x64.zip`. GitHub's Ubuntu runners have what pgproj needs (OpenSSL 3,
+On an Arm64 runner use `linux-arm64`; on a Windows runner download the `win-x64.zip`. GitHub's Ubuntu runners have what hkmast needs (OpenSSL 3,
 ICU); a minimal container image needs ICU and OpenSSL installed (OpenSSL 3, or 4 for releases after 0.2.1;
 [troubleshooting](troubleshooting.md#installing-and-running)).
 
 A job that has .NET 10 or 11 already (it ran `actions/setup-dotnet`) can install the .NET tool instead:
-`dotnet tool install --global pgproj --version "$PGPROJ_VERSION"`.
+`dotnet tool install --global hkmast --version "$HKMAST_VERSION"`.
 
 ## Check every pull request
 
@@ -68,29 +68,29 @@ jobs:
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      PGPROJ_VERSION: 0.1.0
-      PGPROJ_TARGET_CONNECTION: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres
+      HKMAST_VERSION: 0.6.0
+      HKMAST_TARGET_CONNECTION: Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install pgproj
+      - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${PGPROJ_VERSION}"
-          archive="pgproj-${PGPROJ_VERSION}-linux-x64.tar.gz"
+          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
           sha256sum --check --ignore-missing SHA256SUMS.txt
           tar -xzf "$archive"
-          echo "$PWD/pgproj-${PGPROJ_VERSION}-linux-x64" >> "$GITHUB_PATH"
+          echo "$PWD/hkmast-${HKMAST_VERSION}-linux-x64" >> "$GITHUB_PATH"
 
       - name: Build
-        run: pgproj build
+        run: hkmast build
 
       - name: Deploy to an empty database
-        run: pgproj publish --execute
+        run: hkmast publish --execute
 
       - name: The database now matches the project
-        run: pgproj diff --exit-code
+        run: hkmast diff --exit-code
 ```
 
 The scratch database starts empty, so it needs what the project assumes exists: create the roles that grants and owners name in a `predeploy` script
@@ -115,21 +115,21 @@ jobs:
   drift:
     runs-on: ubuntu-latest
     env:
-      PGPROJ_VERSION: 0.1.0
-      PGPROJ_TARGET_CONNECTION: ${{ secrets.PRODUCTION_DATABASE }}
+      HKMAST_VERSION: 0.6.0
+      HKMAST_TARGET_CONNECTION: ${{ secrets.PRODUCTION_DATABASE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install pgproj
+      - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${PGPROJ_VERSION}"
-          archive="pgproj-${PGPROJ_VERSION}-linux-x64.tar.gz"
+          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
           sha256sum --check --ignore-missing SHA256SUMS.txt
           tar -xzf "$archive"
-          echo "$PWD/pgproj-${PGPROJ_VERSION}-linux-x64" >> "$GITHUB_PATH"
+          echo "$PWD/hkmast-${HKMAST_VERSION}-linux-x64" >> "$GITHUB_PATH"
       - name: Compare the database with the project
-        run: pgproj diff --exit-code --format json > drift.json
+        run: hkmast diff --exit-code --format json > drift.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -157,21 +157,21 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     env:
-      PGPROJ_VERSION: 0.1.0
-      PGPROJ_TARGET_CONNECTION: ${{ secrets.PRODUCTION_DATABASE }}
+      HKMAST_VERSION: 0.6.0
+      HKMAST_TARGET_CONNECTION: ${{ secrets.PRODUCTION_DATABASE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install pgproj
+      - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${PGPROJ_VERSION}"
-          archive="pgproj-${PGPROJ_VERSION}-linux-x64.tar.gz"
+          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
           sha256sum --check --ignore-missing SHA256SUMS.txt
           tar -xzf "$archive"
-          echo "$PWD/pgproj-${PGPROJ_VERSION}-linux-x64" >> "$GITHUB_PATH"
+          echo "$PWD/hkmast-${HKMAST_VERSION}-linux-x64" >> "$GITHUB_PATH"
       - name: Write the script
-        run: pgproj publish --output deploy.sql
+        run: hkmast publish --output deploy.sql
       - uses: actions/upload-artifact@v4
         with:
           name: deploy-script
@@ -182,21 +182,21 @@ jobs:
     runs-on: ubuntu-latest
     environment: production   # Settings > Environments: add required reviewers
     env:
-      PGPROJ_VERSION: 0.1.0
-      PGPROJ_TARGET_CONNECTION: ${{ secrets.PRODUCTION_DATABASE }}
+      HKMAST_VERSION: 0.6.0
+      HKMAST_TARGET_CONNECTION: ${{ secrets.PRODUCTION_DATABASE }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install pgproj
+      - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${PGPROJ_VERSION}"
-          archive="pgproj-${PGPROJ_VERSION}-linux-x64.tar.gz"
+          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
           sha256sum --check --ignore-missing SHA256SUMS.txt
           tar -xzf "$archive"
-          echo "$PWD/pgproj-${PGPROJ_VERSION}-linux-x64" >> "$GITHUB_PATH"
+          echo "$PWD/hkmast-${HKMAST_VERSION}-linux-x64" >> "$GITHUB_PATH"
       - name: Deploy
-        run: pgproj publish --execute --lock-timeout 5s
+        run: hkmast publish --execute --lock-timeout 5s
 ```
 
 - **What runs is what the database needs at that moment.** `--execute` plans again when it runs, so if the database changed between the two jobs the

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Builds the signed apt and dnf repositories of pgproj (G-331) in <site dir>, which GitHub Pages serves, and Azure without the packages
+# Builds the signed apt and dnf repositories of hkmast (G-331) in <site dir>, which GitHub Pages serves, and Azure without the packages
 # (packaging/linux/build-redirect-site.sh), both from release.yml:
 #
-#   pgproj.asc                          the public key the repositories and the .rpm packages are signed with
-#   pgproj.repo, pgproj-testing.repo    dnf/yum repository files
-#   apt/pool/main/p/pgproj/*.deb        one pool for both channels
+#   hkmast.asc                          the public key the repositories and the .rpm packages are signed with
+#   hkmast.repo, hkmast-testing.repo    dnf/yum repository files
+#   pgproj.asc, pgproj.repo, pgproj-testing.repo   the same under the name before 0.6.0: the dnf files of systems set up then name pgproj.asc
+#   apt/pool/main/h/hkmast/*.deb        one pool for both channels
 #   apt/dists/<channel>/                Release, InRelease, Release.gpg, and main/binary-{amd64,arm64}/Packages(.gz)
 #   rpm/<channel>/                      the .rpm packages (signed), repodata/, and repodata/repomd.xml.asc
 #   index.html                          how to install from them
@@ -12,7 +13,7 @@
 # The channels are stable (releases) and testing (the newest release candidate, or the newest release when no candidate is newer;
 # packaging/linux/collect-releases.sh chooses them). <stable dir> and <testing dir> hold each channel's .deb and .rpm packages; either may be empty
 # (stable is, until the first release), and its indexes are then empty, so a source list or repository file that names it still works. The key is the
-# one in <signing dir> (packaging/linux/signing-key.sh). PGPROJ_REPOSITORY_URL is the address users are given, written into the repository files
+# one in <signing dir> (packaging/linux/signing-key.sh). HKMAST_REPOSITORY_URL is the address users are given, written into the repository files
 # and the page (default https://packages.hiddenkeyadventures.com, on both sites, so a new install never uses the old address). Debian's
 # tools build the apt side and Fedora's the dnf side, each in a container, so it runs the same on a runner and on a developer's machine.
 #
@@ -25,7 +26,7 @@ signing="$(cd "${2:?$usage}" && pwd)"
 stable="$(cd "${3:?$usage}" && pwd)"
 testing="$(cd "${4:?$usage}" && pwd)"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-url="${PGPROJ_REPOSITORY_URL:-https://packages.hiddenkeyadventures.com}"
+url="${HKMAST_REPOSITORY_URL:-https://packages.hiddenkeyadventures.com}"
 # Docker on Windows (Git Bash) needs a Windows path for a mount; elsewhere the path is used as it is.
 host() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
@@ -46,12 +47,13 @@ MSYS_NO_PATHCONV=1 docker run --rm "${mounts[@]}" debian:12 bash -c '
     shopt -s nullglob
     apt-get update -qq && apt-get install -y -qq apt-utils gnupg >/dev/null
     . /scripts/import-signing-key.sh
-    gpg --batch --armor --export "$fingerprint" > /site/pgproj.asc
-    mkdir -p /site/apt/pool/main/p/pgproj
+    gpg --batch --armor --export "$fingerprint" > /site/hkmast.asc
+    cp /site/hkmast.asc /site/pgproj.asc
+    mkdir -p /site/apt/pool/main/h/hkmast
     cd /site/apt
     for channel in stable testing; do
         debs=(/in/$channel/*.deb)
-        [[ ${#debs[@]} -eq 0 ]] || cp -n "${debs[@]}" pool/main/p/pgproj/
+        [[ ${#debs[@]} -eq 0 ]] || cp -n "${debs[@]}" pool/main/h/hkmast/
     done
     apt-ftparchive packages pool > /tmp/all.Packages
     for channel in stable testing; do
@@ -63,11 +65,12 @@ MSYS_NO_PATHCONV=1 docker run --rm "${mounts[@]}" debian:12 bash -c '
             awk -v names="$names" -v arch="$arch" -f /scripts/filter-packages.awk /tmp/all.Packages > "$dir/Packages"
             gzip -9 -k -f "$dir/Packages"
         done
+        # Origin and Label stay pgproj, the name before 0.6.0: apt update refuses a repository whose Origin or Label changes until its user agrees.
         apt-ftparchive \
             -o APT::FTPArchive::Release::Origin=pgproj -o APT::FTPArchive::Release::Label=pgproj \
             -o APT::FTPArchive::Release::Suite="$channel" -o APT::FTPArchive::Release::Codename="$channel" \
             -o APT::FTPArchive::Release::Architectures="amd64 arm64" -o APT::FTPArchive::Release::Components=main \
-            -o APT::FTPArchive::Release::Description="pgproj ($channel)" \
+            -o APT::FTPArchive::Release::Description="hkmast ($channel)" \
             release "dists/$channel" > /tmp/Release
         mv /tmp/Release "dists/$channel/Release"
         "${gpg_sign[@]}" --clearsign -o "dists/$channel/InRelease" "dists/$channel/Release"
@@ -105,11 +108,13 @@ baseurl=$url/rpm/$channel
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=$url/pgproj.asc
+gpgkey=$url/hkmast.asc
 EOF
 }
-repo_file stable pgproj "pgproj" > "$site/pgproj.repo"
-repo_file testing pgproj-testing "pgproj (testing: release candidates)" > "$site/pgproj-testing.repo"
+repo_file stable hkmast "hkmast" > "$site/hkmast.repo"
+repo_file testing hkmast-testing "hkmast (testing: release candidates)" > "$site/hkmast-testing.repo"
+repo_file stable pgproj "hkmast (pgproj before 0.6.0)" > "$site/pgproj.repo"
+repo_file testing pgproj-testing "hkmast (pgproj before 0.6.0; testing: release candidates)" > "$site/pgproj-testing.repo"
 touch "$site/.nojekyll"
 sed "s|@URL@|$url|g" "$here/repository-index.html" > "$site/index.html"
 echo "site built in $site ($(du -sh "$site" | cut -f1))"

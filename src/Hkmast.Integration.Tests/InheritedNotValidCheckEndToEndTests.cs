@@ -15,7 +15,7 @@ public sealed class InheritedNotValidCheckEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g234i");
         var projectDirectory = CreateProjectDirectory("g234i");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g234i-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g234i-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -32,7 +32,7 @@ public sealed class InheritedNotValidCheckEndToEndTests
             Assert.AreEqual("a_parent:false,b_child:true", await ScalarTextAsync(connectionString, "SELECT string_agg(conrelid::regclass::text || ':' || convalidated::text, ',' ORDER BY conrelid::regclass::text) FROM pg_constraint WHERE conname = 'chk'"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondDatabase = await CreateDatabaseAsync("g234ib");

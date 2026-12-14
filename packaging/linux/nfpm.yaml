@@ -1,8 +1,8 @@
-# nfpm configuration for the pgproj .deb and .rpm packages (G-81).
-# Environment: VERSION (semantic version, no leading v), ARCH (amd64 or arm64). Run from a directory holding pgproj-stage/, the
+# nfpm configuration for the hkmast .deb and .rpm packages (G-81).
+# Environment: VERSION (semantic version, no leading v), ARCH (amd64 or arm64). Run from a directory holding hkmast-stage/, the
 # self-contained publish output (packaging/linux/build-packages.sh does this).
 # Build: nfpm package --config packaging/linux/nfpm.yaml --packager deb|rpm --target <dir>
-name: pgproj
+name: hkmast
 arch: ${ARCH}
 platform: linux
 version: ${VERSION}
@@ -11,18 +11,18 @@ section: database
 priority: optional
 maintainer: Cory Maass <1860202+CoryGM@users.noreply.github.com>
 description: |
-  PostgreSQL database project compiler.
+  Hidden Key Model and Schema Tool, a PostgreSQL database project compiler (called pgproj before 0.6.0).
   Builds a schema from SQL files, compares it with a live PostgreSQL database, and publishes the difference.
 homepage: https://github.com/CoryGM/pgproj
 license: Apache-2.0
 
 contents:
   # The application is self-contained (it carries its own .NET runtime) and lives in one directory.
-  - src: ./pgproj-stage
-    dst: /usr/lib/pgproj
+  - src: ./hkmast-stage
+    dst: /usr/lib/hkmast
     type: tree
-  - src: /usr/lib/pgproj/pgproj
-    dst: /usr/bin/pgproj
+  - src: /usr/lib/hkmast/hkmast
+    dst: /usr/bin/hkmast
     type: symlink
 
 # What a self-contained .NET application needs from the system: the C++ runtime, OpenSSL (TLS to PostgreSQL), ICU (culture data), and Kerberos

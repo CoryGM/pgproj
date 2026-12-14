@@ -37,7 +37,7 @@ public sealed class TenantInitEndToEndTests
     {
         var sourceDatabase = await CreateDatabaseAsync("g290di");
         var targetDatabase = await CreateDatabaseAsync("g290dt");
-        var projectDirectory = Path.Combine(Path.GetTempPath(), $"pgproj-g290d-{Guid.NewGuid():N}");
+        var projectDirectory = Path.Combine(Path.GetTempPath(), $"hkmast-g290d-{Guid.NewGuid():N}");
         try
         {
             var source = ConnectionStringFor(sourceDatabase);
@@ -49,14 +49,14 @@ public sealed class TenantInitEndToEndTests
             }
 
             await ExecuteAsync(source, "CREATE INDEX orders_status_idx ON tenant_initech.orders (status);");
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
 
             var init = await RunAsync("init", "--source-connection", source, "--project", projectFile, "--tenant-prefix", "tenant", "--tenant-file", "--report");
 
             Assert.AreEqual(0, init.ExitCode, init.Output);
             StringAssert.Contains(init.Output, "Tenants: 3 schema(s) named tenant_...; the template (Tenant,");
             StringAssert.Contains(init.Output, "was scaffolded from tenant_acme.");
-            StringAssert.Contains(init.Output, "1 tenant(s) differ from the template; pgproj diff shows how, and pgproj publish would make each match it: tenant_initech (0 added, 1 removed, 1 modified).");
+            StringAssert.Contains(init.Output, "1 tenant(s) differ from the template; hkmast diff shows how, and hkmast publish would make each match it: tenant_initech (0 added, 1 removed, 1 modified).");
             var json = File.ReadAllText(projectFile);
             StringAssert.Contains(json, "\"template\": \"./sql/Tenant\"");
             StringAssert.Contains(json, "\"prefix\": \"tenant\"");
@@ -98,12 +98,12 @@ public sealed class TenantInitEndToEndTests
     public async Task TheTemplateTenantAndTheQueryCanBeChosenAndNoTenantIsAnError()
     {
         var databaseName = await CreateDatabaseAsync("g290dq");
-        var projectDirectory = Path.Combine(Path.GetTempPath(), $"pgproj-g290dq-{Guid.NewGuid():N}");
+        var projectDirectory = Path.Combine(Path.GetTempPath(), $"hkmast-g290dq-{Guid.NewGuid():N}");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
             await ExecuteAsync(connectionString, Shared + "CREATE SCHEMA tenant_a; CREATE TABLE tenant_a.t (id int); CREATE SCHEMA tenant_b; CREATE TABLE tenant_b.t (id int, extra text);");
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
 
             var none = await RunAsync("init", "--source-connection", connectionString, "--project", projectFile, "--tenant-prefix", "customer");
             Assert.AreEqual(1, none.ExitCode, none.Output);

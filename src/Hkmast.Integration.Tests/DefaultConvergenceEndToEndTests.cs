@@ -8,7 +8,7 @@ namespace Hkmast.Integration.Tests;
 /// G-102 against a real server. A default written with a cast (<c>0::numeric</c>, <c>'{}'::text[]</c>, <c>'new'::s.st</c>) was
 /// "unparsable" to the text parser (a warning), a cast to a schema-qualified type was read as a missing column (an error, refusing
 /// <c>build</c>, once <c>schemas</c> is set), and PostgreSQL's rendering of several defaults re-diffed forever (<c>SET DEFAULT
-/// 0::numeric</c> on every publish). <c>pgproj init</c> writes defaults in exactly this form, so no scaffolded project was clean.
+/// 0::numeric</c> on every publish). <c>hkmast init</c> writes defaults in exactly this form, so no scaffolded project was clean.
 /// </summary>
 [TestClass]
 public sealed class DefaultConvergenceEndToEndTests
@@ -42,8 +42,8 @@ public sealed class DefaultConvergenceEndToEndTests
     public async Task CastDefaultsBuildClean_Converge_ARealChangeIsDeployed_AndAnInitScaffoldBuildsClean()
     {
         var databaseName = $"g102_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g102-" + Guid.NewGuid().ToString("N"));
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g102s-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g102-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g102s-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
         Directory.CreateDirectory(scaffoldDirectory);
 
@@ -51,7 +51,7 @@ public sealed class DefaultConvergenceEndToEndTests
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g102", "version": "1.0", "source": "./sql", "schemas": ["s"] }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -79,7 +79,7 @@ public sealed class DefaultConvergenceEndToEndTests
             await AssertDiffAsync(projectFile, connectionString, "Modified: 0");
 
             // init writes every default in PostgreSQL's cast form; the scaffolded project builds with no diagnostics and diffs empty.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldBuilt = await RunAsync("build", "--project", scaffoldProject);
@@ -123,7 +123,7 @@ public sealed class DefaultConvergenceEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

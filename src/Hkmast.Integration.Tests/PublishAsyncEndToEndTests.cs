@@ -158,7 +158,7 @@ public sealed class PublishAsyncEndToEndTests
         {
             var connection = ConnectionStringFor(databaseName);
             await ExecuteAsync(connection, "CREATE SCHEMA s; CREATE TABLE s.t (id int);");
-            WriteSchema(directory, "CREATE SCHEMA s; CREATE TABLE s.t (id int NOT NULL); GRANT USAGE ON SCHEMA s TO pgproj_g309c_missing_role;");
+            WriteSchema(directory, "CREATE SCHEMA s; CREATE TABLE s.t (id int NOT NULL); GRANT USAGE ON SCHEMA s TO hkmast_g309c_missing_role;");
 
             var events = new List<EngineEvent>();
             var plan = await new HkmastEngine().PublishAsync(Request(directory, connection) with { Progress = new Collect(events) }, TestContext.CancellationToken);
@@ -175,8 +175,8 @@ public sealed class PublishAsyncEndToEndTests
             Assert.AreEqual(ChangeNodeKind.Table, locked.NodeKind);
             Assert.AreEqual("s.t", locked.NodeId);
             StringAssert.Contains(locked.Detail, "SET NOT NULL");
-            StringAssert.Contains(plan.Warnings[1].Text, "role \"pgproj_g309c_missing_role\"");
-            CollectionAssert.AreEqual(new[] { "pgproj_g309c_missing_role" }, plan.Warnings[1].Items.Select(static item => item.NodeId).ToArray());
+            StringAssert.Contains(plan.Warnings[1].Text, "role \"hkmast_g309c_missing_role\"");
+            CollectionAssert.AreEqual(new[] { "hkmast_g309c_missing_role" }, plan.Warnings[1].Items.Select(static item => item.NodeId).ToArray());
             CollectionAssert.AreEqual(
                 plan.Warnings.Select(static warning => warning.Text).ToArray(),
                 warningEvents.Select(static e => e.Message).ToArray(),
@@ -224,7 +224,7 @@ public sealed class PublishAsyncEndToEndTests
             Assert.IsTrue(events.Any(static e => e.Kind == EngineEventKind.CommentsOnlyPlanned && e.Level == EngineEventLevel.Information));
             var skipped = events.Single(static e => e.Notice?.Kind == PublishNoticeKind.ServerNotice);
             Assert.AreEqual(EngineEventLevel.Warning, skipped.Level);
-            StringAssert.StartsWith(skipped.Message, "Warning: pgproj publish --comments-only skipped");
+            StringAssert.StartsWith(skipped.Message, "Warning: hkmast publish --comments-only skipped");
             Assert.AreEqual(PublishNoticeKind.ServerNotice, result.Warnings.Last().Kind);
         }
         finally
@@ -290,7 +290,7 @@ public sealed class PublishAsyncEndToEndTests
 
             Assert.AreEqual(PublishStatus.Planned, plan.Status, plan.Message);
             CollectionAssert.AreEqual(new[] { "shared schemas", "tenant_acme", "tenant_globex" }, plan.Parts.Select(static part => part.Label).ToArray());
-            StringAssert.Contains(plan.Script, "-- pgproj: tenant tenant_acme (a transaction of its own)");
+            StringAssert.Contains(plan.Script, "-- hkmast: tenant tenant_acme (a transaction of its own)");
             StringAssert.Contains(plan.Script, "CREATE SCHEMA IF NOT EXISTS \"tenant_globex\"");
             Assert.AreEqual(PublishNoticeKind.NotTransactional, plan.Warnings.Single().Kind);
             Assert.AreEqual(2, plan.Compare.Tenants!.Tenants.Count);

@@ -24,7 +24,7 @@ public sealed class MultirangeNameEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g204");
         var projectDirectory = CreateProjectDirectory("g204");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g204-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g204-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -38,7 +38,7 @@ public sealed class MultirangeNameEndToEndTests
                 await ScalarTextAsync(connectionString, "SELECT string_agg(typnamespace::regnamespace || '.' || quote_ident(typname), ' ' ORDER BY typnamespace::regnamespace::text, typname) FROM pg_type WHERE typtype = 'm' AND typnamespace::regnamespace::text IN ('public', 's');"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

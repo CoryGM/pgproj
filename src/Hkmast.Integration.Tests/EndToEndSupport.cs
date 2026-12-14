@@ -33,16 +33,16 @@ internal static class EndToEndSupport
     internal static Task DropDatabaseAsync(string name)
         => ExecuteAsync(PostgresContainerFixture.ConnectionString, $"DROP DATABASE IF EXISTS {name} WITH (FORCE);");
 
-    /// <summary>A new project directory with <c>sql/</c> in it, and a <c>pgproj.json</c> that names the project and points at <c>sql</c>.</summary>
+    /// <summary>A new project directory with <c>sql/</c> in it, and an <c>hkmast.json</c> that names the project and points at <c>sql</c>.</summary>
     internal static string CreateProjectDirectory(string prefix, string extraProjectJson = "")
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"pgproj-{prefix}-{Guid.NewGuid():N}");
+        var directory = Path.Combine(Path.GetTempPath(), $"hkmast-{prefix}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
-        File.WriteAllText(Path.Combine(directory, "pgproj.json"), $$"""{ "name": "{{prefix}}", "version": "1.0", "source": "./sql"{{extraProjectJson}} }""");
+        File.WriteAllText(Path.Combine(directory, "hkmast.json"), $$"""{ "name": "{{prefix}}", "version": "1.0", "source": "./sql"{{extraProjectJson}} }""");
         return directory;
     }
 
-    internal static string ProjectFile(string projectDirectory) => Path.Combine(projectDirectory, "pgproj.json");
+    internal static string ProjectFile(string projectDirectory) => Path.Combine(projectDirectory, "hkmast.json");
 
     /// <summary>
     /// Edits a test's SQL: returns <paramref name="sql"/> with line endings as <c>\n</c> and <paramref name="find"/> replaced. It fails when the
@@ -99,7 +99,7 @@ internal static class EndToEndSupport
     internal static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

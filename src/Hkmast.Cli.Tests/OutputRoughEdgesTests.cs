@@ -7,7 +7,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Cli.Tests;
 
 /// <summary>
-/// G-285: rough edges in what pgproj prints. <c>diff</c> named properties as the model does (<c>DefaultExpressionNode</c>, <c>SelectExpressionNode</c>,
+/// G-285: rough edges in what hkmast prints. <c>diff</c> named properties as the model does (<c>DefaultExpressionNode</c>, <c>SelectExpressionNode</c>,
 /// <c>ModifiedColumns</c>), in its text and its JSON; a function many objects call was warned about once per object (AdventureWorks: 87 lines for
 /// <c>uuid_generate_v1</c>); and a malformed connection string gave Npgsql's <c>Couldn't set port (Parameter 'port')</c>.
 /// </summary>

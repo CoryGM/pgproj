@@ -15,7 +15,7 @@ public sealed class EmptyCompositeTypeEndToEndTests
         var databaseName = await CreateDatabaseAsync("g268");
         var secondDatabase = await CreateDatabaseAsync("g268b");
         var projectDirectory = CreateProjectDirectory("g268");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g268-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g268-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -28,7 +28,7 @@ public sealed class EmptyCompositeTypeEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init scaffolds it, and the scaffold publishes into a second database and converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var sql = string.Join("\n", Directory.GetFiles(Path.Combine(scaffoldDirectory, "sql"), "*.sql", SearchOption.AllDirectories).Select(File.ReadAllText));

@@ -3,7 +3,7 @@ namespace Hkmast.Semantics;
 /// <summary>
 /// How two lists of foreign data options are compared (G-132, the user's design of 2026-11-10): by name, in no order; an option one side has and the other does not is
 /// a difference; a value is compared only when neither side names it with a variable and it is not a <c>password</c> (G-336 decision 3, item 6): a database never shows
-/// the variable, and pgproj never reads a password back.
+/// the variable, and hkmast never reads a password back.
 /// </summary>
 public static class ForeignOptions
 {

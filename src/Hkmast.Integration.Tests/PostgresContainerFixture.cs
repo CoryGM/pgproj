@@ -13,7 +13,7 @@ namespace Hkmast.Integration.Tests;
 public static class PostgresContainerFixture
 {
     /// <summary>The environment variable that picks the server image, so the suite can be run against each supported PostgreSQL version.</summary>
-    public const string ImageVariable = "PGPROJ_TEST_POSTGRES_IMAGE";
+    public const string ImageVariable = "HKMAST_TEST_POSTGRES_IMAGE";
 
     /// <summary>The newest supported release (the user's policy of 2026-10-13): 16 and 17 are run with <see cref="ImageVariable"/> for what differs on them.</summary>
     private const string DefaultImage = "postgres:18-alpine";
@@ -30,7 +30,7 @@ public static class PostgresContainerFixture
     {
         context.WriteLine($"PostgreSQL image: {Image}");
         s_container = new PostgreSqlBuilder(Image)
-            .WithDatabase("pgproj_g30")
+            .WithDatabase("hkmast_g30")
             .WithUsername("postgres")
             .WithPassword("postgres")
             .Build();
@@ -72,12 +72,12 @@ public static class PostgresContainerFixture
     }
 
     /// <summary>
-    /// Runs a script as a user of pgproj would, with the server's own <c>psql -f</c> inside the container (G-165): the script is copied in, run against
+    /// Runs a script as a user of hkmast would, with the server's own <c>psql -f</c> inside the container (G-165): the script is copied in, run against
     /// <paramref name="databaseName"/> with <paramref name="psqlOptions"/> (none, or <c>-v ON_ERROR_STOP=1</c>), and its exit code and output returned.
     /// </summary>
     public static async Task<(long ExitCode, string Output)> RunPsqlFileAsync(string databaseName, string script, params string[] psqlOptions)
     {
-        var path = $"/tmp/pgproj-{Guid.NewGuid():N}.sql";
+        var path = $"/tmp/hkmast-{Guid.NewGuid():N}.sql";
         await s_container!.CopyAsync(System.Text.Encoding.UTF8.GetBytes(script), path);
         var result = await s_container.ExecAsync(["psql", "-U", "postgres", "-d", databaseName, .. psqlOptions, "-f", path]);
         return ((long?)result.ExitCode ?? -1, result.Stdout + result.Stderr);

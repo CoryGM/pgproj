@@ -73,7 +73,7 @@ public sealed record ColumnDefinition(
     /// <summary>
     /// The column's <c>STORAGE</c> (<c>plain</c>, <c>external</c>, <c>extended</c>, <c>main</c>, or <c>default</c>), lower case (G-222). A project's is what it states,
     /// null when it states none; a database's is what it has. Compared only when the project states one other than <c>default</c>, whose meaning (the type's
-    /// storage) pgproj does not know; changed in place with <c>SET STORAGE</c>.
+    /// storage) hkmast does not know; changed in place with <c>SET STORAGE</c>.
     /// </summary>
     public string? Storage { get; init; }
 

@@ -59,7 +59,7 @@ internal sealed class LogProgress : IProgress<EngineEvent>
 
         if (_announceProjectFile && value.Kind == EngineEventKind.SourceRead)
         {
-            _log.Detail("Reading project file: source:/pgproj.json");
+            _log.Detail("Reading project file: source:/hkmast.json");
         }
     }
 }

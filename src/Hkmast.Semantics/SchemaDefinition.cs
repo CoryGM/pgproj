@@ -6,7 +6,7 @@ namespace Hkmast.Semantics;
 /// What a project (or a live database) says about a schema as such: that it is declared (<c>CREATE SCHEMA</c>, G-284) and its comment (G-160). A project has one for
 /// each schema it declares or states a <c>COMMENT ON SCHEMA</c> for (<c>IS NULL</c> states that it has none); a live model has one for each schema it reads. A comment
 /// is compared only where the project states one, so a database's comment on a schema the project does not comment on is never removed (the same rule as an owner,
-/// G-146), and pgproj never drops a schema. A schema is also created for the objects in it.
+/// G-146), and hkmast never drops a schema. A schema is also created for the objects in it.
 /// </summary>
 public sealed record SchemaDefinition(string Key, string Name) : ISemanticNode
 {

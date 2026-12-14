@@ -20,7 +20,7 @@ public sealed class ViewColumnAliasEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g189");
         var projectDirectory = CreateProjectDirectory("g189");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g189-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g189-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -33,7 +33,7 @@ public sealed class ViewColumnAliasEndToEndTests
             Assert.AreEqual("a,b", await ColumnsAsync(connectionString, "mv"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

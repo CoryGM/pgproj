@@ -37,7 +37,7 @@ public sealed class ViewColumnDefaultEndToEndTests
         var databaseName = await CreateDatabaseAsync("g291");
         var secondDatabaseName = await CreateDatabaseAsync("g291b");
         var projectDirectory = CreateProjectDirectory("g291");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g291-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g291-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -70,7 +70,7 @@ public sealed class ViewColumnDefaultEndToEndTests
             Assert.AreEqual("a=1 | b=200", await ScalarTextAsync(connectionString, DefaultsQuery));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "v.sql", SearchOption.AllDirectories).Single()), "SET DEFAULT 200;");

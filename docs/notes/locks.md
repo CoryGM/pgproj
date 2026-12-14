@@ -75,7 +75,7 @@ Diff failed: the database could not be read, because another session holds a loc
 ```
 
 The exit code is `1`. `diff --format json` and `build --format json` write their document with the status `locked` and that message, and a program
-that calls the library gets the status `Locked` ([Using pgproj as a library](../library.md)).
+that calls the library gets the status `Locked` ([Using hkmast as a library](../library.md)).
 
 Unlike a rendering, a definition that cannot be read is not left out with a warning: the table would be missing from what was read, and `publish`
 would try to create it again. Each statement of the read runs on its own, so the read holds no lock between statements, and none is left held or
@@ -93,7 +93,7 @@ was when it began. Each short transaction waits at most the lock timeout, as abo
 The snapshot does not reach everything. The functions that print a definition (`pg_get_viewdef`, `pg_get_triggerdef`, `pg_get_ruledef`,
 `pg_get_indexdef`, ...) read the catalog as it is now, not as the snapshot sees it, so a view, trigger, rule, or table dropped or altered on the source in the
 middle of the read could leave a mix of two states, or fail the read with the server's error (`could not open relation with OID ...`, `cache lookup failed ...`).
-`pg_dump` has the same limit and does not notice it. pgproj does: as the snapshot is exported it takes a fingerprint of the catalogs the read describes
+`pg_dump` has the same limit and does not notice it. hkmast does: as the snapshot is exported it takes a fingerprint of the catalogs the read describes
 (`pg_namespace`, `pg_class`, `pg_attribute`, `pg_attrdef`, `pg_constraint`, `pg_index`, `pg_inherits`, `pg_partitioned_table`, `pg_sequence`, `pg_trigger`,
 `pg_rewrite`, `pg_policy`, `pg_proc`, `pg_type`, `pg_enum`, `pg_range`, `pg_statistic_ext`, `pg_publication` with its tables and schemas, `pg_collation`,
 `pg_operator`, `pg_cast`, `pg_aggregate`, `pg_event_trigger`, `pg_default_acl`, `pg_ts_config`, `pg_ts_dict`, the foreign-data catalogs, `pg_extension` and
@@ -125,12 +125,12 @@ What it does not do:
 `publish --execute --concurrently` takes the slow part of new indexes and constraints on tables that already exist out of the transaction. The transaction runs first and commits; then each of these statements runs on its own, one at a time:
 
 - **A new index:** `CREATE INDEX CONCURRENTLY`, which lets the table be written while the index is built (`SHARE UPDATE EXCLUSIVE`). On a partitioned table, where PostgreSQL refuses that, the index is created `ON ONLY` the parent in the transaction, then built concurrently on each partition and attached to the parent's, one partition at a time. A partition the same publish creates is empty; its index is made in the transaction. An index the project itself writes `ON ONLY` a partitioned table builds nothing (and PostgreSQL refuses `CONCURRENTLY` for it), so it is created in the transaction as written, and no partition gets an index from it. A partition's index the project declares and attaches (G-414) is built concurrently on a partition the database has, under its own name, and then attached; the parent's partition steps build no second index there. A sub-partitioned table's indexes stay in the transaction.
-- **A changed index:** the new definition is built concurrently under a temporary name (`<name>_pgproj_new`), the old index dropped with `DROP INDEX CONCURRENTLY`, and the new one renamed. Not when a column the index uses is dropped or changes type in the same publish, and not for the index the table's replica identity uses: those are rebuilt in the transaction. A partition's index attached to nothing that a whole index created in the same publish would take over (G-422) is dropped in the transaction, before that index, and built again concurrently after the commit: it is missing for that moment, and the drop takes its table's lock.
+- **A changed index:** the new definition is built concurrently under a temporary name (`<name>_hkmast_new`), the old index dropped with `DROP INDEX CONCURRENTLY`, and the new one renamed. Not when a column the index uses is dropped or changes type in the same publish, and not for the index the table's replica identity uses: those are rebuilt in the transaction. A partition's index attached to nothing that a whole index created in the same publish would take over (G-422) is dropped in the transaction, before that index, and built again concurrently after the commit: it is missing for that moment, and the drop takes its table's lock.
 - **A new foreign key or `CHECK`:** added `NOT VALID` in the transaction, which does not scan the table, then `VALIDATE CONSTRAINT` after it, which scans under a lock that lets the table be read and written. A foreign key on a partitioned table stays in the transaction before PostgreSQL 18, which is the first to accept `NOT VALID` for one.
 - **A new unique constraint, or a primary key whose columns are already `NOT NULL`:** `CREATE UNIQUE INDEX CONCURRENTLY`, then `ADD CONSTRAINT ... USING INDEX`, which takes a brief lock. A primary key on a column that allows nulls stays in the transaction: `USING INDEX` would make the column `NOT NULL`, scanning the table under `ACCESS EXCLUSIVE`.
 - Each index's comment, `CLUSTER ON`, and `REPLICA IDENTITY USING INDEX` follow it.
 
-These stay in the transaction: everything on a table the same publish creates (it has no rows), an exclusion constraint (it has no `USING INDEX` form), a changed key or exclusion constraint (its index cannot be dropped concurrently), a key a new foreign key in the same publish references (it must exist first), a unique index that an existing foreign key may rely on when it changes, an index on a table with a sub-partitioned partition, and an expression index on a partitioned table written in a way pgproj cannot name per partition.
+These stay in the transaction: everything on a table the same publish creates (it has no rows), an exclusion constraint (it has no `USING INDEX` form), a changed key or exclusion constraint (its index cannot be dropped concurrently), a key a new foreign key in the same publish references (it must exist first), a unique index that an existing foreign key may rely on when it changes, an index on a table with a sub-partitioned partition, and an expression index on a partitioned table written in a way hkmast cannot name per partition.
 
 `--lock-timeout` applies to each of the statements after the commit too. The warning above names only what is left in the transaction, and the lock-table estimate counts only the transaction.
 
@@ -143,7 +143,7 @@ Publish failed: step 1 of 2 after the commit failed (build the index of unique c
   The transaction and the steps before this one were committed. Not done:
     build the index of unique constraint t_email_key on public.t concurrently
     add unique constraint t_email_key using its index
-  Run pgproj publish --execute --concurrently again to do the rest.
+  Run hkmast publish --execute --concurrently again to do the rest.
 ```
 
 Fix the cause and run it again: the next `publish --concurrently` compares the database as it now is and does what is left.
@@ -152,7 +152,7 @@ Fix the cause and run it again: the next `publish --concurrently` compares the d
 below this line:
 
 ```
--- pgproj --concurrently: the statements below run outside a transaction, one at a time
+-- hkmast --concurrently: the statements below run outside a transaction, one at a time
 ```
 
 Run it with `psql -v ON_ERROR_STOP=1 -f deploy.sql`: psql then stops at the first error, so the statements below the line are not run after a
@@ -161,13 +161,13 @@ With `--lock-timeout`, the script starts with `SET lock_timeout`, before the `BE
 
 ### An `INVALID` index
 
-A `CREATE INDEX CONCURRENTLY` that fails, whoever ran it, can leave an index PostgreSQL marks `INVALID`: queries do not use it, but its name is taken. `pgproj` reads that state:
+A `CREATE INDEX CONCURRENTLY` that fails, whoever ran it, can leave an index PostgreSQL marks `INVALID`: queries do not use it, but its name is taken. `hkmast` reads that state:
 
 - `diff` reports it (`Valid: 'False' -> 'True'`), so it is never taken for finished.
 - `publish` rebuilds it: concurrently with `--concurrently`, in the transaction without it (with the warning above).
 - `init` leaves it out, as `pg_dump` does for an index of a plain table, and warns with its name; add it to the project if you want it.
 
-An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `pgproj` reads it as an index built `ON ONLY`, not as an unfinished one: `init` keeps it and writes it `ON ONLY`, and a project that states `CREATE INDEX ... ON ONLY p (a)` is deployed so and left alone, invalid, until an index of each partition is attached, which the project can state with `ALTER INDEX ... ATTACH PARTITION` (G-414). A project that states the index without `ONLY` gets it rebuilt on every partition ([partitioning](storage-partitioning-and-comments.md#partitioning)).
+An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `hkmast` reads it as an index built `ON ONLY`, not as an unfinished one: `init` keeps it and writes it `ON ONLY`, and a project that states `CREATE INDEX ... ON ONLY p (a)` is deployed so and left alone, invalid, until an index of each partition is attached, which the project can state with `ALTER INDEX ... ATTACH PARTITION` (G-414). A project that states the index without `ONLY` gets it rebuilt on every partition ([partitioning](storage-partitioning-and-comments.md#partitioning)).
 
 ## The lock table and `--allow-lock-limit`
 

@@ -87,13 +87,13 @@ public sealed class DeploymentScriptCheckTests
 
         public string Path { get; }
 
-        public string ProjectFile => System.IO.Path.Combine(Path, "pgproj.json");
+        public string ProjectFile => System.IO.Path.Combine(Path, "hkmast.json");
 
         public static ProjectDirectory Create(string? predeploy, string? postdeploy, params (string Path, string Content)[] files)
         {
-            var directory = new ProjectDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pgproj-g124-" + Guid.NewGuid().ToString("N")));
+            var directory = new ProjectDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hkmast-g124-" + Guid.NewGuid().ToString("N")));
             var json = $$"""{ "name": "g124", "version": "1.0", "source": "./sql"{{(predeploy is null ? "" : $", \"predeploy\": \"{predeploy}\"")}}{{(postdeploy is null ? "" : $", \"postdeploy\": \"{postdeploy}\"")}} }""";
-            Write(directory.Path, "pgproj.json", json);
+            Write(directory.Path, "hkmast.json", json);
             foreach (var (path, content) in files)
             {
                 Write(directory.Path, path, content);

@@ -71,7 +71,7 @@ AGGREGATE`. `PUBLIC`'s default is handled as a routine's is (see [routine privil
   should be. The exception is `ALTER AGGREGATE ... OWNER TO`, which sets its owner (see [Owners](owners.md)). Its privileges are read (see Privileges
   above, and [routine privileges](routine-privileges.md#aggregates)); `REVOKE ... ON ALL FUNCTIONS IN SCHEMA` is not modeled, as for functions.
 - `document` does not list aggregates, so an aggregate's comment is not shown there.
-- A hypothetical-set aggregate needs a function written in C, which pgproj does not deploy, so this kind is not tested against a server.
+- A hypothetical-set aggregate needs a function written in C, which hkmast does not deploy, so this kind is not tested against a server.
 
 ---
 

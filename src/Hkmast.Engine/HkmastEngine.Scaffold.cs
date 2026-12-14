@@ -8,7 +8,7 @@ namespace Hkmast.Engine;
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Reads a live database into a new project (what <c>pgproj init</c> does, G-309d): one SQL file per object and a <c>pgproj.json</c>, and for a database with a
+    /// Reads a live database into a new project (what <c>hkmast init</c> does, G-309d): one SQL file per object and an <c>hkmast.json</c>, and for a database with a
     /// schema per tenant a template and the tenants that differ from it. It returns the files' text and writes none: the shell writes them in
     /// <see cref="ScaffoldRequest.AfterScaffold"/> or once it returns. A request that cannot be run is an <see cref="InitStatus"/>, not an exception; a defect is an
     /// exception, as is a cancelled <paramref name="cancellationToken"/>.
@@ -183,7 +183,7 @@ public sealed partial class HkmastEngine
             }
             else
             {
-                messages.Add(new(EngineEventLevel.Warning, $"{differing.Count} tenant(s) differ from the template; pgproj diff shows how, and pgproj publish would make each match it: "
+                messages.Add(new(EngineEventLevel.Warning, $"{differing.Count} tenant(s) differ from the template; hkmast diff shows how, and hkmast publish would make each match it: "
                     + string.Join(", ", differing.Take(10).Select(static item => $"{item.Schema} ({item.Added} added, {item.Removed} removed, {item.Modified} modified)"))
                     + (differing.Count > 10 ? $", and {differing.Count - 10} more (the --report lists them all)" : string.Empty) + "."));
             }
@@ -207,7 +207,7 @@ public sealed partial class HkmastEngine
         // A base type is scaffolded since G-267, and publishing it needs a superuser and --allow-superuser-statements; a shell type with no definition is left out.
         if (scaffold.UnsupportedObjects.Where(static item => item.ObjectType == "Shell type").Select(static item => $"{item.SchemaName}.{item.Name}").ToArray() is { Length: > 0 } shells)
         {
-            messages.Add(new(EngineEventLevel.Warning, $"Left out {(shells.Length == 1 ? "a shell type" : "shell types")} with no definition (CREATE TYPE name; and nothing after it): {string.Join(", ", shells)}. pgproj models a base type with its definition, not a shell alone."));
+            messages.Add(new(EngineEventLevel.Warning, $"Left out {(shells.Length == 1 ? "a shell type" : "shell types")} with no definition (CREATE TYPE name; and nothing after it): {string.Join(", ", shells)}. hkmast models a base type with its definition, not a shell alone."));
         }
 
         // A user mapping's password is never read, and is written as a variable (G-132, the user's design of 2026-11-10, item 7): the user gives it at publish time.
@@ -218,7 +218,7 @@ public sealed partial class HkmastEngine
             .ToArray();
         if (passwordVariables.Length > 0)
         {
-            messages.Add(new(EngineEventLevel.Warning, $"Wrote each user mapping's password as a variable, since pgproj never reads one: {string.Join(", ", passwordVariables.Select(static name => $":'{name}'"))}. Set {string.Join(", ", passwordVariables.Select(static name => $"PGPROJ_VAR_{name}"))} before publish --execute creates the mapping."));
+            messages.Add(new(EngineEventLevel.Warning, $"Wrote each user mapping's password as a variable, since hkmast never reads one: {string.Join(", ", passwordVariables.Select(static name => $":'{name}'"))}. Set {string.Join(", ", passwordVariables.Select(static name => $"HKMAST_VAR_{name}"))} before publish --execute creates the mapping."));
         }
 
         // An INVALID index of a plain table is left out as pg_dump leaves it out (G-271; one ON ONLY a partitioned table is kept, G-405): it is not used by queries, and the project should state the index it was meant to be.

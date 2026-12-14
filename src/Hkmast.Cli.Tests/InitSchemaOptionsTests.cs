@@ -16,10 +16,10 @@ public sealed class InitSchemaOptionsTests
     [TestMethod]
     public async Task GivingBothSchemaOptionsIsAnErrorAndNothingIsWritten()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-init-schemas-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-init-schemas-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var (exitCode, output) = await RunAsync(["--project", Path.Combine(directory, "pgproj.json"), "--source-connection", UnreachableConnection, "--schemas", "app", "--exclude-schemas", "audit"]);
+            var (exitCode, output) = await RunAsync(["--project", Path.Combine(directory, "hkmast.json"), "--source-connection", UnreachableConnection, "--schemas", "app", "--exclude-schemas", "audit"]);
 
             Assert.AreNotEqual(0, exitCode);
             StringAssert.Contains(output, "--schemas and --exclude-schemas cannot be used together.");
@@ -92,7 +92,7 @@ public sealed class InitSchemaOptionsTests
 
     private static async Task<(int ExitCode, string Output)> RunAsync(string[] args)
     {
-        var root = new RootCommand("pgproj") { InitCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { InitCommand.Create(new CliContext()) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();

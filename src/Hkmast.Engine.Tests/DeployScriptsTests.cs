@@ -7,7 +7,7 @@ namespace Hkmast.Engine.Tests;
 
 /// <summary>
 /// G-290e: which files of a deploy script run for a part of a publish, and a tenant's values for psql's variables. A project's file marked <c>when=changed</c>
-/// runs when there are changes; a tenant's <c>tenant-changed</c> file when the tenant has changes, <c>tenant-created</c> when pgproj creates its schema or
+/// runs when there are changes; a tenant's <c>tenant-changed</c> file when the tenant has changes, <c>tenant-created</c> when hkmast creates its schema or
 /// it has no objects yet; an unmarked file always. A tenant's script starts by creating a new tenant's schema and setting the tenant's values.
 /// </summary>
 [TestClass]
@@ -19,7 +19,7 @@ public sealed class DeployScriptsTests
     public void AProjectsChangedFileRunsOnlyWithChanges()
     {
         using var directory = new TempDirectory();
-        var project = directory.Project(post: "-- pgproj: run when=changed\nINSERT INTO log VALUES (1);\n");
+        var project = directory.Project(post: "-- hkmast: run when=changed\nINSERT INTO log VALUES (1);\n");
 
         Assert.IsNull(DeployScripts.ForProject(project, NoChanges).Post, "nothing runs, so there is no script");
         StringAssert.Contains(DeployScripts.ForProject(project, OneChange()).Post!, "INSERT INTO log VALUES (1);");
@@ -29,8 +29,8 @@ public sealed class DeployScriptsTests
     public void ATenantsFilesRunByTheirMarkers()
     {
         using var directory = new TempDirectory();
-        directory.Write("seed.sql", "-- pgproj: run when=tenant-created\nINSERT INTO :\"tenant_schema\".customers (name) VALUES ('walk-in');\n");
-        directory.Write("audit.sql", "-- pgproj: run when=tenant-changed\nINSERT INTO platform.audit VALUES (:'tenant_id');\n");
+        directory.Write("seed.sql", "-- hkmast: run when=tenant-created\nINSERT INTO :\"tenant_schema\".customers (name) VALUES ('walk-in');\n");
+        directory.Write("audit.sql", "-- hkmast: run when=tenant-changed\nINSERT INTO platform.audit VALUES (:'tenant_id');\n");
         directory.Write("always.sql", "UPDATE :\"tenant_schema\".settings SET touched = now();\n");
         var tenants = directory.Tenants(post: ":r seed.sql\n:r audit.sql\n:r always.sql\n");
 
@@ -38,11 +38,11 @@ public sealed class DeployScriptsTests
         var changed = DeployScripts.ForTenant(tenants, new TenantTarget("acme", "tenant_acme", Exists: true), OneChange(), LiveWithTable("tenant_acme"));
         var created = DeployScripts.ForTenant(tenants, new TenantTarget("newco", "tenant_newco", Exists: false), OneChange(), DatabaseModel.Empty);
 
-        StringAssert.Contains(upToDate.Post!, "-- pgproj: skipped seed.sql (it runs when=tenant-created)");
-        StringAssert.Contains(upToDate.Post!, "-- pgproj: skipped audit.sql (it runs when=tenant-changed)");
+        StringAssert.Contains(upToDate.Post!, "-- hkmast: skipped seed.sql (it runs when=tenant-created)");
+        StringAssert.Contains(upToDate.Post!, "-- hkmast: skipped audit.sql (it runs when=tenant-changed)");
         StringAssert.Contains(upToDate.Post!, "UPDATE \"tenant_acme\".settings SET touched = now();");
         StringAssert.Contains(changed.Post!, "INSERT INTO platform.audit VALUES ('acme');");
-        StringAssert.Contains(changed.Post!, "-- pgproj: skipped seed.sql");
+        StringAssert.Contains(changed.Post!, "-- hkmast: skipped seed.sql");
         StringAssert.Contains(created.Post!, "INSERT INTO \"tenant_newco\".customers (name) VALUES ('walk-in');");
         StringAssert.Contains(created.Post!, "INSERT INTO platform.audit VALUES ('newco');");
     }
@@ -51,7 +51,7 @@ public sealed class DeployScriptsTests
     public void AnExistingSchemaWithNoObjectsIsCreatedForTheMarker()
     {
         using var directory = new TempDirectory();
-        directory.Write("seed.sql", "-- pgproj: run when=tenant-created\nSELECT 1;\n");
+        directory.Write("seed.sql", "-- hkmast: run when=tenant-created\nSELECT 1;\n");
         var tenants = directory.Tenants(post: ":r seed.sql\n");
 
         var firstFill = DeployScripts.ForTenant(tenants, new TenantTarget("acme", "tenant_acme", Exists: true), OneChange(), DatabaseModel.Empty);
@@ -70,15 +70,17 @@ public sealed class DeployScriptsTests
         var newTenant = DeployScripts.ForTenant(tenants, new TenantTarget("O'Neil", "tenant_O'Neil", Exists: false), NoChanges, DatabaseModel.Empty);
         var existing = DeployScripts.ForTenant(tenants, new TenantTarget("acme", "tenant_acme", Exists: true), NoChanges, LiveWithTable("tenant_acme"));
 
-        StringAssert.StartsWith(newTenant.Pre!, "CREATE SCHEMA IF NOT EXISTS \"tenant_O'Neil\";" + Environment.NewLine + "SET LOCAL pgproj.tenant_schema = 'tenant_O''Neil';" + Environment.NewLine + "SET LOCAL pgproj.tenant_id = 'O''Neil';");
-        StringAssert.StartsWith(existing.Pre!, "SET LOCAL pgproj.tenant_schema = 'tenant_acme';");
+        StringAssert.StartsWith(newTenant.Pre!, "CREATE SCHEMA IF NOT EXISTS \"tenant_O'Neil\";" + Environment.NewLine + "SET LOCAL hkmast.tenant_schema = 'tenant_O''Neil';" + Environment.NewLine + "SET LOCAL hkmast.tenant_id = 'O''Neil';");
+        StringAssert.StartsWith(existing.Pre!, "SET LOCAL hkmast.tenant_schema = 'tenant_acme';");
+        StringAssert.Contains(newTenant.Pre!, "SET LOCAL pgproj.tenant_schema = 'tenant_O''Neil';", "the names before 0.6.0, until 1.0");
+        StringAssert.Contains(newTenant.Pre!, "SET LOCAL pgproj.tenant_id = 'O''Neil';");
     }
 
     [TestMethod]
     public void ATenantWithNothingToRunHasNoScript()
     {
         using var directory = new TempDirectory();
-        directory.Write("seed.sql", "-- pgproj: run when=tenant-created\nSELECT 1;\n");
+        directory.Write("seed.sql", "-- hkmast: run when=tenant-created\nSELECT 1;\n");
         var tenants = directory.Tenants(post: ":r seed.sql\n");
 
         Assert.AreEqual((null, null), DeployScripts.ForTenant(tenants, new TenantTarget("acme", "tenant_acme", Exists: true), NoChanges, LiveWithTable("tenant_acme")));
@@ -158,7 +160,7 @@ public sealed class DeployScriptsTests
     {
         public TempDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"pgproj-g290e-cli-{Guid.NewGuid():N}");
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hkmast-g290e-cli-{Guid.NewGuid():N}");
             Directory.CreateDirectory(Path);
         }
 

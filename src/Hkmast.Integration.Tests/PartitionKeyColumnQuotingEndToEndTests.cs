@@ -14,7 +14,7 @@ public sealed class PartitionKeyColumnQuotingEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g396");
         var projectDirectory = CreateProjectDirectory("g396");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g396-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g396-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g396b");
         try
         {
@@ -42,7 +42,7 @@ public sealed class PartitionKeyColumnQuotingEndToEndTests
             Assert.AreEqual(0, again.ExitCode, again.Output);
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

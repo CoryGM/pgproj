@@ -125,7 +125,7 @@ public sealed class ServerDefaultRenderer
     /// </summary>
     internal bool IsDefaultExpression(string expression)
     {
-        var tree = _parser.Parse($"CREATE TABLE pgproj_default_check (c integer DEFAULT {expression})");
+        var tree = _parser.Parse($"CREATE TABLE hkmast_default_check (c integer DEFAULT {expression})");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -162,7 +162,7 @@ public sealed class ServerDefaultRenderer
             return null;
         }
 
-        var tableCopy = $"pgproj_default_{index}";
+        var tableCopy = $"hkmast_default_{index}";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,

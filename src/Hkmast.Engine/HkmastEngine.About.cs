@@ -9,7 +9,7 @@ namespace Hkmast.Engine;
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Describes pgproj's environment and how it reads a project and its connections (what <c>pgproj about</c> prints, G-332): the engine's version, the
+    /// Describes hkmast's environment and how it reads a project and its connections (what <c>hkmast about</c> prints, G-332): the engine's version, the
     /// operating system and runtime, whether PostgreSQL's parser loads, the project (read, not built), and for the target and the source database where its
     /// connection string came from, what it names, and, connected to, the server's version and the role's privileges. Nothing it cannot read is an error: a
     /// project that is not there or not valid, and a database that cannot be reached, are reported in the result. Every message is masked, and no password is
@@ -46,8 +46,8 @@ public sealed partial class HkmastEngine
             }
         }
 
-        var target = await DescribeConnectionAsync(request.TargetConnectionString, request.TargetConnectionOrigin, loaded?.TargetConnectionString, "targetConnectionString in pgproj.json", request, cancellationToken);
-        var source = await DescribeConnectionAsync(request.SourceConnectionString, request.SourceConnectionOrigin, loaded?.SourceConnectionString, "sourceConnectionString in pgproj.json", request, cancellationToken);
+        var target = await DescribeConnectionAsync(request.TargetConnectionString, request.TargetConnectionOrigin, loaded?.TargetConnectionString, "targetConnectionString in hkmast.json", request, cancellationToken);
+        var source = await DescribeConnectionAsync(request.SourceConnectionString, request.SourceConnectionOrigin, loaded?.SourceConnectionString, "sourceConnectionString in hkmast.json", request, cancellationToken);
 
         return new AboutResult
         {

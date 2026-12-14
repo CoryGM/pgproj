@@ -1,7 +1,7 @@
 namespace Hkmast.Parser.Tests;
 
 /// <summary>
-/// G-335 (the user's decisions of 2026-11-09): the statements of a deploy script that do not belong in the transaction pgproj publishes in. The refused list is
+/// G-335 (the user's decisions of 2026-11-09): the statements of a deploy script that do not belong in the transaction hkmast publishes in. The refused list is
 /// PostgreSQL's own, checked on 14 and 18 (each statement between BEGIN and ROLLBACK); the trees' fields were read from libpg_query's output.
 /// </summary>
 [TestClass]
@@ -20,7 +20,7 @@ public sealed class TransactionControlTests
         var found = PgQueryParser.FindTransactionControl(sql).Single();
 
         Assert.AreEqual(SqlDiagnosticSeverity.Error, found.Severity);
-        StringAssert.StartsWith(found.Message, $"{what} in a deploy script ends the transaction pgproj publishes in");
+        StringAssert.StartsWith(found.Message, $"{what} in a deploy script ends the transaction hkmast publishes in");
         Assert.AreEqual(PgQueryParser.TransactionControlSource, found.Source);
     }
 
@@ -33,7 +33,7 @@ public sealed class TransactionControlTests
         var found = PgQueryParser.FindTransactionControl(sql).Single();
 
         Assert.AreEqual(SqlDiagnosticSeverity.Warning, found.Severity);
-        StringAssert.StartsWith(found.Message, "BEGIN (or START TRANSACTION) in a deploy script starts a transaction inside the one pgproj publishes in");
+        StringAssert.StartsWith(found.Message, "BEGIN (or START TRANSACTION) in a deploy script starts a transaction inside the one hkmast publishes in");
     }
 
     [TestMethod]
@@ -60,7 +60,7 @@ public sealed class TransactionControlTests
         var found = PgQueryParser.FindTransactionControl(sql).Single();
 
         Assert.AreEqual(SqlDiagnosticSeverity.Error, found.Severity);
-        StringAssert.StartsWith(found.Message, $"{what} cannot run inside a transaction block, and pgproj runs the deploy scripts in one");
+        StringAssert.StartsWith(found.Message, $"{what} cannot run inside a transaction block, and hkmast runs the deploy scripts in one");
     }
 
     [TestMethod]

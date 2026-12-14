@@ -118,8 +118,8 @@ public sealed class ServerIndexPredicateRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.TableName!)}";
-        var tableCopy = $"pgproj_key_{position}_{key}";
-        var indexCopy = $"pgproj_key_{position}_{key}_idx";
+        var tableCopy = $"hkmast_key_{position}_{key}";
+        var indexCopy = $"hkmast_key_{position}_{key}_idx";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
@@ -143,7 +143,7 @@ public sealed class ServerIndexPredicateRenderer
     /// </summary>
     internal bool IsIndexExpression(string expression)
     {
-        var tree = _parser.Parse($"CREATE INDEX pgproj_key_check ON pgproj_key_table (({expression}))");
+        var tree = _parser.Parse($"CREATE INDEX hkmast_key_check ON hkmast_key_table (({expression}))");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -250,7 +250,7 @@ public sealed class ServerIndexPredicateRenderer
     /// </summary>
     internal bool IsIndexPredicate(string predicate)
     {
-        var tree = _parser.Parse($"CREATE INDEX pgproj_predicate_check ON pgproj_predicate_table ((1)) WHERE {predicate}");
+        var tree = _parser.Parse($"CREATE INDEX hkmast_predicate_check ON hkmast_predicate_table ((1)) WHERE {predicate}");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -274,8 +274,8 @@ public sealed class ServerIndexPredicateRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(index.SchemaName ?? "public")}.{SqlIdentifiers.Quote(index.TableName!)}";
-        var tableCopy = $"pgproj_index_{position}";
-        var indexCopy = $"pgproj_index_{position}_idx";
+        var tableCopy = $"hkmast_index_{position}";
+        var indexCopy = $"hkmast_index_{position}_idx";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,

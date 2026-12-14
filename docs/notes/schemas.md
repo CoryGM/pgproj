@@ -9,7 +9,7 @@ GRANT ...` declares the schema and each of those objects, as PostgreSQL does: ea
 names another schema is an error, as PostgreSQL makes it), and the table of an index or a trigger is the one in `s`. Each element is read as a statement
 of its own, so its `DEFAULT`, generated expression, index key and `WHERE`, view query and trigger `WHEN` are its own. A trigger is deployed as written,
 with `s.` put before its table, so `publish` finds the table whatever the search path. PostgreSQL creates each element with `s` first on the search
-path, ahead of the rest of the session's path, and so does pgproj: a name an element writes without a schema (a foreign key's table, a column's type,
+path, ahead of the rest of the session's path, and so does hkmast: a name an element writes without a schema (a foreign key's table, a column's type,
 a view's `FROM`, a function a `DEFAULT`, `CHECK`, index or trigger calls, a trigger's function, a grant's target, a column's or an index key's `COLLATE`, a
 sequence named in a string as in `nextval('q')`) is `s`'s when `s` has it, declared inside the `CREATE SCHEMA` or beside it, and otherwise is looked up along the project's
 `searchPath`. A name in both `s` and `public` is `s`'s; a name written with its schema is the one written. `build`, the dependency order and `diff`

@@ -7,7 +7,7 @@ public sealed partial class PgQueryParser
 {
     /// <summary>
     /// A variable, <c>:'name'</c>, in a project's SQL (marked by <see cref="ScriptVariables.MarkSlots"/>) is allowed only as an option value of <c>CREATE SERVER</c> or
-    /// <c>CREATE USER MAPPING</c> (G-336's designated slots, G-132); anywhere else it is an error, since pgproj would deploy the text as a value.
+    /// <c>CREATE USER MAPPING</c> (G-336's designated slots, G-132); anywhere else it is an error, since hkmast would deploy the text as a value.
     /// </summary>
     private static void ReportMisplacedVariables(string sql, JsonElement rawStatement, JsonElement statementBody, ICollection<SqlDiagnostic> diagnostics)
     {

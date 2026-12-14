@@ -123,7 +123,7 @@ public sealed class ViewDependentColumnChangeEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = $"g103_{Guid.NewGuid():N}";
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g103-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g103-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'g103_reader') THEN CREATE ROLE g103_reader; END IF; END $$;");
@@ -140,7 +140,7 @@ public sealed class ViewDependentColumnChangeEndToEndTests
 
     private static async Task<string> WriteProjectAsync(string directory, string? extraProperty, string sql)
     {
-        var projectFile = Path.Combine(directory, "pgproj.json");
+        var projectFile = Path.Combine(directory, "hkmast.json");
         var extra = extraProperty is null ? string.Empty : ", " + extraProperty;
         await File.WriteAllTextAsync(projectFile, "{ \"name\": \"g103\", \"version\": \"1.0\", \"source\": \"./sql\"" + extra + " }");
         await File.WriteAllTextAsync(Path.Combine(directory, "sql", "schema.sql"), sql);
@@ -178,7 +178,7 @@ public sealed class ViewDependentColumnChangeEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

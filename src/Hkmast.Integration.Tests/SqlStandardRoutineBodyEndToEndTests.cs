@@ -86,7 +86,7 @@ public sealed class SqlStandardRoutineBodyEndToEndTests
             var projectFile = await WriteProjectAsync(directory, Schema);
             Assert.AreEqual(0, (await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute")).ExitCode);
 
-            var scaffoldFile = Path.Combine(directory, "scaffold", "pgproj.json");
+            var scaffoldFile = Path.Combine(directory, "scaffold", "hkmast.json");
             var initialized = await RunAsync("init", "--project", scaffoldFile, "--source-connection", connectionString);
             Assert.AreEqual(0, initialized.ExitCode, initialized.Output);
 
@@ -97,7 +97,7 @@ public sealed class SqlStandardRoutineBodyEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = $"g95_{Guid.NewGuid():N}";
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g95-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g95-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
@@ -113,7 +113,7 @@ public sealed class SqlStandardRoutineBodyEndToEndTests
 
     private static async Task<string> WriteProjectAsync(string directory, string sql)
     {
-        var projectFile = Path.Combine(directory, "pgproj.json");
+        var projectFile = Path.Combine(directory, "hkmast.json");
         await File.WriteAllTextAsync(projectFile, "{ \"name\": \"g95\", \"version\": \"1.0\", \"source\": \"./sql\" }");
         await File.WriteAllTextAsync(Path.Combine(directory, "sql", "schema.sql"), sql);
         return projectFile;
@@ -150,7 +150,7 @@ public sealed class SqlStandardRoutineBodyEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

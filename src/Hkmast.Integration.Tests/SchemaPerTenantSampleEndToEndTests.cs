@@ -61,7 +61,7 @@ public sealed class SchemaPerTenantSampleEndToEndTests
     private static string CopySample()
     {
         var source = Path.Combine(FindRepositoryRoot(), "samples", "SchemaPerTenant");
-        var target = Path.Combine(Path.GetTempPath(), $"pgproj-g290f-{Guid.NewGuid():N}");
+        var target = Path.Combine(Path.GetTempPath(), $"hkmast-g290f-{Guid.NewGuid():N}");
         foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(source, file);

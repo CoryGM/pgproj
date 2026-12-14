@@ -3,9 +3,9 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-374 against a real server. A constraint, a trigger and a policy of one table may share a name, since each kind has a namespace of its own; pgproj
+/// G-374 against a real server. A constraint, a trigger and a policy of one table may share a name, since each kind has a namespace of its own; hkmast
 /// crashed on such a project ("An item with the same key has already been added"), and on a database that has them. They now deploy and converge, are read
-/// back and scaffolded by <c>init</c>, are dropped and created again around a change to the column they use, and are named as before in what pgproj prints.
+/// back and scaffolded by <c>init</c>, are dropped and created again around a change to the column they use, and are named as before in what hkmast prints.
 /// </summary>
 [TestClass]
 public sealed class SameNameTableObjectsEndToEndTests
@@ -27,7 +27,7 @@ public sealed class SameNameTableObjectsEndToEndTests
         var databaseName = await CreateDatabaseAsync("g374");
         var projectDirectory = CreateProjectDirectory("g374");
         var scaffoldDatabase = await CreateDatabaseAsync("g374init");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g374-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g374-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -49,7 +49,7 @@ public sealed class SameNameTableObjectsEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init reads the three back from the database into a project that deploys the same objects to another database.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);
@@ -58,7 +58,7 @@ public sealed class SameNameTableObjectsEndToEndTests
             Assert.AreEqual(0, republished.ExitCode, "publish of the scaffolded project failed.\n" + republished.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, scaffoldConnection);
 
-            // A change to the trigger alone is the trigger's, named as pgproj has always named it.
+            // A change to the trigger alone is the trigger's, named as hkmast has always named it.
             var changedTrigger = Edit(Sql, "BEFORE UPDATE ON", "BEFORE INSERT OR UPDATE ON");
             WriteSchema(projectDirectory, changedTrigger);
             var json = await RunAsync("diff", "--project", projectFile, "--target-connection", connectionString, "--format", "json");

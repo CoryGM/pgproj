@@ -38,14 +38,14 @@ public sealed class CheckConstraintConvergenceEndToEndTests
     public async Task ChecksOnEnumsDomainsAndInListsConverge_ARealChangeIsDeployed()
     {
         var databaseName = $"g172_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g172-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g172-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g172", "version": "1.0", "source": "./sql", "schemas": ["s"] }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -109,7 +109,7 @@ public sealed class CheckConstraintConvergenceEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

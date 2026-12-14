@@ -101,7 +101,7 @@ public sealed class NotNullNameDeployTests
             Build("CREATE TABLE public.t (a int CONSTRAINT nn NOT NULL); COMMENT ON CONSTRAINT nn ON public.t IS 'c';"));
 
         StringAssert.Contains(script, "ALTER COLUMN \"a\" SET NOT NULL;");
-        StringAssert.Contains(script, "DO $pgproj$");
+        StringAssert.Contains(script, "DO $hkmast$");
         StringAssert.Contains(script, "server_version_num')::int >= 180000");
         StringAssert.Contains(script, "RENAME CONSTRAINT %I TO %I");
         StringAssert.Contains(script, "'nn'");
@@ -115,7 +115,7 @@ public sealed class NotNullNameDeployTests
             Build("CREATE TABLE public.t (a int);"),
             Build("CREATE TABLE public.t (a int CONSTRAINT t_a_not_null NOT NULL);"));
 
-        Assert.IsFalse(script.Contains("DO $pgproj$", StringComparison.Ordinal), script);
+        Assert.IsFalse(script.Contains("DO $hkmast$", StringComparison.Ordinal), script);
     }
 
     [TestMethod]

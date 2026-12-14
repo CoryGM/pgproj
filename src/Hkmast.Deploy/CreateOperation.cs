@@ -1441,7 +1441,7 @@ public sealed record class CreateOperation : SqlOperation
         }
 
         var declarations = string.Concat(Enumerable.Range(1, variables).Select(static number => $"    made{number} regclass;\n"));
-        return "DO $pgproj$\nDECLARE\n    known oid[];\n" + declarations + "BEGIN\n" + body + "END\n$pgproj$;";
+        return "DO $hkmast$\nDECLARE\n    known oid[];\n" + declarations + "BEGIN\n" + body + "END\n$hkmast$;";
     }
 
     /// <summary>
@@ -1456,18 +1456,18 @@ public sealed record class CreateOperation : SqlOperation
         var name = CommentSqlHelper.QuoteLiteral(index.Name);
         var statements = new List<string>
         {
-            "DO $pgproj$\n"
+            "DO $hkmast$\n"
                 + "DECLARE\n"
                 + $"    clone regclass := (SELECT inh.inhrelid::regclass FROM pg_catalog.pg_inherits inh JOIN pg_catalog.pg_index ind ON ind.indexrelid = inh.inhrelid WHERE inh.inhparent = {parent}::regclass AND ind.indrelid = {table}::regclass);\n"
                 + "BEGIN\n"
                 + "    IF clone IS NULL THEN\n"
-                + $"        RAISE EXCEPTION 'pgproj: PostgreSQL made no index of % for %', {table}, {parent};\n"
+                + $"        RAISE EXCEPTION 'hkmast: PostgreSQL made no index of % for %', {table}, {parent};\n"
                 + "    END IF;\n"
                 + $"    IF (SELECT relname FROM pg_catalog.pg_class WHERE oid = clone) <> {name} THEN\n"
                 + $"        EXECUTE format('ALTER INDEX %s RENAME TO %I', clone, {name});\n"
                 + "    END IF;\n"
                 + "END\n"
-                + "$pgproj$;",
+                + "$hkmast$;",
         };
 
         statements.AddRange(AlterOperation.GenerateStorageChanges("INDEX " + FormatQualifiedName(index.SchemaName, index.Name), cloneOf.StorageOptions, index.StorageOptions));

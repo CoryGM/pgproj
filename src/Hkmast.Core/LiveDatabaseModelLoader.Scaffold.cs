@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace Hkmast.Core;
 
-/// <summary>One file <c>pgproj init</c> writes, with a path relative to the project's <c>source</c> directory.</summary>
+/// <summary>One file <c>hkmast init</c> writes, with a path relative to the project's <c>source</c> directory.</summary>
 public sealed record ScaffoldedFile(string RelativePath, string Content);
 
 public sealed partial class LiveDatabaseModelLoader
@@ -33,7 +33,7 @@ public sealed partial class LiveDatabaseModelLoader
 
     /// <summary>
     /// <see cref="LoadForScaffoldAsync"/> with a choice of schemas and a full account of the result (G-157): the files, the schemas and objects modeled, what the database has
-    /// that pgproj cannot read, the schemas left out, what is cluster-wide, and the references from the scaffold to a schema left out. With neither list in
+    /// that hkmast cannot read, the schemas left out, what is cluster-wide, and the references from the scaffold to a schema left out. With neither list in
     /// <paramref name="options"/> the whole database is read, as before. A name in <see cref="ScaffoldOptions.IncludeSchemas"/> that the database lacks is an error, and so is a
     /// choice that leaves no schema.
     /// </summary>
@@ -117,7 +117,7 @@ public sealed partial class LiveDatabaseModelLoader
         var modeled = new List<ScaffoldedObject>();
         var files = BuildScaffoldFiles(schemas, tables, constraints, indexes, views, functions, types, grants, sequences, triggers, policies, eventTriggers, casts, operators, rules, aggregates, publications, owners, collations, statistics, textSearch, modeled, options.CaseSensitivePaths, foreignData);
 
-        // A file pgproj cannot parse would give the new project a build that fails, or leave the object out (G-121): refuse instead.
+        // A file hkmast cannot parse would give the new project a build that fails, or leave the object out (G-121): refuse instead.
         var unparseable = FindUnparseableFiles(files);
         if (unparseable.Count > 0)
         {
@@ -176,7 +176,7 @@ public sealed partial class LiveDatabaseModelLoader
     }
 
     /// <summary>
-    /// What the database has in the scaffolded schemas that pgproj cannot read (a text search parser or template, an operator class or family, a conversion,
+    /// What the database has in the scaffolded schemas that hkmast cannot read (a text search parser or template, an operator class or family, a conversion,
     /// a base or shell type),
     /// and what belongs to no schema and is not read either (a language, a transform, an access method; foreign data wrappers, servers, and user mappings are read since G-132). The system's own
     /// (OIDs below 16384) and an extension's are left out.
@@ -252,7 +252,7 @@ public sealed partial class LiveDatabaseModelLoader
 
     /// <summary>
     /// What belongs to the whole server and touches what was modeled: the roles that own a modeled object or hold a privilege or membership on one, the tablespaces a modeled table
-    /// names, and the subscriptions of this database. pgproj reports these and does not model them (they are shared by every database on the server).
+    /// names, and the subscriptions of this database. hkmast reports these and does not model them (they are shared by every database on the server).
     /// </summary>
     private static async Task<IReadOnlyList<ClusterWideObject>> ReadClusterWideObjectsAsync(
         NpgsqlConnection connection,

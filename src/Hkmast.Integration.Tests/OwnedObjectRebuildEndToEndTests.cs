@@ -42,7 +42,7 @@ public sealed class OwnedObjectRebuildEndToEndTests
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE ROLE {owner} NOLOGIN;");
             var connectionString = ConnectionStringFor(databaseName);
 
-            // pgproj does not model a text search parser; the configuration's new one is the database's own.
+            // hkmast does not model a text search parser; the configuration's new one is the database's own.
             await ExecuteAsync(connectionString, "CREATE TEXT SEARCH PARSER public.p (START = prsd_start, GETTOKEN = prsd_nexttoken, END = prsd_end, LEXTYPES = prsd_lextype);");
             var projectFile = ProjectFile(projectDirectory);
             WriteSchema(projectDirectory, Schema(owner, changed: false));

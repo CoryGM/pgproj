@@ -3,7 +3,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-188 against a real server. <c>init</c> wrote the password placeholder into <c>pgproj.json</c> with JSON's Unicode escapes for the angle brackets, so a
+/// G-188 against a real server. <c>init</c> wrote the password placeholder into <c>hkmast.json</c> with JSON's Unicode escapes for the angle brackets, so a
 /// person opening the file did not see the <c>&lt;password&gt;</c> the README and the help tell them to fill in.
 /// </summary>
 [TestClass]
@@ -13,11 +13,11 @@ public sealed class InitPasswordPlaceholderEndToEndTests
     public async Task TheGeneratedProjectFileShowsThePlaceholderAsText()
     {
         var databaseName = await CreateDatabaseAsync("g188");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g188-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g188-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
 

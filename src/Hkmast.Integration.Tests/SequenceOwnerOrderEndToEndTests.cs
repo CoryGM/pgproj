@@ -15,7 +15,7 @@ public sealed class SequenceOwnerOrderEndToEndTests
         var role = "g242_" + Guid.NewGuid().ToString("N")[..12];
         var databaseName = await CreateDatabaseAsync("g242");
         var projectDirectory = CreateProjectDirectory("g242");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g242-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g242-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g242b");
         var adminConnection = ConnectionStringFor(databaseName);
         try
@@ -33,7 +33,7 @@ public sealed class SequenceOwnerOrderEndToEndTests
             Assert.AreEqual($"{role}|{role}", await ScalarTextAsync(adminConnection, "SELECT pg_get_userbyid(t.relowner) || '|' || pg_get_userbyid(s.relowner) FROM pg_class t, pg_class s WHERE t.oid = 'public.deptest'::regclass AND s.oid = 'public.deptest_f1_seq'::regclass"));
             await AssertDiffIsEmptyAsync(projectFile, adminConnection);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", adminConnection);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

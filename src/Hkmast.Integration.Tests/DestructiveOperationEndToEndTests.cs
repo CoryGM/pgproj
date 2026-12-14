@@ -5,7 +5,7 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-35: runs the real <c>pgproj publish --execute</c> command against a disposable database to prove it refuses
+/// G-35: runs the real <c>hkmast publish --execute</c> command against a disposable database to prove it refuses
 /// a script that can discard data (a dropped table, a dropped column) unless <c>--allow-destructive</c> is
 /// passed, and that nothing is actually dropped when it refuses.
 /// </summary>
@@ -42,14 +42,14 @@ public sealed class DestructiveOperationEndToEndTests
     public async Task PublishExecute_RefusesDestructiveChanges_ThenSucceedsWithAllowDestructive()
     {
         var databaseName = $"g35_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g35-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g35-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g35", "version": "1.0", "source": "./sql" }""");
 
             // 1. Publish the initial schema from empty.
@@ -104,14 +104,14 @@ public sealed class DestructiveOperationEndToEndTests
     public async Task PublishExecute_RefusesRevokedGrant_ThenSucceedsWithAllowDestructive()
     {
         var databaseName = $"g80_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g80-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g80-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g80", "version": "1.0", "source": "./sql" }""");
 
             const string WithGrant = "CREATE TABLE public.reports (id bigint PRIMARY KEY);\nGRANT SELECT ON public.reports TO PUBLIC;";
@@ -162,7 +162,7 @@ public sealed class DestructiveOperationEndToEndTests
     private static async Task<(int ExitCode, string Output)> PublishAsync(string projectFile, string connectionString, bool allowDestructive)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { PublishCommand.Create(context) };
 
         var args = new List<string> { "publish", "--project", projectFile, "--target-connection", connectionString, "--execute" };
         if (allowDestructive)

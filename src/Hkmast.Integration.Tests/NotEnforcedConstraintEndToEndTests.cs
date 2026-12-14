@@ -52,14 +52,14 @@ public sealed class NotEnforcedConstraintEndToEndTests
 
             // Round trip through init: the scaffold says NOT ENFORCED, builds, and deploys the same into a second database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldedSql = string.Concat(Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories).Order().Select(File.ReadAllText));
             Assert.AreEqual(2, scaffoldedSql.Split("NOT ENFORCED").Length - 1, scaffoldedSql);
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
 
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute");
+            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute");
             Assert.AreEqual(0, deployedScaffold.ExitCode, deployedScaffold.Output);
             Assert.AreEqual("child_parent_fk:false|qty_positive:false", await Enforcement(scaffoldConnectionString));
             await AssertDiffIsEmptyAsync(projectFile, scaffoldConnectionString);

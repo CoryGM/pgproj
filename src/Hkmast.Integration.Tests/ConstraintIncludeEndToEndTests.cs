@@ -24,7 +24,7 @@ public sealed class ConstraintIncludeEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g200");
         var projectDirectory = CreateProjectDirectory("g200");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g200-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g200-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -36,7 +36,7 @@ public sealed class ConstraintIncludeEndToEndTests
             Assert.AreEqual("t_pk: PRIMARY KEY (id) INCLUDE (a) | t_u: UNIQUE (a) INCLUDE (\"B\", id) | t_x: EXCLUDE USING gist (r WITH &&) INCLUDE (a)", await ScalarTextAsync(connectionString, Definitions));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

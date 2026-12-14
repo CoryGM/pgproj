@@ -4,7 +4,7 @@ namespace Hkmast.Parser.Tests;
 
 /// <summary>
 /// G-70: PostgreSQL keeps the case of a quoted identifier, so a name that reaches the model with a capital (or a space, or a reserved
-/// word) was quoted and must be quoted again wherever pgproj writes it, and a quoted name in text pgproj reads must be read as PostgreSQL
+/// word) was quoted and must be quoted again wherever hkmast writes it, and a quoted name in text hkmast reads must be read as PostgreSQL
 /// reads it.
 /// </summary>
 [TestClass]

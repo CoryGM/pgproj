@@ -188,7 +188,7 @@ public sealed partial class LiveDatabaseModelLoader
         var role = mapping.Role == "PUBLIC" ? "PUBLIC" : RenderIdentifier(mapping.Role);
         var statement = $"CREATE USER MAPPING FOR {role} SERVER {RenderIdentifier(mapping.Server)}" + RenderOptions(mapping.Options, scaffold ? PasswordVariable(mapping) : null) + ";";
         return scaffold && mapping.OptionsUnreadable
-            ? $"-- pgproj: the role init connected as cannot read this mapping's options (only the mapped role, the server's owner, or a superuser can); add them, a password as :'{PasswordVariable(mapping)}'.{Environment.NewLine}{statement}"
+            ? $"-- hkmast: the role init connected as cannot read this mapping's options (only the mapped role, the server's owner, or a superuser can); add them, a password as :'{PasswordVariable(mapping)}'.{Environment.NewLine}{statement}"
             : statement;
     }
 

@@ -88,7 +88,7 @@ public static class LargeStack
             var worker = new Worker();
             var thread = new Thread(worker.Loop, StackSize)
             {
-                Name = "pgproj parse tree",
+                Name = "hkmast parse tree",
                 IsBackground = true,
             };
 

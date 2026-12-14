@@ -33,7 +33,7 @@ public static class FileSystemCase
             existing = parent;
         }
 
-        var probe = Path.Combine(existing, $"pgproj-case-probe-{Guid.NewGuid():N}.tmp");
+        var probe = Path.Combine(existing, $"hkmast-case-probe-{Guid.NewGuid():N}.tmp");
         try
         {
             using (createProbe(probe))

@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace Hkmast.Parser;
 
 /// <summary>
-/// Decides whether a top-level statement is one pgproj models (G-106). The parser's dispatch used to skip a statement it had no
+/// Decides whether a top-level statement is one hkmast models (G-106). The parser's dispatch used to skip a statement it had no
 /// case for without a trace, so <c>build</c> passed a project whose event triggers, rules, data statements, and so on were never
-/// deployed. Every top-level statement pgproj does not model is now reported as a warning that names the statement, and its
+/// deployed. Every top-level statement hkmast does not model is now reported as a warning that names the statement, and its
 /// contents are not read (so a <c>CREATE FOREIGN TABLE</c>'s columns or an <c>ALTER DOMAIN</c>'s constraint no longer leak into
 /// the model as stray nodes).
 /// </summary>
@@ -92,7 +92,7 @@ internal static class UnmodeledStatementReader
         "OBJECT_FOREIGN_SERVER",
     };
 
-    /// <summary>Statements that change data or run code: pgproj never runs them, but a pre- or post-deploy script can.</summary>
+    /// <summary>Statements that change data or run code: hkmast never runs them, but a pre- or post-deploy script can.</summary>
     private static readonly HashSet<string> ScriptStatements = new(StringComparer.Ordinal)
     {
         "InsertStmt",
@@ -180,7 +180,7 @@ internal static class UnmodeledStatementReader
     internal static IReadOnlyCollection<string> ReportedStatementKinds => StatementKinds.Values;
 
     /// <summary>
-    /// What to report about a top-level statement (the value of pg_query's <c>stmt</c>), or <see langword="null"/> when pgproj
+    /// What to report about a top-level statement (the value of pg_query's <c>stmt</c>), or <see langword="null"/> when hkmast
     /// models it or it is deliberately silent.
     /// </summary>
     public static Finding? Classify(JsonElement statement)

@@ -28,7 +28,7 @@ public sealed class PartitionOwnNotNullNameEndToEndTests
         var databaseName = await CreateDatabaseAsync("g264");
         var secondDatabase = await CreateDatabaseAsync("g264b");
         var projectDirectory = CreateProjectDirectory("g264");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g264-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g264-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -48,7 +48,7 @@ public sealed class PartitionOwnNotNullNameEndToEndTests
             Assert.AreEqual(0, again.ExitCode, again.Output);
 
             // Round trip through init: the scaffold deploys the same names into another database.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldedSql = string.Concat(Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories).Order().Select(File.ReadAllText));

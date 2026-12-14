@@ -27,7 +27,7 @@ public sealed class ForeignKeyNumberOrderEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g252");
         var projectDirectory = CreateProjectDirectory("g252");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g252-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g252-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g252b");
         try
         {
@@ -41,7 +41,7 @@ public sealed class ForeignKeyNumberOrderEndToEndTests
             Assert.AreEqual(expected, await ScalarTextAsync(connectionString, Query));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

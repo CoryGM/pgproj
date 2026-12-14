@@ -33,7 +33,7 @@ public sealed class PromotionGuideTests
         };
 
         var shown = 0;
-        foreach (var line in Guide.Split('\n').Where(static line => line.TrimStart().StartsWith("$ pgproj ", StringComparison.Ordinal)))
+        foreach (var line in Guide.Split('\n').Where(static line => line.TrimStart().StartsWith("$ hkmast ", StringComparison.Ordinal)))
         {
             var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var command = commands[words[2]];

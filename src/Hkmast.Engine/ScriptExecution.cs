@@ -6,7 +6,7 @@ using Hkmast.Parser;
 namespace Hkmast.Engine;
 
 /// <summary>
-/// A statement of the script failed (G-309c). Its message is what <c>pgproj publish</c> prints; <see cref="Failure"/> is the same in parts. The server's own
+/// A statement of the script failed (G-309c). Its message is what <c>hkmast publish</c> prints; <see cref="Failure"/> is the same in parts. The server's own
 /// exception is the inner one.
 /// </summary>
 internal sealed class ScriptExecutionException : InvalidOperationException
@@ -195,7 +195,7 @@ internal static class ScriptExecution
                             $"step {index + 1} of {steps.Count} after the commit failed ({step.Description}): {error}{detail}"
                             + $"{Environment.NewLine}  The statement that failed: {UnmodeledStatementSnippet(step.Sql)}{cleanup}"
                             + $"{Environment.NewLine}  The transaction and the steps before this one were committed. Not done:{string.Concat(notDone.Select(static description => $"{Environment.NewLine}    {description}"))}"
-                            + $"{Environment.NewLine}  Run pgproj publish --execute --concurrently again to do the rest.",
+                            + $"{Environment.NewLine}  Run hkmast publish --execute --concurrently again to do the rest.",
                             exception.SqlState,
                             ShownDetail(exception),
                             string.IsNullOrWhiteSpace(exception.Hint) ? null : exception.Hint,

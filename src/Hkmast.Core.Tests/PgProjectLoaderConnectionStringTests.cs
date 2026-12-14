@@ -1,7 +1,7 @@
 namespace Hkmast.Core.Tests;
 
 /// <summary>
-/// G-304a: <c>connectionString</c> in <c>pgproj.json</c> is replaced by two directional properties. <c>targetConnectionString</c> is the default database for
+/// G-304a: <c>connectionString</c> in <c>hkmast.json</c> is replaced by two directional properties. <c>targetConnectionString</c> is the default database for
 /// <c>diff</c> and <c>publish</c> and is never written by a tool; <c>sourceConnectionString</c> is where <c>init</c> scaffolded the project from. The old property
 /// is refused, because an unknown property is otherwise ignored and a project that still had it would silently lose its connection.
 /// </summary>
@@ -56,12 +56,12 @@ public sealed class PgProjectLoaderConnectionStringTests
 
     private static PgProject Load(string extraProperties)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"pgproj-{Guid.NewGuid():N}");
+        var directory = Path.Combine(Path.GetTempPath(), $"hkmast-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         try
         {
-            File.WriteAllText(Path.Combine(directory, "pgproj.json"), $$"""{ "name": "test", "version": "1.0.0", "source": "sql"{{extraProperties}} }""");
-            return new PgProjectLoader().Load(Path.Combine(directory, "pgproj.json"));
+            File.WriteAllText(Path.Combine(directory, "hkmast.json"), $$"""{ "name": "test", "version": "1.0.0", "source": "sql"{{extraProperties}} }""");
+            return new PgProjectLoader().Load(Path.Combine(directory, "hkmast.json"));
         }
         finally
         {

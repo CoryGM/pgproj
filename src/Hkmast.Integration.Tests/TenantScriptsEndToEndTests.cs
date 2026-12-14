@@ -42,8 +42,8 @@ public sealed class TenantScriptsEndToEndTests
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "select count(*)::text from platform.publishes"), "no shared changes, so the changed file did not run");
 
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            StringAssert.Contains(dryRun.Output, "-- pgproj: skipped seed.sql (it runs when=tenant-created)");
-            StringAssert.Contains(dryRun.Output, "SET LOCAL pgproj.tenant_id = 'globex';");
+            StringAssert.Contains(dryRun.Output, "-- hkmast: skipped seed.sql (it runs when=tenant-created)");
+            StringAssert.Contains(dryRun.Output, "SET LOCAL hkmast.tenant_id = 'globex';");
 
             var commentsOnly = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--comments-only");
             Assert.AreEqual(0, commentsOnly.ExitCode, commentsOnly.Output);
@@ -73,13 +73,13 @@ public sealed class TenantScriptsEndToEndTests
         {
             var connectionString = ConnectionStringFor(databaseName);
             var projectFile = ProjectFile(projectDirectory);
-            File.WriteAllText(Path.Combine(projectDirectory, "scripts", "tenant", "seed-pre.sql"), "-- pgproj: run when=tenant-created\nINSERT INTO platform.audit VALUES (current_setting('pgproj.tenant_schema'), 'pre');\n");
+            File.WriteAllText(Path.Combine(projectDirectory, "scripts", "tenant", "seed-pre.sql"), "-- hkmast: run when=tenant-created\nINSERT INTO platform.audit VALUES (current_setting('hkmast.tenant_schema'), 'pre');\n");
             await ExecuteAsync(connectionString, Shared + "CREATE SCHEMA tenant_acme;");
 
             Assert.AreEqual(0, (await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute")).ExitCode);
             Assert.AreEqual(0, (await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute")).ExitCode);
 
-            Assert.AreEqual("1", await ScalarTextAsync(connectionString, "select count(*)::text from tenant_acme.customers"), "seeded once, when pgproj first filled the schema");
+            Assert.AreEqual("1", await ScalarTextAsync(connectionString, "select count(*)::text from tenant_acme.customers"), "seeded once, when hkmast first filled the schema");
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "select count(*)::text from platform.audit where note = 'pre'"));
         }
         finally
@@ -99,11 +99,11 @@ public sealed class TenantScriptsEndToEndTests
         Directory.CreateDirectory(Path.Combine(directory, "scripts", "tenant"));
         File.WriteAllText(Path.Combine(directory, "sql", "platform.sql"), Shared);
         File.WriteAllText(Path.Combine(directory, "sql", "Tenant", "customers.sql"), "CREATE TABLE customers (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL UNIQUE);");
-        File.WriteAllText(Path.Combine(directory, "scripts", "shared-post.sql"), "-- pgproj: run when=changed\nINSERT INTO platform.publishes VALUES (1);\n");
+        File.WriteAllText(Path.Combine(directory, "scripts", "shared-post.sql"), "-- hkmast: run when=changed\nINSERT INTO platform.publishes VALUES (1);\n");
         File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "post.sql"), ":r seed.sql\n:r audit.sql\n:r always.sql\n");
-        File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "seed.sql"), "-- Seed a new tenant.\n-- pgproj: run when=tenant-created\nINSERT INTO :\"tenant_schema\".customers (name) VALUES ('Walk-in customer');\n");
-        File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "audit.sql"), "-- pgproj: run when=tenant-changed\nINSERT INTO platform.audit (tenant, note) VALUES (:'tenant_id', 'changed');\n");
-        File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "always.sql"), "INSERT INTO platform.audit (tenant, note) VALUES (current_setting('pgproj.tenant_id'), 'ran in ' || current_schema());\n");
+        File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "seed.sql"), "-- Seed a new tenant.\n-- hkmast: run when=tenant-created\nINSERT INTO :\"tenant_schema\".customers (name) VALUES ('Walk-in customer');\n");
+        File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "audit.sql"), "-- hkmast: run when=tenant-changed\nINSERT INTO platform.audit (tenant, note) VALUES (:'tenant_id', 'changed');\n");
+        File.WriteAllText(Path.Combine(directory, "scripts", "tenant", "always.sql"), "INSERT INTO platform.audit (tenant, note) VALUES (current_setting('hkmast.tenant_id'), 'ran in ' || current_schema());\n");
         if (tenantsCsv is not null)
         {
             File.WriteAllText(Path.Combine(directory, "tenants.csv"), tenantsCsv);

@@ -68,14 +68,14 @@ public sealed class NewKindOwnerAndCommentEndToEndTests
 
             // Round trip through init: each owner and comment is written beside its object, and the scaffold deploys the same into a second database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var collationFile = File.ReadAllText(Path.Combine(scaffoldDirectory, "Schema", "app", "Collation", "ci.sql"));
             StringAssert.Contains(collationFile, "COMMENT ON COLLATION");
             StringAssert.Contains(collationFile, "OWNER TO");
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute");
+            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute");
             Assert.AreEqual(0, deployedScaffold.ExitCode, deployedScaffold.Output);
             Assert.AreEqual(await ScalarTextAsync(connectionString, Query), await ScalarTextAsync(scaffoldConnectionString, Query));
 

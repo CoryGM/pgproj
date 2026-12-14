@@ -17,7 +17,7 @@ public sealed class ExtensionRelationObjectsEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g274");
         var projectDirectory = CreateProjectDirectory("g274");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g274-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g274-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -59,7 +59,7 @@ public sealed class ExtensionRelationObjectsEndToEndTests
                     || (SELECT count(*) FROM pg_statistic_ext WHERE stxname = 'ext_t_stats')::text
                 """));
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldText = string.Join("\n", Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories).Select(File.ReadAllText));

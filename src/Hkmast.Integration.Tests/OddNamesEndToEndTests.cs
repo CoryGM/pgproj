@@ -3,7 +3,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-376 against a real server. PostgreSQL allows a dot, a double quote, or a space at either end in a quoted name; pgproj joined names with dots and trimmed
+/// G-376 against a real server. PostgreSQL allows a dot, a double quote, or a space at either end in a quoted name; hkmast joined names with dots and trimmed
 /// them, so <c>"a.b".c</c> and <c>a."b.c"</c>, or <c>" t"</c> and <c>t</c>, were one object, and a dotted table name was a missing table. A project of such
 /// names (tables, a constraint, an index, a foreign key between them, a view, a sequence owned by a column, a trigger, a policy, a comment, a grant) now
 /// deploys, converges, publishes nothing the second time, and goes through <c>init</c> into another database unchanged.
@@ -39,7 +39,7 @@ public sealed class OddNamesEndToEndTests
         var databaseName = await CreateDatabaseAsync("g376");
         var projectDirectory = CreateProjectDirectory("g376");
         var scaffoldDatabase = await CreateDatabaseAsync("g376init");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g376-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g376-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -68,7 +68,7 @@ public sealed class OddNamesEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init reads them back into a project that deploys the same objects to another database.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

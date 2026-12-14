@@ -97,7 +97,7 @@ internal static class PublicGrants
         {
             text.Append(nl).Append("PostgreSQL's default is given back, because the database has it revoked and the project does not revoke it:").Append(nl);
             AppendItems(text, givenBack);
-            AppendKeepRevoked(text, givenBack, "  pgproj init writes these REVOKE statements when it scaffolds a project from the database.");
+            AppendKeepRevoked(text, givenBack, "  hkmast init writes these REVOKE statements when it scaffolds a project from the database.");
         }
 
         var rules = grants.Where(static grant => grant.Reason == PublicGrantReason.RuleGivenBack).ToArray();

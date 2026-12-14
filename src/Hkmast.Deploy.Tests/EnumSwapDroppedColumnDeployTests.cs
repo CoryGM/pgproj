@@ -33,7 +33,7 @@ public sealed class EnumSwapDroppedColumnDeployTests
             Assert.DoesNotContain($"ALTER COLUMN \"{column}\" TYPE", script);
             Assert.DoesNotContain($"ALTER COLUMN \"{column}\" DROP DEFAULT", script);
             Assert.AreEqual(1, CountOf(script, $"DROP COLUMN \"{column}\""), script);
-            Assert.IsLessThan(swap.IndexOf("DROP TYPE \"public\".\"mood_pgproj_old\";", StringComparison.Ordinal), swap.IndexOf($"ALTER TABLE \"public\".\"t\" DROP COLUMN \"{column}\";", StringComparison.Ordinal), swap);
+            Assert.IsLessThan(swap.IndexOf("DROP TYPE \"public\".\"mood_hkmast_old\";", StringComparison.Ordinal), swap.IndexOf($"ALTER TABLE \"public\".\"t\" DROP COLUMN \"{column}\";", StringComparison.Ordinal), swap);
         }
 
         StringAssert.Contains(swap, "ALTER COLUMN \"keep\" TYPE \"public\".\"mood\" USING \"keep\"::text::\"public\".\"mood\";", swap);

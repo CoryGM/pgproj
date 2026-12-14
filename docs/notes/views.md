@@ -80,7 +80,7 @@ That nesting never changes what a condition means, so it is not compared: `a AND
 inside an `AND` are.
 
 So a definition written differently from how PostgreSQL prints it is not a change, and a materialized view isn't rebuilt on every publish. A default
-written with a cast (`'{}'::text[]`, `'new'::my_enum`), which is how `pgproj init` writes defaults, builds without diagnostics.
+written with a cast (`'{}'::text[]`, `'new'::my_enum`), which is how `hkmast init` writes defaults, builds without diagnostics.
 
 This needs the default `TEMPORARY` privilege on the database. Without it, or for a view whose new body can't be created against the database as it is
 (it uses a table this publish adds), the definition is compared by its text instead, which can show an unchanged one as modified. A domain the
@@ -89,11 +89,11 @@ table's schema, which no other session sees and which is never committed: it nee
 database, and without them the filter is compared by its parsed form.
 
 **Partitions.** The primary, unique, and foreign keys, `CHECK` constraints, and indexes PostgreSQL copies from a partitioned table onto each partition
-belong to the parent's declaration, so they are not read as the partition's own, and `pgproj init` does not scaffold them into the partition's file.
+belong to the parent's declaration, so they are not read as the partition's own, and `hkmast init` does not scaffold them into the partition's file.
 
 ## Views that refer to each other
 
-`CREATE OR REPLACE VIEW` lets two views read each other: create `v2`, create `v3` over it, then replace `v2` with a body that reads `v3`. No creation order works, so `pg_dump` breaks the cycle with a placeholder, `CREATE VIEW v2 AS SELECT NULL::bigint AS a`, and replaces it once `v3` exists. pgproj does the same:
+`CREATE OR REPLACE VIEW` lets two views read each other: create `v2`, create `v3` over it, then replace `v2` with a body that reads `v3`. No creation order works, so `pg_dump` breaks the cycle with a placeholder, `CREATE VIEW v2 AS SELECT NULL::bigint AS a`, and replaces it once `v3` exists. hkmast does the same:
 
 - A view the project **replaced** keeps its first definition (the earlier body, or the `pg_dump` placeholder). When the views form a cycle, the first one by name that was replaced is created from that first definition, the others follow, and it is replaced by its real body after the last of them. The comment, grants, and options of the view go with the real body.
 - `init` scaffolds a cycle the same way: the first view by name gets a `CREATE VIEW ... AS SELECT NULL::type AS column, ...` placeholder in its file, with the column types read from the database, before its real `CREATE OR REPLACE VIEW`.

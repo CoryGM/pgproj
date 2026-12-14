@@ -1,6 +1,6 @@
 # PostgreSQL versions
 
-pgproj is tested against PostgreSQL **14, 15, 16, 17, and 18**. It reads SQL with libpg_query, PostgreSQL 18's grammar; one grammar reads every
+hkmast is tested against PostgreSQL **14, 15, 16, 17, and 18**. It reads SQL with libpg_query, PostgreSQL 18's grammar; one grammar reads every
 version's SQL.
 
 ## A feature the server is too old for

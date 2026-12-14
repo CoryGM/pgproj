@@ -126,14 +126,14 @@ public sealed class PublicSchemaPrivilegeEndToEndTests
         var role = NewRole();
         var databaseName = await CreateDatabaseAsync("g341i");
         var secondDatabase = await CreateDatabaseAsync("g341j");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g341-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g341-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE ROLE {role} NOLOGIN;");
             var connectionString = ConnectionStringFor(databaseName);
             await ExecuteAsync(connectionString, Table + "REVOKE ALL ON SCHEMA public FROM PUBLIC;");
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var schemaFile = File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "public.sql", SearchOption.AllDirectories).Single(static path => path.Replace('\\', '/').EndsWith("Schema/public/public.sql", StringComparison.OrdinalIgnoreCase)));

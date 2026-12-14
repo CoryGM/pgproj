@@ -17,7 +17,7 @@ public enum PublishMode
 
 /// <summary>
 /// What <see cref="HkmastEngine.PublishAsync"/> publishes (G-309c): the project and databases as for <see cref="CompareRequest"/>, and the consents and settings
-/// <c>pgproj publish</c> takes.
+/// <c>hkmast publish</c> takes.
 /// </summary>
 public sealed record PublishRequest
 {
@@ -27,7 +27,7 @@ public sealed record PublishRequest
     /// <summary>The path of the project file in <see cref="Files"/>. In source mode the project is optional (see <see cref="CompareRequest.ProjectFilePath"/>).</summary>
     public string? ProjectFilePath { get; init; }
 
-    /// <summary>The project's settings, for a caller with no <c>pgproj.json</c>. Needs <see cref="RootDirectory"/>.</summary>
+    /// <summary>The project's settings, for a caller with no <c>hkmast.json</c>. Needs <see cref="RootDirectory"/>.</summary>
     public ProjectSettings? Settings { get; init; }
 
     /// <summary>The directory relative paths in <see cref="Settings"/> are resolved against.</summary>
@@ -79,9 +79,9 @@ public sealed record PublishRequest
 
     /// <summary>
     /// The values of the variables the pre- and post-deploy scripts use with psql's syntax, <c>:'name'</c> and <c>:"name"</c> (G-336), by name: the CLI reads
-    /// them from <c>PGPROJ_VAR_&lt;name&gt;</c>. Only <see cref="PublishMode.Execute"/> fills them in, in what it runs: the script, the messages, and every
+    /// them from <c>HKMAST_VAR_&lt;name&gt;</c>. Only <see cref="PublishMode.Execute"/> fills them in, in what it runs: the script, the messages, and every
     /// other part of the result keep the placeholders, and a value is masked wherever a message would show it. A variable the script uses without a value
-    /// refuses <see cref="PublishMode.Execute"/>. <c>tenant_schema</c> and <c>tenant_id</c> are set by pgproj for a tenant's scripts and cannot be given.
+    /// refuses <see cref="PublishMode.Execute"/>. <c>tenant_schema</c> and <c>tenant_id</c> are set by hkmast for a tenant's scripts and cannot be given.
     /// </summary>
     public IReadOnlyDictionary<string, string> Variables { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 

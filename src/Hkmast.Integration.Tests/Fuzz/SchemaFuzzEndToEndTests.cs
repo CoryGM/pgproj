@@ -5,15 +5,15 @@ using Hkmast.Integration.Tests.Fuzz;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-419: the schema mutation fuzzer. Each case makes random edits to a project (the bundled corpus in <c>Fuzz/Corpus</c>, or <c>PGPROJ_FUZZ_PROJECT</c>) and
+/// G-419: the schema mutation fuzzer. Each case makes random edits to a project (the bundled corpus in <c>Fuzz/Corpus</c>, or <c>HKMAST_FUZZ_PROJECT</c>) and
 /// checks that publishing the edited project over a database made from the original gives what a fresh publish of it gives, and that both converge
 /// (<see cref="FuzzRunner"/>). A case is reproducible from the seed and its number; a failing case is shrunk to the fewest of its edits that still fail the same
 /// way, and written to the report with the edited project. An edit PostgreSQL itself refuses is discarded, not reported.
 /// </summary>
 /// <remarks>
-/// The settings, from the environment: <c>PGPROJ_FUZZ_SEED</c> (a number, or <c>random</c>; 419 by default, so the suite runs the same cases every time),
-/// <c>PGPROJ_FUZZ_CASES</c> (cases, 12 by default), <c>PGPROJ_FUZZ_EDITS</c> (edits per case, 3 by default), <c>PGPROJ_FUZZ_CASE</c> (only that case, to
-/// reproduce one), <c>PGPROJ_FUZZ_PROJECT</c> (a project directory to edit instead of the corpus), and <c>PGPROJ_FUZZ_REPORT</c> (where the report goes).
+/// The settings, from the environment: <c>HKMAST_FUZZ_SEED</c> (a number, or <c>random</c>; 419 by default, so the suite runs the same cases every time),
+/// <c>HKMAST_FUZZ_CASES</c> (cases, 12 by default), <c>HKMAST_FUZZ_EDITS</c> (edits per case, 3 by default), <c>HKMAST_FUZZ_CASE</c> (only that case, to
+/// reproduce one), <c>HKMAST_FUZZ_PROJECT</c> (a project directory to edit instead of the corpus), and <c>HKMAST_FUZZ_REPORT</c> (where the report goes).
 /// A longer run selects the test with <c>--filter "TestCategory=Fuzz"</c> (DEVELOPING.md §7).
 /// </remarks>
 [TestClass]
@@ -119,7 +119,7 @@ public sealed class SchemaFuzzEndToEndTests
                 script = $", and the script of the publish over the original `case-{number}/over.sql`";
             }
 
-            text.Append(CultureInfo.InvariantCulture, $"\n## Case {number}: {outcome.Category}\n\nReproduce with `PGPROJ_FUZZ_SEED={settings.Seed} PGPROJ_FUZZ_CASE={number}`")
+            text.Append(CultureInfo.InvariantCulture, $"\n## Case {number}: {outcome.Category}\n\nReproduce with `HKMAST_FUZZ_SEED={settings.Seed} HKMAST_FUZZ_CASE={number}`")
                 .Append(CultureInfo.InvariantCulture, $"; the edited project, with its fewest edits, is `case-{number}`{script}.\n\nEdits ({edits.Count}):\n\n")
                 .AppendJoin(string.Empty, edits.Select(static edit => $"- {edit}\n"))
                 .Append(CultureInfo.InvariantCulture, $"\nThe fewest that still fail ({minimal.Count}):\n\n")
@@ -140,10 +140,10 @@ internal sealed record FuzzSettings(int Seed, IReadOnlyList<int> Cases, int Edit
         static string? Value(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
         static int Number(string name, int fallback) => Value(name) is { } value ? int.Parse(value, CultureInfo.InvariantCulture) : fallback;
 
-        var seed = Value("PGPROJ_FUZZ_SEED") is "random" ? Environment.TickCount & 0xFFFFF : Number("PGPROJ_FUZZ_SEED", 419);
-        var cases = Value("PGPROJ_FUZZ_CASE") is { } one
+        var seed = Value("HKMAST_FUZZ_SEED") is "random" ? Environment.TickCount & 0xFFFFF : Number("HKMAST_FUZZ_SEED", 419);
+        var cases = Value("HKMAST_FUZZ_CASE") is { } one
             ? [int.Parse(one, CultureInfo.InvariantCulture)]
-            : Enumerable.Range(1, Number("PGPROJ_FUZZ_CASES", 12)).ToArray();
-        return new FuzzSettings(seed, cases, Number("PGPROJ_FUZZ_EDITS", 3), Value("PGPROJ_FUZZ_PROJECT"), Value("PGPROJ_FUZZ_REPORT"));
+            : Enumerable.Range(1, Number("HKMAST_FUZZ_CASES", 12)).ToArray();
+        return new FuzzSettings(seed, cases, Number("HKMAST_FUZZ_EDITS", 3), Value("HKMAST_FUZZ_PROJECT"), Value("HKMAST_FUZZ_REPORT"));
     }
 }

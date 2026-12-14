@@ -9,7 +9,7 @@ namespace Hkmast.Core;
 public sealed record MissingRole(string RoleName, IReadOnlyList<string> NamedBy);
 
 /// <summary>
-/// The roles a project's grants name that the server it is published to lacks (G-147). A role is cluster-wide, so pgproj reports roles and does
+/// The roles a project's grants name that the server it is published to lacks (G-147). A role is cluster-wide, so hkmast reports roles and does
 /// not model them (the owner's rule): it never creates, alters, or drops one. A grant, a role membership, or a
 /// default privilege that names a missing role would stop the deployment with <c>42704</c> halfway through; <c>publish --execute</c> asks first,
 /// and names each role and what names it. Unlike a tablespace, a role can be created inside the deployment's transaction, which is what a

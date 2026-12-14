@@ -110,7 +110,7 @@ public sealed partial class LiveDatabaseModelLoader
     /// The objects that use each function or procedure (G-105), from <c>pg_depend</c>: PostgreSQL won't drop a routine while any of them
     /// exists, so a routine that has to be dropped (its return type or arguments changed) first has them detached. A <c>LANGUAGE sql</c>
     /// string body is not tracked by PostgreSQL and never blocks a drop; a <c>BEGIN ATOMIC</c> one is. An operator that uses a routine is read
-    /// as <c>operator</c> and is dropped and recreated around it; whatever else uses one (a cast, a type) is reported as <c>other</c>, which pgproj
+    /// as <c>operator</c> and is dropped and recreated around it; whatever else uses one (a cast, a type) is reported as <c>other</c>, which hkmast
     /// cannot recreate.
     /// </summary>
     private static async Task<IReadOnlyList<LiveDependency>> ReadRoutineDependenciesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

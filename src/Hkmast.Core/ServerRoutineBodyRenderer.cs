@@ -160,7 +160,7 @@ public sealed class ServerRoutineBodyRenderer
         var definition = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
-            $"pgproj_render_routine_{index}",
+            $"hkmast_render_routine_{index}",
             [create],
             $"SELECT pg_catalog.pg_get_functiondef('{identity}'::pg_catalog.regprocedure);",
             cancellationToken,

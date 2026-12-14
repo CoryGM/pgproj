@@ -20,7 +20,7 @@ public sealed class ClauseCoverageTests
         Assert.AreEqual(1, warning.LineNumber);
     }
 
-    // A field no reader asks for is made up here, because every clause pgproj knows of is read (or listed as ignored).
+    // A field no reader asks for is made up here, because every clause hkmast knows of is read (or listed as ignored).
     private static IReadOnlyList<string> CoverageOfTree(string statementJson)
     {
         using var document = System.Text.Json.JsonDocument.Parse(statementJson);

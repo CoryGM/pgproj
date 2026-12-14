@@ -64,7 +64,7 @@ public enum EngineEventKind
     PublishFinished,
 
     /// <summary>
-    /// A publish's script is composed (G-316), with <see cref="EngineEvent.Script"/> as printed or written: reported where <c>pgproj publish</c> has always shown it,
+    /// A publish's script is composed (G-316), with <see cref="EngineEvent.Script"/> as printed or written: reported where <c>hkmast publish</c> has always shown it,
     /// after the warnings about the changes and before those about the script, so a shell that shows it here keeps that order.
     /// </summary>
     ScriptPlanned,

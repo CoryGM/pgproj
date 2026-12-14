@@ -16,21 +16,21 @@ public sealed record InitDiagramFile(string Path, ErdPlacement? Placement);
 public sealed record ErdPlacement(string Action, string Reason);
 
 /// <summary>
-/// What <see cref="HkmastEngine.ScaffoldAsync"/> scaffolds (G-309d): a live database read into a new project, one SQL file per object and a <c>pgproj.json</c>, with
-/// the choices <c>pgproj init</c> offers. The engine returns the files' text and writes none; the shell writes them where the request says they go.
+/// What <see cref="HkmastEngine.ScaffoldAsync"/> scaffolds (G-309d): a live database read into a new project, one SQL file per object and an <c>hkmast.json</c>, with
+/// the choices <c>hkmast init</c> offers. The engine returns the files' text and writes none; the shell writes them where the request says they go.
 /// </summary>
 public sealed record ScaffoldRequest
 {
     /// <summary>The database to read, as the shell resolved its connection string. Required.</summary>
     public string SourceConnectionString { get; init; } = string.Empty;
 
-    /// <summary>Where the new <c>pgproj.json</c> goes; a relative path is resolved against the current directory.</summary>
-    public string ProjectFilePath { get; init; } = "pgproj.json";
+    /// <summary>Where the new <c>hkmast.json</c> goes; a relative path is resolved against the current directory.</summary>
+    public string ProjectFilePath { get; init; } = "hkmast.json";
 
     /// <summary>The folder the SQL files go to; a relative path is resolved against the folder of <see cref="ProjectFilePath"/>.</summary>
     public string OutputDirectory { get; init; } = "./sql";
 
-    /// <summary>The project's name in <c>pgproj.json</c>; the database's name when null or blank.</summary>
+    /// <summary>The project's name in <c>hkmast.json</c>; the database's name when null or blank.</summary>
     public string? Name { get; init; }
 
     /// <summary>Scaffold only these schemas (a name is folded unless quoted); null scaffolds every schema. Not with <see cref="ExcludeSchemas"/>.</summary>
@@ -39,7 +39,7 @@ public sealed record ScaffoldRequest
     /// <summary>Scaffold every schema except these; null leaves none out. Not with <see cref="IncludeSchemas"/>.</summary>
     public IReadOnlyList<string>? ExcludeSchemas { get; init; }
 
-    /// <summary>Leave out grants (G-87), and say so in <c>pgproj.json</c>.</summary>
+    /// <summary>Leave out grants (G-87), and say so in <c>hkmast.json</c>.</summary>
     public bool ExcludeGrants { get; init; }
 
     /// <inheritdoc cref="ExcludeGrants"/>
@@ -54,10 +54,10 @@ public sealed record ScaffoldRequest
     /// <summary>The tenant (its identifier) to scaffold the template from; the first by name when null.</summary>
     public string? TenantFrom { get; init; }
 
-    /// <summary>Also make <c>tenants.csv</c>, listing the tenants found, and point <c>pgproj.json</c> at it. Not with <see cref="TenantQuery"/>.</summary>
+    /// <summary>Also make <c>tenants.csv</c>, listing the tenants found, and point <c>hkmast.json</c> at it. Not with <see cref="TenantQuery"/>.</summary>
     public bool TenantFile { get; init; }
 
-    /// <summary>The query <c>pgproj.json</c> lists the tenants with from now on (not run here). Not with <see cref="TenantFile"/>.</summary>
+    /// <summary>The query <c>hkmast.json</c> lists the tenants with from now on (not run here). Not with <see cref="TenantFile"/>.</summary>
     public string? TenantQuery { get; init; }
 
     /// <summary>Also write the Markdown report of the run (G-157).</summary>

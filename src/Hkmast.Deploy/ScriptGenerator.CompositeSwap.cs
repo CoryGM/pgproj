@@ -39,7 +39,7 @@ public sealed partial class ScriptGenerator
 
             if (OtherTypeUsers(change.NodeId, graph) is { } others)
             {
-                blocked.Add(BlockedCompositeRetype(change, $"{others}, and pgproj rebuilds a composite type only under table columns, not under a domain, another composite type, or a routine"));
+                blocked.Add(BlockedCompositeRetype(change, $"{others}, and hkmast rebuilds a composite type only under table columns, not under a domain, another composite type, or a routine"));
                 continue;
             }
 
@@ -79,7 +79,7 @@ public sealed partial class ScriptGenerator
         {
             NodeId = change.NodeId,
             NodeKind = change.NodeKind,
-            Message = $"The composite type {change.NodeId} retypes a field while columns use it, which PostgreSQL cannot do in place, so pgproj rebuilds the type under those columns; "
+            Message = $"The composite type {change.NodeId} retypes a field while columns use it, which PostgreSQL cannot do in place, so hkmast rebuilds the type under those columns; "
                 + $"it cannot here: {reason}. Change that use first, or make the change by hand: rename the type, create the new one, change the columns to it "
                 + "(ALTER COLUMN ... TYPE ... USING ROW((column).field, ...)::text::new_type), and drop the old type. Adding and dropping a field are done in place.",
         };

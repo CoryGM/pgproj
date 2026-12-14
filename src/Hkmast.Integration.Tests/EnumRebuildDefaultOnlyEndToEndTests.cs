@@ -50,7 +50,7 @@ public sealed class EnumRebuildDefaultOnlyEndToEndTests
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
 
             Assert.AreEqual("happy,sad", await ScalarTextAsync(connectionString, Labels));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_pgproj_old'"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_hkmast_old'"));
             Assert.AreEqual("t.c text, t.m mood, u.note text", await ScalarTextAsync(connectionString, ColumnTypes));
             Assert.AreEqual(
                 "t.c='happy'::mood, t.m='sad'::mood, u.note='sad'::mood",
@@ -104,7 +104,7 @@ public sealed class EnumRebuildDefaultOnlyEndToEndTests
                 addressColumn.Length > 0 ? "a addr, s text" : "s text",
                 await ScalarTextAsync(connectionString, "SELECT string_agg(attname || ' ' || format_type(atttypid, atttypmod), ', ' ORDER BY attnum) FROM pg_attribute WHERE attrelid = 'public.t'::regclass AND attnum > 1 AND NOT attisdropped"));
             Assert.AreEqual("character varying(10)", await ScalarTextAsync(connectionString, "SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'public.addr'::regclass AND attname = 'zip'"));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'addr_pgproj_old'"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'addr_hkmast_old'"));
             Assert.AreEqual("kept", await ScalarTextAsync(connectionString, "SELECT s FROM public.t WHERE id = 1"));
             await ExecuteAsync(connectionString, "INSERT INTO public.t (id) VALUES (2);");
             Assert.AreEqual("(x,y)", await ScalarTextAsync(connectionString, "SELECT s FROM public.t WHERE id = 2"));
@@ -148,7 +148,7 @@ public sealed class EnumRebuildDefaultOnlyEndToEndTests
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
 
             Assert.AreEqual("happy,sad", await ScalarTextAsync(connectionString, Labels));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_pgproj_old'"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_hkmast_old'"));
             Assert.AreEqual("u.note text", await ScalarTextAsync(connectionString, ColumnTypes.Replace("('public.t'::regclass, 'public.u'::regclass)", "('public.u'::regclass)", StringComparison.Ordinal)));
             Assert.AreEqual("u.note='sad'::mood", await ScalarTextAsync(connectionString, Defaults.Replace("('public.t'::regclass, 'public.u'::regclass)", "('public.u'::regclass)", StringComparison.Ordinal)));
             Assert.AreEqual("1:meh", await ScalarTextAsync(connectionString, "SELECT concat_ws(':', id, note) FROM public.u"), "a text column keeps a value the enum no longer has");

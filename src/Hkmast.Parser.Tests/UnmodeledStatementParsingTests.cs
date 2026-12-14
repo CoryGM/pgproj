@@ -3,7 +3,7 @@ using Hkmast.Parser;
 namespace Hkmast.Parser.Tests;
 
 /// <summary>
-/// G-106: a top-level statement pgproj does not model was skipped without a trace, so <c>build</c> passed a project whose event
+/// G-106: a top-level statement hkmast does not model was skipped without a trace, so <c>build</c> passed a project whose event
 /// triggers, rules, and data statements were never deployed. Each is now one warning naming the statement, and nothing is read
 /// from it.
 /// </summary>

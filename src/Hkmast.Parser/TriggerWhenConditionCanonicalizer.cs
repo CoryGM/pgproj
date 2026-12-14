@@ -229,7 +229,7 @@ public static class TriggerWhenConditionCanonicalizer
     /// The key added to an expression that the folds below found to be evaluated as <c>numeric</c>. pg_query never writes it, so it only ever marks a fold: two
     /// expressions compare equal only when both are numeric or neither is.
     /// </summary>
-    private const string NumericMarker = "pgprojNumeric";
+    private const string NumericMarker = "hkmastNumeric";
 
     /// <summary>
     /// Folds the <c>numeric</c> casts PostgreSQL adds itself (G-364), in an expression whose operands are already canonical. PostgreSQL makes the operands of an

@@ -4,7 +4,7 @@ namespace Hkmast.Semantics.Tests;
 
 /// <summary>
 /// G-415: PostgreSQL creates each element of <c>CREATE SCHEMA s ...</c> with <c>s</c> first on the search path (checked on PostgreSQL 14 to 18), so a name an
-/// element writes without a schema is found in <c>s</c> before any other schema. pgproj looked it up along the project's <c>searchPath</c> only: a name only
+/// element writes without a schema is found in <c>s</c> before any other schema. hkmast looked it up along the project's <c>searchPath</c> only: a name only
 /// <c>s</c> had was a build error (or, inside <c>nextval('q')</c>, a missing-sequence warning), and a name in both <c>s</c> and <c>public</c> was taken to be
 /// <c>public</c>'s. Each test has the name in both schemas, unless it says otherwise.
 /// </summary>

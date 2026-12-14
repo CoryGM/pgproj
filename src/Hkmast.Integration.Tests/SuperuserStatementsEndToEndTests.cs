@@ -49,8 +49,8 @@ public sealed class SuperuserStatementsEndToEndTests
             // A dry run warns and heads the script with them.
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
             Assert.AreEqual(0, dryRun.ExitCode, dryRun.Output);
-            StringAssert.Contains(dryRun.Output, "-- pgproj: this script has statements that only a superuser can run");
-            StringAssert.Contains(dryRun.Output, "Warning: the script has statements that only a superuser can run; pgproj publish --execute runs them only with --allow-superuser-statements:");
+            StringAssert.Contains(dryRun.Output, "-- hkmast: this script has statements that only a superuser can run");
+            StringAssert.Contains(dryRun.Output, "Warning: the script has statements that only a superuser can run; hkmast publish --execute runs them only with --allow-superuser-statements:");
 
             // With the option, a role that is not a superuser is refused before anything runs.
             var notSuper = await RunAsync("publish", "--project", projectFile, "--target-connection", roleConnection, "--execute", "--allow-superuser-statements");

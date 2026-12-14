@@ -550,7 +550,7 @@ public static partial class AlterTableColumnApplier
     }
 
     /// <summary>
-    /// A table the project both clusters on an index and sets without cluster (G-260): PostgreSQL's answer depends on statement order, which pgproj cannot know across files, so the index wins and the
+    /// A table the project both clusters on an index and sets without cluster (G-260): PostgreSQL's answer depends on statement order, which hkmast cannot know across files, so the index wins and the
     /// table gets a warning.
     /// </summary>
     private static void ResolveWithoutClusterConflicts(List<List<SqlNode>> nodesByTree, List<List<SqlDiagnostic>> diagnosticsByTree)
@@ -576,7 +576,7 @@ public static partial class AlterTableColumnApplier
                 nodes[nodeIndex] = table with { WithoutCluster = false };
                 diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
                     SqlDiagnosticSeverity.Warning,
-                    $"ALTER TABLE {Describe(table.SchemaName, tableName)} SET WITHOUT CLUSTER: the project also says CLUSTER ON an index of that table; pgproj cannot know which statement runs last, so CLUSTER ON wins.",
+                    $"ALTER TABLE {Describe(table.SchemaName, tableName)} SET WITHOUT CLUSTER: the project also says CLUSTER ON an index of that table; hkmast cannot know which statement runs last, so CLUSTER ON wins.",
                     DiagnosticSource));
             }
         }

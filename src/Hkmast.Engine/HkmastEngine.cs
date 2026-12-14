@@ -4,14 +4,14 @@ using Hkmast.Core;
 namespace Hkmast.Engine;
 
 /// <summary>
-/// pgproj as a library (G-309a): the pipeline behind <c>pgproj build</c>, callable by any shell (the CLI, an editor, a web API) without a
+/// hkmast as a library (G-309a): the pipeline behind <c>hkmast build</c>, callable by any shell (the CLI, an editor, a web API) without a
 /// console, command-line parsing, or exit codes. It returns results; it never writes to the console or to a file. Stateless and safe to call
 /// from several threads.
 /// </summary>
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Reads a project, parses its SQL, and builds its semantic model (what <c>pgproj build</c> does). The files are read once, at the start,
+    /// Reads a project, parses its SQL, and builds its semantic model (what <c>hkmast build</c> does). The files are read once, at the start,
     /// into a snapshot, and the result describes that snapshot. With <see cref="BuildRequest.SourceConnectionString"/> a live database is built in place of the
     /// project's files (G-318). A project that is missing or not valid, or a request that cannot be run, is a <see cref="BuildStatus"/>, not an exception; a defect
     /// is an exception, as is a cancelled <paramref name="cancellationToken"/> (a cancelled task). Every message in the result is masked (G-318).

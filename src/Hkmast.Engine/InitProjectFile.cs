@@ -4,7 +4,7 @@ using Npgsql;
 
 namespace Hkmast.Engine;
 
-/// <summary>The <c>pgproj.json</c> that <c>init</c> writes (G-82), and what it says about the database it came from.</summary>
+/// <summary>The <c>hkmast.json</c> that <c>init</c> writes (G-82), and what it says about the database it came from.</summary>
 internal static partial class InitProjectFile
 {
     /// <summary>
@@ -36,18 +36,18 @@ internal static partial class InitProjectFile
         try
         {
             var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            return string.IsNullOrWhiteSpace(builder.Database) ? "pgproj" : builder.Database;
+            return string.IsNullOrWhiteSpace(builder.Database) ? "hkmast" : builder.Database;
         }
         catch (Exception)
         {
-            return "pgproj";
+            return "hkmast";
         }
     }
 
     /// <summary>
     /// Replaces the value of a <c>Password</c>/<c>Pwd</c> key with <c>&lt;password&gt;</c>, leaving every other
     /// part of the connection string exactly as given (spacing, key casing, key order). Matches the placeholder
-    /// style already used in this repository (<c>samples/MultiSchema/pgproj.json</c>).
+    /// style already used in this repository (<c>samples/MultiSchema/hkmast.json</c>).
     /// </summary>
     public static string RedactPassword(string connectionString)
         => PasswordKeyValueRegex().Replace(connectionString, static match => $"{match.Groups["key"].Value}={match.Groups["separator"].Value}<password>{match.Groups["separator"].Value}");

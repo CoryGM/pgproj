@@ -42,13 +42,13 @@ public sealed record class OperationBatch
     }
 
     /// <summary>
-    /// Returns the operations in this batch that contain a <c>-- TODO:</c> placeholder, meaning pgproj could not
+    /// Returns the operations in this batch that contain a <c>-- TODO:</c> placeholder, meaning hkmast could not
     /// produce real DDL for them (G-28). A non-empty result means the batch cannot be safely executed as-is: it
     /// is auditable in a generated script, but running it would skip the affected schema changes or send
     /// PostgreSQL an incomplete statement.
     /// <para>
     /// A placeholder is recognized at the very start of an operation's SQL for every kind, and on any line for
-    /// kinds whose SQL is built only from pgproj's own templates, where a placeholder can sit inside a statement
+    /// kinds whose SQL is built only from hkmast's own templates, where a placeholder can sit inside a statement
     /// (for example <c>ADD CONSTRAINT ... -- TODO</c>) (G-44). Functions, procedures, triggers, and views embed the
     /// user's own text, which may legitimately contain a <c>-- TODO:</c> comment, so only their start is checked.
     /// Informational notes use <c>-- NOTE:</c> and are never placeholders.
@@ -90,7 +90,7 @@ public sealed record class OperationBatch
     /// see <see cref="ClassifyDestructive"/>). A non-empty result means <c>publish --execute</c> should refuse to
     /// run the batch unless the caller explicitly opts in (<c>--allow-destructive</c>); the script remains
     /// available for inspection via <c>--output</c>/<c>--dry-run</c> either way. This is a distinct concern from
-    /// <see cref="GetUnsupportedOperations"/>: that method finds operations pgproj could not turn into real SQL at
+    /// <see cref="GetUnsupportedOperations"/>: that method finds operations hkmast could not turn into real SQL at
     /// all, while this one finds operations that produced real, executable SQL which can still discard data or
     /// access. Indexes, constraints, plain views, enum/composite/range types, functions, procedures, triggers, and
     /// sequences are rebuilt from source on a drop-and-recreate and so are not reported here, even though they are
@@ -197,7 +197,7 @@ public sealed record class OperationBatch
                 => new DestructiveOperation { Operation = drop, Reasons = [DescribeGrantRevocation(grant)] },
             // Taking PUBLIC's default away from a type or routine that exists is a revoke (G-337, G-338); on one created in this script, or given back to one
             // recreated, it is not. A rule for new types or functions (ALTER DEFAULT PRIVILEGES ... REVOKE ... FROM PUBLIC) changes nothing that exists. The public
-            // schema always exists (pgproj never creates it), so taking its USAGE or CREATE from PUBLIC is always a revoke (G-341, the user's choice of 2026-11-10).
+            // schema always exists (hkmast never creates it), so taking its USAGE or CREATE from PUBLIC is always a revoke (G-341, the user's choice of 2026-11-10).
             CreateOperation { Node: GrantDefinition { RevokesDefault: true, ObjectName: not null } revoked, IsRestored: false } create when !newObjectKeys.Contains(revoked.ObjectKey ?? string.Empty)
                 => new DestructiveOperation { Operation = create, Reasons = [$"grant revoked: {GrantSqlBuilder.Grant(revoked).TrimEnd(';')}"] },
             // A changed owner takes the old owner's privileges away and puts them on the new one, which is an access-loss event for whoever relied on them (G-146);

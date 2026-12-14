@@ -1,10 +1,20 @@
 # Changelog
 
-All notable changes to `pgproj` are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+All notable changes to the Hidden Key Model and Schema Tool (`hkmast`, called `pgproj` before 0.6.0) are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/). A version is the git tag `vX.Y.Z` that produced its release
 (see `DEVELOPING.md`, "Releasing"); the section under a version heading is what that release's notes on GitHub say.
 
 ## [Unreleased]
+
+### The name
+
+- **pgproj is now the Hidden Key Model and Schema Tool, and its command is `hkmast`.** The packages are named `hkmast` too, so install `hkmast` and remove `pgproj`; an
+  update of `pgproj` does not bring it. There is no `pgproj` command any more: change it in your scripts and pipelines.
+  [Moving from pgproj to hkmast](docs/notes/renamed-from-pgproj.md) has every step.
+- **The other old names are read until 1.0.** `pgproj.json` (now `hkmast.json`) and the `PGPROJ_*` environment variables (now `HKMAST_*`) give a warning; `-- pgproj: run when=`
+  in a deploy script and `current_setting('pgproj.tenant_schema')` in a tenant's work as before. When both names are there, the new one is used.
+- **The library `PgProj.Engine` is now `Hkmast.Engine`,** with `Hkmast` namespaces and `HkmastEngine` for `PgProjEngine`. Nothing else in its API changed. The build error
+  `PGPROJ001` is `HKMAST001`.
 
 ## [0.5.1] - 2026-12-08
 

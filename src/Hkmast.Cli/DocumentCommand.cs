@@ -5,7 +5,7 @@ using Hkmast.Cli.Documentation;
 
 namespace Hkmast.Cli;
 
-/// <summary><c>pgproj document</c> (G-159): writes the database's documentation, a data dictionary and an entity relationship diagram, as HTML, Markdown, and JSON, from the project's files or a live database.</summary>
+/// <summary><c>hkmast document</c> (G-159): writes the database's documentation, a data dictionary and an entity relationship diagram, as HTML, Markdown, and JSON, from the project's files or a live database.</summary>
 public static class DocumentCommand
 {
     public static Command Create(CliContext cliContext)
@@ -15,14 +15,14 @@ public static class DocumentCommand
         var projectOption = new Option<string>("--project")
         {
             HelpName = "path",
-            Description = "Path to the pgproj.json project file to document. Defaults to 'pgproj.json' in the current directory. Not read when --source-connection is given.",
-            DefaultValueFactory = _ => "pgproj.json",
+            Description = "Path to the hkmast.json project file to document. Defaults to 'hkmast.json' in the current directory. Not read when --source-connection is given.",
+            DefaultValueFactory = static _ => FormerNames.DefaultProjectFile(),
         };
         var connectionOption = new Option<string?>("--source-connection")
         {
             HelpName = "connection-string",
             Description = "Document this live PostgreSQL database (the source) instead of the project's files. " +
-                $"With no value, the {ConnectionSettings.SourceVariable} environment variable is used, then sourceConnectionString from pgproj.json.",
+                $"With no value, the {ConnectionSettings.SourceVariable} environment variable is used, then sourceConnectionString from hkmast.json.",
             Arity = ArgumentArity.ZeroOrOne,
         };
         var formatOption = new Option<string[]>("--format")
@@ -35,7 +35,7 @@ public static class DocumentCommand
         var outputOption = new Option<string?>("--output")
         {
             HelpName = "directory",
-            Description = "The directory to write database-documentation.html, .md, and .json to. Relative to the directory of pgproj.json (or to the current directory with --source-connection). Defaults to 'docs'.",
+            Description = "The directory to write database-documentation.html, .md, and .json to. Relative to the directory of hkmast.json (or to the current directory with --source-connection). Defaults to 'docs'.",
         };
         var existingOption = new Option<string?>("--existing")
         {
@@ -95,22 +95,22 @@ public static class DocumentCommand
                   @see-also: app.customer
                   $$;
 
-                A tag whose value cannot be read is shown with the object and listed in a summary. The files are still written; the exit code is 1 after such an error unless --no-fail-on-doc-errors is given. A schema's, a table constraint's, a trigger's, or a policy's comment is its description. Comments on event triggers, rules, and domains' constraints are not read (pgproj does not model them yet).
+                A tag whose value cannot be read is shown with the object and listed in a summary. The files are still written; the exit code is 1 after such an error unless --no-fail-on-doc-errors is given. A schema's, a table constraint's, a trigger's, or a policy's comment is its description. Comments on event triggers, rules, and domains' constraints are not read (hkmast does not model them yet).
 
                 Output:
                   - --format chooses the formats (html and json by default).
-                  - --output is the directory (docs by default, under the directory of pgproj.json). Files already there are backed up to name.<UTC time>.ext if document wrote them and kept if not, unless --existing says otherwise.
+                  - --output is the directory (docs by default, under the directory of hkmast.json). Files already there are backed up to name.<UTC time>.ext if document wrote them and kept if not, unless --existing says otherwise.
                   - --schemas or --exclude-schemas limit the document (and the diagram) to some schemas; run the command once per schema for a document of each.
                   - The HTML page loads Mermaid from a CDN to draw the diagram, so it needs internet access to show it.
 
                 --verbose also writes each step and the time taken to standard error; --quiet writes only the errors (to standard error).
 
                 Examples:
-                  pgproj document
-                  pgproj document --format html,markdown,json --output ./docs
-                  pgproj document --source-connection "Host=localhost;Database=app" --format markdown
-                  pgproj document --schemas billing --output ./docs/billing
-                  pgproj document --existing overwrite --no-fail-on-doc-errors
+                  hkmast document
+                  hkmast document --format html,markdown,json --output ./docs
+                  hkmast document --source-connection "Host=localhost;Database=app" --format markdown
+                  hkmast document --schemas billing --output ./docs/billing
+                  hkmast document --existing overwrite --no-fail-on-doc-errors
                 """,
         };
 
@@ -164,8 +164,8 @@ public static class DocumentCommand
                 if (parseResult.GetResult(connectionOption) is not null)
                 {
                     var optionValue = parseResult.GetValue(connectionOption);
-                    var fromProject = string.IsNullOrWhiteSpace(optionValue) && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ConnectionSettings.SourceVariable))
-                        ? cliContext.LoadProject(parseResult.GetValue(projectOption) ?? "pgproj.json").SourceConnectionString
+                    var fromProject = string.IsNullOrWhiteSpace(optionValue) && ConnectionSettings.SourceFromEnvironment() is null
+                        ? cliContext.LoadProject(parseResult.GetValue(projectOption) ?? "hkmast.json").SourceConnectionString
                         : null;
                     connectionString = ConnectionSettings.ResolveSource(optionValue, fromProject);
                 }
@@ -181,7 +181,7 @@ public static class DocumentCommand
                         : ErdFilter.None;
 
                 var databaseMode = !string.IsNullOrWhiteSpace(connectionString);
-                var projectPath = parseResult.GetValue(projectOption) ?? "pgproj.json";
+                var projectPath = parseResult.GetValue(projectOption) ?? "hkmast.json";
                 if (!databaseMode)
                 {
                     log.Detail($"Reading project file: {Path.GetFullPath(projectPath)}");
@@ -255,7 +255,7 @@ public static class DocumentCommand
             }
             catch (FileNotFoundException)
             {
-                WriteProjectNotFound(log, parseResult.GetValue(projectOption) ?? "pgproj.json");
+                WriteProjectNotFound(log, parseResult.GetValue(projectOption) ?? "hkmast.json");
                 return 1;
             }
             catch (Exception exception)
@@ -272,7 +272,7 @@ public static class DocumentCommand
     {
         log.Error("Document failed: project file was not found.");
         log.Error($"Looked for: {Path.GetFullPath(projectPath)}");
-        log.Error("Use --project <path> to specify a pgproj.json file, or --source-connection to document a live database.");
+        log.Error("Use --project <path> to specify an hkmast.json file, or --source-connection to document a live database.");
     }
 
     /// <summary>A comma-separated list, or several, as the names in it.</summary>

@@ -9,7 +9,7 @@ public sealed partial class LiveDatabaseModelLoader
     private const int MaxListedUnparseableFiles = 10;
 
     /// <summary>
-    /// The scaffold files (<see cref="BuildScaffoldFiles"/>) whose SQL pgproj's parser cannot read, each with the parser's message and the
+    /// The scaffold files (<see cref="BuildScaffoldFiles"/>) whose SQL hkmast's parser cannot read, each with the parser's message and the
     /// line it stopped on (G-121). What PostgreSQL reports for an object comes from the server's own grammar, so a feature newer than the
     /// bundled parser's (a PostgreSQL 18 <c>NOT ENFORCED</c> constraint, a temporal key) fails here. Syntax only: nothing is resolved.
     /// </summary>
@@ -72,7 +72,7 @@ public sealed partial class LiveDatabaseModelLoader
     {
         var message = new StringBuilder()
             .Append("The database could not be ").Append(action)
-            .Append(": pgproj cannot parse the SQL PostgreSQL gives for ");
+            .Append(": hkmast cannot parse the SQL PostgreSQL gives for ");
 
         if (unparseable.Count == 0)
         {
@@ -81,7 +81,7 @@ public sealed partial class LiveDatabaseModelLoader
         else
         {
             message.Append(unparseable.Count == 1 ? "this object" : $"these {unparseable.Count} objects")
-                .Append(" (each named by the file pgproj init writes it to):");
+                .Append(" (each named by the file hkmast init writes it to):");
             foreach (var file in unparseable.Take(MaxListedUnparseableFiles))
             {
                 message.AppendLine().Append("  ").Append(file.RelativePath).Append(": ").Append(file.Message);
@@ -100,7 +100,7 @@ public sealed partial class LiveDatabaseModelLoader
         }
 
         return new InvalidOperationException(message
-            .Append("This is a PostgreSQL feature pgproj does not model yet (for example a PostgreSQL 18 NOT ENFORCED constraint), or syntax newer than its parser understands.")
+            .Append("This is a PostgreSQL feature hkmast does not model yet (for example a PostgreSQL 18 NOT ENFORCED constraint), or syntax newer than its parser understands.")
             .Append(" Nothing was compared or written, since leaving the object out would treat the database as if it did not have it.")
             .ToString());
     }

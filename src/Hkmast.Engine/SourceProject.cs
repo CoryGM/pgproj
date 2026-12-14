@@ -21,9 +21,9 @@ public sealed record DatabaseEnd(string Database, string Host, int Port)
 internal sealed class SourceProject
 {
     /// <summary>The root the scaffold lives under in memory: a path that exists on no disk. A shell shows it as <c>source:/</c> (<see cref="Display"/>).</summary>
-    public static readonly string VirtualRoot = Path.GetFullPath(Path.DirectorySeparatorChar + "pgproj-source-5f0c3a1e9d2b4c7f8a6e1d0b3c2a4f59");
+    public static readonly string VirtualRoot = Path.GetFullPath(Path.DirectorySeparatorChar + "hkmast-source-5f0c3a1e9d2b4c7f8a6e1d0b3c2a4f59");
 
-    public const string TargetRequired = "A PostgreSQL target connection string is required. Specify --target-connection, set PGPROJ_TARGET_CONNECTION, or add targetConnectionString to pgproj.json.";
+    public const string TargetRequired = "A PostgreSQL target connection string is required. Specify --target-connection, set HKMAST_TARGET_CONNECTION, or add targetConnectionString to hkmast.json.";
 
     private const string DisplayRoot = "source:/";
 
@@ -41,7 +41,7 @@ internal sealed class SourceProject
     /// <summary>The scaffold in memory, over the real project's files (its deployment scripts are read from there).</summary>
     public IProjectFileSource Files { get; }
 
-    /// <summary>The settings the run loads in place of the project's <c>pgproj.json</c>, resolved against <see cref="VirtualRoot"/>.</summary>
+    /// <summary>The settings the run loads in place of the project's <c>hkmast.json</c>, resolved against <see cref="VirtualRoot"/>.</summary>
     public ProjectSettings Settings { get; }
 
     public DatabaseEnd Source { get; }
@@ -95,7 +95,7 @@ internal sealed class SourceProject
             : fullProjectPath is not null && originalFiles.FileExists(fullProjectPath) ? loader.Load(originalFiles, fullProjectPath) : null;
         if (original?.Tenants is not null)
         {
-            throw new RefusedException("--source-connection cannot be used with a project that has tenants ('tenants' in pgproj.json): a source database has no template. Compare tenants with the project's template instead.");
+            throw new RefusedException("--source-connection cannot be used with a project that has tenants ('tenants' in hkmast.json): a source database has no template. Compare tenants with the project's template instead.");
         }
 
         // build never connects to a target (G-304c); diff and publish have one, which is not the source.

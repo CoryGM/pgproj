@@ -9,11 +9,11 @@ namespace Hkmast.Deploy;
 /// </summary>
 public sealed record class CommentStatementOperation : SqlOperation
 {
-    /// <summary>The statement as pgproj generated it, without its terminating semicolon.</summary>
+    /// <summary>The statement as hkmast generated it, without its terminating semicolon.</summary>
     public required string Statement { get; init; }
 
-    /// <summary>The tag of the <c>DO</c> block's body, unless the statement holds it (G-379): then the first of <c>$pgproj_comments_only_1$</c>, <c>_2</c>, ... it does not hold.</summary>
-    private const string BodyTagName = "pgproj_comments_only";
+    /// <summary>The tag of the <c>DO</c> block's body, unless the statement holds it (G-379): then the first of <c>$hkmast_comments_only_1$</c>, <c>_2</c>, ... it does not hold.</summary>
+    private const string BodyTagName = "hkmast_comments_only";
 
     public override string GenerateSql()
     {
@@ -23,7 +23,7 @@ public sealed record class CommentStatementOperation : SqlOperation
             BEGIN
                 {Statement};
             EXCEPTION WHEN undefined_table OR undefined_column OR undefined_object OR undefined_function OR invalid_schema_name THEN
-                RAISE WARNING 'pgproj publish --comments-only skipped a comment: % (%)', {Quote(Head(Statement))}, SQLERRM;
+                RAISE WARNING 'hkmast publish --comments-only skipped a comment: % (%)', {Quote(Head(Statement))}, SQLERRM;
             END
             {bodyTag};
             """;

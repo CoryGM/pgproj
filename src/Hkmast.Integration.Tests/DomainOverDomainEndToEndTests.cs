@@ -21,7 +21,7 @@ public sealed class DomainOverDomainEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g184");
         var projectDirectory = CreateProjectDirectory("g184");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g184-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g184-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -32,7 +32,7 @@ public sealed class DomainOverDomainEndToEndTests
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

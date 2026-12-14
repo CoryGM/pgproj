@@ -27,11 +27,11 @@ public sealed class EnumLabelRemovalInUseDeployTests
 
         Assert.IsEmpty(batch.GetUnsupportedOperations());
         var sql = batch.Operations.Select(static operation => operation.GenerateSql()).ToList();
-        var rename = sql.FindIndex(static text => text == "ALTER TYPE \"public\".\"mood\" RENAME TO \"mood_pgproj_old\";");
+        var rename = sql.FindIndex(static text => text == "ALTER TYPE \"public\".\"mood\" RENAME TO \"mood_hkmast_old\";");
         var create = sql.FindIndex(static text => text.StartsWith("CREATE TYPE \"public\".\"mood\"", StringComparison.Ordinal));
         var move = sql.FindIndex(static text => text.Contains("ALTER TABLE \"public\".\"m\" ALTER COLUMN \"cur\" TYPE \"public\".\"mood\" USING \"cur\"::text::\"public\".\"mood\";", StringComparison.Ordinal));
         Assert.IsTrue(rename >= 0 && create > rename && move > create, string.Join(Environment.NewLine, sql));
-        StringAssert.EndsWith(sql[move], "DROP TYPE \"public\".\"mood_pgproj_old\";");
+        StringAssert.EndsWith(sql[move], "DROP TYPE \"public\".\"mood_hkmast_old\";");
         Assert.IsFalse(batch.Operations.Any(static operation => operation is DropOperation), "the old type is renamed, not dropped first");
     }
 
@@ -94,8 +94,8 @@ public sealed class EnumLabelRemovalInUseDeployTests
 
         var sql = batch.Operations.Select(static operation => operation.GenerateSql()).ToList();
         var dropCheck = sql.FindIndex(static text => text.Contains("DROP CONSTRAINT", StringComparison.Ordinal) && text.Contains("m_not_ok", StringComparison.Ordinal));
-        var rename = sql.FindIndex(static text => text.Contains("RENAME TO \"mood_pgproj_old\"", StringComparison.Ordinal));
-        var swap = sql.FindIndex(static text => text.Contains("DROP TYPE \"public\".\"mood_pgproj_old\"", StringComparison.Ordinal));
+        var rename = sql.FindIndex(static text => text.Contains("RENAME TO \"mood_hkmast_old\"", StringComparison.Ordinal));
+        var swap = sql.FindIndex(static text => text.Contains("DROP TYPE \"public\".\"mood_hkmast_old\"", StringComparison.Ordinal));
         var addCheck = sql.FindIndex(static text => text.Contains("ADD CONSTRAINT", StringComparison.Ordinal) && text.Contains("m_not_ok", StringComparison.Ordinal));
         Assert.IsTrue(dropCheck >= 0 && rename > dropCheck && swap > rename && addCheck > swap, string.Join(Environment.NewLine, sql));
     }
@@ -107,14 +107,14 @@ public sealed class EnumLabelRemovalInUseDeployTests
     public void AnIndexWithAnExpressionOnTheColumnIsDroppedBeforeTheSwapAndCreatedAfter(string expression)
     {
         // G-345: only an index's predicate counted, so PostgreSQL was left to rebuild an expression index during the swap, which fails on an expression
-        // that compares the column with the old type (42883: operator does not exist: mood = mood_pgproj_old).
+        // that compares the column with the old type (42883: operator does not exist: mood = mood_hkmast_old).
         var table = $" CREATE TABLE public.m (id int, cur public.mood); CREATE INDEX m_cur_x ON public.m {expression};";
         var batch = Generate(Build($"CREATE TYPE public.mood AS ENUM ('sad', 'ok', 'happy');{table}"), Build($"CREATE TYPE public.mood AS ENUM ('happy', 'ok', 'sad');{table}"));
 
         var sql = batch.Operations.Select(static operation => operation.GenerateSql()).ToList();
         var dropIndex = sql.FindIndex(static text => text.Contains("DROP INDEX", StringComparison.Ordinal) && text.Contains("m_cur_x", StringComparison.Ordinal));
-        var rename = sql.FindIndex(static text => text.Contains("RENAME TO \"mood_pgproj_old\"", StringComparison.Ordinal));
-        var swap = sql.FindIndex(static text => text.Contains("DROP TYPE \"public\".\"mood_pgproj_old\"", StringComparison.Ordinal));
+        var rename = sql.FindIndex(static text => text.Contains("RENAME TO \"mood_hkmast_old\"", StringComparison.Ordinal));
+        var swap = sql.FindIndex(static text => text.Contains("DROP TYPE \"public\".\"mood_hkmast_old\"", StringComparison.Ordinal));
         var createIndex = sql.FindIndex(static text => text.Contains("CREATE INDEX", StringComparison.Ordinal) && text.Contains("m_cur_x", StringComparison.Ordinal));
         Assert.IsTrue(dropIndex >= 0 && rename > dropIndex && swap > rename && createIndex > swap, string.Join(Environment.NewLine, sql));
         Assert.IsEmpty(batch.GetDestructiveOperations(), "A reorder, and an index dropped only to be created again.");
@@ -139,7 +139,7 @@ public sealed class EnumLabelRemovalInUseDeployTests
 
         var blocked = batch.GetUnsupportedOperations().Single().GenerateSql();
         StringAssert.Contains(blocked, named);
-        StringAssert.Contains(blocked, "pgproj rebuilds the type under the columns that use it; it cannot here");
+        StringAssert.Contains(blocked, "hkmast rebuilds the type under the columns that use it; it cannot here");
         Assert.IsFalse(batch.Operations.Any(static operation => operation is EnumSwapOperation));
     }
 
@@ -160,8 +160,8 @@ public sealed class EnumLabelRemovalInUseDeployTests
         var oldName = EnumSwapRenameOperation.OldName(longName);
 
         Assert.AreEqual(63, oldName.Length);
-        StringAssert.EndsWith(oldName, "_pgproj_old");
-        Assert.AreEqual("mood_pgproj_old", EnumSwapRenameOperation.OldName("mood"));
+        StringAssert.EndsWith(oldName, "_hkmast_old");
+        Assert.AreEqual("mood_hkmast_old", EnumSwapRenameOperation.OldName("mood"));
     }
 
     [TestMethod]

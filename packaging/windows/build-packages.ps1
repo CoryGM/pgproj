@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-  Builds the Windows artifacts of one runtime (G-81): pgproj-<version>-<rid>.zip and pgproj-<version>-<rid>.msi.
+  Builds the Windows artifacts of one runtime (G-81): hkmast-<version>-<rid>.zip and hkmast-<version>-<rid>.msi.
 .DESCRIPTION
-  Publishes pgproj self-contained, signs the executables when signing is configured, then makes the zip and the MSI installer
+  Publishes hkmast self-contained, signs the executables when signing is configured, then makes the zip and the MSI installer
   (WiX 5: `dotnet tool install --global wix --version 5.0.2`) and signs the MSI.
   Signing (G-333) goes through Azure Artifact Signing: signtool with Microsoft's plugin, which takes its certificate from the
   service. It is on only when ARTIFACT_SIGNING_DLIB (the plugin, Azure.CodeSigning.Dlib.dll from the Microsoft.ArtifactSigning.Client
@@ -23,7 +23,7 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 New-Item -ItemType Directory -Force $Output | Out-Null
 $Output = (Resolve-Path $Output).Path
-$name = "pgproj-$Version-$Rid"
+$name = "hkmast-$Version-$Rid"
 $publishDir = Join-Path $Output $name
 $wixArch = $Rid -replace '^win-', ''
 
@@ -65,18 +65,18 @@ Invoke-Native dotnet publish (Join-Path $root 'src\Hkmast.Cli\Hkmast.Cli.csproj'
     --framework net11.0 --configuration Release --runtime $Rid --self-contained true `
     -p:DebugType=none -p:DebugSymbols=false "-p:MinVerVersion=$Version" --output $publishDir
 
-foreach ($doc in 'README.md', 'pgproj.json.md', 'documentation.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt') {
+foreach ($doc in 'README.md', 'hkmast.json.md', 'documentation.md', 'CHANGELOG.md', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt') {
     $path = Join-Path $root $doc
     if (Test-Path $path) { Copy-Item $path $publishDir }
 }
-# The README's notes, at the same relative path as in the repository so its links work (pgproj.wxs installs the whole folder).
+# The README's notes, at the same relative path as in the repository so its links work (hkmast.wxs installs the whole folder).
 $docsDir = Join-Path $publishDir 'docs'
 New-Item -ItemType Directory -Force $docsDir | Out-Null
 Copy-Item -Recurse (Join-Path $root 'docs\notes') $docsDir
 Copy-Item (Join-Path $root 'docs\renaming-columns.md') $docsDir
 
 # Our own binaries only; the .NET runtime files are already signed by Microsoft.
-Sign-File (Get-ChildItem $publishDir -Include 'pgproj.exe', 'Hkmast.*.dll' -Recurse | ForEach-Object FullName)
+Sign-File (Get-ChildItem $publishDir -Include 'hkmast.exe', 'Hkmast.*.dll' -Recurse | ForEach-Object FullName)
 
 $zip = Join-Path $Output "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }
@@ -86,7 +86,7 @@ Compress-Archive -Path $publishDir -DestinationPath $zip -CompressionLevel Optim
 $msiVersion = ($Version -split '[-+]')[0]
 $msi = Join-Path $Output "$name.msi"
 Invoke-Native wix build -arch $wixArch -d "Version=$msiVersion" -d "PublishDir=$publishDir" `
-    -o $msi (Join-Path $PSScriptRoot 'pgproj.wxs')
+    -o $msi (Join-Path $PSScriptRoot 'hkmast.wxs')
 Sign-File $msi
 
 Get-ChildItem $Output -File | Format-Table Name, Length

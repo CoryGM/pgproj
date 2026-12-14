@@ -799,7 +799,7 @@ public sealed class DiffEngine
 
     /// <summary>
     /// The schemas the project declares or comments on against the old model's, by schema. A project states a comment for the schemas it chooses to, so a comment only the old model
-    /// has is not a change: there is no removed schema comment (G-160), and no removed schema, since pgproj never drops one (G-166). A declared schema the old model lacks is added (G-284).
+    /// has is not a change: there is no removed schema comment (G-160), and no removed schema, since hkmast never drops one (G-166). A declared schema the old model lacks is added (G-284).
     /// </summary>
     private NodeDiffState<SchemaDefinition> DiffSchemaDefinitions(DatabaseModel oldModel, DatabaseModel newModel)
     {
@@ -2165,7 +2165,7 @@ public sealed class DiffEngine
 
     private List<ModificationDetail> BuildUserMappingModificationDetails(UserMappingDefinition oldMapping, UserMappingDefinition newMapping)
     {
-        // Options the role pgproj connects as cannot read are not compared (item 4).
+        // Options the role hkmast connects as cannot read are not compared (item 4).
         var details = new List<ModificationDetail>();
         if (!oldMapping.OptionsUnreadable && !newMapping.OptionsUnreadable)
         {

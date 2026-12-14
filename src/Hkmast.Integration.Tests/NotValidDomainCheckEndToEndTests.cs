@@ -20,7 +20,7 @@ public sealed class NotValidDomainCheckEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g233");
         var projectDirectory = CreateProjectDirectory("g233");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g233-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g233-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -43,7 +43,7 @@ public sealed class NotValidDomainCheckEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init no longer fails for the database, and what it writes builds and converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldBuilt = await RunAsync("build", "--project", scaffoldProject);

@@ -11,11 +11,11 @@ GRANT USAGE ON FOREIGN SERVER warehouse TO reporting;
 CREATE USER MAPPING FOR reporting SERVER warehouse OPTIONS (user 'reader', password :'warehouse_password');
 ```
 
-None of the first three is in a schema, so `schemas` in `pgproj.json` does not limit them. A foreign table is in a schema, as a table is ([below](#foreign-tables)).
+None of the first three is in a schema, so `schemas` in `hkmast.json` does not limit them. A foreign table is in a schema, as a table is ([below](#foreign-tables)).
 
 ## Secrets and per-environment values
 
-An option of a server or a user mapping can name its value with a variable, `:'name'`, given at publish time in `PGPROJ_VAR_<name>`, as the deploy scripts do
+An option of a server or a user mapping can name its value with a variable, `:'name'`, given at publish time in `HKMAST_VAR_<name>`, as the deploy scripts do
 ([variables](variables.md)). Use one for a password, and for a value that differs between environments, such as a host. A variable anywhere else in the
 project's SQL is an error.
 
@@ -62,7 +62,7 @@ GRANT SELECT ON reporting.orders TO reporting;
 ```
 
 The forms `pg_dump` writes after it are read onto it too: `ALTER FOREIGN TABLE ... ALTER COLUMN ... OPTIONS (...)`, `... OWNER TO`, and
-`COMMENT ON FOREIGN TABLE`. Its other `ALTER FOREIGN TABLE` actions are read as a table's ([`ALTER TABLE`](alter-table.md)); one pgproj does not read, such
+`COMMENT ON FOREIGN TABLE`. Its other `ALTER FOREIGN TABLE` actions are read as a table's ([`ALTER TABLE`](alter-table.md)); one hkmast does not read, such
 as `OPTIONS` on the table itself, is a warning. A foreign table can be a partition (`CREATE FOREIGN TABLE ... PARTITION OF parent FOR VALUES ... SERVER s`)
 and can have `CHECK` and `NOT NULL` constraints, defaults, triggers, extended statistics, grants, an owner, and comments.
 PostgreSQL refuses an index and any other constraint on one, and `build` reports them as errors. `IMPORT FOREIGN SCHEMA` is still a warning and ignored:

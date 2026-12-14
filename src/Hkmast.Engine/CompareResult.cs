@@ -36,7 +36,7 @@ public enum CompareStatus
 
 /// <summary>
 /// The result of a comparison (G-309b): the build part (as <see cref="BuildResult"/> has it), then what the project differs from the database in. A problem the
-/// user caused is a <see cref="Status"/>, never an exception. <see cref="ToJson"/> is its serialization, the document <c>pgproj diff --format json</c> writes.
+/// user caused is a <see cref="Status"/>, never an exception. <see cref="ToJson"/> is its serialization, the document <c>hkmast diff --format json</c> writes.
 /// </summary>
 public sealed record CompareResult
 {
@@ -57,7 +57,7 @@ public sealed record CompareResult
     /// <summary>The full path of the project file that was looked for, when one was named.</summary>
     public string? ProjectFilePath { get; init; }
 
-    /// <summary>The project's <c>name</c> from <c>pgproj.json</c>, when it was read.</summary>
+    /// <summary>The project's <c>name</c> from <c>hkmast.json</c>, when it was read.</summary>
     public string? ProjectName { get; init; }
 
     /// <summary>The folder the schema files were read from.</summary>
@@ -107,7 +107,7 @@ public sealed record CompareResult
     /// <summary>Things a change drops, renames, or retypes that a PL/pgSQL body names (G-303b).</summary>
     public IReadOnlyList<PlpgsqlBodyNote> BodyNotes { get; init; } = [];
 
-    /// <summary>The schemas a publish would leave behind, since pgproj never drops a schema (G-166).</summary>
+    /// <summary>The schemas a publish would leave behind, since hkmast never drops a schema (G-166).</summary>
     public IReadOnlyList<string> UndroppedSchemas { get; init; } = [];
 
     /// <summary>

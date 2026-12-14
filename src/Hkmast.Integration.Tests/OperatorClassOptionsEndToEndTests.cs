@@ -14,7 +14,7 @@ public sealed class OperatorClassOptionsEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g239");
         var projectDirectory = CreateProjectDirectory("g239");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g239-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g239-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -42,7 +42,7 @@ public sealed class OperatorClassOptionsEndToEndTests
             var changed = await RunAsync("diff", "--project", projectFile, "--target-connection", connectionString);
             StringAssert.Contains(changed.Output, "~ Index public.tv_i");
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var built = await RunAsync("build", "--project", scaffoldProject);

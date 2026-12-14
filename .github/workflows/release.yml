@@ -1,6 +1,6 @@
 name: Release
 
-# Builds, packages, verifies, and publishes pgproj (G-81). See DEVELOPING.md, "Releasing".
+# Builds, packages, verifies, and publishes hkmast (G-81). See DEVELOPING.md, "Releasing".
 #   git tag v0.1.0 && git push origin v0.1.0    ->  builds everything and creates the GitHub Release.
 #   Run manually (workflow_dispatch)             ->  builds and verifies everything and keeps the files as workflow artifacts,
 #                                                    without creating a release (a dry run).
@@ -9,7 +9,7 @@ name: Release
 # uses it (packaging/nuget/verify-package.sh), attached to the release, and pushed to nuget.org last, with Trusted Publishing: nuget.org trusts
 # this workflow file of this repository (a policy on the CoryGM account), so no API key is stored here. The push runs only when the repository
 # variable NUGET_PUBLISH is "true" (Settings > Secrets and variables > Actions > Variables), set once the policy exists; without it a tag makes
-# the GitHub Release and skips nuget.org. The CLI as a .NET tool, the package pgproj (G-323; dotnet tool install -g pgproj), is packed, verified
+# the GitHub Release and skips nuget.org. The CLI as a .NET tool, the package hkmast (G-323; dotnet tool install -g hkmast), is packed, verified
 # (packaging/nuget/verify-tool.sh: installed with dotnet tool install and smoke-tested), attached, and pushed beside it, the same way.
 #
 # The Linux packages are signed (G-331): the .rpm files, the release's SHA256SUMS.txt (SHA256SUMS.txt.asc), and the signed apt and dnf
@@ -19,7 +19,7 @@ name: Release
 # signed with it is released or published. A manual run with "package_site_only" builds no version: it publishes the Azure site from the releases
 # there are.
 #
-# The Windows files (pgproj.exe, Hkmast.*.dll, the .msi) are signed with Azure Artifact Signing (G-333): the windows job runs in the environment
+# The Windows files (hkmast.exe, Hkmast.*.dll, the .msi) are signed with Azure Artifact Signing (G-333): the windows job runs in the environment
 # "release" (which allows tags v* and the branch main), and signtool with Microsoft's plugin logs in to Azure with GitHub's OIDC token, through a
 # federated credential that trusts that environment (packaging/windows/build-packages.ps1). No certificate or key is stored here.
 #
@@ -263,19 +263,19 @@ jobs:
       - name: Run the published application
         if: matrix.rid == 'win-x64' # an arm64 build cannot run on this x64 runner
         shell: bash
-        run: packaging/smoke-test.sh "dist/pgproj-${{ needs.version.outputs.version }}-${{ matrix.rid }}/pgproj.exe" "${{ needs.version.outputs.version }}"
+        run: packaging/smoke-test.sh "dist/hkmast-${{ needs.version.outputs.version }}-${{ matrix.rid }}/hkmast.exe" "${{ needs.version.outputs.version }}"
 
       - name: Install the MSI, run it from the PATH, and uninstall it
         if: matrix.rid == 'win-x64'
         shell: pwsh
         run: |
-          $msi = (Resolve-Path "dist/pgproj-${{ needs.version.outputs.version }}-${{ matrix.rid }}.msi").Path
+          $msi = (Resolve-Path "dist/hkmast-${{ needs.version.outputs.version }}-${{ matrix.rid }}.msi").Path
           Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v install.log" -Wait -NoNewWindow
           $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
-          pgproj --version
-          if ($LASTEXITCODE -ne 0) { Get-Content install.log -Tail 50; throw 'pgproj did not run after the MSI install' }
+          hkmast --version
+          if ($LASTEXITCODE -ne 0) { Get-Content install.log -Tail 50; throw 'hkmast did not run after the MSI install' }
           Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -NoNewWindow
-          if (Test-Path "$env:ProgramFiles\pgproj") { throw 'the uninstall left the install folder behind' }
+          if (Test-Path "$env:ProgramFiles\hkmast") { throw 'the uninstall left the install folder behind' }
 
       - uses: actions/upload-artifact@v7
         with:
@@ -303,7 +303,7 @@ jobs:
         run: packaging/publish-unix.sh osx-arm64 "${{ needs.version.outputs.version }}" dist
 
       - name: Run the published application
-        run: packaging/smoke-test.sh "dist/pgproj-${{ needs.version.outputs.version }}-osx-arm64/pgproj" "${{ needs.version.outputs.version }}"
+        run: packaging/smoke-test.sh "dist/hkmast-${{ needs.version.outputs.version }}-osx-arm64/hkmast" "${{ needs.version.outputs.version }}"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -331,10 +331,10 @@ jobs:
           test -f "nupkg/Hkmast.Engine.${{ needs.version.outputs.version }}.nupkg"
           test -f "nupkg/Hkmast.Engine.${{ needs.version.outputs.version }}.snupkg"
 
-      - name: Pack the .NET tool pgproj
+      - name: Pack the .NET tool hkmast
         run: |
           dotnet pack src/Hkmast.Cli/Hkmast.Cli.csproj -c Release -o nupkg
-          test -f "nupkg/pgproj.${{ needs.version.outputs.version }}.nupkg"
+          test -f "nupkg/hkmast.${{ needs.version.outputs.version }}.nupkg"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -403,7 +403,7 @@ jobs:
         run: |
           dotnet tool install --global CycloneDX
           dotnet restore src/Hkmast.Cli/Hkmast.Cli.csproj
-          dotnet-CycloneDX src/Hkmast.Cli/Hkmast.Cli.csproj --output dist --filename "pgproj-${{ needs.version.outputs.version }}.sbom.cdx.json" --output-format Json
+          dotnet-CycloneDX src/Hkmast.Cli/Hkmast.Cli.csproj --output dist --filename "hkmast-${{ needs.version.outputs.version }}.sbom.cdx.json" --output-format Json
 
       - name: Checksums
         working-directory: dist
@@ -437,7 +437,7 @@ jobs:
           flags=()
           if [[ -s notes.md ]]; then flags+=(--notes-file notes.md); else flags+=(--generate-notes); fi
           if [[ "${{ needs.version.outputs.prerelease }}" == "true" ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "pgproj $version" "${flags[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "hkmast $version" "${flags[@]}"
 
   nuget-publish:
     name: Publish to nuget.org
@@ -465,8 +465,8 @@ jobs:
       - name: Push Hkmast.Engine and its symbols
         run: dotnet nuget push "nupkg/Hkmast.Engine.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      - name: Push the .NET tool pgproj
-        run: dotnet nuget push "nupkg/pgproj.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Push the .NET tool hkmast
+        run: dotnet nuget push "nupkg/hkmast.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   repository:
     name: Publish the apt and dnf repositories

@@ -77,7 +77,7 @@ public sealed class NotEnforcedConstraintParsingTests
         // Act
         var diagnostics = new PgQueryParser().Parse("ALTER TABLE s.t ALTER CONSTRAINT c NOT ENFORCED;").Diagnostics;
 
-        // Assert: reported like every other ALTER TABLE action pgproj does not apply (G-47), never as a syntax error.
+        // Assert: reported like every other ALTER TABLE action hkmast does not apply (G-47), never as a syntax error.
         Assert.AreEqual(0, diagnostics.Count(static d => d.Severity == SqlDiagnosticSeverity.Error));
     }
 }

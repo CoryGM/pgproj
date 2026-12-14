@@ -149,7 +149,7 @@ public sealed class EnumColumnRetypeDeployTests
         StringAssert.Contains(script, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"e\" TYPE \"public\".\"mood\" USING \"e\"::text::\"public\".\"mood\";", script);
         Assert.IsFalse(script.Contains("ALTER COLUMN \"c\" TYPE \"public\".\"mood\"", StringComparison.Ordinal), script);
         Assert.AreEqual(1, CountOf(script, "ALTER COLUMN \"c\" TYPE"), script);
-        Assert.IsLessThan(script.IndexOf("DROP TYPE \"public\".\"mood_pgproj_old\";", StringComparison.Ordinal), script.IndexOf("ALTER COLUMN \"c\" TYPE", StringComparison.Ordinal), script);
+        Assert.IsLessThan(script.IndexOf("DROP TYPE \"public\".\"mood_hkmast_old\";", StringComparison.Ordinal), script.IndexOf("ALTER COLUMN \"c\" TYPE", StringComparison.Ordinal), script);
     }
 
     [TestMethod]

@@ -12,7 +12,7 @@ internal static class DeployScriptCheck
 
     /// <summary>
     /// Syntax-checks the pre- and post-deployment scripts and every file they include (G-124), each on its own so a position is a position
-    /// in its file. Only a syntax error is reported: a script is meant to hold statements pgproj does not model (an <c>INSERT</c>, a
+    /// in its file. Only a syntax error is reported: a script is meant to hold statements hkmast does not model (an <c>INSERT</c>, a
     /// <c>DO</c> block), so the "not modeled" warnings the schema files get would be noise here. A script is never modeled. The files are parsed in parallel,
     /// as the schema files are (G-312), with the project's parse (through its cache, G-311), and their diagnostics come in the files' order.
     /// </summary>
@@ -97,7 +97,7 @@ internal static class DeployScriptCheck
     }
 
     /// <summary>
-    /// A script file's statements that do not belong in the transaction pgproj publishes in (G-335): one that ends it or that PostgreSQL refuses in a
+    /// A script file's statements that do not belong in the transaction hkmast publishes in (G-335): one that ends it or that PostgreSQL refuses in a
     /// transaction block is an error, a <c>BEGIN</c> a warning, each at its statement. <paramref name="text"/> is the file's text as checked: the
     /// environment's variables (G-336) are replaced by same-length stand-ins here, so the positions are the file's.
     /// </summary>

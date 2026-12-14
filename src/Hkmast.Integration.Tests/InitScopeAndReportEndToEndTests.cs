@@ -7,7 +7,7 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-157 against a real server, on every version: <c>init --schemas</c> and <c>--exclude-schemas</c> (and the undocumented <c>--excludeSchemas</c>) choose the schemas, the
-/// generated <c>pgproj.json</c> lists the schemas that were modeled only when one of them was used, a mistake is refused before anything is written, <c>--report</c> writes the
+/// generated <c>hkmast.json</c> lists the schemas that were modeled only when one of them was used, a mistake is refused before anything is written, <c>--report</c> writes the
 /// Markdown report at the root of the output, the folders are Title Case, and a project reads the same whatever the case of its folders.
 /// </summary>
 [TestClass]
@@ -32,7 +32,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var run = await RunAsync("init", "--source-connection", connectionString, "--project", project, "--schemas", "app,audit");
 
             Assert.AreEqual(0, run.ExitCode, run.Output);
@@ -50,7 +50,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var args = CommandLineAliases.Normalize(["init", "--source-connection", connectionString, "--project", project, "--excludeSchemas", "audit,staging"]);
             var run = await RunAsync(args);
 
@@ -71,7 +71,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var run = await RunAsync("init", "--source-connection", connectionString, "--project", project);
 
             Assert.AreEqual(0, run.ExitCode, run.Output);
@@ -90,7 +90,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
 
             var both = await RunAsync("init", "--source-connection", connectionString, "--project", project, "--schemas", "app", "--exclude-schemas", "audit");
             Assert.AreNotEqual(0, both.ExitCode);
@@ -114,7 +114,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var before = DateTime.UtcNow.AddSeconds(-1);
             var run = await RunAsync("init", "--source-connection", connectionString, "--project", project, "--exclude-schemas", "audit,staging", "--exclude-owners", "--report");
             var after = DateTime.UtcNow.AddSeconds(1);
@@ -157,7 +157,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var run = await RunAsync("init", "--source-connection", connectionString, "--project", project, "--exclude-schemas", "audit,staging", "--report", "--erd");
 
             Assert.AreEqual(0, run.ExitCode, run.Output);
@@ -187,7 +187,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
 
             var refused = await RunAsync("init", "--source-connection", connectionString, "--project", project, "--exclude-schemas", "audit,staging", "--erd", "--erd-schemas", "nope");
             Assert.AreEqual(1, refused.ExitCode, refused.Output);
@@ -210,7 +210,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             Assert.AreEqual(0, (await RunAsync("init", "--source-connection", connectionString, "--project", project, "--schemas", "app")).ExitCode);
             await File.WriteAllTextAsync(Path.Combine(directory, "sql", "Schema", "app", "Table", "only_in_files.sql"), "CREATE TABLE app.only_in_files (id int PRIMARY KEY);");
 
@@ -237,7 +237,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var run = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(directory, "pgproj.json"));
+            var run = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(directory, "hkmast.json"));
 
             Assert.AreEqual(0, run.ExitCode, run.Output);
             Assert.AreEqual(0, Directory.GetFiles(Path.Combine(directory, "sql"), "init-report-*.md").Length);
@@ -249,7 +249,7 @@ public sealed class InitScopeAndReportEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--project", project, "--exclude-schemas", "audit,staging");
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
 
@@ -259,8 +259,8 @@ public sealed class InitScopeAndReportEndToEndTests
             {
                 var copy = Path.Combine(directory, label);
                 CopyWithFolderNames(Path.Combine(directory, "sql"), Path.Combine(copy, "sql"), convert);
-                File.Copy(project, Path.Combine(copy, "pgproj.json"));
-                variants.Add(Path.Combine(copy, "pgproj.json"));
+                File.Copy(project, Path.Combine(copy, "hkmast.json"));
+                variants.Add(Path.Combine(copy, "hkmast.json"));
             }
 
             string? firstScript = null;
@@ -305,7 +305,7 @@ public sealed class InitScopeAndReportEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = await CreateDatabaseAsync("g157");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g157-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g157-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);

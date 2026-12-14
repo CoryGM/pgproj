@@ -8,7 +8,7 @@ public sealed partial class PgQueryParser
     public const string TransactionControlSource = "TransactionControl";
 
     /// <summary>
-    /// The statements of a deploy script that do not belong in the transaction pgproj runs a publish in (G-335, the user's decisions of 2026-11-09), each at
+    /// The statements of a deploy script that do not belong in the transaction hkmast runs a publish in (G-335, the user's decisions of 2026-11-09), each at
     /// its statement: one that ends the transaction (<c>COMMIT</c>, <c>END</c>, <c>ROLLBACK</c>, <c>ABORT</c>, <c>PREPARE TRANSACTION</c>,
     /// <c>COMMIT PREPARED</c>, <c>ROLLBACK PREPARED</c>), so what follows would run outside it, is an error; one PostgreSQL refuses inside a transaction
     /// block (as checked on PostgreSQL 14 and 18) is an error; <c>BEGIN</c> or <c>START TRANSACTION</c>, which the server only warns about there, is a
@@ -55,9 +55,9 @@ public sealed partial class PgQueryParser
         bool Flag(string name) => TryGetDirectProperty(node, name, out var value) && value.ValueKind == JsonValueKind.True;
 
         static (SqlDiagnosticSeverity, string) Ends(string what)
-            => (SqlDiagnosticSeverity.Error, $"{what} in a deploy script ends the transaction pgproj publishes in, so what comes after it would run outside the transaction and stay applied when a later statement fails; remove it (pgproj commits at the end)");
+            => (SqlDiagnosticSeverity.Error, $"{what} in a deploy script ends the transaction hkmast publishes in, so what comes after it would run outside the transaction and stay applied when a later statement fails; remove it (hkmast commits at the end)");
         static (SqlDiagnosticSeverity, string) Refused(string what)
-            => (SqlDiagnosticSeverity.Error, $"{what} cannot run inside a transaction block, and pgproj runs the deploy scripts in one, so the publish would fail and be rolled back; run it separately, outside pgproj");
+            => (SqlDiagnosticSeverity.Error, $"{what} cannot run inside a transaction block, and hkmast runs the deploy scripts in one, so the publish would fail and be rolled back; run it separately, outside hkmast");
 
         switch (kind)
         {
@@ -70,7 +70,7 @@ public sealed partial class PgQueryParser
                     "TRANS_STMT_COMMIT_PREPARED" => Ends("COMMIT PREPARED"),
                     "TRANS_STMT_ROLLBACK_PREPARED" => Ends("ROLLBACK PREPARED"),
                     "TRANS_STMT_BEGIN" or "TRANS_STMT_START" => (SqlDiagnosticSeverity.Warning,
-                        "BEGIN (or START TRANSACTION) in a deploy script starts a transaction inside the one pgproj publishes in; PostgreSQL only warns and goes on, so it does nothing: remove it"),
+                        "BEGIN (or START TRANSACTION) in a deploy script starts a transaction inside the one hkmast publishes in; PostgreSQL only warns and goes on, so it does nothing: remove it"),
                     _ => null, // a savepoint: SAVEPOINT, RELEASE, ROLLBACK TO
                 };
             case "VacuumStmt" when Flag("is_vacuumcmd"):

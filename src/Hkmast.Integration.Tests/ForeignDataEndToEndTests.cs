@@ -51,8 +51,8 @@ public sealed class ForeignDataEndToEndTests
             var refused = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreNotEqual(0, refused.ExitCode, "No value for the variables: nothing runs.\n" + refused.Output);
 
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{password}", "first-secret");
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{host}", "db.example");
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{password}", "first-secret");
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{host}", "db.example");
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
             Assert.IsFalse(published.Output.Contains("first-secret", StringComparison.Ordinal), published.Output);
@@ -62,7 +62,7 @@ public sealed class ForeignDataEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // The host's value and the password are not compared: another value is no change, and nothing needs the variables now.
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{host}", "elsewhere.example");
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{host}", "elsewhere.example");
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // Options change in place.
@@ -74,7 +74,7 @@ public sealed class ForeignDataEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // A name no mapping uses (a typo) is refused before anything runs (G-347), and the mapping keeps its password.
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{password}", "second-secret");
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{password}", "second-secret");
             var misspelt = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--apply-secrets", password + "x");
             Assert.AreNotEqual(0, misspelt.ExitCode, misspelt.Output);
             StringAssert.Contains(misspelt.Output, $"--apply-secrets names :'{password}x', which no user mapping's options use, so nothing was run.");
@@ -88,8 +88,8 @@ public sealed class ForeignDataEndToEndTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{password}", null);
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{host}", null);
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{password}", null);
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{host}", null);
             await DropDatabaseAsync(databaseName);
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"DROP ROLE IF EXISTS {role};");
             TryDeleteDirectory(projectDirectory);
@@ -140,7 +140,7 @@ public sealed class ForeignDataEndToEndTests
         var role = NewName("g132i");
         var databaseName = await CreateDatabaseAsync("g132i");
         var secondDatabase = await CreateDatabaseAsync("g132j");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g132-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g132-init-" + Guid.NewGuid().ToString("N"));
         var variable = $"remote_{role}_password";
         try
         {
@@ -156,10 +156,10 @@ public sealed class ForeignDataEndToEndTests
                 CREATE USER MAPPING FOR {role} SERVER remote OPTIONS (user 'remote_user', password 'never-written');
                 """);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString, "--report");
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
-            StringAssert.Contains(scaffolded.Output, $"PGPROJ_VAR_{variable}");
+            StringAssert.Contains(scaffolded.Output, $"HKMAST_VAR_{variable}");
 
             // The report no longer lists what it scaffolds as not supported.
             var report = File.ReadAllText(Directory.EnumerateFiles(scaffoldDirectory, "init-report-*.md", SearchOption.AllDirectories).Single());
@@ -179,7 +179,7 @@ public sealed class ForeignDataEndToEndTests
             Assert.IsFalse(File.Exists(Path.Combine(scaffoldDirectory, "sql", "ForeignDataWrapper", "postgres_fdw.sql")), "An extension's wrapper is the extension's.");
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);
 
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{variable}", "the-secret");
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{variable}", "the-secret");
             var secondConnection = ConnectionStringFor(secondDatabase);
             var copied = await RunAsync("publish", "--project", scaffoldProject, "--target-connection", secondConnection, "--execute", "--allow-superuser-statements");
             Assert.AreEqual(0, copied.ExitCode, copied.Output);
@@ -188,7 +188,7 @@ public sealed class ForeignDataEndToEndTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable($"PGPROJ_VAR_{variable}", null);
+            Environment.SetEnvironmentVariable($"HKMAST_VAR_{variable}", null);
             await DropDatabaseAsync(secondDatabase);
             await DropDatabaseAsync(databaseName);
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"DROP ROLE IF EXISTS {role};");

@@ -14,7 +14,7 @@ public sealed class IndexColumnBindingEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g229");
         var projectDirectory = CreateProjectDirectory("g229");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g229-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g229-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -31,7 +31,7 @@ public sealed class IndexColumnBindingEndToEndTests
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var built = await RunAsync("build", "--project", scaffoldProject);

@@ -17,7 +17,7 @@ public sealed class DeepStatementEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g272");
         var projectDirectory = CreateProjectDirectory("g272");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g272-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g272-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g272b");
         try
         {
@@ -54,7 +54,7 @@ public sealed class DeepStatementEndToEndTests
             var republished = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
             Assert.AreEqual(0, republished.ExitCode, republished.Output);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

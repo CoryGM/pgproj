@@ -3,8 +3,8 @@
 using Hkmast.Core;
 using Hkmast.Engine;
 
-var root = Path.Combine(Path.GetTempPath(), "pgproj-consumer");
-var projectFile = Path.Combine(root, "pgproj.json");
+var root = Path.Combine(Path.GetTempPath(), "hkmast-consumer");
+var projectFile = Path.Combine(root, "hkmast.json");
 var files = new InMemoryFileSource()
     .Set(projectFile, """{ "name": "consumer", "version": "1.0", "source": "./sql" }""")
     .Set(Path.Combine(root, "sql", "customer.sql"), "CREATE TABLE public.customer (id bigint PRIMARY KEY, email text NOT NULL);\n")

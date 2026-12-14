@@ -26,7 +26,7 @@ public sealed class MaterializedViewStorageEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g215");
         var projectDirectory = CreateProjectDirectory("g215");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g215-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g215-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -46,7 +46,7 @@ public sealed class MaterializedViewStorageEndToEndTests
             Assert.AreEqual("true fillfactor=70", await ScalarTextAsync(connectionString, StateQuery));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "mv.sql", SearchOption.AllDirectories).Single()), "WITH (fillfactor=70)");

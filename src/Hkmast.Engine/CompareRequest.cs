@@ -14,7 +14,7 @@ public sealed record CompareRequest
     /// <summary>The path of the project file in <see cref="Files"/>. In source mode the project is optional: with neither this nor <see cref="Settings"/>, or a file that is not there, the source database alone defines the project.</summary>
     public string? ProjectFilePath { get; init; }
 
-    /// <summary>The project's settings, for a caller with no <c>pgproj.json</c>. Needs <see cref="RootDirectory"/>.</summary>
+    /// <summary>The project's settings, for a caller with no <c>hkmast.json</c>. Needs <see cref="RootDirectory"/>.</summary>
     public ProjectSettings? Settings { get; init; }
 
     /// <summary>The directory relative paths in <see cref="Settings"/> are resolved against.</summary>
@@ -30,7 +30,7 @@ public sealed record CompareRequest
     public bool? ExcludeOwners { get; init; }
 
     /// <summary>
-    /// The target's connection string as the shell resolved it (the CLI: its option, then <c>PGPROJ_TARGET_CONNECTION</c>). When null or blank, the project's
+    /// The target's connection string as the shell resolved it (the CLI: its option, then <c>HKMAST_TARGET_CONNECTION</c>). When null or blank, the project's
     /// <c>targetConnectionString</c> is used; when that is missing too the run is <see cref="CompareStatus.Refused"/>.
     /// </summary>
     public string? TargetConnectionString { get; init; }

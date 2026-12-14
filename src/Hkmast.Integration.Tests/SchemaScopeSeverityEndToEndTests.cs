@@ -43,7 +43,7 @@ public sealed class SchemaScopeSeverityEndToEndTests
     public async Task AnOutOfScopeForeignKeyWarnsInsteadOfBlocking_AndTheInScopePartsGenerateCorrectly()
     {
         var databaseName = $"g83_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g83-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g83-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
@@ -51,7 +51,7 @@ public sealed class SchemaScopeSeverityEndToEndTests
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
 
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g83", "version": "1.0", "source": "./sql", "schemas": ["public"] }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), ProjectSql);
 
@@ -125,7 +125,7 @@ public sealed class SchemaScopeSeverityEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(Func<CliContext, Command> createCommand, params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { createCommand(context) };
+        var root = new RootCommand("hkmast") { createCommand(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

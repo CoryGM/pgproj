@@ -5,7 +5,7 @@ using Hkmast.Cli.Documentation;
 namespace Hkmast.Cli.Tests;
 
 /// <summary>
-/// G-159: <c>pgproj document</c>. A comment's text is read as a description and <c>@tag: value</c> lines (every tag optional, custom tags kept, bad values reported without losing what was written),
+/// G-159: <c>hkmast document</c>. A comment's text is read as a description and <c>@tag: value</c> lines (every tag optional, custom tags kept, bad values reported without losing what was written),
 /// the data dictionary is built from the model (project or live), and it is written as HTML, Markdown, and JSON.
 /// </summary>
 [TestClass]
@@ -190,7 +190,7 @@ public sealed class DocumentationTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = new CliContext();
-        var root = new RootCommand("pgproj") { DocumentCommand.Create(context) };
+        var root = new RootCommand("hkmast") { DocumentCommand.Create(context) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();
@@ -212,7 +212,7 @@ public sealed class DocumentationTests
         private TempProject(string directory)
         {
             Directory = directory;
-            File = Path.Combine(directory, "pgproj.json");
+            File = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -221,9 +221,9 @@ public sealed class DocumentationTests
 
         public static TempProject Create(string sql)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-doc-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-doc-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
-            System.IO.File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "doc_test", "version": "1.0", "source": "./sql" }""");
+            System.IO.File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "doc_test", "version": "1.0", "source": "./sql" }""");
             System.IO.Directory.CreateDirectory(Path.Combine(directory, "sql"));
             System.IO.File.WriteAllText(Path.Combine(directory, "sql", "t.sql"), sql);
             return new TempProject(directory);

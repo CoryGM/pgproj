@@ -5,7 +5,7 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-419: the fuzzer's edits are made where PgQuery and PostgreSQL's lexer say, and give the SQL expected; an edit whose target is gone, or that would not
-/// parse, is not applied; a case's edits come from its seed alone; and the dump comparison ignores what pgproj does not compare. No server is needed.
+/// parse, is not applied; a case's edits come from its seed alone; and the dump comparison ignores what hkmast does not compare. No server is needed.
 /// </summary>
 [TestClass]
 public sealed class SchemaMutatorTests

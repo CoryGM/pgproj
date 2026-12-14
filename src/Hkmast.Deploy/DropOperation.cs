@@ -67,7 +67,7 @@ public sealed record class DropOperation : SqlOperation
         // Inside RAISE's format string: a quote doubled, and a % doubled so it is not a placeholder.
         var display = $"{type.SchemaName}.{type.Name}".Replace("'", "''", StringComparison.Ordinal).Replace("%", "%%", StringComparison.Ordinal);
         return $$"""
-            DO $pgproj$
+            DO $hkmast$
             DECLARE
                 users text;
             BEGIN
@@ -78,10 +78,10 @@ public sealed record class DropOperation : SqlOperation
                   AND NOT (d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass
                            AND d.objid IN (t.typinput::oid, t.typoutput::oid, t.typreceive::oid, t.typsend::oid, t.typmodin::oid, t.typmodout::oid, t.typanalyze::oid, t.typsubscript::oid));
                 IF users IS NOT NULL THEN
-                    RAISE EXCEPTION 'pgproj: base type {{display}} cannot be dropped: DROP TYPE ... CASCADE would also drop %', users;
+                    RAISE EXCEPTION 'hkmast: base type {{display}} cannot be dropped: DROP TYPE ... CASCADE would also drop %', users;
                 END IF;
             END
-            $pgproj$;
+            $hkmast$;
             DROP TYPE {{name}} CASCADE;
             """;
     }

@@ -4,7 +4,7 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-415 against a real server. PostgreSQL creates each element of <c>CREATE SCHEMA s ...</c> with <c>s</c> first on the search path, so a name the element
-/// writes without a schema is found in <c>s</c> before <c>public</c>. Every name here is in both schemas. pgproj resolved them along the project's path
+/// writes without a schema is found in <c>s</c> before <c>public</c>. Every name here is in both schemas. hkmast resolved them along the project's path
 /// (<c>public</c>), deployed the elements on it, and so bound them to <c>public</c>'s objects; a name only <c>s</c> had was a build error. Now the elements are
 /// created with <c>s</c> first, bound to <c>s</c>'s objects as PostgreSQL binds them, and converge.
 /// </summary>
@@ -85,7 +85,7 @@ public sealed class SchemaElementSearchPathEndToEndTests
 
             // A round trip through init into a second database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

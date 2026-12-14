@@ -5,7 +5,7 @@ namespace Hkmast.Integration.Tests;
 /// <summary>
 /// G-205 against a real server. A routine's <c>SUPPORT</c> function was left out of <c>CREATE FUNCTION</c> and not compared. It is now deployed as
 /// written, read back from <c>pg_get_functiondef</c>, compared (its <c>pg_catalog</c> schema aside), scaffolded by <c>init</c>, and removed in place.
-/// <c>TRANSFORM</c> is covered by the unit tests: it applies only to a language pgproj does not accept yet (plperl, plpython).
+/// <c>TRANSFORM</c> is covered by the unit tests: it applies only to a language hkmast does not accept yet (plperl, plpython).
 /// </summary>
 [TestClass]
 public sealed class RoutineSupportEndToEndTests
@@ -22,7 +22,7 @@ public sealed class RoutineSupportEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g205");
         var projectDirectory = CreateProjectDirectory("g205");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g205-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g205-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -34,7 +34,7 @@ public sealed class RoutineSupportEndToEndTests
             Assert.AreEqual("f:textlike_support h:textlike_support", await ScalarTextAsync(connectionString, Supports));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

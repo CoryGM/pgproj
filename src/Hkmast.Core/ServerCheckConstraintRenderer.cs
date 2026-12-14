@@ -104,7 +104,7 @@ public sealed class ServerCheckConstraintRenderer
     /// </summary>
     internal bool IsCheckExpression(string expression)
     {
-        var tree = _parser.Parse($"ALTER TABLE pgproj_check_table ADD CONSTRAINT pgproj_check CHECK ({expression})");
+        var tree = _parser.Parse($"ALTER TABLE hkmast_check_table ADD CONSTRAINT hkmast_check CHECK ({expression})");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -129,16 +129,16 @@ public sealed class ServerCheckConstraintRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(constraint.SchemaName ?? "public")}.{SqlIdentifiers.Quote(constraint.TableName!)}";
-        var tableCopy = $"pgproj_check_{position}";
+        var tableCopy = $"hkmast_check_{position}";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
             tableCopy,
             [
                 $"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveTable});",
-                $"ALTER TABLE {tableCopy} ADD CONSTRAINT pgproj_check CHECK ({constraint.RawCheckExpression});",
+                $"ALTER TABLE {tableCopy} ADD CONSTRAINT hkmast_check CHECK ({constraint.RawCheckExpression});",
             ],
-            $"SELECT pg_catalog.pg_get_expr(con.conbin, con.conrelid) FROM pg_catalog.pg_constraint con WHERE con.conrelid = 'pg_temp.{tableCopy}'::regclass AND con.conname = 'pgproj_check';",
+            $"SELECT pg_catalog.pg_get_expr(con.conbin, con.conrelid) FROM pg_catalog.pg_constraint con WHERE con.conrelid = 'pg_temp.{tableCopy}'::regclass AND con.conname = 'hkmast_check';",
             cancellationToken,
             lockWaits,
             $"check {SqlIdentifiers.Quote(constraint.Name)} on {liveTable}",

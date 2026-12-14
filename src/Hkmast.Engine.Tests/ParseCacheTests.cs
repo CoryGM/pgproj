@@ -71,7 +71,7 @@ public sealed class ParseCacheTests
         // The two samples, one with tenants (its template parsed in its stand-in schema), built cold and then twice through one cache.
         foreach (var sample in new[] { "MultiSchema", "SchemaPerTenant" })
         {
-            var projectFile = Path.Combine(RepositoryRoot(), "samples", sample, "pgproj.json");
+            var projectFile = Path.Combine(RepositoryRoot(), "samples", sample, "hkmast.json");
             var cache = new ParseCache();
             var cold = Json(await BuildAsync(DiskFileSource.Instance, projectFile, null));
 

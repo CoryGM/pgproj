@@ -7,7 +7,7 @@ namespace Hkmast.Integration.Tests;
 /// <summary>
 /// G-336 against a real server (the user's design of 2026-11-09): the project's deploy scripts name values with psql's syntax; a plan keeps the placeholders
 /// and says so; <c>--execute</c> fills them in only in what it runs, refuses to run without a value, and masks a value in a failure; the written script
-/// runs with <c>psql -v</c>. The engine is called with <see cref="PublishRequest.Variables"/>, as the CLI calls it with <c>PGPROJ_VAR_&lt;name&gt;</c>.
+/// runs with <c>psql -v</c>. The engine is called with <see cref="PublishRequest.Variables"/>, as the CLI calls it with <c>HKMAST_VAR_&lt;name&gt;</c>.
 /// </summary>
 [TestClass]
 public sealed class ScriptVariablesEndToEndTests
@@ -137,11 +137,11 @@ public sealed class ScriptVariablesEndToEndTests
     public async Task ATenantsVariableIsRefusedAsARequestsVariable()
     {
         var result = await new HkmastEngine().PublishAsync(
-            new PublishRequest { ProjectFilePath = "pgproj.json", TargetConnectionString = "Host=127.0.0.1;Port=1", Variables = new Dictionary<string, string> { ["tenant_id"] = "x" } },
+            new PublishRequest { ProjectFilePath = "hkmast.json", TargetConnectionString = "Host=127.0.0.1;Port=1", Variables = new Dictionary<string, string> { ["tenant_id"] = "x" } },
             TestContext.CancellationToken);
 
         Assert.AreEqual(PublishStatus.Refused, result.Status);
-        StringAssert.Contains(result.Message!, "tenant_id is set by pgproj for each tenant");
+        StringAssert.Contains(result.Message!, "tenant_id is set by hkmast for each tenant");
     }
 
     private static PublishRequest Request(string directory, string connectionString, PublishMode mode)

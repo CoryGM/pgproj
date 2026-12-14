@@ -115,7 +115,7 @@ public sealed class SearchPathEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = $"g93_{Guid.NewGuid():N}";
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g93-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g93-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
@@ -131,7 +131,7 @@ public sealed class SearchPathEndToEndTests
 
     private static async Task<string> WriteProjectAsync(string directory, string? extraProperty, string sql)
     {
-        var projectFile = Path.Combine(directory, "pgproj.json");
+        var projectFile = Path.Combine(directory, "hkmast.json");
         var extra = extraProperty is null ? string.Empty : ", " + extraProperty;
         await File.WriteAllTextAsync(projectFile, "{ \"name\": \"g93\", \"version\": \"1.0\", \"source\": \"./sql\"" + extra + " }");
         await File.WriteAllTextAsync(Path.Combine(directory, "sql", "schema.sql"), sql);
@@ -169,7 +169,7 @@ public sealed class SearchPathEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

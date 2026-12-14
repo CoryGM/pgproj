@@ -3,7 +3,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-147 against a real server. A role is cluster-wide, so pgproj never creates one: a grant that names a role the server lacks is refused by
+/// G-147 against a real server. A role is cluster-wide, so hkmast never creates one: a grant that names a role the server lacks is refused by
 /// <c>publish --execute</c> before anything runs, instead of failing with <c>42704</c> partway through, and a script that is only shown warns.
 /// A role the pre-deploy script creates (the documented way: a guarded <c>DO</c> block) is not missing, and the project
 /// converges.
@@ -34,7 +34,7 @@ public sealed class RoleEndToEndTests
             StringAssert.Contains(refused.Output, "role \"g147_missing_group\"");
             StringAssert.Contains(refused.Output, "table:app.t");
             Assert.IsFalse(refused.Output.Contains("\"PUBLIC\"", StringComparison.Ordinal), "PUBLIC is not a role.\n" + refused.Output);
-            StringAssert.Contains(refused.Output, "pgproj does not create roles");
+            StringAssert.Contains(refused.Output, "hkmast does not create roles");
             // The code as the server's error prints it ("42704: ..."); the bare digits can be in the temporary folder's name (G-301).
             Assert.IsFalse(refused.Output.Contains("42704:", StringComparison.Ordinal), "The server was never asked.\n" + refused.Output);
             Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*) FROM pg_namespace WHERE nspname = 'app';"), "Nothing was run.");

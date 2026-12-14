@@ -16,9 +16,9 @@ docker rm -f -v "$DIFFQA_CONTAINER" >/dev/null 2>&1
 docker run -d --name "$DIFFQA_CONTAINER" --network "$DIFFQA_NETWORK" -e POSTGRES_PASSWORD="$DIFFQA_PASSWORD" "postgres:$DIFFQA_VERSION-alpine" >/dev/null
 until docker exec "$DIFFQA_CONTAINER" pg_isready -U postgres >/dev/null 2>&1; do sleep 2; done
 fi
-if [ "${1:-}" = build ] || [ ! -f "$DIFFQA_LINUX/pgproj" ]; then
+if [ "${1:-}" = build ] || [ ! -f "$DIFFQA_LINUX/hkmast" ]; then
 rm -rf "$DIFFQA_LINUX"
 dotnet publish "$repo/src/Hkmast.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$DIFFQA_LINUX" > "$DIFFQA_WORK/publish.log" 2>&1 \
   || { echo "the Linux build failed: $DIFFQA_WORK/publish.log" >&2; exit 1; }
 fi
-echo "$DIFFQA_CONTAINER on $DIFFQA_NETWORK; pgproj $("${pgproj_cmd[@]}" --version 2>&1 | head -1)"
+echo "$DIFFQA_CONTAINER on $DIFFQA_NETWORK; hkmast $("${hkmast_cmd[@]}" --version 2>&1 | head -1)"

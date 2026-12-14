@@ -5,9 +5,9 @@ using Hkmast.Parser;
 namespace Hkmast.Cli;
 
 /// <summary>
-/// Scaffolds a new pgproj project from an existing live database (G-82): writes one SQL file per object,
+/// Scaffolds a new hkmast project from an existing live database (G-82): writes one SQL file per object,
 /// following the same layout `samples/MultiSchema` (this repository's own hand-authored sample project) already uses, plus a
-/// generated <c>pgproj.json</c>.
+/// generated <c>hkmast.json</c>.
 /// </summary>
 public static class InitCommand
 {
@@ -18,7 +18,7 @@ public static class InitCommand
 
     /// <summary>Shown in <c>init</c>'s help and after it runs: a heading, one bullet per kind, and a closing line (G-157).</summary>
     internal static readonly string UnreadObjectKindsNotice =
-        "Not read by pgproj, so absent from the scaffolded project even if the database has them:"
+        "Not read by hkmast, so absent from the scaffolded project even if the database has them:"
         + Environment.NewLine
         + string.Join(Environment.NewLine, UnreadObjectKinds.Select(static kind => "  - " + kind))
         + Environment.NewLine
@@ -31,8 +31,8 @@ public static class InitCommand
         var projectOption = new Option<string>("--project")
         {
             HelpName = "path",
-            Description = "Path to write the new pgproj.json file to. Defaults to 'pgproj.json' in the current directory.",
-            DefaultValueFactory = _ => "pgproj.json",
+            Description = "Path to write the new hkmast.json file to. Defaults to 'hkmast.json' in the current directory.",
+            DefaultValueFactory = _ => "hkmast.json",
         };
         var connectionOption = new Option<string?>("--source-connection")
         {
@@ -49,28 +49,28 @@ public static class InitCommand
         };
         var nameOption = new Option<string?>("--name")
         {
-            Description = "Name for the generated pgproj.json's \"name\" field. Defaults to the database name from --source-connection.",
+            Description = "Name for the generated hkmast.json's \"name\" field. Defaults to the database name from --source-connection.",
         };
         var forceOption = new Option<bool>("--force")
         {
-            Description = "Overwrite an existing pgproj.json at --project or write into a non-empty --output directory. Without this, init refuses to touch either.",
+            Description = "Overwrite an existing hkmast.json at --project or write into a non-empty --output directory. Without this, init refuses to touch either.",
         };
         var excludeGrantsOption = new Option<bool>("--exclude-grants")
         {
             Description = "Don't scaffold object/schema/column privilege grants. When given, the generated " +
-                "pgproj.json also sets excludeGrants: true, so later build/diff/publish runs keep matching what " +
+                "hkmast.json also sets excludeGrants: true, so later build/diff/publish runs keep matching what " +
                 "was scaffolded.",
         };
         var excludeRoleMembershipsOption = new Option<bool>("--exclude-role-memberships")
         {
             Description = "Don't scaffold role memberships (GRANT role TO grantee). When given, the generated " +
-                "pgproj.json also sets excludeRoleMemberships: true, so later build/diff/publish runs keep " +
+                "hkmast.json also sets excludeRoleMemberships: true, so later build/diff/publish runs keep " +
                 "matching what was scaffolded.",
         };
         var excludeOwnersOption = new Option<bool>("--exclude-owners")
         {
             Description = "Don't scaffold object owners (ALTER ... OWNER TO). When given, the generated " +
-                "pgproj.json also sets excludeOwners: true, so later build/diff/publish runs keep matching what " +
+                "hkmast.json also sets excludeOwners: true, so later build/diff/publish runs keep matching what " +
                 "was scaffolded.",
         };
 
@@ -78,7 +78,7 @@ public static class InitCommand
         {
             HelpName = "schemas",
             Description = "Scaffold only these schemas, as a comma-separated list or the option repeated. A schema not named is left out, and 'public' is only included " +
-                "if it is named. Cannot be combined with --exclude-schemas. A name the database lacks is an error. The generated pgproj.json lists the schemas it modeled. A name is folded to lower case unless it is in double quotes, as pg_dump -n does.",
+                "if it is named. Cannot be combined with --exclude-schemas. A name the database lacks is an error. The generated hkmast.json lists the schemas it modeled. A name is folded to lower case unless it is in double quotes, as pg_dump -n does.",
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = true,
         };
@@ -86,7 +86,7 @@ public static class InitCommand
         {
             HelpName = "schemas",
             Description = "Scaffold every schema except these, as a comma-separated list or the option repeated. Cannot be combined with --schemas. " +
-                "The generated pgproj.json lists the schemas it modeled. A name is folded to lower case unless it is in double quotes, as pg_dump -n does.",
+                "The generated hkmast.json lists the schemas it modeled. A name is folded to lower case unless it is in double quotes, as pg_dump -n does.",
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = true,
         };
@@ -100,7 +100,7 @@ public static class InitCommand
         {
             HelpName = "prefix",
             Description = "Scaffold a database with a schema per tenant (G-290): the schemas named <prefix>_... are tenants. One of them becomes the template (the Tenant folder, written "
-                + "without its schema name), the others are compared with it and those that differ are named, the shared schemas are scaffolded as usual, and pgproj.json gets a "
+                + "without its schema name), the others are compared with it and those that differ are named, the shared schemas are scaffolded as usual, and hkmast.json gets a "
                 + "\"tenants\" block. Folded to lower case unless in double quotes.",
         };
         var tenantFromOption = new Option<string?>("--tenant-from")
@@ -110,20 +110,20 @@ public static class InitCommand
         };
         var tenantFileOption = new Option<bool>("--tenant-file")
         {
-            Description = "With --tenant-prefix: also write tenants.csv beside pgproj.json, listing the tenants found, and point pgproj.json's \"tenants\" at it, so the "
-                + "tenants are that list from now on (pgproj creates a listed tenant's schema). Not with --tenant-query.",
+            Description = "With --tenant-prefix: also write tenants.csv beside hkmast.json, listing the tenants found, and point hkmast.json's \"tenants\" at it, so the "
+                + "tenants are that list from now on (hkmast creates a listed tenant's schema). Not with --tenant-query.",
         };
         var tenantQueryOption = new Option<string?>("--tenant-query")
         {
             HelpName = "sql",
-            Description = "With --tenant-prefix: write this query into pgproj.json's \"tenants\", so the tenants are the identifiers it returns from now on (pgproj creates a "
+            Description = "With --tenant-prefix: write this query into hkmast.json's \"tenants\", so the tenants are the identifiers it returns from now on (hkmast creates a "
                 + "returned tenant's schema). Not run by init. Not with --tenant-file.",
         };
         var command = new Command("init")
         {
             Description =
                 $"""
-                Connects to a live PostgreSQL database, reads its schema, and writes a new pgproj project from it: a generated pgproj.json and one SQL file per object.
+                Connects to a live PostgreSQL database, reads its schema, and writes a new hkmast project from it: a generated hkmast.json and one SQL file per object.
 
                 Where each object is written:
                   - One file per table, view, function, procedure, sequence, type, aggregate, operator, collation, text search dictionary and configuration, cast, event trigger, and publication.
@@ -131,27 +131,27 @@ public static class InitCommand
                   - Schema-level and default-privilege grants, and a schema's comment, live in the schema's own file.
                   - An object's owner and comment live beside the object; a constraint's, trigger's, or policy's comment follows it.
 
-                Refuses to overwrite an existing pgproj.json or write into a non-empty output directory unless --force is given.
+                Refuses to overwrite an existing hkmast.json or write into a non-empty output directory unless --force is given.
 
-                When a function body or a type names another function or type without a schema, because the database found it through the search_path of the session that created it, the generated pgproj.json sets "searchPath" to the fewest schemas that find them all, followed by public, so the project builds. init says so when it does.
+                When a function body or a type names another function or type without a schema, because the database found it through the search_path of the session that created it, the generated hkmast.json sets "searchPath" to the fewest schemas that find them all, followed by public, so the project builds. init says so when it does.
 
-                The generated pgproj.json's sourceConnectionString is --source-connection as given, with the password replaced by a placeholder; it records where the project came from, and document --source-connection with no value reads it. It is never the database diff and publish change: name that with --target-connection, the PGPROJ_TARGET_CONNECTION environment variable, or targetConnectionString, which init does not write.
+                The generated hkmast.json's sourceConnectionString is --source-connection as given, with the password replaced by a placeholder; it records where the project came from, and document --source-connection with no value reads it. It is never the database diff and publish change: name that with --target-connection, the HKMAST_TARGET_CONNECTION environment variable, or targetConnectionString, which init does not write.
 
                 {UnreadObjectKindsNotice}
 
                 Choosing what is scaffolded:
-                  - --schemas scaffolds only the schemas listed; --exclude-schemas scaffolds all but the schemas listed (not both). The generated pgproj.json lists the schemas that were modeled.
-                  - --exclude-grants/--exclude-role-memberships/--exclude-owners skip scaffolding that category, and are also written into the generated pgproj.json so later build/diff/publish runs keep matching.
+                  - --schemas scaffolds only the schemas listed; --exclude-schemas scaffolds all but the schemas listed (not both). The generated hkmast.json lists the schemas that were modeled.
+                  - --exclude-grants/--exclude-role-memberships/--exclude-owners skip scaffolding that category, and are also written into the generated hkmast.json so later build/diff/publish runs keep matching.
 
                 A database with a schema per tenant (--tenant-prefix tenant, where the tenants are tenant_acme, tenant_globex, ...):
                   - The shared schemas are scaffolded as usual; the tenants' are not.
                   - One tenant (the first by name, or --tenant-from acme) is scaffolded into the Tenant folder of --output, with its schema name taken out, so it reads as the template every tenant is built from. Where it names the schema itself (GRANT ... ON SCHEMA), it names the prefix, the template's stand-in schema.
-                  - The other tenants are compared with the template, and each that differs is named; pgproj diff shows how.
-                  - pgproj.json gets a "tenants" block: the template folder and the prefix, and, with --tenant-file, tenants.csv listing the tenants found, or, with --tenant-query, the query that lists them. See docs/notes/tenants.md.
+                  - The other tenants are compared with the template, and each that differs is named; hkmast diff shows how.
+                  - hkmast.json gets a "tenants" block: the template folder and the prefix, and, with --tenant-file, tenants.csv listing the tenants found, or, with --tenant-query, the query that lists them. See docs/notes/tenants.md.
 
                 Other files:
                   - --report writes a Markdown report of the run at the root of --output.
-                  - --erd writes a Mermaid entity relationship diagram of the scaffolded tables (erd-<time>.mmd in the directory of pgproj.json, or the path given), built from the new SQL files; the report links it.
+                  - --erd writes a Mermaid entity relationship diagram of the scaffolded tables (erd-<time>.mmd in the directory of hkmast.json, or the path given), built from the new SQL files; the report links it.
                   - --erd-schemas/--erd-exclude-schemas narrow the diagram to some schemas.
                   - --erd-html also writes a web page that draws the diagram in a browser (it loads Mermaid from a CDN).
                   - --erd-existing overwrite|backup|keep says what to do with a file already at the path (the default backs up a file --erd wrote and keeps any other).
@@ -159,20 +159,20 @@ public static class InitCommand
                 --verbose also writes each step, its time, and each file written to standard error. --quiet writes nothing but errors (including the notice above, so check it before relying on the scaffold).
 
                 Examples:
-                  pgproj init --source-connection "Host=localhost;Database=app;Username=postgres"
-                  pgproj init --source-connection "Host=localhost;Database=app" -o ./schema --project ./db/pgproj.json
-                  pgproj init --source-connection "Host=localhost;Database=app" --force
-                  pgproj init --source-connection "Host=localhost;Database=app" --exclude-grants --exclude-role-memberships
-                  pgproj init --source-connection "Host=localhost;Database=app" --schemas app,reporting --report
-                  pgproj init --source-connection "Host=localhost;Database=app" --exclude-schemas audit,staging
-                  pgproj init --source-connection "Host=localhost;Database=app" --report --erd
-                  pgproj init --source-connection "Host=localhost;Database=app" --verbose
-                  pgproj init --source-connection "Host=localhost;Database=app" --tenant-prefix tenant
-                  pgproj init --source-connection "Host=localhost;Database=app" --tenant-prefix tenant --tenant-from acme --tenant-file
+                  hkmast init --source-connection "Host=localhost;Database=app;Username=postgres"
+                  hkmast init --source-connection "Host=localhost;Database=app" -o ./schema --project ./db/hkmast.json
+                  hkmast init --source-connection "Host=localhost;Database=app" --force
+                  hkmast init --source-connection "Host=localhost;Database=app" --exclude-grants --exclude-role-memberships
+                  hkmast init --source-connection "Host=localhost;Database=app" --schemas app,reporting --report
+                  hkmast init --source-connection "Host=localhost;Database=app" --exclude-schemas audit,staging
+                  hkmast init --source-connection "Host=localhost;Database=app" --report --erd
+                  hkmast init --source-connection "Host=localhost;Database=app" --verbose
+                  hkmast init --source-connection "Host=localhost;Database=app" --tenant-prefix tenant
+                  hkmast init --source-connection "Host=localhost;Database=app" --tenant-prefix tenant --tenant-from acme --tenant-file
                 """,
         };
 
-        HelpLayout.SetSummary(command, "Scaffold a new project (pgproj.json and SQL files) from a live PostgreSQL database.");
+        HelpLayout.SetSummary(command, "Scaffold a new project (hkmast.json and SQL files) from a live PostgreSQL database.");
         command.Options.Add(projectOption);
         command.Options.Add(connectionOption);
         command.Options.Add(outputOption);
@@ -219,7 +219,7 @@ public static class InitCommand
             var log = logOptions.Create(parseResult);
             try
             {
-                var projectPath = parseResult.GetValue(projectOption) ?? "pgproj.json";
+                var projectPath = parseResult.GetValue(projectOption) ?? "hkmast.json";
                 var connectionString = ConnectionSettings.ResolveInitSource(parseResult.GetValue(connectionOption));
                 var outputPath = parseResult.GetValue(outputOption) ?? "./sql";
                 var name = parseResult.GetValue(nameOption);
@@ -245,6 +245,14 @@ public static class InitCommand
                     if (File.Exists(fullProjectPath))
                     {
                         log.Error($"Init failed: '{fullProjectPath}' already exists. Use --force to overwrite it, or --project to write somewhere else.");
+                        return 1;
+                    }
+
+                    // A new hkmast.json would be read in place of the pgproj.json beside it (the project file's name before 0.6.0).
+                    var formerProjectPath = Path.Combine(projectDirectory, FormerNames.FormerProjectFile);
+                    if (string.Equals(Path.GetFileName(fullProjectPath), FormerNames.ProjectFile, StringComparison.OrdinalIgnoreCase) && File.Exists(formerProjectPath))
+                    {
+                        log.Error($"Init failed: '{formerProjectPath}' is already a project here ({FormerNames.ProjectFile} was called {FormerNames.FormerProjectFile} before 0.6.0). Rename it to keep it, use --force to write a new one beside it, or --project to write somewhere else.");
                         return 1;
                     }
 
@@ -280,7 +288,7 @@ public static class InitCommand
                         AfterScaffold = async (scaffolded, token) =>
                         {
                             // Created explicitly (not just implicitly via the per-file writes below) so the output directory
-                            // exists even for a database with nothing to scaffold, since the generated pgproj.json's "source"
+                            // exists even for a database with nothing to scaffold, since the generated hkmast.json's "source"
                             // must resolve to an existing directory.
                             Directory.CreateDirectory(fullOutputPath);
 
@@ -342,7 +350,7 @@ public static class InitCommand
                 }
 
                 log.Info(UnreadObjectKindsNotice);
-                log.Info("Run 'pgproj build' to validate the scaffolded project.");
+                log.Info("Run 'hkmast build' to validate the scaffolded project.");
                 return 0;
 
                 // The arguments as they were used, for the report; the engine masks the password (G-318).

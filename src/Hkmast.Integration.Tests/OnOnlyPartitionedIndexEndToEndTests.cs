@@ -33,7 +33,7 @@ public sealed class OnOnlyPartitionedIndexEndToEndTests
             Assert.AreEqual("false", await ScalarTextAsync(connectionString, ValidityQuery), "the index is invalid until a partition index is attached");
 
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse(scaffolded.Output.Contains("Left out", StringComparison.Ordinal), "an ON ONLY index is not reported as left out.\n" + scaffolded.Output);
@@ -98,7 +98,7 @@ public sealed class OnOnlyPartitionedIndexEndToEndTests
             Assert.AreEqual("true", await ScalarTextAsync(connectionString, ValidityQuery), "attaching the last partition's index makes it valid");
 
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse(scaffolded.Output.Contains("Left out", StringComparison.Ordinal), scaffolded.Output);

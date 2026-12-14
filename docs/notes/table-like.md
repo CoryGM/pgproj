@@ -1,6 +1,6 @@
 # Tables written with LIKE
 
-`CREATE TABLE t (..., LIKE source [INCLUDING ... | EXCLUDING ...], ...)` is deployed as written: the `LIKE` clause is in the `CREATE TABLE`, where it was written among the table's own columns. PostgreSQL copies what it copies when the table is created, so pgproj gives the table the same in its model, and `diff` compares the table with what PostgreSQL made:
+`CREATE TABLE t (..., LIKE source [INCLUDING ... | EXCLUDING ...], ...)` is deployed as written: the `LIKE` clause is in the `CREATE TABLE`, where it was written among the table's own columns. PostgreSQL copies what it copies when the table is created, so hkmast gives the table the same in its model, and `diff` compares the table with what PostgreSQL made:
 
 - **Always:** the source's columns, in order, at the clause's place, with their types, collations, and `NOT NULL` (a primary key's and an identity's included).
 - **`INCLUDING DEFAULTS`:** column defaults. A `serial` column's default names the source's sequence, which the copy then shares.

@@ -1,16 +1,16 @@
-# pgproj.json Reference
+# hkmast.json Reference
 
-`pgproj.json` is the project file that `pgproj` reads to locate your SQL source files, decide which schemas are in scope, run pre- and post-deploy scripts, and (optionally)
+`hkmast.json` is the project file that `hkmast` reads to locate your SQL source files, decide which schemas are in scope, run pre- and post-deploy scripts, and (optionally)
 remember which databases a project comes from and deploys to. This page is the reference for the file: every property, how it is read, and what each command does with it. For the
 tasks (a project in source control, starting from a database, promoting one database to another), see the [README](README.md), and for the options of each command the
 [command reference](docs/commands.md); for the
 two connection properties and how they combine with the options and environment variables, see [Connections](README.md#connections).
 
-## How pgproj.json is discovered
+## How hkmast.json is discovered
 
 Every command (`init`, `build`, `diff`, `publish`, `document`) accepts a `--project <path>` option (for `init` it is where the new file is written, not where one is read from; the rest of this document is about the commands that read one):
 
-- If `--project` is omitted, the CLI defaults to `pgproj.json` in the **current
+- If `--project` is omitted, the CLI defaults to `hkmast.json` in the **current
   working directory**.
 - A relative path (the default included) is relative to the current working
   directory. There is no search of parent folders: the file must be at that
@@ -20,26 +20,26 @@ Every command (`init`, `build`, `diff`, `publish`, `document`) accepts a `--proj
   ```text
   <Command> failed: project file was not found.
   Looked for: <full resolved path>
-  Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.
+  Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.
   ```
 
   (`<Command>` is `Build`, `Diff`, `Publish`, or `Document` depending on which command was run.)
 
 ## Fields
 
-pgproj reads only the fields below; any other property is ignored. Property names
+hkmast reads only the fields below; any other property is ignored. Property names
 are not case-sensitive, and JSON comments and trailing commas are allowed.
 
 | JSON property     | Required | Type            | Description |
 |--------------------|----------|-----------------|--------------|
 | `name`             | Yes      | string          | Project name. Must be non-empty (after trimming). Used only for display, e.g. `Loaded project: <name>`. |
 | `version`          | Yes      | string          | Project version. Must be non-empty (after trimming). Currently used for validation only; not displayed by the CLI commands. |
-| `source`           | Yes      | string          | Path to the directory containing your `.sql` files, relative to the directory containing `pgproj.json`. Must resolve to an existing directory. A `Scripts` folder directly under it is not read as schema. |
+| `source`           | Yes      | string          | Path to the directory containing your `.sql` files, relative to the directory containing `hkmast.json`. Must resolve to an existing directory. A `Scripts` folder directly under it is not read as schema. |
 | `schemas`          | No       | string[]        | List of schema names in scope for the project. Blank entries are ignored, values are trimmed, each name is read as PostgreSQL reads one (folded to lower case unless it is in double quotes: `"Sales"` keeps its case), and duplicates are removed. Defaults to an empty list if omitted. |
 | `sourceConnectionString` | No    | string          | The database `init` scaffolded the project from; written by `init` with the password replaced by `<password>`. Read by `document --source-connection` given with no value. See [`sourceConnectionString` and `targetConnectionString`](#sourceconnectionstring-and-targetconnectionstring). |
-| `targetConnectionString` | No    | string          | Default PostgreSQL connection string of the database `diff` and `publish` compare the project with and change, when `--target-connection` and `PGPROJ_TARGET_CONNECTION` are not given. No tool writes it. |
-| `predeploy`        | No       | string          | Path to a pre-deploy script, relative to the directory containing `pgproj.json`. If specified, the file must exist. |
-| `postdeploy`       | No       | string          | Path to a post-deploy script, relative to the directory containing `pgproj.json`. If specified, the file must exist. |
+| `targetConnectionString` | No    | string          | Default PostgreSQL connection string of the database `diff` and `publish` compare the project with and change, when `--target-connection` and `HKMAST_TARGET_CONNECTION` are not given. No tool writes it. |
+| `predeploy`        | No       | string          | Path to a pre-deploy script, relative to the directory containing `hkmast.json`. If specified, the file must exist. |
+| `postdeploy`       | No       | string          | Path to a post-deploy script, relative to the directory containing `hkmast.json`. If specified, the file must exist. |
 | `excludeGrants`    | No       | boolean         | When `true`, object/schema/column privilege grants are not modeled, diffed, or deployed for this project. Defaults to `false` (grants are included). |
 | `excludeRoleMemberships` | No | boolean       | When `true`, role memberships (`GRANT role TO grantee`) are not modeled, diffed, or deployed for this project. Independent of `excludeGrants`. Defaults to `false` (role memberships are included). |
 | `excludeOwners`    | No       | boolean         | When `true`, the owners a project states (`ALTER ... OWNER TO`) are not modeled, diffed, or deployed, and the database's owners are not read. Independent of `excludeGrants`. Defaults to `false` (owners a project states are included). See [`excludeOwners`](#excludeowners). |
@@ -51,7 +51,7 @@ are not case-sensitive, and JSON comments and trailing commas are allowed.
 Every `*.sql` file under `source` is read, in every subfolder, in order of its
 path (not case-sensitive); objects are deployed in the order their dependencies
 need, whatever file they are in. A program that uses
-pgproj as a library can supply the files from memory or from an editor's unsaved
+hkmast as a library can supply the files from memory or from an editor's unsaved
 buffers instead of the disk ([`docs/library.md`](docs/library.md)); the rules on
 this page are the same either way.
 
@@ -71,7 +71,7 @@ files under `source` are always parsed. Two things read it:
 anywhere in the project (a foreign key's target table, a column's type, a
 function call, a referenced column) is an error or a warning.
 
-- **`schemas` is empty or omitted (the default):** pgproj has no explicit list
+- **`schemas` is empty or omitted (the default):** hkmast has no explicit list
   of schemas this project owns, so it cannot tell "genuinely missing" apart
   from "belongs to a schema this project doesn't declare." Every otherwise-
   unresolvable reference is a **warning**, not an error — `build` succeeds,
@@ -100,7 +100,7 @@ database* to read and compare against at all:
   invisible to `diff`/`publish` entirely — not modeled, not compared, never
   proposed for removal — because it most likely belongs to another project or
   team sharing the same physical database. An event trigger or a cast belongs to no schema, so it is in scope when
-  the function it runs (or, for a cast, either type it converts) is in one of those schemas; an operator is in scope when its own schema is, a rule when the schema of the table or view it is on is, an aggregate when its own schema is, a publication when a table or schema it names is (or when it names nothing, as `FOR ALL TABLES` does), and a collation, a text search dictionary or configuration, or an extended statistics object when its own schema is. `pgproj init`'s scaffold command is
+  the function it runs (or, for a cast, either type it converts) is in one of those schemas; an operator is in scope when its own schema is, a rule when the schema of the table or view it is on is, an aggregate when its own schema is, a publication when a table or schema it names is (or when it names nothing, as `FOR ALL TABLES` does), and a collation, a text search dictionary or configuration, or an extended statistics object when its own schema is. `hkmast init`'s scaffold command is
   unaffected: it always reads the whole database, since a brand-new project
   has no `schemas` list yet to scope against.
 
@@ -116,19 +116,19 @@ the database `diff` compares the project with and `publish` changes. `build` nev
 `targetConnectionString` is the default target. A command takes its target from, in this order:
 
 1. `--target-connection`, if given and non-blank;
-2. the `PGPROJ_TARGET_CONNECTION` environment variable, if set and non-blank (so a CI job keeps a password off the command line);
+2. the `HKMAST_TARGET_CONNECTION` environment variable, if set and non-blank (so a CI job keeps a password off the command line);
 3. `targetConnectionString`, if non-blank.
 
 If none is available, `diff` and `publish` fail with:
 
 ```text
-A PostgreSQL target connection string is required. Specify --target-connection, set PGPROJ_TARGET_CONNECTION, or add targetConnectionString to pgproj.json.
+A PostgreSQL target connection string is required. Specify --target-connection, set HKMAST_TARGET_CONNECTION, or add targetConnectionString to hkmast.json.
 ```
 
 No tool writes `targetConnectionString`: you add it yourself, so a scaffold of one database can never point `publish` at it.
 
 `sourceConnectionString` records where a project came from. `init` writes it (the connection it read, with the password replaced by `<password>`), and
-`document --source-connection` given with no value reads it after `PGPROJ_SOURCE_CONNECTION`. A command reads a source database only when it is told to: the property
+`document --source-connection` given with no value reads it after `HKMAST_SOURCE_CONNECTION`. A command reads a source database only when it is told to: the property
 and the variable supply the connection, they never switch a command to a database.
 
 `connectionString`, the one property these replace, is no longer read. A project file that has it is refused when loaded:
@@ -173,15 +173,15 @@ never modeled: an `INSERT`, a `DO` block, or a `CREATE TABLE` in a script is
 neither warned about nor part of the schema.
 
 As in psql, the end of a file ends its last statement, so it needs no final `;`: where other SQL follows the file in the deployment script (the
-generated operations, the other script, or the line after a `:r`), pgproj puts the `;` right after that statement, before any comment that ends the
+generated operations, the other script, or the line after a `:r`), hkmast puts the `;` right after that statement, before any comment that ends the
 file. `publish --execute` runs the script one statement at a time and finds each statement's end as PostgreSQL does: block comments nest
 (`/* ... /* ... */ ... */` is one comment), and a dollar-quote tag may hold any identifier character, non-ASCII letters included (`$é$`).
 
 #### Running a file only when something changed
 
-A script runs on every publish by default. A file of it whose first comment lines include `-- pgproj: run when=changed` runs
+A script runs on every publish by default. A file of it whose first comment lines include `-- hkmast: run when=changed` runs
 only when the publish has changes; otherwise it is left out, with the files it includes, and a comment in the script says so
-(`-- pgproj: skipped seed.sql (it runs when=changed)`). Each file of a script made of `:r` includes can have its own marker. Another marker value, two
+(`-- hkmast: skipped seed.sql (it runs when=changed)`). Each file of a script made of `:r` includes can have its own marker. Another marker value, two
 markers in a file, and a tenant's variable (`:'tenant_id'`) in these scripts are errors when the project is loaded or built; a tenant's own scripts are
 `tenants.predeploy` and `tenants.postdeploy`.
 
@@ -197,7 +197,7 @@ transaction separately.
 #### Variables
 
 A script can name a value with psql's syntax, `:'name'` or `:"name"`, instead of writing it: a password, or a value that differs between environments.
-`publish --execute` takes it from the environment variable `PGPROJ_VAR_<name>`; a printed or written script keeps it as written. See
+`publish --execute` takes it from the environment variable `HKMAST_VAR_<name>`; a printed or written script keeps it as written. See
 [Variables in the deploy scripts](docs/notes/variables.md).
 
 ### `excludeGrants` / `excludeRoleMemberships`
@@ -205,7 +205,7 @@ A script can name a value with psql's syntax, `:'name'` or `:"name"`, instead of
 These optional fields let a project opt out of modeling grants and/or role memberships entirely — for example,
 when a role a project's `GRANT` references doesn't exist yet in a fresh/CI database, or when a live database's
 grants belong to a separate access-control process this project should never propose changes to. `build`, `diff`,
-and `publish` all read them; `pgproj init` does not (there is no existing `pgproj.json` for it to read), but it
+and `publish` all read them; `hkmast init` does not (there is no existing `hkmast.json` for it to read), but it
 has its own `--exclude-grants`/`--exclude-role-memberships` flags (see its own section below).
 
 The two fields are independent — a project may exclude one without the other — and their effect is total: an
@@ -222,8 +222,8 @@ An optional field that leaves object owners out of the project: the `ALTER ... O
 owner never appears as a difference, an `ALTER ... OWNER TO` is never generated, and the roles an owner would name are not required to
 exist. Use it for a project that runs against databases whose roles are named differently from the ones the project's SQL names.
 Defaults to `false`. Like `excludeGrants`, it applies to **both sides** of a `diff`/`publish` comparison, and `--exclude-owners` on
-`build`, `diff`, and `publish` overrides it for one run in either direction (`--exclude-owners false` forces owners back on); `pgproj
-init --exclude-owners` scaffolds no owner statement and writes `"excludeOwners": true` into the new `pgproj.json`.
+`build`, `diff`, and `publish` overrides it for one run in either direction (`--exclude-owners false` forces owners back on); `hkmast
+init --exclude-owners` scaffolds no owner statement and writes `"excludeOwners": true` into the new `hkmast.json`.
 
 When owners are modeled, the project states the owners it chooses to: an object whose owner is not stated is not compared. Once a
 project states any owner, `build`, `diff`, and `publish` say how many objects state none.
@@ -234,7 +234,7 @@ project states any owner, `build`, `diff`, and `publish` say how many objects st
 
 PostgreSQL finds a name written without a schema through `search_path` only: `pg_catalog`, then each schema of the path in order.
 It does that when it creates a view, a `LANGUAGE sql` function or procedure, a column (its type and `DEFAULT`), a `CHECK`, an index,
-a domain, a type, a trigger, or a policy, and rejects the statement when the name isn't there. `searchPath` tells pgproj which path the
+a domain, a type, a trigger, or a policy, and rejects the statement when the name isn't there. `searchPath` tells hkmast which path the
 project is written for:
 
 - **`build`** reports, as an **error**, an unqualified reference to a project object that is only in a schema outside the path. The
@@ -271,18 +271,18 @@ changes and then each tenant, and `init --tenant-prefix` writes it.
 
 | Property | Required | Type | Description |
 |---|---|---|---|
-| `template` | Yes | string | The folder of SQL every tenant's schema holds, relative to the directory containing `pgproj.json`. Every `*.sql` file under it is read, in any subfolder. It may be inside `source` (it is then not read as part of the shared project), but it cannot be `source` or hold it. The pre- and post-deploy scripts are never part of it. |
+| `template` | Yes | string | The folder of SQL every tenant's schema holds, relative to the directory containing `hkmast.json`. Every `*.sql` file under it is read, in any subfolder. It may be inside `source` (it is then not read as part of the shared project), but it cannot be `source` or hold it. The pre- and post-deploy scripts are never part of it. |
 | `prefix` | Yes | string | The start of every tenant's schema name: the tenant `acme`'s schema is `<prefix>_acme`. Folded to lower case unless double-quoted. It is also the template's stand-in schema. |
-| `file` | No | string | A CSV file listing the tenants, relative to the directory containing `pgproj.json`: a header line naming a `tenant` column, then one identifier per line, taken exactly as written. |
+| `file` | No | string | A CSV file listing the tenants, relative to the directory containing `hkmast.json`: a header line naming a `tenant` column, then one identifier per line, taken exactly as written. |
 | `query` | No | string | A query that returns the tenants' identifiers, one column. Not run by `build`. |
-| `predeploy` | No | string | A script run in each tenant's transaction before the template's changes, relative to the directory containing `pgproj.json`, with `:r` includes. Its files are never read as schema. See [a tenant's own scripts](docs/notes/tenants.md#a-tenants-own-scripts). |
+| `predeploy` | No | string | A script run in each tenant's transaction before the template's changes, relative to the directory containing `hkmast.json`, with `:r` includes. Its files are never read as schema. See [a tenant's own scripts](docs/notes/tenants.md#a-tenants-own-scripts). |
 | `postdeploy` | No | string | The same, run after the template's changes. |
 
 A tenant's scripts use psql's variables, `:"tenant_schema"` (a quoted name), `:'tenant_schema'` and `:'tenant_id'` (strings), filled in with each
-tenant's values, and the transaction sets `pgproj.tenant_schema` and `pgproj.tenant_id` for function and `DO` bodies. They run on every publish for
+tenant's values, and the transaction sets `hkmast.tenant_schema` and `hkmast.tenant_id` for function and `DO` bodies. They run on every publish for
 every tenant, in this order inside the tenant's transaction: its schema created if it is new, the settings, `predeploy`, the template's changes,
-`postdeploy`; unless a file's marker, a comment at its top, says otherwise: `-- pgproj: run when=tenant-changed` (only for a tenant with changes) or
-`-- pgproj: run when=tenant-created` (only when pgproj creates the tenant's schema, or the schema has no objects yet). A file that does not run is left
+`postdeploy`; unless a file's marker, a comment at its top, says otherwise: `-- hkmast: run when=tenant-changed` (only for a tenant with changes) or
+`-- hkmast: run when=tenant-created` (only when hkmast creates the tenant's schema, or the schema has no objects yet). A file that does not run is left
 out with what it includes, and the script says so.
 
 With neither `file` nor `query`, the tenants are the database's schemas named `<prefix>_...`.
@@ -300,12 +300,12 @@ with `pg_`, is `public`, `pg_catalog`, or `information_schema`, or is too long t
 or `predeploy` or `postdeploy` names a file that does not exist, or one of their files has a marker a tenant's script does not take
 (`when=tenant-changed` and `when=tenant-created` are).
 
-## How pgproj.json interacts with each command
+## How hkmast.json interacts with each command
 
-`init` is the exception below: it **writes** a new `pgproj.json` rather than loading an existing one (see its own
+`init` is the exception below: it **writes** a new `hkmast.json` rather than loading an existing one (see its own
 section). `build`, `diff`, `publish`, and `document` (unless it is given `--source-connection`, which documents a live database and reads no project) all start by loading the project the same way:
 
-1. Read and validate `pgproj.json`.
+1. Read and validate `hkmast.json`.
 2. Read the SQL files under `source`, the deploy scripts and their `:r` includes, the tenant template, and the tenant file, once, at the start, so
    a file saved while the command runs cannot mix two versions into one result.
 3. Parse every SQL file with PostgreSQL's parser.
@@ -322,19 +322,19 @@ SQL files: <count>
 followed by the semantic model's diagnostics.
 
 `init`, `build`, `diff`, and `publish` also take `--erd [path]` (`document` always includes the diagram), which writes a Mermaid entity relationship diagram of the project's tables built from its SQL files (a `.mmd` file, and for `build`, `diff`, and
-`publish` a companion `.md` too; `init` writes only the `.mmd` and links it from its report). The path is relative to the directory of `pgproj.json` unless absolute; with no value the file is
+`publish` a companion `.md` too; `init` writes only the `.mmd` and links it from its report). The path is relative to the directory of `hkmast.json` unless absolute; with no value the file is
 `erd-<yyyy-MM-dd-HH-mm-ss>.mmd` (UTC) there. Nothing is written when the project has errors. `--erd-schemas <list>` or `--erd-exclude-schemas <list>` (not both, and only with `--erd`) draws only, or all but, the schemas named. `--erd-html` (only with `--erd`) also writes a `.html` page of the same name that draws the diagram in a browser (it loads Mermaid from a CDN). `--erd-existing overwrite|backup|keep` (only with `--erd`) says what to do with a file already at the path; by default a file `--erd` wrote is backed up to a time-stamped name and any other file is kept. See the [command reference](docs/commands.md#entity-relationship-diagram---erd).
 
 Every command also takes `--verbose` (more detail on standard error, each line prefixed `[verbose]`) and `--quiet` (these lines, the diagnostics' `No diagnostics.` line, and warnings are left out; the result and errors are still written); the two cannot be combined. See [How much is printed](docs/commands.md#how-much-is-printed---verbose-and---quiet).
 
 ### `init`
 
-- Does not load an existing `pgproj.json`; connects to `--source-connection` (or `PGPROJ_SOURCE_CONNECTION`), scaffolds one SQL file per
-  object from the live schema, and writes a **new** `pgproj.json` to `--project` (default `pgproj.json`).
+- Does not load an existing `hkmast.json`; connects to `--source-connection` (or `HKMAST_SOURCE_CONNECTION`), scaffolds one SQL file per
+  object from the live schema, and writes a **new** `hkmast.json` to `--project` (default `hkmast.json`).
 - Refuses to run if the resolved `--project` path already exists, or if the resolved `--output`/`-o` directory
   (default `./sql`, relative to `--project`'s directory) exists and is not empty — unless `--force` is given.
 - Creates the `--output`/`-o` directory, including any missing parent directories, if it doesn't already exist —
-  even for a database with nothing to scaffold, since the `source` directory written into `pgproj.json` must
+  even for a database with nothing to scaffold, since the `source` directory written into `hkmast.json` must
   resolve to an existing directory for `build`/`diff`/`publish` to load the project afterward.
 - The written file sets `name` (from `--name`, or the database name parsed out of `--source-connection`), `version`
   (`"1.0"`), `source` (the relative path to `--output`), and `sourceConnectionString` (`--source-connection` as given, with
@@ -347,17 +347,17 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 - The files are written under Title Case folders (`Schema/<schema>/Table/`, `View/`, `EventTrigger/`, ...). The case of a folder name is never significant when a project is
   read: every `*.sql` under `source` is read.
 - `--exclude-grants`/`--exclude-role-memberships`/`--exclude-owners` skip scaffolding that category's SQL entirely, and also write
-  `excludeGrants`/`excludeRoleMemberships`/`excludeOwners: true` into the generated `pgproj.json`; otherwise a later `diff`/`publish` against the
+  `excludeGrants`/`excludeRoleMemberships`/`excludeOwners: true` into the generated `hkmast.json`; otherwise a later `diff`/`publish` against the
   same live database would see what was deliberately left out of the scaffold and propose removing it.
 - Does not read `predeploy`/`postdeploy` scripts, since there is no existing project to read them from.
 - With `--tenant-prefix`, writes `tenants`: `template` (`<source>/Tenant`, where one tenant, the first by name or `--tenant-from`, is
-  scaffolded with its schema name taken out), `prefix`, and, with `--tenant-file`, `file` (`./tenants.csv`, written beside `pgproj.json` with the tenants
+  scaffolded with its schema name taken out), `prefix`, and, with `--tenant-file`, `file` (`./tenants.csv`, written beside `hkmast.json` with the tenants
   found) or, with `--tenant-query`, `query`. The tenants' schemas are not scaffolded as shared ones, and `schemas` is still set only by `--schemas` or
   `--exclude-schemas`.
 
 ### `build`
 
-- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in one consistent snapshot, read in short read-only transactions) and built, so `--dump-model` and `--erd` describe it. `pgproj.json` is optional; `tenants` is an error. `build` takes no target.
+- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in one consistent snapshot, read in short read-only transactions) and built, so `--dump-model` and `--erd` describe it. `hkmast.json` is optional; `tenants` is an error. `build` takes no target.
 - Loads the project and prints diagnostics from the semantic model.
 - Does **not** use `targetConnectionString` or `sourceConnectionString` — no database connection is made.
 - Exits with code `0` if the model has no errors, otherwise `1`.
@@ -368,14 +368,14 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 - Optional `--dump-model <file>` writes the built semantic model to `<file>` as
   indented JSON (a debugging aid). Nothing is written unless it is supplied.
 - `--exclude-grants`/`--exclude-role-memberships`/`--exclude-owners` override `excludeGrants`/`excludeRoleMemberships`/`excludeOwners` from
-  `pgproj.json` for this run (see [Overrides](#--project-and-the-connection-overrides)).
+  `hkmast.json` for this run (see [Overrides](#--project-and-the-connection-overrides)).
 
 ### `diff`
 
-- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in one consistent snapshot, read in short read-only transactions) into an in-memory project (nothing is written to disk; a diagnostic names its files as `source:/...`), which stands in for the project in everything below. The `pgproj.json` is optional here; when present it still supplies `schemas`, `searchPath`, the `exclude*` settings, and `predeploy`/`postdeploy` (run against the target), and a `tenants` block is an error. See [Promoting between environments](docs/commands.md#promoting-between-environments).
+- With `--source-connection`, the project's SQL files are not read: the source database is scaffolded as `init` does (in one consistent snapshot, read in short read-only transactions) into an in-memory project (nothing is written to disk; a diagnostic names its files as `source:/...`), which stands in for the project in everything below. The `hkmast.json` is optional here; when present it still supplies `schemas`, `searchPath`, the `exclude*` settings, and `predeploy`/`postdeploy` (run against the target), and a `tenants` block is an error. See [Promoting between environments](docs/commands.md#promoting-between-environments).
 - Loads the project; stops (exit code `1`) if the semantic model has errors.
-- Resolves the target connection string via `--target-connection`, then `PGPROJ_TARGET_CONNECTION`, then
-  `targetConnectionString` from `pgproj.json` (see [Overrides](#--project-and-the-connection-overrides)).
+- Resolves the target connection string via `--target-connection`, then `HKMAST_TARGET_CONNECTION`, then
+  `targetConnectionString` from `hkmast.json` (see [Overrides](#--project-and-the-connection-overrides)).
 - Connects to PostgreSQL, builds a live database model, and diffs it against the
   project's semantic model.
 - Compares views by PostgreSQL's own rendering: each project view that also exists in the database is created as
@@ -393,7 +393,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 - Exits with code `0` when it ran, whatever it found, and `1` on an error. With `--exit-code`: `0` when there are no
   differences, `2` when there is an added, removed, or modified object, and `1` on an error; warnings are not differences.
 - `--exclude-grants`/`--exclude-role-memberships`/`--exclude-owners` override `excludeGrants`/`excludeRoleMemberships`/`excludeOwners` from
-  `pgproj.json` for this run, applied symmetrically to both the project's own model and the live database read
+  `hkmast.json` for this run, applied symmetrically to both the project's own model and the live database read
   (see [Overrides](#--project-and-the-connection-overrides)).
 - With `tenants`, the shared schemas are compared once, against every schema but the tenants' (or `schemas`), then each tenant's schema
   against the template read for it, with `search_path` set to the tenant's schema and then `searchPath` while PostgreSQL renders it. The tenants are found
@@ -413,7 +413,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
   `--dry-run`.
 - `--execute` runs the generated script against the connected database, unless
   `--dry-run` is also specified (in which case the script is only printed).
-- Before executing, `publish` fails with exit code `1` if the script has a change pgproj cannot write SQL for (it appears in the script as a
+- Before executing, `publish` fails with exit code `1` if the script has a change hkmast cannot write SQL for (it appears in the script as a
   `-- TODO` comment). It lists the affected objects and runs nothing; use `--output`/`--dry-run` to review the script.
 - Also before executing, `publish` fails with exit code `1` if the project uses a construct the connected server is too old to
   accept (for example a `NOT ENFORCED` constraint on a server older than PostgreSQL 18). It names each construct and runs
@@ -421,7 +421,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
   server, so `publish` prints the same list as a warning on standard error and goes on.
 - Also before executing, `publish` fails with exit code `1` if a table names a tablespace the server does not have, or a
   grant, role membership, default privilege, or owner names a role the server does not have and the pre-deploy script does not
-  create. It lists each and runs nothing; `--dry-run` and `--output` print them as warnings. pgproj never creates a
+  create. It lists each and runs nothing; `--dry-run` and `--output` print them as warnings. hkmast never creates a
   tablespace or a role (both are cluster-wide). A table that names the database's default tablespace is read as naming none,
   as PostgreSQL stores it.
 - Also before executing, `publish` stops with exit code `1` when a collation, or a text search dictionary's template or
@@ -445,7 +445,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 - With `--concurrently`, the slow part of new indexes and constraints on tables that already exist runs after the transaction commits, one
   statement at a time: `CREATE INDEX CONCURRENTLY`, a changed index swapped in under a temporary name, a unique key added `USING INDEX`, and
   `VALIDATE CONSTRAINT` for a foreign key or `CHECK` added `NOT VALID`. A failed statement has what it built dropped and makes `publish` exit
-  with `1`; the next run does the rest. There is no `pgproj.json` setting for it. See
+  with `1`; the next run does the rest. There is no `hkmast.json` setting for it. See
   [Locks and large tables](docs/notes/locks.md#--concurrently).
 - Also before executing, `publish` fails with exit code `1` if the script has a statement only a superuser can run (an event trigger
   created, changed, or dropped; `ALTER TABLE ... TRIGGER ALL` on a table's internal foreign-key triggers; a routine created or replaced `LEAKPROOF` or in an untrusted language), unless
@@ -453,7 +453,7 @@ Every command also takes `--verbose` (more detail on standard error, each line p
   nothing; a script that is printed or written starts with a comment naming them. See
   [Statements only a superuser can run](docs/notes/superuser-statements.md).
 - `--exclude-grants`/`--exclude-role-memberships`/`--exclude-owners` override `excludeGrants`/`excludeRoleMemberships`/`excludeOwners` from
-  `pgproj.json` for this run, applied symmetrically to both the project's own model and the live database read
+  `hkmast.json` for this run, applied symmetrically to both the project's own model and the live database read
   (see [Overrides](#--project-and-the-connection-overrides)).
 - With `tenants`, the shared changes are published in one transaction, with the `predeploy` and `postdeploy` scripts, then each tenant in a
   transaction of its own, its script starting with `SET search_path TO` the tenant's schema and then `searchPath`; a tenant the query or file lists whose
@@ -464,27 +464,27 @@ Every command also takes `--verbose` (more detail on standard error, each line p
 
 ## `--project` and the connection overrides
 
-- `--project <path>` (all commands): overrides the default `pgproj.json`
+- `--project <path>` (all commands): overrides the default `hkmast.json`
   location. It does not change any values inside the file — it only changes
   *which* file is loaded.
 - `--target-connection <connection-string>` (`diff` and `publish` only): the database to compare with and change. Resolution order:
   1. `--target-connection`, if provided and non-blank.
-  2. Otherwise, the `PGPROJ_TARGET_CONNECTION` environment variable, if non-blank.
-  3. Otherwise, `targetConnectionString` from `pgproj.json`, if non-blank.
+  2. Otherwise, the `HKMAST_TARGET_CONNECTION` environment variable, if non-blank.
+  3. Otherwise, `targetConnectionString` from `hkmast.json`, if non-blank.
   4. Otherwise, the command fails with the "target connection string is required"
      error shown above.
-- `--source-connection [<connection-string>]` (`init` and `document`): the database to read. `init` takes it from the option, then `PGPROJ_SOURCE_CONNECTION`
+- `--source-connection [<connection-string>]` (`init` and `document`): the database to read. `init` takes it from the option, then `HKMAST_SOURCE_CONNECTION`
   (it has no project file yet), and fails if neither is set. `document` reads a database only when the option is on the command line; given with no value it
-  takes `PGPROJ_SOURCE_CONNECTION`, then `sourceConnectionString` from `pgproj.json`.
+  takes `HKMAST_SOURCE_CONNECTION`, then `sourceConnectionString` from `hkmast.json`.
   On `build` it models the source database in place of the project's SQL files, with the same rules, and `build` takes no target.
-  On `diff` and `publish` it makes the source database the desired state instead of the project's SQL files; a bare option takes `PGPROJ_SOURCE_CONNECTION` only, and neither that variable nor `sourceConnectionString` turns the mode on by itself.
+  On `diff` and `publish` it makes the source database the desired state instead of the project's SQL files; a bare option takes `HKMAST_SOURCE_CONNECTION` only, and neither that variable nor `sourceConnectionString` turns the mode on by itself.
 - `--exclude-grants`/`--exclude-role-memberships` (`build`, `diff`, and `publish`): override
-  `excludeGrants`/`excludeRoleMemberships` from `pgproj.json` for that invocation, in either direction — passing
-  `--exclude-grants false` forces grants back on even when `pgproj.json` sets `excludeGrants: true`. Resolution
+  `excludeGrants`/`excludeRoleMemberships` from `hkmast.json` for that invocation, in either direction — passing
+  `--exclude-grants false` forces grants back on even when `hkmast.json` sets `excludeGrants: true`. Resolution
   order, independently per flag:
   1. The CLI flag, if passed (`--exclude-grants` alone means `true`; `--exclude-grants true`/`--exclude-grants
      false` set it explicitly).
-  2. Otherwise, the matching field from `pgproj.json` (`false`/absent by default).
+  2. Otherwise, the matching field from `hkmast.json` (`false`/absent by default).
 
 ## Errors
 
@@ -493,12 +493,12 @@ A project file can be missing, or not valid. Either way the command prints the m
 
 ### Project file not found
 
-When there is no file at the `--project` path, or at `pgproj.json` in the current directory, every command prints:
+When there is no file at the `--project` path, or at `hkmast.json` in the current directory, every command prints:
 
 ```text
 <Command> failed: project file was not found.
 Looked for: <full path>
-Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.
+Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.
 ```
 
 ### Invalid or incomplete project file
@@ -522,7 +522,7 @@ Each command prints `<Command> failed: <message>`, for:
 Additionally, `diff` and `publish` fail when no target connection string is available:
 
 ```text
-Publish failed: A PostgreSQL target connection string is required. Specify --target-connection, set PGPROJ_TARGET_CONNECTION, or add targetConnectionString to pgproj.json.
+Publish failed: A PostgreSQL target connection string is required. Specify --target-connection, set HKMAST_TARGET_CONNECTION, or add targetConnectionString to hkmast.json.
 ```
 
 (the message is prefixed with `Diff failed:` when running `diff` instead.)
@@ -536,7 +536,7 @@ Diff failed: The connection string is not valid: 'hots' is not a setting Postgre
 Diff failed: The connection string is not valid: it is not a list of key=value settings separated by semicolons (the problem starts at character 16).
 ```
 
-## Example pgproj.json files
+## Example hkmast.json files
 
 ### Minimal (required fields only)
 
@@ -549,8 +549,8 @@ Diff failed: The connection string is not valid: it is not a list of key=value s
 ```
 
 With this file, `build` will parse every `.sql` file under `./sql` (relative to
-the `pgproj.json` file's directory). `diff` and `publish` will require
-`--target-connection` (or `PGPROJ_TARGET_CONNECTION`) to be set, since no `targetConnectionString` is
+the `hkmast.json` file's directory). `diff` and `publish` will require
+`--target-connection` (or `HKMAST_TARGET_CONNECTION`) to be set, since no `targetConnectionString` is
 configured.
 
 ### Full example
@@ -571,11 +571,11 @@ configured.
 With this file:
 
 ```bash
-pgproj build
-pgproj diff
-pgproj publish --output ./deploy.sql --dry-run
+hkmast build
+hkmast diff
+hkmast publish --output ./deploy.sql --dry-run
 ```
 
 all work without `--target-connection`, because `targetConnectionString` supplies the
-default. Passing `--target-connection "..."` (or setting `PGPROJ_TARGET_CONNECTION`) overrides the configured
+default. Passing `--target-connection "..."` (or setting `HKMAST_TARGET_CONNECTION`) overrides the configured
 value for that invocation only.

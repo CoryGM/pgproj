@@ -89,7 +89,7 @@ internal static class DocumentationHtml
         var scope = document.SchemasOnly.Count > 0
             ? $" Limited to the schemas: {string.Join(", ", document.SchemasOnly.Select(static name => $"<code>{E(name)}</code>"))}."
             : document.SchemasExcluded.Count > 0 ? $" All schemas except: {string.Join(", ", document.SchemasExcluded.Select(static name => $"<code>{E(name)}</code>"))}." : string.Empty;
-        html.Line($"<p>Generated {E(DocAttributes.Utc(document.GeneratedUtc))} from the {E(document.Source.Kind)} <code>{E(document.Source.Name)}</code> by <code>pgproj document</code>.{scope}</p>");
+        html.Line($"<p>Generated {E(DocAttributes.Utc(document.GeneratedUtc))} from the {E(document.Source.Kind)} <code>{E(document.Source.Name)}</code> by <code>hkmast document</code>.{scope}</p>");
 
         var counts = document.Counts;
         html.Line("<h2 id=\"summary\">Summary</h2>");

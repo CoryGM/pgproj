@@ -60,9 +60,9 @@ internal static class CommentSqlHelper
     /// serves an older server, where the statement would fail.
     /// </summary>
     public static string GenerateNotNullConstraintComment(string? schemaName, string tableName, string constraintName, string? comment)
-        => "DO $pgproj$\nBEGIN\n    IF current_setting('server_version_num')::int >= 180000 THEN\n        "
+        => "DO $hkmast$\nBEGIN\n    IF current_setting('server_version_num')::int >= 180000 THEN\n        "
             + GenerateConstraintComment(schemaName, tableName, constraintName, comment)
-            + "\n    END IF;\nEND\n$pgproj$;";
+            + "\n    END IF;\nEND\n$hkmast$;";
 
     /// <summary><c>ALTER TABLE t { ENABLE | DISABLE | ENABLE REPLICA | ENABLE ALWAYS } TRIGGER name</c> (G-257).</summary>
     public static string GenerateTriggerState(string? schemaName, string tableName, string triggerName, string? state)

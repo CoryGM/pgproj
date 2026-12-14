@@ -74,15 +74,15 @@ public sealed class DeploymentScriptCompositionTests
     public void TheDeploymentScriptTextCarriesTheExpandedInclude()
     {
         // Arrange
-        var root = Path.Combine(Path.GetTempPath(), "pgproj-g124-" + Guid.NewGuid().ToString("N"));
-        Write(root, "pgproj.json", """{ "name": "g124", "version": "1.0", "source": "./sql", "postdeploy": "post.sql" }""");
+        var root = Path.Combine(Path.GetTempPath(), "hkmast-g124-" + Guid.NewGuid().ToString("N"));
+        Write(root, "hkmast.json", """{ "name": "g124", "version": "1.0", "source": "./sql", "postdeploy": "post.sql" }""");
         Write(root, "sql/a.sql", "CREATE TABLE public.a (x int);\n");
         Write(root, "post.sql", ":r sql/Scripts/seed.sql\n");
         Write(root, "sql/Scripts/seed.sql", "INSERT INTO public.a VALUES (1);\n");
         try
         {
             // Act
-            var snapshot = ProjectSnapshot.Read(DiskFileSource.Instance, Path.Combine(root, "pgproj.json"), null, null, CancellationToken.None);
+            var snapshot = ProjectSnapshot.Read(DiskFileSource.Instance, Path.Combine(root, "hkmast.json"), null, null, CancellationToken.None);
             var built = ProjectModelBuilder.Build(snapshot, null, null, null, null, CancellationToken.None);
             var batch = ScriptComposition.Generate(
                 ScriptComposition.Diff(new SemanticBuilder().Build([]), built.Model), ScriptComposition.BuildDependencyGraph(built.Model), built.Project);

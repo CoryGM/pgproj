@@ -18,7 +18,7 @@ public sealed class BuildCommandDumpModelTests
 
         Assert.AreEqual(0, exitCode);
         Assert.IsEmpty(Directory.GetFiles(Directory.GetCurrentDirectory(), "model-*.json"));
-        Assert.IsEmpty(Directory.GetFiles(project.Directory, "*.json").Where(static file => !file.EndsWith("pgproj.json", StringComparison.Ordinal)).ToArray());
+        Assert.IsEmpty(Directory.GetFiles(project.Directory, "*.json").Where(static file => !file.EndsWith("hkmast.json", StringComparison.Ordinal)).ToArray());
     }
 
     [TestMethod]
@@ -36,7 +36,7 @@ public sealed class BuildCommandDumpModelTests
 
     private static int Invoke(string projectFile, params string[] extraArgs)
     {
-        var root = new RootCommand("pgproj") { BuildCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(new CliContext()) };
         var originalOut = Console.Out;
         Console.SetOut(TextWriter.Null);
         try
@@ -54,7 +54,7 @@ public sealed class BuildCommandDumpModelTests
         private TempProject(string directory)
         {
             Directory = directory;
-            ProjectFile = Path.Combine(directory, "pgproj.json");
+            ProjectFile = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -63,9 +63,9 @@ public sealed class BuildCommandDumpModelTests
 
         public static TempProject Create()
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-cli-tests-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-cli-tests-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
-            File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "dump_test", "version": "1.0", "source": "./" }""");
+            File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "dump_test", "version": "1.0", "source": "./" }""");
             File.WriteAllText(Path.Combine(directory, "t.sql"), "CREATE TABLE public.t (id bigint NOT NULL);");
             return new TempProject(directory);
         }

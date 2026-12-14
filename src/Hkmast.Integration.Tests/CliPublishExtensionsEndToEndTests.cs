@@ -5,7 +5,7 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-46: extensions through the real <c>pgproj publish --execute</c> command. A project declares the extensions it
+/// G-46: extensions through the real <c>hkmast publish --execute</c> command. A project declares the extensions it
 /// uses (as <c>samples/MultiSchema</c> does), publishing must create them, a second publish must change nothing (the functions and
 /// types an extension installs are not the project's objects), an undeclared extension is dropped with
 /// <c>DROP EXTENSION</c>, and the <c>plpgsql</c> extension every new database ships with is never touched.
@@ -117,14 +117,14 @@ public sealed class CliPublishExtensionsEndToEndTests
 
         public string ConnectionString { get; }
 
-        private string ProjectFile => Path.Combine(_projectDirectory, "pgproj.json");
+        private string ProjectFile => Path.Combine(_projectDirectory, "hkmast.json");
 
         public static async Task<TestDatabase> CreateAsync()
         {
             var databaseName = $"g46_{Guid.NewGuid():N}";
-            var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g46-" + Guid.NewGuid().ToString("N"));
+            var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g46-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
-            await File.WriteAllTextAsync(Path.Combine(projectDirectory, "pgproj.json"), """{ "name": "g46", "version": "1.0", "source": "./sql" }""");
+            await File.WriteAllTextAsync(Path.Combine(projectDirectory, "hkmast.json"), """{ "name": "g46", "version": "1.0", "source": "./sql" }""");
 
             await using (var admin = new NpgsqlConnection(PostgresContainerFixture.ConnectionString))
             {
@@ -141,7 +141,7 @@ public sealed class CliPublishExtensionsEndToEndTests
 
         public async Task<(int ExitCode, string Output)> PublishAsync(bool allowDestructive = false)
         {
-            var root = new RootCommand("pgproj") { PublishCommand.Create(PostgresContainerFixture.CreateCliContext()) };
+            var root = new RootCommand("hkmast") { PublishCommand.Create(PostgresContainerFixture.CreateCliContext()) };
 
             var originalOut = Console.Out;
             var originalError = Console.Error;

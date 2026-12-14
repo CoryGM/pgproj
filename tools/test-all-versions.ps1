@@ -49,7 +49,7 @@ $results = $Versions | ForEach-Object -ThrottleLimit $MaxParallel -Parallel {
     $start.WorkingDirectory = $using:repo
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.Environment['PGPROJ_TEST_POSTGRES_IMAGE'] = "postgres:$version-alpine"
+    $start.Environment['HKMAST_TEST_POSTGRES_IMAGE'] = "postgres:$version-alpine"
     Write-Host "  started PostgreSQL $version"
     $process = [System.Diagnostics.Process]::Start($start)
     $output = $process.StandardOutput.ReadToEndAsync()

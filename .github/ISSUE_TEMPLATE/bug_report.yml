@@ -1,14 +1,14 @@
 name: Bug report
-description: pgproj did something wrong, missed something, or would not install or run.
+description: hkmast did something wrong, missed something, or would not install or run.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for trying pgproj. Please check [Troubleshooting](https://github.com/CoryGM/pgproj/blob/main/docs/troubleshooting.md) first: it explains
+        Thank you for trying hkmast. Please check [Troubleshooting](https://github.com/CoryGM/pgproj/blob/main/docs/troubleshooting.md) first: it explains
         the common messages.
 
-        **Leave out passwords and private data.** pgproj masks passwords in what it prints, but check anything you paste: connection strings, SQL, and
+        **Leave out passwords and private data.** hkmast masks passwords in what it prints, but check anything you paste: connection strings, SQL, and
         output. A small made-up schema that shows the problem is the most useful thing you can attach.
 
   - type: textarea
@@ -17,7 +17,7 @@ body:
       label: What happened
       description: What went wrong, and what you expected instead.
       placeholder: |
-        After `pgproj publish --execute`, `pgproj diff` still reports the view app.orders_v as changed.
+        After `hkmast publish --execute`, `hkmast diff` still reports the view app.orders_v as changed.
         I expected no differences.
     validations:
       required: true
@@ -28,14 +28,14 @@ body:
       label: The command you ran
       description: The whole command line, with the password replaced by `*****`.
       render: shell
-      placeholder: pgproj diff --project pgproj.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=*****"
+      placeholder: hkmast diff --project hkmast.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=*****"
     validations:
       required: true
 
   - type: textarea
     id: output
     attributes:
-      label: What pgproj printed
+      label: What hkmast printed
       description: Its output (with `--verbose` if you can), or the part that matters.
       render: text
 
@@ -49,15 +49,15 @@ body:
   - type: textarea
     id: about
     attributes:
-      label: What pgproj about prints
+      label: What hkmast about prints
       description: |
-        Run `pgproj about` in the folder you ran the command in, with the same `--project` and connection options, and paste what it prints. It shows
-        the version, how pgproj was installed, the operating system, the project it found, and each database's PostgreSQL version. It never prints a
-        password; remove host names and paths if they are private. If pgproj will not install or start, give the operating system and how you
+        Run `hkmast about` in the folder you ran the command in, with the same `--project` and connection options, and paste what it prints. It shows
+        the version, how hkmast was installed, the operating system, the project it found, and each database's PostgreSQL version. It never prints a
+        password; remove host names and paths if they are private. If hkmast will not install or start, give the operating system and how you
         tried to install it instead.
       render: text
       placeholder: |
-        pgproj <version>+<commit>
+        hkmast <version>+<commit>
           Installed as: a .NET tool
           Operating system: Ubuntu 24.04.1 LTS (X64)
           ...

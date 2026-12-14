@@ -1,7 +1,7 @@
 namespace Hkmast.Core.Tests;
 
 /// <summary>
-/// G-290: <c>tenants</c> in <c>pgproj.json</c> names a template folder, the prefix of the tenants' schema names (also the template's stand-in schema),
+/// G-290: <c>tenants</c> in <c>hkmast.json</c> names a template folder, the prefix of the tenants' schema names (also the template's stand-in schema),
 /// and at most one of a query and a CSV file. The template is not read as part of the shared project.
 /// </summary>
 [TestClass]
@@ -17,7 +17,7 @@ public sealed class PgProjectLoaderTenantsTests
         var tenants = Load(""", "tenants": { "template": "sql/Tenant", "prefix": "Tenant" }""").Tenants!;
 
         Assert.AreEqual(TenantSource.Schemas, tenants.Source);
-        Assert.AreEqual("tenant", tenants.Prefix, "an unquoted name in pgproj.json is folded, as PostgreSQL folds it (G-206)");
+        Assert.AreEqual("tenant", tenants.Prefix, "an unquoted name in hkmast.json is folded, as PostgreSQL folds it (G-206)");
         Assert.AreEqual("tenant", tenants.StandInSchema);
         Assert.AreEqual("tenant_acme", tenants.SchemaFor("acme"));
         Assert.IsTrue(tenants.IsTenantSchemaName("tenant_acme"));
@@ -102,7 +102,7 @@ public sealed class PgProjectLoaderTenantsTests
         try
         {
             var loader = new PgProjectLoader();
-            var workspace = loader.LoadWorkspace(loader.Load(Path.Combine(directory, "pgproj.json")));
+            var workspace = loader.LoadWorkspace(loader.Load(Path.Combine(directory, "hkmast.json")));
 
             Assert.AreEqual(1, workspace.Documents.Count);
             CollectionAssert.AreEqual(new[] { "CREATE TABLE a (id int);", "CREATE TABLE b (id int);" }, workspace.TemplateDocuments.Select(static document => document.Content).ToArray());
@@ -120,7 +120,7 @@ public sealed class PgProjectLoaderTenantsTests
         directory = CreateProject(extraProperties);
         try
         {
-            return new PgProjectLoader().Load(Path.Combine(directory, "pgproj.json"));
+            return new PgProjectLoader().Load(Path.Combine(directory, "hkmast.json"));
         }
         finally
         {
@@ -130,13 +130,13 @@ public sealed class PgProjectLoaderTenantsTests
 
     private static string CreateProject(string extraProperties)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"pgproj-{Guid.NewGuid():N}");
+        var directory = Path.Combine(Path.GetTempPath(), $"hkmast-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(directory, "sql", "Tenant", "sub"));
         File.WriteAllText(Path.Combine(directory, "sql", "shared.sql"), "CREATE SCHEMA app;");
         File.WriteAllText(Path.Combine(directory, "sql", "Tenant", "a.sql"), "CREATE TABLE a (id int);");
         File.WriteAllText(Path.Combine(directory, "sql", "Tenant", "sub", "b.sql"), "CREATE TABLE b (id int);");
         File.WriteAllText(Path.Combine(directory, "tenants.csv"), "tenant\nacme\nGlobex\n");
-        File.WriteAllText(Path.Combine(directory, "pgproj.json"), $$"""{ "name": "test", "version": "1.0.0", "source": "sql"{{extraProperties}} }""");
+        File.WriteAllText(Path.Combine(directory, "hkmast.json"), $$"""{ "name": "test", "version": "1.0.0", "source": "sql"{{extraProperties}} }""");
         return directory;
     }
 }

@@ -52,15 +52,15 @@ public sealed class VirtualGeneratedColumnEndToEndTests
 
             // Round trip through init: the scaffold says VIRTUAL and STORED as the database has them, builds, and deploys the same.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldedSql = string.Concat(Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories).Order().Select(File.ReadAllText));
             Assert.AreEqual(2, scaffoldedSql.Split(" VIRTUAL").Length - 1, scaffoldedSql);
             Assert.AreEqual(1, scaffoldedSql.Split(" STORED").Length - 1, scaffoldedSql);
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
 
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute");
+            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute");
             Assert.AreEqual(0, deployedScaffold.ExitCode, deployedScaffold.Output);
             Assert.AreEqual("stored_double:s|unspecified_triple:v|virtual_double:v", await Kinds(scaffoldConnectionString));
             await AssertDiffIsEmptyAsync(projectFile, scaffoldConnectionString);

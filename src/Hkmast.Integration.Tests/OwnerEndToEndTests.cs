@@ -86,21 +86,21 @@ public sealed class OwnerEndToEndTests
 
             // init writes each owner beside its object; the scaffold builds without a diagnostic, matches the database, and deploys the same owners elsewhere.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(await File.ReadAllTextAsync(Path.Combine(scaffoldDirectory, "Schema", "app", "Table", "t.sql")), $"ALTER TABLE app.t OWNER TO {names.Owner};");
             StringAssert.Contains(await File.ReadAllTextAsync(Path.Combine(scaffoldDirectory, "EventTrigger", $"{names.Event}.sql")), $"ALTER EVENT TRIGGER {names.Event} OWNER TO {names.Super};");
             StringAssert.Contains(await File.ReadAllTextAsync(Path.Combine(scaffoldDirectory, "Schema", "app", "app.sql")), $"ALTER SCHEMA app OWNER TO {names.Owner};");
-            var built = await RunAsync("build", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var built = await RunAsync("build", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, built.ExitCode, built.Output);
             StringAssert.Contains(built.Output, "No diagnostics.");
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
 
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployed = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute", "--allow-superuser-statements");
+            var deployed = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute", "--allow-superuser-statements");
             Assert.AreEqual(0, deployed.ExitCode, deployed.Output);
             CollectionAssert.AreEqual(expected, await OwnersAsync(scaffoldConnectionString, names));
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), scaffoldConnectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), scaffoldConnectionString);
         }
         finally
         {
@@ -255,11 +255,11 @@ public sealed class OwnerEndToEndTests
 
             // init --exclude-owners scaffolds no owner statement and writes the field, so later runs keep matching.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--exclude-owners");
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--exclude-owners");
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse((await File.ReadAllTextAsync(Path.Combine(scaffoldDirectory, "Schema", "app", "Table", "t.sql"))).Contains("OWNER TO", StringComparison.Ordinal));
-            StringAssert.Contains(await File.ReadAllTextAsync(Path.Combine(scaffoldDirectory, "pgproj.json")), "\"excludeOwners\": true");
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            StringAssert.Contains(await File.ReadAllTextAsync(Path.Combine(scaffoldDirectory, "hkmast.json")), "\"excludeOwners\": true");
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
         }
         finally
         {

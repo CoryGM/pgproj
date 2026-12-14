@@ -26,7 +26,7 @@ public sealed class TableInheritsEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g194");
         var projectDirectory = CreateProjectDirectory("g194");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g194-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g194-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -42,7 +42,7 @@ public sealed class TableInheritsEndToEndTests
             Assert.AreEqual("base_all,base_only", await ScalarTextAsync(connectionString, "SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint WHERE conrelid = 's.\"Base\"'::regclass AND contype = 'c';"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

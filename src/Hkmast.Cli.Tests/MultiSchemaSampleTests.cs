@@ -11,7 +11,7 @@ public sealed class MultiSchemaSampleTests
     [TestMethod]
     public async Task TheSampleBuildsWithoutAnError()
     {
-        var project = Path.Combine(SchemaPerTenantSampleTests.FindRepositoryRoot(), "samples", "MultiSchema", "pgproj.json");
+        var project = Path.Combine(SchemaPerTenantSampleTests.FindRepositoryRoot(), "samples", "MultiSchema", "hkmast.json");
 
         var (exitCode, output) = await SchemaPerTenantSampleTests.RunAsync("build", "--project", project);
 

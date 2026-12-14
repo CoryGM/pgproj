@@ -14,7 +14,7 @@ namespace Hkmast.Engine.Tests;
 public sealed class BuildTimeTests
 {
     private static readonly string Root = Path.GetFullPath("/g321");
-    private static readonly string ProjectFile = Path.Combine(Root, "pgproj.json");
+    private static readonly string ProjectFile = Path.Combine(Root, "hkmast.json");
 
     [TestMethod]
     public void ABuildAfterOneEditIsFasterWithTheParseCache()

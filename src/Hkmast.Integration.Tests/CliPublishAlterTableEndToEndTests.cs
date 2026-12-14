@@ -5,7 +5,7 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-47: runs the real <c>pgproj publish --execute</c> against a disposable database for a project that adds columns with
+/// G-47: runs the real <c>hkmast publish --execute</c> against a disposable database for a project that adds columns with
 /// <c>ALTER TABLE ... ADD COLUMN</c>. Those statements used to be ignored, so the publish exited 0 and never created the columns.
 /// </summary>
 [TestClass]
@@ -39,14 +39,14 @@ public sealed class CliPublishAlterTableEndToEndTests
     public async Task PublishExecute_CreatesColumnsAddedByAlterTable_ThenConvergesAndAddsLaterOnes()
     {
         var databaseName = $"g47_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g47-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g47-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g47", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "1_tables.sql"), TablesSql);
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "2_alter.sql"), AlterSql);
@@ -96,14 +96,14 @@ public sealed class CliPublishAlterTableEndToEndTests
     public async Task PublishExecute_ReportsAnAlterTableActionItCannotApply()
     {
         var databaseName = $"g47w_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g47w-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g47w-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g47w", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), TablesSql + "\nALTER TABLE public.customers DROP COLUMN email;\nALTER TABLE public.customers ALTER COLUMN id SET STATISTICS 100;\nALTER TABLE public.customers OWNER TO postgres;");
 
@@ -141,7 +141,7 @@ public sealed class CliPublishAlterTableEndToEndTests
     private static async Task<(int ExitCode, string Output)> PublishAsync(string projectFile, string connectionString)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

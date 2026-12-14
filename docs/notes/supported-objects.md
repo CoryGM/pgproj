@@ -1,6 +1,6 @@
 # What is supported
 
-pgproj reads each kind below from a project's SQL files and from a live database, compares the two, deploys the difference, and writes it
+hkmast reads each kind below from a project's SQL files and from a live database, compares the two, deploys the difference, and writes it
 back with `init`. What is deployed is the text you wrote; a normalized form is kept only for comparison ([what is deployed](deployed-as-written.md)). The
 order of a publish is dependency-safe ([order](order.md)), and what the project changes under an object in use is dropped and recreated around the change
 ([dependent objects](dependent-objects.md)). Each kind is checked against real PostgreSQL 14, 15, 16, 17, and 18 servers

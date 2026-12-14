@@ -57,23 +57,23 @@ public sealed record CompositeRow(IReadOnlyList<string> SourceFieldNames, IReadO
     /// <param name="typeText">The new type's name, as the refusal says it.</param>
     /// <param name="changed">True for a composite type rebuilt under its columns (G-119), false for a column moved to another type (G-395): the refusal's words.</param>
     public string MoveFunction(string function, string oldArrayType, string newArrayType, string elementType, string typeText, bool changed)
-        => $"CREATE FUNCTION {function}(v {oldArrayType}, c text) RETURNS {newArrayType} LANGUAGE plpgsql AS $pgproj_move$" + Environment.NewLine
+        => $"CREATE FUNCTION {function}(v {oldArrayType}, c text) RETURNS {newArrayType} LANGUAGE plpgsql AS $hkmast_move$" + Environment.NewLine
             + "BEGIN" + Environment.NewLine
             + "    IF v IS NULL THEN RETURN NULL; END IF;" + Environment.NewLine
             + "    IF array_ndims(v) IS NULL THEN RETURN '{}'; END IF;" + Environment.NewLine
             + "    IF array_ndims(v) > 1 THEN" + Environment.NewLine
-            + $"        RAISE EXCEPTION 'the column % holds a multi-dimensional array, which pgproj does not move to the {(changed ? "changed " : string.Empty)}composite type %', c, {typeText}" + Environment.NewLine
+            + $"        RAISE EXCEPTION 'the column % holds a multi-dimensional array, which hkmast does not move to the {(changed ? "changed " : string.Empty)}composite type %', c, {typeText}" + Environment.NewLine
             + "            USING ERRCODE = 'feature_not_supported', HINT = 'Change the column by hand (ALTER TABLE ... ALTER COLUMN ... TYPE ... USING ...), or keep the type.';" + Environment.NewLine
             + "    END IF;" + Environment.NewLine
             + $"    RETURN ARRAY(SELECT {Expression("v[i]", elementType)} FROM generate_subscripts(v, 1) AS i ORDER BY i);" + Environment.NewLine
             + "END" + Environment.NewLine
-            + "$pgproj_move$;";
+            + "$hkmast_move$;";
 }
 
 /// <summary>
 /// A column moved from one composite type to another (G-395, the user's decision of 2026-12-04): PostgreSQL has no cast between two composite types, so the
 /// value is rebuilt by field name (<see cref="CompositeRow"/>), as a composite type's rebuild does (G-119). An array column moves through its text when its fields
-/// line up, and otherwise through a function made for the move, created before the column's change and dropped after it. A move pgproj cannot make safely
+/// line up, and otherwise through a function made for the move, created before the column's change and dropped after it. A move hkmast cannot make safely
 /// (an array of composites inside the value whose fields do not line up) carries <see cref="Problem"/>, and the table's alter refuses it.
 /// </summary>
 public sealed record CompositeColumnMove
@@ -102,7 +102,7 @@ public sealed record CompositeColumnMove
     /// <summary>The function an array that does not line up moves through, quoted and qualified (<see cref="CompositeSwapOperation.MoveFunctionName"/>).</summary>
     public required string Function { get; init; }
 
-    /// <summary>Why pgproj cannot make this move, for the table's alter to refuse it with; null when it can.</summary>
+    /// <summary>Why hkmast cannot make this move, for the table's alter to refuse it with; null when it can.</summary>
     public string? Problem { get; init; }
 
     private bool NeedsFunction => IsArray && !Row.LinesUp;

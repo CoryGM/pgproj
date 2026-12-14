@@ -4,7 +4,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Semantics.Tests;
 
 /// <summary>
-/// G-83: a reference pgproj cannot resolve anywhere in the project is a warning instead of an error when it is
+/// G-83: a reference hkmast cannot resolve anywhere in the project is a warning instead of an error when it is
 /// schema-qualified to a schema the project's <c>schemas</c> list doesn't include, or when <c>schemas</c> is empty
 /// (no explicit boundary to check against at all, so every otherwise-unresolvable reference is lenient by default).
 /// </summary>

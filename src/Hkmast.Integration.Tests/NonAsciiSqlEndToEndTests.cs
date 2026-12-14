@@ -29,8 +29,8 @@ public sealed class NonAsciiSqlEndToEndTests
     {
         var databaseName = $"g125_{Guid.NewGuid():N}";
         var scaffoldDatabaseName = $"g125s_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g125-" + Guid.NewGuid().ToString("N"));
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g125s-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g125-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g125s-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
         Directory.CreateDirectory(scaffoldDirectory);
 
@@ -39,7 +39,7 @@ public sealed class NonAsciiSqlEndToEndTests
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g125", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), Sql);
 
@@ -52,7 +52,7 @@ public sealed class NonAsciiSqlEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
             await AssertDeployedAsWrittenAsync(connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldedSql = string.Concat(Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories).Order().Select(File.ReadAllText));
@@ -120,7 +120,7 @@ public sealed class NonAsciiSqlEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

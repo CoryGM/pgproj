@@ -40,6 +40,6 @@ public sealed class InitTenantsTests
         }
 
         StringAssert.Contains(command.Description!, "A database with a schema per tenant (--tenant-prefix tenant");
-        StringAssert.Contains(command.Description!, "pgproj init --source-connection \"Host=localhost;Database=app\" --tenant-prefix tenant --tenant-from acme --tenant-file");
+        StringAssert.Contains(command.Description!, "hkmast init --source-connection \"Host=localhost;Database=app\" --tenant-prefix tenant --tenant-from acme --tenant-file");
     }
 }

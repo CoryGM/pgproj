@@ -1,10 +1,10 @@
-# Why pgproj? Choosing a schema tool
+# Why hkmast? Choosing a schema tool
 
 Most .NET teams already manage a database schema somehow: EF Core migrations, Flyway, DbUp, Liquibase, Atlas, or folders of numbered scripts. This page
-explains the two ways these tools work, compares pgproj with four of them side by side, and suggests which fits which situation. Each of the other tools
+explains the two ways these tools work, compares hkmast with four of them side by side, and suggests which fits which situation. Each of the other tools
 is mature, widely used, and the right choice for many teams; the aim here is to help you choose, not to argue that one is best.
 
-The comparison was written by pgproj's maintainer, from each tool's own documentation as of October 2026 (linked at the end). Features and editions change,
+The comparison was written by hkmast's maintainer, from each tool's own documentation as of October 2026 (linked at the end). Features and editions change,
 so check a tool's current documentation before deciding.
 
 ## Two ways to change a schema
@@ -19,7 +19,7 @@ tool records which ones a database has run. To add a column you write a new migr
 
 **State-based** (or declarative) tools keep the schema itself. The files say what the database should look like now (every table, view, function, and
 grant, as `CREATE` statements), and the tool compares them with a real database and works out the `ALTER`, `CREATE`, and `DROP` statements that close
-the gap. SQL Server Data Tools (SSDT) works this way for SQL Server; *Atlas*, *pgCodeKeeper*, and **pgproj** work this way for PostgreSQL. Some tools
+the gap. SQL Server Data Tools (SSDT) works this way for SQL Server; *Atlas*, *pgCodeKeeper*, and **hkmast** work this way for PostgreSQL. Some tools
 offer both: Atlas can also generate versioned migrations from a desired schema, and Flyway's paid editions can generate migrations from a schema model.
 
 ```sql
@@ -36,13 +36,13 @@ project shows what the schema is now and lets a tool work out the steps.
 
 ## What that changes in practice
 
-| | Migration-based | State-based (pgproj) |
+| | Migration-based | State-based (hkmast) |
 |---|---|---|
 | What is in source control | the changes, in order | the schema as it should be, one file per object |
 | Seeing a table's current definition | read the latest snapshot, or the database | open its file |
 | A code review of a schema change | a new migration file | a diff of the object's file, like any code change |
 | Writing the change | you write it, or a tool generates it from a model | the tool writes it from the files |
-| A database changed by hand (drift) | the history table does not record it (some tools offer a separate check) | `pgproj diff` reports it; `--exit-code` fails CI on it |
+| A database changed by hand (drift) | the history table does not record it (some tools offer a separate check) | `hkmast diff` reports it; `--exit-code` fails CI on it |
 | Two branches changing the schema at once | migrations can conflict in order or number | ordinary merge of the files |
 | Views, functions, triggers, grants, policies | usually raw SQL inside a migration | first-class objects, compared and deployed like tables |
 | Bringing a new database up | run every migration from the first | one `publish` creates everything |
@@ -51,7 +51,7 @@ project shows what the schema is now and lets a tool work out the steps.
 
 ## The tools side by side
 
-| | EF Core migrations | Flyway | Atlas | pgCodeKeeper | pgproj |
+| | EF Core migrations | Flyway | Atlas | pgCodeKeeper | hkmast |
 |---|---|---|---|---|---|
 | **Approach** | Migration-based, generated from your model | Migration-based, scripts you write | Declarative, or versioned migrations it plans | State-based compare | State-based |
 | **What you write** | C# entities and configuration | Versioned (and repeatable) SQL scripts | The desired schema in SQL, its own HCL, or an ORM's model | A project of SQL files, one per object | A project of SQL files, one per object |
@@ -87,13 +87,13 @@ Notes on the table:
 | As above, plus migrations generated from a schema model, drift reports, a desktop app, and vendor support | **Flyway Enterprise** |
 | You manage schemas across several database engines, or want a Terraform-style declarative workflow with CI checks and a Kubernetes operator | **Atlas** (the Pro plan for PostgreSQL views, functions, and triggers, linting, and drift detection) |
 | You want to compare PostgreSQL databases, dumps, and projects in a desktop tool and pick which differences to apply, or you also work with SQL Server, ClickHouse, or Greenplum | **pgCodeKeeper** |
-| A PostgreSQL schema kept as SQL files and reviewed like code, checked without a database, deployed from .NET pipelines, with a schema per tenant, or embedded in your own .NET tool | **pgproj** |
+| A PostgreSQL schema kept as SQL files and reviewed like code, checked without a database, deployed from .NET pipelines, with a schema per tenant, or embedded in your own .NET tool | **hkmast** |
 
-**pgproj is a good fit when:**
+**hkmast is a good fit when:**
 
 - **The schema is the source of truth**, and PostgreSQL is more than tables to you: views, functions and procedures, triggers, row-level security,
-  types, extensions, grants. pgproj models each of these and deploys them in dependency order, dropping and recreating what is in the way of a change.
-- **You want problems found before a database is touched.** `pgproj build` parses every file with PostgreSQL's own parser and checks the references
+  types, extensions, grants. hkmast models each of these and deploys them in dependency order, dropping and recreating what is in the way of a change.
+- **You want problems found before a database is touched.** `hkmast build` parses every file with PostgreSQL's own parser and checks the references
   between objects, offline, reporting each problem at its file, line, and column.
 - **You review scripts before they run.** `publish --dry-run` shows the exact SQL, `--execute` runs it in one transaction, and changes that lose data,
   need a superuser, or lock a large table are refused or named before anything runs.
@@ -104,29 +104,29 @@ Notes on the table:
 
 - **The application's model is the source of truth.** EF Core migrations keep the two in step without a second description of the schema.
 - **Most changes move data**, not structure: splitting a column, rewriting values, multi-step refactorings that must run in a precise order. A migration
-  expresses that directly; with pgproj it goes in a deploy script beside the structural change.
-- **You need more than PostgreSQL**, or a GUI, an approval workflow, continuous drift monitoring, or a support contract. pgproj is a PostgreSQL command
+  expresses that directly; with hkmast it goes in a deploy script beside the structural change.
+- **You need more than PostgreSQL**, or a GUI, an approval workflow, continuous drift monitoring, or a support contract. hkmast is a PostgreSQL command
   line and library, before 1.0, maintained by one person.
-- **You need what pgproj does not model yet**: subscriptions are reported, not deployed (the
+- **You need what hkmast does not model yet**: subscriptions are reported, not deployed (the
   [open issues](https://github.com/CoryGM/pgproj/issues) list them).
 
-Two things a state-based tool cannot guess, pgproj asks you to state: a **renamed column** is written with a `-- @renamed-from: old_name` comment, or
+Two things a state-based tool cannot guess, hkmast asks you to state: a **renamed column** is written with a `-- @renamed-from: old_name` comment, or
 it would be dropped and added ([Renaming columns](renaming-columns.md)), and a change that **drops data** runs only with `--allow-destructive`
 ([Destructive changes](notes/destructive-changes.md)).
 
-## Using pgproj with EF Core
+## Using hkmast with EF Core
 
-pgproj owns the schema; your application keeps using EF Core, Dapper, or Npgsql for data access. With EF Core, map your entities to the existing tables
-(by hand, or with `dotnet ef dbcontext scaffold`) and do not add migrations, since pgproj deploys the schema. Run `pgproj publish` in your pipeline
+hkmast owns the schema; your application keeps using EF Core, Dapper, or Npgsql for data access. With EF Core, map your entities to the existing tables
+(by hand, or with `dotnet ef dbcontext scaffold`) and do not add migrations, since hkmast deploys the schema. Run `hkmast publish` in your pipeline
 before the application starts, as you would run migrations ([CI/CD](ci.md)).
 
-Moving an existing database over is one command: `pgproj init --source-connection "..."` writes a project from it, and from then on the files are the
+Moving an existing database over is one command: `hkmast init --source-connection "..."` writes a project from it, and from then on the files are the
 schema. If migrations created that database, their history table (`__EFMigrationsHistory`, `flyway_schema_history`) is scaffolded with the rest. Once you
 stop running migrations, delete its file and run `publish` with `--allow-destructive` to drop the table, or keep the file and the table as they are.
 
-## Not Azure Data Studio's `.pgproj` projects
+## Not Azure Data Studio's `.hkmast` projects
 
-pgproj is not related to the PostgreSQL database projects of Microsoft's PostgreSQL extension for Azure Data Studio, which also used the `.pgproj`
+hkmast is not related to the PostgreSQL database projects of Microsoft's PostgreSQL extension for Azure Data Studio, which also used the `.hkmast`
 file extension. That preview feature (the `Microsoft.DataTools.PostgreSql.Sdk` package, version 0.1.0, 2020) combined a project's `.sql` files into one
 script and ran it against a database; it did not compare the project with the database. Azure Data Studio was retired on February 28, 2026.
 

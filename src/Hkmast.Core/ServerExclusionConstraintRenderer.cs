@@ -114,7 +114,7 @@ public sealed class ServerExclusionConstraintRenderer
     /// </summary>
     internal bool IsExclusionConstraint(string constraintSql)
     {
-        var tree = _parser.Parse($"ALTER TABLE pgproj_exclusion_table ADD CONSTRAINT pgproj_exclusion {constraintSql}");
+        var tree = _parser.Parse($"ALTER TABLE hkmast_exclusion_table ADD CONSTRAINT hkmast_exclusion {constraintSql}");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -149,9 +149,9 @@ public sealed class ServerExclusionConstraintRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(constraint.SchemaName ?? "public")}.{SqlIdentifiers.Quote(constraint.TableName!)}";
-        var tableCopy = $"pgproj_exclusion_{position}";
+        var tableCopy = $"hkmast_exclusion_{position}";
         var table = project ? $"pg_temp.{tableCopy}" : liveTable;
-        var name = project ? "pgproj_exclusion" : constraint.Name;
+        var name = project ? "hkmast_exclusion" : constraint.Name;
         var query = $"""
             SELECT pg_catalog.json_build_object(
                 'where', pg_catalog.pg_get_expr(ind.indpred, ind.indrelid),
@@ -163,9 +163,9 @@ public sealed class ServerExclusionConstraintRenderer
         var json = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
-            project ? tableCopy : $"pgproj_exclusion_live_{position}",
+            project ? tableCopy : $"hkmast_exclusion_live_{position}",
             project
-                ? [$"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveTable});", $"ALTER TABLE {tableCopy} ADD CONSTRAINT pgproj_exclusion {ConstraintSql(constraint)};"]
+                ? [$"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveTable});", $"ALTER TABLE {tableCopy} ADD CONSTRAINT hkmast_exclusion {ConstraintSql(constraint)};"]
                 : [],
             query,
             cancellationToken,

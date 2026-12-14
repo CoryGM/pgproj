@@ -4,12 +4,12 @@ using System.Text.RegularExpressions;
 
 namespace Hkmast.Engine;
 
-/// <summary>How serious a documentation problem is: an error makes <c>pgproj document</c> exit non-zero (unless told not to), a warning does not.</summary>
+/// <summary>How serious a documentation problem is: an error makes <c>hkmast document</c> exit non-zero (unless told not to), a warning does not.</summary>
 public enum DocSeverity
 {
     /// <summary>Reported; the exit code is unchanged.</summary>
     Warning,
-    /// <summary>Reported; <c>pgproj document</c> exits non-zero unless told not to.</summary>
+    /// <summary>Reported; <c>hkmast document</c> exits non-zero unless told not to.</summary>
     Error,
 }
 

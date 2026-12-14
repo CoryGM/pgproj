@@ -35,7 +35,7 @@ echo "Unit tests: $(grep -cE '^Passed!' "$logs/unit.log") project(s) passed, $(g
 run_version() {
   local version=$1
   local log="$logs/pg$version.log"
-  PGPROJ_TEST_POSTGRES_IMAGE="postgres:$version-alpine" timeout "${timeout_minutes}m" \
+  HKMAST_TEST_POSTGRES_IMAGE="postgres:$version-alpine" timeout "${timeout_minutes}m" \
     dotnet test src/Hkmast.Integration.Tests --no-build --nologo > "$log" 2>&1
   echo $? > "$logs/pg$version.exit"
 }

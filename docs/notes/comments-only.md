@@ -1,13 +1,13 @@
 # Publishing only the comments: `publish --comments-only`
 
-`pgproj publish --comments-only` deploys just the `COMMENT ON` statements that a normal `publish` would run, and nothing else. It is for publishing documentation
+`hkmast publish --comments-only` deploys just the `COMMENT ON` statements that a normal `publish` would run, and nothing else. It is for publishing documentation
 (see [`documentation.md`](../../documentation.md)) to a database without touching its schema: no new or changed tables, columns, indexes, or constraints, no grants or owners, and not the project's
-`predeploy` or `postdeploy` script. The changes it leaves out stay in `pgproj diff` and are deployed by a later `publish` without the option.
+`predeploy` or `postdeploy` script. The changes it leaves out stay in `hkmast diff` and are deployed by a later `publish` without the option.
 
 ```
-pgproj publish --target-connection "Host=localhost;Database=app" --comments-only --dry-run
-pgproj publish --target-connection "Host=localhost;Database=app" --comments-only --execute
-pgproj publish --target-connection "Host=localhost;Database=app" --comments-only --output ./comments.sql
+hkmast publish --target-connection "Host=localhost;Database=app" --comments-only --dry-run
+hkmast publish --target-connection "Host=localhost;Database=app" --comments-only --execute
+hkmast publish --target-connection "Host=localhost;Database=app" --comments-only --output ./comments.sql
 ```
 
 ## What it deploys
@@ -21,7 +21,7 @@ A comment on a table or column that the project adds, or on any other object tha
 catches PostgreSQL's "does not exist" errors, so the rest of the script goes on:
 
 ```
-Warning: pgproj publish --comments-only skipped a comment: COMMENT ON TABLE "app"."orders" (relation "app.orders" does not exist)
+Warning: hkmast publish --comments-only skipped a comment: COMMENT ON TABLE "app"."orders" (relation "app.orders" does not exist)
 ```
 
 Because the skipping is in the script itself, a script written with `--output` behaves the same under `psql`, where the server reports it as a `WARNING`. `publish --execute` repeats each as a warning of its own.

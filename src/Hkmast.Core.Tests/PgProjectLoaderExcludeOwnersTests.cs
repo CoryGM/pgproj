@@ -1,6 +1,6 @@
 namespace Hkmast.Core.Tests;
 
-/// <summary>G-146: excludeOwners is an optional, additive pgproj.json field; it defaults to false (today's behavior: owners a project states are modeled).</summary>
+/// <summary>G-146: excludeOwners is an optional, additive hkmast.json field; it defaults to false (today's behavior: owners a project states are modeled).</summary>
 [TestClass]
 public sealed class PgProjectLoaderExcludeOwnersTests
 {
@@ -54,11 +54,11 @@ public sealed class PgProjectLoaderExcludeOwnersTests
         public string Path { get; }
 
         public static TemporaryProjectDirectory Create()
-            => new(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"pgproj-{Guid.NewGuid():N}"));
+            => new(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hkmast-{Guid.NewGuid():N}"));
 
         public string WriteProject(string content)
         {
-            var filePath = System.IO.Path.Combine(Path, "pgproj.json");
+            var filePath = System.IO.Path.Combine(Path, "hkmast.json");
             File.WriteAllText(filePath, content);
             return filePath;
         }

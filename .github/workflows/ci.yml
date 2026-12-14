@@ -59,7 +59,7 @@ jobs:
       matrix:
         postgres: [14, 15, 16, 17, 18]
     env:
-      PGPROJ_TEST_POSTGRES_IMAGE: postgres:${{ matrix.postgres }}-alpine
+      HKMAST_TEST_POSTGRES_IMAGE: postgres:${{ matrix.postgres }}-alpine
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,7 +74,7 @@ jobs:
       - name: Pull the PostgreSQL image
         run: |
           for attempt in 1 2 3 4 5; do
-            if docker pull "$PGPROJ_TEST_POSTGRES_IMAGE"; then exit 0; fi
+            if docker pull "$HKMAST_TEST_POSTGRES_IMAGE"; then exit 0; fi
             echo "Pull attempt $attempt failed; retrying in $((attempt * 15)) seconds."
             sleep $((attempt * 15))
           done

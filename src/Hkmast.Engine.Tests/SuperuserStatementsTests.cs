@@ -114,7 +114,7 @@ public sealed class SuperuserStatementsTests
     {
         var header = SuperuserStatements.ScriptHeader(Find(EventTrigger, []));
 
-        StringAssert.StartsWith(header, "-- pgproj: this script has statements that only a superuser can run (pgproj publish --execute runs them only with --allow-superuser-statements):");
+        StringAssert.StartsWith(header, "-- hkmast: this script has statements that only a superuser can run (hkmast publish --execute runs them only with --allow-superuser-statements):");
         StringAssert.Contains(header, "--   [EventTrigger] event trigger:audit_ddl: an event trigger is created, changed, or dropped only by a superuser");
         Assert.AreEqual(string.Empty, SuperuserStatements.ScriptHeader([]));
     }

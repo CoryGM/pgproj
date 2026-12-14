@@ -218,7 +218,7 @@ internal sealed class ColumnTextCasts
                 if (oldIsArray != newIsArray || !nested.LinesUp)
                 {
                     problems.Add($"its field \"{newField.Name}\" is an array of the composite type {DisplayName(oldNested)} that becomes {DisplayName(newNested)}, "
-                        + "whose fields do not line up by name and order, and pgproj does not rebuild an array inside a composite value");
+                        + "whose fields do not line up by name and order, and hkmast does not rebuild an array inside a composite value");
                 }
 
                 fields.Add(new CompositeFieldSource(newField.Name, oldField.Name));

@@ -80,7 +80,7 @@ public sealed class RoutineCommentEndToEndTests
             Assert.AreEqual(expected.Replace("the one", "the changed one", StringComparison.Ordinal), await ScalarTextAsync(connectionString, CommentsQuery));
 
             // init keeps them.
-            var scaffold = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffold = Path.Combine(scaffoldDirectory, "hkmast.json");
             var initialized = await RunAsync("init", "--source-connection", connectionString, "--project", scaffold, "--output", "sql");
             Assert.AreEqual(0, initialized.ExitCode, initialized.Output);
             published = await RunAsync("publish", "--project", scaffold, "--target-connection", ConnectionStringFor(copyName), "--execute");

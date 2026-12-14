@@ -13,7 +13,7 @@ public sealed class SchemaPerTenantSampleTests
     [TestMethod]
     public async Task TheSampleBuildsWithoutADiagnostic()
     {
-        var project = Path.Combine(FindRepositoryRoot(), "samples", "SchemaPerTenant", "pgproj.json");
+        var project = Path.Combine(FindRepositoryRoot(), "samples", "SchemaPerTenant", "hkmast.json");
 
         var (exitCode, output) = await RunAsync("build", "--project", project);
 
@@ -40,7 +40,7 @@ public sealed class SchemaPerTenantSampleTests
     internal static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = new CliContext();
-        var root = new RootCommand("pgproj") { BuildCommand.Create(context) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(context) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();

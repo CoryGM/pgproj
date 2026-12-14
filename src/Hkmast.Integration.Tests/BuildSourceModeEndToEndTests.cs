@@ -24,7 +24,7 @@ public sealed class BuildSourceModeEndToEndTests
     public async Task ADatabaseIsBuiltDumpedAndDrawnWithNoProjectFile()
     {
         var databaseName = await CreateDatabaseAsync("g304c_build");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304c-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304c-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connection = ConnectionStringFor(databaseName);
@@ -33,7 +33,7 @@ public sealed class BuildSourceModeEndToEndTests
             var dump = Path.Combine(directory, "model.json");
             var erd = Path.Combine(directory, "diagram");
 
-            var run = await RunAsync("build", "--project", Path.Combine(directory, "none", "pgproj.json"), "--source-connection", connection, "--dump-model", dump, "--erd", erd);
+            var run = await RunAsync("build", "--project", Path.Combine(directory, "none", "hkmast.json"), "--source-connection", connection, "--dump-model", dump, "--erd", erd);
 
             Assert.AreEqual(0, run.ExitCode, run.Output);
             StringAssert.Contains(run.Output, "Source database: " + databaseName);
@@ -113,16 +113,16 @@ public sealed class BuildSourceModeEndToEndTests
     public async Task DocumentingTheDatabaseGivesTheDictionaryOfTheProjectInitScaffoldsFromIt()
     {
         var databaseName = await CreateDatabaseAsync("g304c_doc");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g304c-doc-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g304c-doc-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connection = ConnectionStringFor(databaseName);
             await ExecuteAsync(connection, Schema);
-            var scaffold = Path.Combine(directory, "scaffold", "pgproj.json");
+            var scaffold = Path.Combine(directory, "scaffold", "hkmast.json");
             var init = await RunAsync("init", "--project", scaffold, "--source-connection", connection);
             Assert.AreEqual(0, init.ExitCode, init.Output);
 
-            var live = await RunAsync("document", "--project", Path.Combine(directory, "none", "pgproj.json"), "--source-connection", connection, "--format", "json", "--output", Path.Combine(directory, "live"));
+            var live = await RunAsync("document", "--project", Path.Combine(directory, "none", "hkmast.json"), "--source-connection", connection, "--format", "json", "--output", Path.Combine(directory, "live"));
             var fromFiles = await RunAsync("document", "--project", scaffold, "--format", "json", "--output", Path.Combine(directory, "files"));
             Assert.AreEqual(0, live.ExitCode, live.Output);
             Assert.AreEqual(0, fromFiles.ExitCode, fromFiles.Output);

@@ -149,14 +149,14 @@ public sealed class ForeignTableEndToEndTests
         var role = NewName("g133i");
         var databaseName = await CreateDatabaseAsync("g133i");
         var secondDatabase = await CreateDatabaseAsync("g133j");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g133-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g133-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE ROLE {role} NOLOGIN; CREATE ROLE {role}o NOLOGIN;");
             var connectionString = ConnectionStringFor(databaseName);
             await ExecuteAsync(connectionString, Servers + Tables(role));
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse(scaffolded.Output.Contains("Foreign table", StringComparison.Ordinal), "A foreign table is read now.\n" + scaffolded.Output);

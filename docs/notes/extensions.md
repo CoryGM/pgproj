@@ -1,6 +1,6 @@
 # Extensions
 
-How pgproj treats `CREATE EXTENSION` and `COMMENT ON EXTENSION`.
+How hkmast treats `CREATE EXTENSION` and `COMMENT ON EXTENSION`.
 
 ## Identity
 
@@ -14,14 +14,14 @@ Extensions are created before everything else, in the order the project declares
 statements in a file in the order written. Declare an extension after the ones it requires, or write `CASCADE` and let PostgreSQL install
 them.
 
-pgproj never creates `pg_catalog`, `information_schema`, or another `pg_` schema, so `CREATE EXTENSION cube SCHEMA pg_catalog` works.
+hkmast never creates `pg_catalog`, `information_schema`, or another `pg_` schema, so `CREATE EXTENSION cube SCHEMA pg_catalog` works.
 
 ## What is compared
 
 Only what the project states:
 
 - **Schema:** compared when you write `SCHEMA`. A different one is changed in place with `ALTER EXTENSION ... SET SCHEMA`, after creating the
-  schema if it's missing. Without `SCHEMA`, PostgreSQL chooses the schema and pgproj doesn't compare it.
+  schema if it's missing. Without `SCHEMA`, PostgreSQL chooses the schema and hkmast doesn't compare it.
 - **Version:** compared when you write `VERSION`. A different one is changed with `ALTER EXTENSION ... UPDATE TO 'version'`. Without it, any
   installed version will do.
 - **Comment:** compared when you write `COMMENT ON EXTENSION` (`IS NULL` states that it has none), and changed in place. An extension comes
@@ -34,7 +34,7 @@ An extension is never dropped and created again, since that would drop every obj
 What an extension installs is not the project's: `diff` doesn't report it, `publish` never drops it, and `init` doesn't write it. That covers its
 members (the tables, views, functions, types, and other objects PostgreSQL records as part of it) and everything on a table or view it owns: the
 indexes, constraints, triggers, rules, row-level security policies, extended statistics, comments, and grants. PostgreSQL doesn't record
-a rule as a member of the extension that made it, so pgproj counts the rules on a table or view an extension owns as the extension's: PostGIS's
+a rule as a member of the extension that made it, so hkmast counts the rules on a table or view an extension owns as the extension's: PostGIS's
 three rules on `geometry_columns` are not reported as removed, and `publish` never drops them.
 
 ## Scoped projects

@@ -57,14 +57,14 @@ public sealed class TypedTableEndToEndTests
 
             // Round trip through init: the scaffold writes each typed table as OF its type, and deploys the same into a second database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var tableFile = File.ReadAllText(Path.Combine(scaffoldDirectory, "Schema", "app", "Table", "orders.sql"));
             StringAssert.Contains(tableFile, "OF app.order_type");
             StringAssert.Contains(tableFile, "WITH OPTIONS");
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute");
+            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute");
             Assert.AreEqual(0, deployedScaffold.ExitCode, deployedScaffold.Output);
             Assert.AreEqual("app.order_type|id,status,total", await OrdersShape(scaffoldConnectionString));
             await AssertDiffIsEmptyAsync(projectFile, scaffoldConnectionString);

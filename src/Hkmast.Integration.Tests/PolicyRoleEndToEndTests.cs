@@ -35,7 +35,7 @@ public sealed class PolicyRoleEndToEndTests
             var built = await RunAsync("build", "--project", projectFile);
             Assert.AreEqual(1, built.ExitCode, built.Output);
             StringAssert.Contains(built.Output, $":3:{column}-3:{column + keyword.Length}:");
-            StringAssert.Contains(built.Output, $"The policy own_rows on public.orders is for {keyword}, which names whoever runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).");
+            StringAssert.Contains(built.Output, $"The policy own_rows on public.orders is for {keyword}, which names whoever runs publish, not a fixed role, so hkmast refuses it; name the role instead (TO role_name).");
 
             var diffed = await RunAsync("diff", "--project", projectFile, "--target-connection", connectionString);
             Assert.AreEqual(1, diffed.ExitCode, diffed.Output);

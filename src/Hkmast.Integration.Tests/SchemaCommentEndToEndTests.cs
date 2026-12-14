@@ -29,7 +29,7 @@ public sealed class SchemaCommentEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var run = await RunAsync("init", "--source-connection", connectionString, "--project", project);
 
             Assert.AreEqual(0, run.ExitCode, run.Output);
@@ -47,7 +47,7 @@ public sealed class SchemaCommentEndToEndTests
     {
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             Assert.AreEqual(0, (await RunAsync("init", "--source-connection", connectionString, "--project", project)).ExitCode);
             var appFile = Path.Combine(directory, "sql", "Schema", "app", "app.sql");
             var auditFile = Path.Combine(directory, "sql", "Schema", "audit", "audit.sql");
@@ -134,7 +134,7 @@ public sealed class SchemaCommentEndToEndTests
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
             var live = await RunAsync("document", "--source-connection", connectionString, "--output", Path.Combine(directory, "live"), "--format", "json,markdown,html");
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             Assert.AreEqual(0, (await RunAsync("init", "--source-connection", connectionString, "--project", project)).ExitCode);
             var fromProject = await RunAsync("document", "--project", project, "--output", Path.Combine(directory, "project"), "--format", "json");
 
@@ -161,7 +161,7 @@ public sealed class SchemaCommentEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = await CreateDatabaseAsync("g160");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g160-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g160-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);

@@ -12,7 +12,7 @@ in place, but cannot remove one or change their order.
 
 ## Renaming a label
 
-pgproj cannot tell a renamed label from one removed and another added, and does not guess. Say so above the `CREATE TYPE`, one line per label:
+hkmast cannot tell a renamed label from one removed and another added, and does not guess. Say so above the `CREATE TYPE`, one line per label:
 
 ```sql
 -- @renamed-label: glad -> happy
@@ -31,11 +31,11 @@ PostgreSQL has no `ALTER TYPE ... DROP VALUE`, and will not drop a type a column
 transaction:
 
 ```sql
-ALTER TYPE "app"."mood" RENAME TO "mood_pgproj_old";
+ALTER TYPE "app"."mood" RENAME TO "mood_hkmast_old";
 CREATE TYPE "app"."mood" AS ENUM ('sad', 'happy');
 -- for each column that uses the type (its default dropped first and set again after):
 ALTER TABLE "app"."visits" ALTER COLUMN "mood" TYPE "app"."mood" USING "mood"::text::"app"."mood";
-DROP TYPE "app"."mood_pgproj_old";
+DROP TYPE "app"."mood_hkmast_old";
 ```
 
 - An array column moves the same way (`USING col::text[]::app.mood[]`).

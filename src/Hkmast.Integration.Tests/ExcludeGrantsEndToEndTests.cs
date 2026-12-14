@@ -18,14 +18,14 @@ public sealed class ExcludeGrantsEndToEndTests
     public async Task ExcludeGrants_MakesAnUndeclaredLiveGrantInvisible_UntilTheCliOverridesItBackOn()
     {
         var databaseName = $"g87_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g87-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g87-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(
                 projectFile,
                 """{ "name": "g87", "version": "1.0", "source": "./sql", "excludeGrants": true }""");
@@ -43,7 +43,7 @@ public sealed class ExcludeGrantsEndToEndTests
                 await grant.ExecuteNonQueryAsync();
             }
 
-            // 3. With excludeGrants: true (from pgproj.json, no CLI flag needed), the grant is fully invisible:
+            // 3. With excludeGrants: true (from hkmast.json, no CLI flag needed), the grant is fully invisible:
             //    not a "Removed" candidate, and publish --execute needs no --allow-destructive to leave it alone.
             var excludedDiff = await RunAsync("diff", "--project", projectFile, "--target-connection", connectionString);
             Assert.AreEqual(0, excludedDiff.ExitCode, excludedDiff.Output);
@@ -53,7 +53,7 @@ public sealed class ExcludeGrantsEndToEndTests
             Assert.AreEqual(0, excludedPublish.ExitCode, "Publish should not need --allow-destructive while the grant is excluded.\n" + excludedPublish.Output);
             Assert.IsTrue(await HasPublicSelectOnWidgetsAsync(connectionString), "The excluded grant must survive an excluded publish untouched.");
 
-            // 4. --exclude-grants false overrides pgproj.json for this run: the same grant becomes a real, visible
+            // 4. --exclude-grants false overrides hkmast.json for this run: the same grant becomes a real, visible
             //    removal candidate, gated by G-80 like any other revoke.
             var includedDiff = await RunAsync("diff", "--project", projectFile, "--target-connection", connectionString, "--exclude-grants", "false");
             Assert.AreEqual(0, includedDiff.ExitCode, includedDiff.Output);
@@ -93,7 +93,7 @@ public sealed class ExcludeGrantsEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

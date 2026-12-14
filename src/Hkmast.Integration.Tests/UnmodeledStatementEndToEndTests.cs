@@ -5,7 +5,7 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-106 against a real server: a statement pgproj does not model is reported by <c>build</c> and <c>publish</c>, which still
+/// G-106 against a real server: a statement hkmast does not model is reported by <c>build</c> and <c>publish</c>, which still
 /// succeed, and is not run. Before, the same project built with "No diagnostics." and its text search template, rule, and seed row were
 /// silently missing after a publish.
 /// A foreign data wrapper and server were its examples until G-132 modeled them; a conversion and an ALTER SERVER with a password, still reported, replace them.
@@ -30,14 +30,14 @@ public sealed class UnmodeledStatementEndToEndTests
     public async Task UnmodeledStatementsAreReportedAndNotRun()
     {
         var databaseName = $"g106_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g106-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g106-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g106", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), Sql);
 
@@ -75,11 +75,11 @@ public sealed class UnmodeledStatementEndToEndTests
     [TestMethod]
     public async Task ASyntaxErrorDoesNotPrintAPasswordTheParserStoppedAt()
     {
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g141-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g141-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
         try
         {
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g141", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(
                 Path.Combine(projectDirectory, "sql", "schema.sql"),
@@ -120,7 +120,7 @@ public sealed class UnmodeledStatementEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

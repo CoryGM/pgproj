@@ -34,7 +34,7 @@ public enum DocumentCheckKind
 
 /// <summary>
 /// The result of a check of one document (G-313): the diagnostics a build gives for that file without the semantic checks, which need the whole project.
-/// For a schema or template file, the parser's (syntax errors with their ranges, statements and clauses pgproj does not model, a statement too deep, a
+/// For a schema or template file, the parser's (syntax errors with their ranges, statements and clauses hkmast does not model, a statement too deep, a
 /// near-miss <c>@renamed-from</c>); for a deploy script, the build's check of it (syntax errors, and its use of the tenant variables). A missing table or a
 /// cycle comes only from <see cref="HkmastEngine.BuildAsync"/>, so a shell keeps the two sets apart and replaces each when its own kind arrives. Every message
 /// is masked.

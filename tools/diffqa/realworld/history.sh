@@ -9,7 +9,7 @@
 # Usage: history.sh [project ...]   (discourse, osm, gitlab; none means all). NO_BUILD=1 reuses the Linux build; KEEP=1 leaves the servers.
 #
 # The files are other projects' work, under their own licences: they are downloaded into tools/diffqa/work/realworld/hist-data (not tracked), each
-# pinned to its commit and checked against its SHA-256. No server publishes a host port: the servers and pgproj (the self-contained linux-x64 build of
+# pinned to its commit and checked against its SHA-256. No server publishes a host port: the servers and hkmast (the self-contained linux-x64 build of
 # this checkout, run in a container) share the Docker network $RW_HIST_NETWORK (default rwhist), removed at the end with the servers and their volumes.
 # Needs Docker, the .NET SDK, curl, sha256sum, and Git Bash on Windows. Output: tools/diffqa/work/realworld/hist-out, and hist-out/report.md.
 set -u
@@ -18,11 +18,11 @@ pw() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }  # a Windows path under Gi
 here=$(pw "$(dirname "$0")")
 repo=$(pw "$here/../../..")
 mkdir -p "$here/../work/realworld/hist-data" "$here/../work/realworld/rw-tools"
-work=$(pw "$here/../work/realworld")   # mounted at /work in the pgproj container
+work=$(pw "$here/../work/realworld")   # mounted at /work in the hkmast container
 data="$work/hist-data"
 out="$work/hist-out"; cout=/work/hist-out
 net=${RW_HIST_NETWORK:-rwhist}
-image=${RW_PGPROJ_IMAGE:-mcr.microsoft.com/dotnet/runtime-deps:10.0}
+image=${RW_HKMAST_IMAGE:-mcr.microsoft.com/dotnet/runtime-deps:10.0}
 
 # project | repository | file | server | the commits, oldest first, each with the SHA-256 of the file at it (pinned 2026-12-06)
 projects=(
@@ -72,18 +72,18 @@ for row in "${projects[@]}"; do
   echo "ok $name: $(echo $commits | wc -w) files"
 done
 
-if [ "${NO_BUILD:-}" != 1 ] || [ ! -f "$work/rw-tools/pgproj-linux/pgproj" ]; then
-  rm -rf "$work/rw-tools/pgproj-linux"
-  dotnet publish "$repo/src/Hkmast.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$work/rw-tools/pgproj-linux" > "$work/rw-tools/publish.log" 2>&1 \
+if [ "${NO_BUILD:-}" != 1 ] || [ ! -f "$work/rw-tools/hkmast-linux/hkmast" ]; then
+  rm -rf "$work/rw-tools/hkmast-linux"
+  dotnet publish "$repo/src/Hkmast.Cli" -f net11.0 -c Release -r linux-x64 --self-contained -o "$work/rw-tools/hkmast-linux" > "$work/rw-tools/publish.log" 2>&1 \
     || { echo "the Linux build failed: $work/rw-tools/publish.log" >&2; exit 1; }
 fi
-pgproj() { docker run --rm --network "$net" -v "$work:/work" -w /work "$image" /work/rw-tools/pgproj-linux/pgproj "$@"; }
+hkmast() { docker run --rm --network "$net" -v "$work:/work" -w /work "$image" /work/rw-tools/hkmast-linux/hkmast "$@"; }
 
 rm -rf "$out"; mkdir -p "$out"
 docker rm -f -v rwh_pg18 rwh_postgis >/dev/null 2>&1
 docker network rm "$net" >/dev/null 2>&1
 docker network create "$net" >/dev/null
-echo "pgproj: $(pgproj --version 2>&1 | head -1)"
+echo "hkmast: $(hkmast --version 2>&1 | head -1)"
 # GitLab needs a larger lock table than the default (G-280).
 docker run -d --name rwh_pg18 --network "$net" -e POSTGRES_PASSWORD=qa pgvector/pgvector:pg18 -c max_locks_per_transaction=256 >/dev/null
 docker run -d --name rwh_postgis --network "$net" -e POSTGRES_PASSWORD=qa postgis/postgis:17-3.5 >/dev/null
@@ -158,7 +158,7 @@ SQL
 printf '%s\n' "$fill_rows" > "$out/fill.sql"; printf '%s\n' "$count_rows" > "$out/count.sql"
 for c in rwh_pg18 rwh_postgis; do docker cp "$out/fill.sql" "$c:/tmp/fill.sql" >/dev/null; docker cp "$out/count.sql" "$c:/tmp/count.sql" >/dev/null; done
 report="$out/report.md"
-{ echo "# Schema-history replay"; echo; echo "pgproj: $(pgproj --version 2>&1 | head -1)"; echo; } > "$report"
+{ echo "# Schema-history replay"; echo; echo "hkmast: $(hkmast --version 2>&1 | head -1)"; echo; } > "$report"
 
 for row in "${projects[@]}"; do
   IFS='|' read -r name repository path server commits <<<"$row"
@@ -174,8 +174,8 @@ for row in "${projects[@]}"; do
     for x in $src $fresh; do psqlc $server -c "DROP DATABASE IF EXISTS $x WITH (FORCE);" >/dev/null 2>&1; psqlc $server -c "CREATE DATABASE $x;" >/dev/null; done
     docker cp "$data/$name/$commit.sql" "$server:/tmp/h.sql" >/dev/null
     psqlc $server -d $src -f /tmp/h.sql > "$d/load.log" 2>&1
-    pgproj init --source-connection "$(cs $src $server)" --project "$cd_/init/pgproj.json" --output sql --force > "$d/init.log" 2>&1; ie=$?
-    pgproj publish --project "$cd_/init/pgproj.json" --target-connection "$(cs $fresh $server)" --execute --allow-destructive --allow-superuser-statements > "$d/fresh.log" 2>&1; fe=$?
+    hkmast init --source-connection "$(cs $src $server)" --project "$cd_/init/hkmast.json" --output sql --force > "$d/init.log" 2>&1; ie=$?
+    hkmast publish --project "$cd_/init/hkmast.json" --target-connection "$(cs $fresh $server)" --execute --allow-destructive --allow-superuser-statements > "$d/fresh.log" 2>&1; fe=$?
     dump $server $fresh > "$d/fresh_raw.sql" 2>/dev/null; norm "$d/fresh_raw.sql" > "$d/fresh.norm"
     echo "$short: load errors $(grep -ci 'error' "$d/load.log"), init exit $ie, fresh publish exit $fe"
     if [ -n "$prev" ]; then
@@ -185,10 +185,10 @@ for row in "${projects[@]}"; do
       psqlc $server -d $over -f /tmp/fill.sql > "$d/fill.log" 2>&1
       filled=$(sed -nE 's/.*rows: ([0-9]+) tables filled, ([0-9]+) skipped.*/\1, \2 skipped/p' "$d/fill.log" | head -1)
       psqlc $server -d $over -At -f /tmp/count.sql 2>&1 | LC_ALL=C sort > "$d/rows-before.txt"
-      pgproj publish --project "$cd_/init/pgproj.json" --target-connection "$(cs $over $server)" --dry-run --allow-destructive --allow-superuser-statements > "$d/over-dryrun.log" 2>&1
+      hkmast publish --project "$cd_/init/hkmast.json" --target-connection "$(cs $over $server)" --dry-run --allow-destructive --allow-superuser-statements > "$d/over-dryrun.log" 2>&1
       warnings=$(grep -ci 'warning' "$d/over-dryrun.log")
-      pgproj publish --project "$cd_/init/pgproj.json" --target-connection "$(cs $over $server)" --execute --allow-destructive --allow-superuser-statements > "$d/over.log" 2>&1; oe=$?
-      pgproj diff --project "$cd_/init/pgproj.json" --target-connection "$(cs $over $server)" --exit-code > "$d/over-diff.log" 2>&1; de=$?
+      hkmast publish --project "$cd_/init/hkmast.json" --target-connection "$(cs $over $server)" --execute --allow-destructive --allow-superuser-statements > "$d/over.log" 2>&1; oe=$?
+      hkmast diff --project "$cd_/init/hkmast.json" --target-connection "$(cs $over $server)" --exit-code > "$d/over-diff.log" 2>&1; de=$?
       dump $server $over > "$d/over_raw.sql" 2>/dev/null; norm "$d/over_raw.sql" > "$d/over.norm"
       diff "$d/fresh.norm" "$d/over.norm" > "$d/over-vs-fresh.diff"; dl=$(grep -c '^[<>]' "$d/over-vs-fresh.diff")
       psqlc $server -d $over -At -f /tmp/count.sql 2>&1 | LC_ALL=C sort > "$d/rows-after.txt"

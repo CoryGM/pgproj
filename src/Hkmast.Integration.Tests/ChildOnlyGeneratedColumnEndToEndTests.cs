@@ -46,7 +46,7 @@ public sealed class ChildOnlyGeneratedColumnEndToEndTests
             Assert.AreEqual(generated, await ScalarTextAsync(connectionString, Query));
 
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var childFile = Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories)

@@ -5,7 +5,7 @@ namespace Hkmast.Core.Tests;
 
 /// <summary>
 /// G-147: the roles a project's grants name that the server lacks are found and named, so that <c>publish --execute</c> can refuse before the
-/// server fails partway through the deployment. A role is cluster-wide, so pgproj never creates one; a role the pre-deploy script creates is
+/// server fails partway through the deployment. A role is cluster-wide, so hkmast never creates one; a role the pre-deploy script creates is
 /// not missing.
 /// </summary>
 [TestClass]

@@ -163,7 +163,7 @@ public sealed record class DiffResult
     /// <summary>Schema comments the project states for schemas that have none in the old model (G-160).</summary>
     public IReadOnlyList<SchemaDefinition> AddedSchemaDefinitions { get; init; } = [];
 
-    /// <summary>Always empty: a schema comment only the old model has is one the project does not state, which is not compared, and pgproj never drops a schema (G-160).</summary>
+    /// <summary>Always empty: a schema comment only the old model has is one the project does not state, which is not compared, and hkmast never drops a schema (G-160).</summary>
     public IReadOnlyList<SchemaDefinition> RemovedSchemaDefinitions { get; init; } = [];
 
     /// <summary>Schemas whose stated comment differs from the old model's (G-160).</summary>

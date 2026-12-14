@@ -274,7 +274,7 @@ internal sealed class SearchPathValidationPass
             Findings.Add([.. schemas.Order(StringComparer.Ordinal)]);
             Diagnostics.Add(SemanticDiagnostics.Error(
                 $"{owner} references {Describe(kind)} '{name}' without a schema, and it is not on the search path ({path}): it is in schema '{found}'. "
-                + $"PostgreSQL will not find it. Write it as {example}.{name}, or add {example} to \"searchPath\" in pgproj.json.",
+                + $"PostgreSQL will not find it. Write it as {example}.{name}, or add {example} to \"searchPath\" in hkmast.json.",
                 _place,
                 nameof(SearchPathValidationPass)));
         }

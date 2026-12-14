@@ -102,7 +102,7 @@ public sealed class UnattachedEquivalentPartitionIndexDeployTests
 
         var afterCommit = string.Join("\n", plan.AfterCommit.Select(static step => step.Sql));
         StringAssert.Contains(afterCommit, "CREATE INDEX CONCURRENTLY \"p2_extra\" ON \"public\".\"p2\" USING btree (\"a\");");
-        Assert.DoesNotContain("_pgproj_new", afterCommit);
+        Assert.DoesNotContain("_hkmast_new", afterCommit);
         Assert.DoesNotContain("DROP INDEX", afterCommit);
     }
 

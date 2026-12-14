@@ -38,9 +38,9 @@ public sealed class IcuRootLocaleCollationEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);
 
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);

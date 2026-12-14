@@ -8,7 +8,7 @@ namespace Hkmast.Engine;
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Checks one document of a project on its own (G-313), for an editor that shows a syntax error as it is typed: only <c>pgproj.json</c> and the deploy
+    /// Checks one document of a project on its own (G-313), for an editor that shows a syntax error as it is typed: only <c>hkmast.json</c> and the deploy
     /// scripts are read, never the other SQL files, so it answers in milliseconds on a project of any size. A schema or template file gives the parser's
     /// diagnostics a build gives for it, parsed as the build parses it (the project's default schema, or the template's stand-in); a deploy script or a file
     /// it includes, the build's check of that file. The semantic checks need the whole project: they come from <see cref="BuildAsync"/>. With

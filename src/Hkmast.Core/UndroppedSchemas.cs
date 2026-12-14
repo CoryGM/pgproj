@@ -3,7 +3,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Core;
 
 /// <summary>
-/// The schemas the live database has objects in that the project no longer has anything in (G-166). pgproj never drops a schema:
+/// The schemas the live database has objects in that the project no longer has anything in (G-166). hkmast never drops a schema:
 /// <c>diff</c> reports nothing for one and <c>publish</c> emits only <c>CREATE SCHEMA IF NOT EXISTS</c> (the user's decision, 2026-10-02:
 /// "add a warning that schema are not being dropped but don't change the behaviour"). The objects inside such a schema are each
 /// reported and, with <c>--allow-destructive</c>, dropped; the schema itself is left behind, so <c>diff</c> and <c>publish</c> name it.
@@ -12,7 +12,7 @@ public static class UndroppedSchemas
 {
     /// <summary>
     /// The schemas some node of <paramref name="liveModel"/> is in that no node of <paramref name="sourceModel"/> is in, in name order, less
-    /// <c>public</c> and the system schemas, which are never the project's to drop. A schema with nothing pgproj models in it, and no comment,
+    /// <c>public</c> and the system schemas, which are never the project's to drop. A schema with nothing hkmast models in it, and no comment,
     /// is not seen at all and so is not named.
     /// </summary>
     public static IReadOnlyList<string> Find(DatabaseModel liveModel, DatabaseModel sourceModel)
@@ -34,7 +34,7 @@ public static class UndroppedSchemas
     {
         ArgumentNullException.ThrowIfNull(schemas);
 
-        return $"Warning: pgproj does not drop schemas; {(schemas.Count == 1 ? "schema" : "schemas")} {string.Join(", ", schemas)} " +
+        return $"Warning: hkmast does not drop schemas; {(schemas.Count == 1 ? "schema" : "schemas")} {string.Join(", ", schemas)} " +
             "the database has and the project does not will be left in place (the objects in them are reported and dropped as usual). " +
             "Drop them yourself (DROP SCHEMA ... ) if they are no longer wanted.";
     }

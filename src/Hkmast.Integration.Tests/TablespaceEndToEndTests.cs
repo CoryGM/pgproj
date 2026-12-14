@@ -3,7 +3,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-151 against a real server. A tablespace is cluster-wide and needs a directory on the database server, so pgproj never creates one; a
+/// G-151 against a real server. A tablespace is cluster-wide and needs a directory on the database server, so hkmast never creates one; a
 /// table that names one the server lacks is refused by <c>publish --execute</c> before anything runs, instead of failing with <c>42704</c>
 /// partway through, and a script that is only shown warns. A tablespace that exists is accepted and the project converges.
 /// </summary>
@@ -34,7 +34,7 @@ public sealed class TablespaceEndToEndTests
             Assert.IsFalse(refused.Output.Contains("not wrapped in a transaction", StringComparison.Ordinal), "--execute runs in a transaction, so it does not warn.\n" + refused.Output);
             StringAssert.Contains(refused.Output, "Publish failed: the project's tables name tablespaces the server does not have, so the script was not run:");
             StringAssert.Contains(refused.Output, "tablespace \"g151_missing\", named by app.t, app.u");
-            StringAssert.Contains(refused.Output, "pgproj does not create them");
+            StringAssert.Contains(refused.Output, "hkmast does not create them");
             // The code as the server's error prints it ("42704: ..."); the bare digits can be in the temporary folder's name (G-301).
             Assert.IsFalse(refused.Output.Contains("42704:", StringComparison.Ordinal), "The server was never asked.\n" + refused.Output);
             Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*) FROM pg_namespace WHERE nspname = 'app';"), "Nothing was run.");
@@ -101,9 +101,9 @@ public sealed class TablespaceEndToEndTests
 
             // init writes the one table that has a tablespace of its own and not the one in the default.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
         }
         finally
         {

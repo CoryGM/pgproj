@@ -1,8 +1,8 @@
 namespace Hkmast.Cli;
 
 /// <summary>
-/// How this copy of pgproj was installed (G-332), read from where it runs: a .NET tool runs from the tools store, the <c>.deb</c> and <c>.rpm</c> packages put it
-/// in <c>/usr/lib/pgproj</c>, the MSI in <c>Program Files\pgproj</c>, and every other self-contained build is an unpacked archive. It describes the shell, not
+/// How this copy of hkmast was installed (G-332), read from where it runs: a .NET tool runs from the tools store, the <c>.deb</c> and <c>.rpm</c> packages put it
+/// in <c>/usr/lib/hkmast</c>, the MSI in <c>Program Files\hkmast</c>, and every other self-contained build is an unpacked archive. It describes the shell, not
 /// the pipeline, so it is the CLI's.
 /// </summary>
 public static class InstallKind
@@ -13,7 +13,7 @@ public static class InstallKind
     {
         ArgumentNullException.ThrowIfNull(baseDirectory);
         var directory = baseDirectory.Replace('\\', '/').TrimEnd('/') + "/";
-        if (directory.Contains("/.store/pgproj/", StringComparison.OrdinalIgnoreCase))
+        if (directory.Contains("/.store/hkmast/", StringComparison.OrdinalIgnoreCase))
         {
             return "a .NET tool";
         }
@@ -23,12 +23,12 @@ public static class InstallKind
             return "a build that runs on the installed .NET (from source)";
         }
 
-        if (directory.StartsWith("/usr/lib/pgproj/", StringComparison.Ordinal))
+        if (directory.StartsWith("/usr/lib/hkmast/", StringComparison.Ordinal))
         {
             return "a .deb or .rpm package";
         }
 
-        if (!string.IsNullOrEmpty(programFiles) && directory.StartsWith(programFiles.Replace('\\', '/').TrimEnd('/') + "/pgproj/", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(programFiles) && directory.StartsWith(programFiles.Replace('\\', '/').TrimEnd('/') + "/hkmast/", StringComparison.OrdinalIgnoreCase))
         {
             return "the Windows installer (.msi)";
         }

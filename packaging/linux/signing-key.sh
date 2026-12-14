@@ -30,7 +30,7 @@ else
 Key-Type: RSA
 Key-Length: 3072
 Key-Usage: sign
-Name-Real: pgproj throwaway test key
+Name-Real: hkmast throwaway test key
 Expire-Date: 1d
 %commit
 EOF

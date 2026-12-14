@@ -110,7 +110,7 @@ public sealed class ServerTriggerConditionRenderer
         var definition = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
-            $"pgproj_trigger_{position}",
+            $"hkmast_trigger_{position}",
             [$"DROP TRIGGER {SqlIdentifiers.Quote(trigger.Name)} ON {table};", trigger.RawStatement!],
             $"SELECT pg_catalog.pg_get_triggerdef(trg.oid) FROM pg_catalog.pg_trigger trg WHERE trg.tgrelid = '{literalTable}'::regclass AND trg.tgname = '{literalName}';",
             cancellationToken,

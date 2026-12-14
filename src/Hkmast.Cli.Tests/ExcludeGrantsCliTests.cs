@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Hkmast.Cli.Tests;
 
 /// <summary>
-/// G-87: <c>--exclude-grants</c>/<c>--exclude-role-memberships</c> override <c>pgproj.json</c>'s
+/// G-87: <c>--exclude-grants</c>/<c>--exclude-role-memberships</c> override <c>hkmast.json</c>'s
 /// <c>excludeGrants</c>/<c>excludeRoleMemberships</c> for a single run, the same override relationship
 /// <c>--target-connection</c> has with <c>targetConnectionString</c>. Uses <c>build --dump-model</c> (no live database
 /// needed) to inspect what actually reached the model.
@@ -60,7 +60,7 @@ public sealed class ExcludeGrantsCliTests
 
     /// <summary>
     /// The CLI flag is a tri-state override, not a one-way switch: passing <c>--exclude-grants false</c> must
-    /// force grants back on even though <c>pgproj.json</c> sets <c>excludeGrants: true</c>.
+    /// force grants back on even though <c>hkmast.json</c> sets <c>excludeGrants: true</c>.
     /// </summary>
     [TestMethod]
     public void CliFlagOverridesHkmastJsonInEitherDirection()
@@ -73,7 +73,7 @@ public sealed class ExcludeGrantsCliTests
     private static int GrantCount(TempProject project, params string[] extraArgs)
     {
         var dumpPath = Path.Combine(project.Directory, "model-" + Guid.NewGuid().ToString("N") + ".json");
-        var root = new RootCommand("pgproj") { BuildCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(new CliContext()) };
         var originalOut = Console.Out;
         Console.SetOut(TextWriter.Null);
         int exitCode;
@@ -96,7 +96,7 @@ public sealed class ExcludeGrantsCliTests
         private TempProject(string directory)
         {
             Directory = directory;
-            ProjectFile = Path.Combine(directory, "pgproj.json");
+            ProjectFile = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -105,7 +105,7 @@ public sealed class ExcludeGrantsCliTests
 
         public static TempProject Create(string sql, bool excludeGrantsInJson, bool excludeRoleMembershipsInJson)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-cli-tests-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-cli-tests-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
             var extraFields = string.Empty;
             if (excludeGrantsInJson)
@@ -119,7 +119,7 @@ public sealed class ExcludeGrantsCliTests
             }
 
             File.WriteAllText(
-                Path.Combine(directory, "pgproj.json"),
+                Path.Combine(directory, "hkmast.json"),
                 $$"""{ "name": "exclude_grants_test", "version": "1.0", "source": "./"{{extraFields}} }""");
             File.WriteAllText(Path.Combine(directory, "t.sql"), sql);
             return new TempProject(directory);

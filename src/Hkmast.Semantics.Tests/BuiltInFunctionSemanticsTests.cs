@@ -124,7 +124,7 @@ public sealed class BuiltInFunctionSemanticsTests
 
     // G-51 follow-up (user decision, 2026-09-22): a function an extension provides has no per-extension member list, so a
     // call to one is still unresolved; when the project declares any extension, that is downgraded from an error to a
-    // warning (`build` succeeds) rather than refusing the whole project over a function pgproj cannot know about. Without
+    // warning (`build` succeeds) rather than refusing the whole project over a function hkmast cannot know about. Without
     // any extension declared, it is still an error, so a genuine typo in a project function's own name is still caught.
     [TestMethod]
     public void AnExtensionFunctionInADefaultIsAWarningWhenAnExtensionIsDeclared()
@@ -173,7 +173,7 @@ public sealed class BuiltInFunctionSemanticsTests
     [TestMethod]
     public void ATypoInAProjectFunctionsOwnNameIsOnlyAWarningWhenAnExtensionIsDeclared()
     {
-        // The accepted tradeoff of the user's decision: once any extension is declared, pgproj cannot tell a real
+        // The accepted tradeoff of the user's decision: once any extension is declared, hkmast cannot tell a real
         // extension function from a misspelled project function, so both are warnings, not errors.
         var model = Build("CREATE EXTENSION pgcrypto; CREATE TABLE public.t (id integer DEFAULT my_project_function_with_a_typo());");
 

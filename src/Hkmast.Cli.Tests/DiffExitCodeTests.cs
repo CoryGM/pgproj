@@ -16,7 +16,7 @@ public sealed class DiffExitCodeTests
     [TestMethod]
     public void TheOptionIsAFlagAndOptional()
     {
-        var root = new RootCommand("pgproj") { DiffCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { DiffCommand.Create(new CliContext()) };
 
         Assert.IsEmpty(root.Parse(["diff", "--exit-code"]).Errors);
         Assert.IsEmpty(root.Parse(["diff", "--exit-code", "--format", "json"]).Errors);
@@ -29,7 +29,7 @@ public sealed class DiffExitCodeTests
         var command = DiffCommand.Create(new CliContext());
 
         StringAssert.Contains(command.Description, "With --exit-code: 0 when there are no differences, 2 when there are, 1 on an error");
-        StringAssert.Contains(command.Description, "pgproj diff --target-connection \"Host=localhost;Database=app\" --exit-code");
+        StringAssert.Contains(command.Description, "hkmast diff --target-connection \"Host=localhost;Database=app\" --exit-code");
         StringAssert.Contains(command.Options.Single(static option => option.Name == "--exit-code").Description, "Exit with 2 when there are differences");
     }
 

@@ -15,7 +15,7 @@ public static class PublishCommand
         {
             HelpName = "connection-string",
             Description = "PostgreSQL connection string of the database to update. " +
-                $"If not given, the {ConnectionSettings.TargetVariable} environment variable is used, then targetConnectionString from pgproj.json.",
+                $"If not given, the {ConnectionSettings.TargetVariable} environment variable is used, then targetConnectionString from hkmast.json.",
         };
         var executeOption = new Option<bool>("--execute")
         {
@@ -54,7 +54,7 @@ public static class PublishCommand
         var applySecretsOption = new Option<string[]>("--apply-secrets")
         {
             HelpName = "names",
-            Description = "Send the secrets of user mappings that already exist again, for a password that changed in PGPROJ_VAR_<name>: every variable the project's user mappings name, or only the variables listed (a comma-separated list or the option repeated). A secret is otherwise sent only when its mapping is created. Each is an ALTER USER MAPPING ... OPTIONS (SET password :'name') in the script, which only --execute fills in. A name no user mapping's options use is refused before anything runs.",
+            Description = "Send the secrets of user mappings that already exist again, for a password that changed in HKMAST_VAR_<name>: every variable the project's user mappings name, or only the variables listed (a comma-separated list or the option repeated). A secret is otherwise sent only when its mapping is created. Each is an ALTER USER MAPPING ... OPTIONS (SET password :'name') in the script, which only --execute fills in. A name no user mapping's options use is refused before anything runs.",
             Arity = ArgumentArity.ZeroOrMore,
             AllowMultipleArgumentsPerToken = true,
         };
@@ -92,13 +92,13 @@ public static class PublishCommand
                 """
                 Parse the project's SQL files, build the semantic model, diff it against a live PostgreSQL database, and generate a deployment script that brings the database up to date.
 
-                The database to update comes from --target-connection, the PGPROJ_TARGET_CONNECTION environment variable, or the targetConnectionString property in pgproj.json, in that order; one of them is required.
+                The database to update comes from --target-connection, the HKMAST_TARGET_CONNECTION environment variable, or the targetConnectionString property in hkmast.json, in that order; one of them is required.
 
-                With --source-connection, a live database is the desired state in place of the project's SQL files (environment promotion, dev -> QA -> prod): the target is changed to match the source. The first output line says "Source A -> Target B". The source is read as one consistent snapshot in short read-only transactions, so it is not locked for the whole read (a source that changes while it is read fails the run: run it again), and must not be the target; every check (destructive changes, locks, superuser statements, roles, tablespaces, server version) runs against the target, and what exists only in the target is dropped as in any publish (with --allow-destructive). The project's schemas, searchPath, exclude options (use --exclude-owners and --exclude-grants when environments differ), and pre/post-deploy scripts still apply, the scripts running against the target; pgproj.json may be absent. Not for a project with tenants.
+                With --source-connection, a live database is the desired state in place of the project's SQL files (environment promotion, dev -> QA -> prod): the target is changed to match the source. The first output line says "Source A -> Target B". The source is read as one consistent snapshot in short read-only transactions, so it is not locked for the whole read (a source that changes while it is read fails the run: run it again), and must not be the target; every check (destructive changes, locks, superuser statements, roles, tablespaces, server version) runs against the target, and what exists only in the target is dropped as in any publish (with --allow-destructive). The project's schemas, searchPath, exclude options (use --exclude-owners and --exclude-grants when environments differ), and pre/post-deploy scripts still apply, the scripts running against the target; hkmast.json may be absent. Not for a project with tenants.
 
-                A project with tenants ("tenants" in pgproj.json, a schema per tenant built from one template) is published in parts: the shared changes in one transaction, with the pre- and post-deploy scripts, then each tenant in a transaction of its own, its script starting with SET search_path TO the tenant's schema. A tenant the tenant query or file lists whose schema does not exist yet has it created. Every part is checked before anything runs; a failure stops the run, says what was published, which part failed (rolled back), and what was not started, and publishing again finishes. A schema the query or file no longer lists is never dropped: a warning says to drop it by other means. --tenants a,b publishes only those tenants. A tenant's own scripts (tenants.predeploy and tenants.postdeploy) run in its transaction, around the template's changes, with :"tenant_schema", :'tenant_schema', and :'tenant_id' filled in; a file starting with -- pgproj: run when=tenant-changed or when=tenant-created runs only then, and a file of the project's own scripts marked when=changed only when there are changes. A printed or written script has a line before each tenant's part. See docs/notes/tenants.md.
+                A project with tenants ("tenants" in hkmast.json, a schema per tenant built from one template) is published in parts: the shared changes in one transaction, with the pre- and post-deploy scripts, then each tenant in a transaction of its own, its script starting with SET search_path TO the tenant's schema. A tenant the tenant query or file lists whose schema does not exist yet has it created. Every part is checked before anything runs; a failure stops the run, says what was published, which part failed (rolled back), and what was not started, and publishing again finishes. A schema the query or file no longer lists is never dropped: a warning says to drop it by other means. --tenants a,b publishes only those tenants. A tenant's own scripts (tenants.predeploy and tenants.postdeploy) run in its transaction, around the template's changes, with :"tenant_schema", :'tenant_schema', and :'tenant_id' filled in; a file starting with -- hkmast: run when=tenant-changed or when=tenant-created runs only then, and a file of the project's own scripts marked when=changed only when there are changes. A printed or written script has a line before each tenant's part. See docs/notes/tenants.md.
 
-                Variables in the pre- and post-deploy scripts: a script may name a value with psql's syntax, :'name' (a string) or :"name" (an identifier), instead of writing it, for a secret or a value that differs between environments. --execute fills each in from the environment variable PGPROJ_VAR_<name> (PGPROJ_VAR_app_password for :'app_password'), only in what it runs, and refuses to run when one is not set; the value is never printed, and is masked in any error. A printed or written script keeps the variables as written, and a warning names them: run it with psql -v name=value -f <file>. The server may still log a statement it runs (log_statement); see docs/notes/variables.md.
+                Variables in the pre- and post-deploy scripts: a script may name a value with psql's syntax, :'name' (a string) or :"name" (an identifier), instead of writing it, for a secret or a value that differs between environments. --execute fills each in from the environment variable HKMAST_VAR_<name> (HKMAST_VAR_app_password for :'app_password'), only in what it runs, and refuses to run when one is not set; the value is never printed, and is masked in any error. A printed or written script keeps the variables as written, and a warning names them: run it with psql -v name=value -f <file>. The server may still log a statement it runs (log_statement); see docs/notes/variables.md.
 
                 Printing, saving, or running the script:
                   - By default the script is printed to the console. Use --output to save it to a file, and --execute to run it directly against the database (use --dry-run to preview without running it).
@@ -115,15 +115,15 @@ public static class PublishCommand
 
                 Comments only:
                   - --comments-only deploys just the COMMENT ON statements the script would contain, to publish documentation (see documentation.md) without touching the schema; every other change is left for a later publish, and the predeploy and postdeploy scripts are not included.
-                  - A comment on an object the database does not have yet is skipped: the statement runs in a DO block that reports a warning ("pgproj publish --comments-only skipped a comment") and goes on, so the script also runs under psql. Publish again without --comments-only to create the object and set its comment.
+                  - A comment on an object the database does not have yet is skipped: the statement runs in a DO block that reports a warning ("hkmast publish --comments-only skipped a comment") and goes on, so the script also runs under psql. Publish again without --comments-only to create the object and set its comment.
                   - It works with --execute, --dry-run, and --output as usual. The checks that guard other changes (--allow-destructive, a missing tablespace or role, a feature the server lacks) do not apply, because nothing else is deployed.
 
                 Schemas are never dropped: a schema the database has that the project no longer uses is left in place (its objects are dropped as usual), and a warning names it.
 
-                --exclude-grants/--exclude-role-memberships/--exclude-owners override pgproj.json's excludeGrants/excludeRoleMemberships/excludeOwners for this run, in either direction.
+                --exclude-grants/--exclude-role-memberships/--exclude-owners override hkmast.json's excludeGrants/excludeRoleMemberships/excludeOwners for this run, in either direction.
 
                 Diagram:
-                  - --erd also writes an entity relationship diagram of the project's tables (Mermaid, from the SQL files, not the database): erd-<time>.mmd and a companion erd-<time>.md in the directory of pgproj.json, or the path given after --erd. It is written before the database is read, so --dry-run writes it too.
+                  - --erd also writes an entity relationship diagram of the project's tables (Mermaid, from the SQL files, not the database): erd-<time>.mmd and a companion erd-<time>.md in the directory of hkmast.json, or the path given after --erd. It is written before the database is read, so --dry-run writes it too.
                   - --erd-schemas/--erd-exclude-schemas (not both) narrow the diagram to some schemas; a foreign key out of them is drawn to an (external) stub.
                   - --erd-html also writes a web page (erd-<time>.html) that draws the diagram in a browser; it loads Mermaid from a CDN.
                   - --erd-existing overwrite|backup|keep says what to do with a file already at the path; by default a file --erd wrote is backed up to name.<UTC time>.ext and any other file is kept.
@@ -133,23 +133,23 @@ public static class PublishCommand
                 When the change drops, renames, or retypes something the body of a PL/pgSQL routine names (a table or view, a function or procedure, a qualified column), a warning says which routine names what: PostgreSQL records no dependency for such a body, so nothing stops the change and the routine fails when it runs. The script and its order are unchanged.
 
                 Examples:
-                  pgproj publish --target-connection "Host=localhost;Database=app;Username=postgres"
-                  pgproj publish --target-connection "Host=localhost;Database=app" --output ./deploy.sql
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --dry-run
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --allow-destructive
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --exclude-grants
-                  pgproj publish --target-connection "Host=localhost;Database=app;Username=postgres" --execute --allow-superuser-statements
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --lock-timeout 5s
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --concurrently --lock-timeout 5s
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --allow-lock-limit
-                  pgproj publish --target-connection "Host=localhost;Database=app" --comments-only --execute
-                  pgproj publish --target-connection "Host=localhost;Database=app" --comments-only --output ./comments.sql
-                  pgproj publish --target-connection "Host=localhost;Database=app" --output ./deploy.sql --quiet
-                  pgproj publish --target-connection "Host=localhost;Database=app" --dry-run --erd docs/model.mmd
-                  pgproj publish --target-connection "Host=localhost;Database=app" --dry-run --verbose
-                  pgproj publish --target-connection "Host=localhost;Database=app" --execute --tenants acme,globex
-                  pgproj publish --source-connection "Host=localhost;Database=qa" --target-connection "Host=localhost;Database=prod" --dry-run --exclude-owners
+                  hkmast publish --target-connection "Host=localhost;Database=app;Username=postgres"
+                  hkmast publish --target-connection "Host=localhost;Database=app" --output ./deploy.sql
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --dry-run
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --allow-destructive
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --exclude-grants
+                  hkmast publish --target-connection "Host=localhost;Database=app;Username=postgres" --execute --allow-superuser-statements
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --lock-timeout 5s
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --concurrently --lock-timeout 5s
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --allow-lock-limit
+                  hkmast publish --target-connection "Host=localhost;Database=app" --comments-only --execute
+                  hkmast publish --target-connection "Host=localhost;Database=app" --comments-only --output ./comments.sql
+                  hkmast publish --target-connection "Host=localhost;Database=app" --output ./deploy.sql --quiet
+                  hkmast publish --target-connection "Host=localhost;Database=app" --dry-run --erd docs/model.mmd
+                  hkmast publish --target-connection "Host=localhost;Database=app" --dry-run --verbose
+                  hkmast publish --target-connection "Host=localhost;Database=app" --execute --tenants acme,globex
+                  hkmast publish --source-connection "Host=localhost;Database=qa" --target-connection "Host=localhost;Database=prod" --dry-run --exclude-owners
                 """,
         };
 
@@ -179,7 +179,7 @@ public static class PublishCommand
             var log = logOptions.Create(parseResult);
             try
             {
-                var projectPath = parseResult.GetValue(projectOption) ?? "pgproj.json";
+                var projectPath = parseResult.GetValue(projectOption) ?? "hkmast.json";
                 var connectionString = parseResult.GetValue(connectionOption);
                 var execute = parseResult.GetValue(executeOption);
                 var outputPath = parseResult.GetValue(outputOption);
@@ -261,7 +261,7 @@ public static class PublishCommand
                     case PublishStatus.ProjectNotFound:
                         log.Error("Publish failed: project file was not found.");
                         log.Error($"Looked for: {Path.GetFullPath(projectPath)}");
-                        log.Error("Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.");
+                        log.Error("Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.");
                         return 1;
                     case PublishStatus.Failed:
                         return 1;
@@ -295,8 +295,8 @@ public static class PublishCommand
             catch (FileNotFoundException)
             {
                 log.Error("Publish failed: project file was not found.");
-                log.Error($"Looked for: {Path.GetFullPath(parseResult.GetValue(projectOption) ?? "pgproj.json")}");
-                log.Error("Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.");
+                log.Error($"Looked for: {Path.GetFullPath(parseResult.GetValue(projectOption) ?? "hkmast.json")}");
+                log.Error("Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.");
                 return 1;
             }
             catch (Exception exception)
@@ -339,15 +339,15 @@ public static class PublishCommand
         => new("--project")
         {
             HelpName = "path",
-            Description = "Path to the pgproj.json project file. Defaults to 'pgproj.json' in the current directory.",
-            DefaultValueFactory = _ => "pgproj.json",
+            Description = "Path to the hkmast.json project file. Defaults to 'hkmast.json' in the current directory.",
+            DefaultValueFactory = static _ => FormerNames.DefaultProjectFile(),
         };
 
     private static Option<bool?> CreateExcludeGrantsOption()
         => new("--exclude-grants")
         {
             Description = "Exclude object/schema/column privilege grants from the model. " +
-                "Overrides the excludeGrants value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeGrants value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 
@@ -355,7 +355,7 @@ public static class PublishCommand
         => new("--exclude-role-memberships")
         {
             Description = "Exclude role memberships (GRANT role TO grantee) from the model. " +
-                "Overrides the excludeRoleMemberships value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeRoleMemberships value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 
@@ -363,7 +363,7 @@ public static class PublishCommand
         => new("--exclude-owners")
         {
             Description = "Exclude object owners (ALTER ... OWNER TO) from the model. " +
-                "Overrides the excludeOwners value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeOwners value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 }

@@ -31,7 +31,7 @@ public sealed class InternalTriggerStateEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g261");
         var projectDirectory = CreateProjectDirectory("g261", ", \"excludeGrants\": true");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g261-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g261-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g261b");
         var role = "g261_" + Guid.NewGuid().ToString("N")[..8];
         try
@@ -84,7 +84,7 @@ public sealed class InternalTriggerStateEndToEndTests
             Assert.AreEqual(0, second.ExitCode, second.Output);
 
             // init writes the state, and the scaffold publishes into another database with the same ones.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString, "--exclude-owners", "--exclude-grants");
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse(scaffolded.Output.Contains("not all in one state", StringComparison.Ordinal), scaffolded.Output);
@@ -112,10 +112,10 @@ public sealed class InternalTriggerStateEndToEndTests
 
             // Internal triggers in mixed states cannot be stated: init writes the most common one and says so.
             await ExecuteAsync(connectionString, "DO $$ DECLARE n text; BEGIN SELECT tgname INTO n FROM pg_trigger WHERE tgrelid = 'public.c'::regclass AND tgisinternal LIMIT 1; EXECUTE format('ALTER TABLE public.c DISABLE TRIGGER %I', n); END $$;");
-            var mixedDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g261-mixed-" + Guid.NewGuid().ToString("N"));
+            var mixedDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g261-mixed-" + Guid.NewGuid().ToString("N"));
             try
             {
-                var mixed = await RunAsync("init", "--project", Path.Combine(mixedDirectory, "pgproj.json"), "--source-connection", connectionString, "--exclude-owners", "--exclude-grants");
+                var mixed = await RunAsync("init", "--project", Path.Combine(mixedDirectory, "hkmast.json"), "--source-connection", connectionString, "--exclude-owners", "--exclude-grants");
                 Assert.AreEqual(0, mixed.ExitCode, mixed.Output);
                 StringAssert.Contains(mixed.Output, "not all in one state ENABLE or DISABLE TRIGGER ALL can state");
                 StringAssert.Contains(mixed.Output, "public.c");

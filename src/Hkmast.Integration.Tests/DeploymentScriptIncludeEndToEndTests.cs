@@ -17,14 +17,14 @@ public sealed class DeploymentScriptIncludeEndToEndTests
     public async Task AnIncludedScriptRunsOnPublishAndTheScriptsFolderIsNotSchema()
     {
         var databaseName = $"g124_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g124-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g124-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql", "Scripts"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g124", "version": "1.0", "source": "./sql", "postdeploy": "./sql/post.sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), "CREATE TABLE public.t (id integer PRIMARY KEY, note text);\n");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "post.sql"), "-- seed data\n:r ./Scripts/seed.sql\n");
@@ -61,14 +61,14 @@ public sealed class DeploymentScriptIncludeEndToEndTests
     public async Task ASyntaxErrorInAnIncludedScriptStopsPublishAndNamesTheFileAndLine()
     {
         var databaseName = $"g124e_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g124e-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g124e-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql", "Scripts"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g124", "version": "1.0", "source": "./sql", "postdeploy": "./sql/post.sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), "CREATE TABLE public.t (id integer PRIMARY KEY);\n");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "post.sql"), ":r ./Scripts/seed.sql\n");
@@ -120,7 +120,7 @@ public sealed class DeploymentScriptIncludeEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

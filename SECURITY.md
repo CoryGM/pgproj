@@ -10,23 +10,23 @@ Include what you can of:
 
 - what an attacker could do, and what they would need (access to a project's files, a connection string, a database);
 - the steps or the smallest project that shows it;
-- the output of `pgproj about`, which prints no password (remove host names and paths if they are private).
+- the output of `hkmast about`, which prints no password (remove host names and paths if they are private).
 
 **Never send a real password, connection string, or data from a real database.** Use a throwaway database and made-up values.
 
-pgproj is maintained by one person. You will hear back on the report, what is planned, and when a fix ships. A fix goes into a new release; there are no backports to older versions.
+hkmast is maintained by one person. You will hear back on the report, what is planned, and when a fix ships. A fix goes into a new release; there are no backports to older versions.
 
 ## Supported versions
 
-Only the latest release is supported. pgproj is before 1.0, so a fix ships in the next release, and you upgrade to get it
-(`dotnet tool update --global pgproj`, `apt upgrade`, `dnf upgrade`, or a new download).
+Only the latest release is supported. hkmast is before 1.0, so a fix ships in the next release, and you upgrade to get it
+(`dotnet tool update --global hkmast`, `apt upgrade`, `dnf upgrade`, or a new download).
 
 ## What counts
 
-pgproj reads SQL files, connects to databases with the credentials it is given, and, with `publish --execute`, runs DDL. A vulnerability is pgproj
+hkmast reads SQL files, connects to databases with the credentials it is given, and, with `publish --execute`, runs DDL. A vulnerability is hkmast
 doing something you did not ask for, for example:
 
-- printing, writing, or sending a password or connection string it was given (pgproj masks them in everything it prints and returns, except the
+- printing, writing, or sending a password or connection string it was given (hkmast masks them in everything it prints and returns, except the
   deployment script);
 - running SQL on a database that was not in the script it showed, or that a `--dry-run` or `diff` would not have run;
 - building SQL from a name in a project or a database in a way that lets that name run as SQL of its own;

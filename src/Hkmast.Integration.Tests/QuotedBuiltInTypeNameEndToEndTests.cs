@@ -15,7 +15,7 @@ public sealed class QuotedBuiltInTypeNameEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g275");
         var projectDirectory = CreateProjectDirectory("g275");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g275-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g275-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g275b");
         try
         {
@@ -47,7 +47,7 @@ public sealed class QuotedBuiltInTypeNameEndToEndTests
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_cast WHERE castsource = '\"Name\"'::regtype"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

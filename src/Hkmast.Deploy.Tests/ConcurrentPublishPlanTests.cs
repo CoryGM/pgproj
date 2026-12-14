@@ -55,9 +55,9 @@ public sealed class ConcurrentPublishPlanTests
         CollectionAssert.AreEqual(
             new[]
             {
-                "CREATE INDEX CONCURRENTLY \"t_v_pgproj_new\" ON \"public\".\"t\" USING btree (\"v\" DESC);",
+                "CREATE INDEX CONCURRENTLY \"t_v_hkmast_new\" ON \"public\".\"t\" USING btree (\"v\" DESC);",
                 "DROP INDEX CONCURRENTLY \"public\".\"t_v\";",
-                "ALTER INDEX \"public\".\"t_v_pgproj_new\" RENAME TO \"t_v\";",
+                "ALTER INDEX \"public\".\"t_v_hkmast_new\" RENAME TO \"t_v\";",
             },
             plan.AfterCommit.Select(static step => step.Sql).ToArray());
     }
@@ -237,7 +237,7 @@ public sealed class ConcurrentPublishPlanTests
         live.Indexes = live.Indexes.ToDictionary(static pair => pair.Key, static pair => pair.Value with { IsValid = false }, SqlIdentifiers.NameComparer);
         var plan = Plan(live, Build(Table + "CREATE INDEX t_v ON public.t (v);"));
 
-        Assert.AreEqual("CREATE INDEX CONCURRENTLY \"t_v_pgproj_new\" ON \"public\".\"t\" USING btree (\"v\");", plan.AfterCommit[0].Sql);
+        Assert.AreEqual("CREATE INDEX CONCURRENTLY \"t_v_hkmast_new\" ON \"public\".\"t\" USING btree (\"v\");", plan.AfterCommit[0].Sql);
     }
 
     [TestMethod]
@@ -256,7 +256,7 @@ public sealed class ConcurrentPublishPlanTests
         var name = ConcurrentPublishPlan.TemporaryName(new string('a', 63));
 
         Assert.AreEqual(63, name.Length);
-        StringAssert.EndsWith(name, "_pgproj_new");
+        StringAssert.EndsWith(name, "_hkmast_new");
     }
 
     private static ConcurrentPublishPlan Plan(string liveSql, string projectSql, int serverMajorVersion = 18, IEnumerable<(string, string)>? existing = null)

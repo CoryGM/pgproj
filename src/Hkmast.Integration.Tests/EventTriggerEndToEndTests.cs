@@ -45,13 +45,13 @@ public sealed class EventTriggerEndToEndTests
 
             // Round trip through init: each event trigger is in a file of its own, and the scaffold deploys the same into a second database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsTrue(File.Exists(Path.Combine(scaffoldDirectory, "EventTrigger", "audit_ddl.sql")));
             Assert.IsTrue(File.Exists(Path.Combine(scaffoldDirectory, "EventTrigger", "audit_drop.sql")));
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute", "--allow-superuser-statements");
+            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute", "--allow-superuser-statements");
             Assert.AreEqual(0, deployedScaffold.ExitCode, deployedScaffold.Output);
             Assert.AreEqual("audit_ddl:ddl_command_end:{ALTER TABLE,CREATE TABLE}:O|audit_drop:sql_drop:-:D", await EventTriggers(scaffoldConnectionString));
             await AssertDiffIsEmptyAsync(projectFile, scaffoldConnectionString);

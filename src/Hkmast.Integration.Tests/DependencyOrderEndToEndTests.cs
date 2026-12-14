@@ -15,7 +15,7 @@ public sealed class DependencyOrderEndToEndTests
         var major = await ServerMajorAsync();
         var databaseName = await CreateDatabaseAsync("g231");
         var projectDirectory = CreateProjectDirectory("g231");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g231-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g231-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -77,7 +77,7 @@ public sealed class DependencyOrderEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init writes the same objects, and what it writes publishes into an empty database too.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondDatabase = await CreateDatabaseAsync("g231b");

@@ -24,7 +24,7 @@ public sealed class NotNullNameEndToEndTests
         var eighteen = await ServerMajorAsync() >= 18;
         var databaseName = await CreateDatabaseAsync("g235");
         var projectDirectory = CreateProjectDirectory("g235");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g235-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g235-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -75,7 +75,7 @@ public sealed class NotNullNameEndToEndTests
             }
 
             // init scaffolds the names and the comments, and what it writes builds and converges; published to another database it makes the same constraints.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var built = await RunAsync("build", "--project", scaffoldProject);

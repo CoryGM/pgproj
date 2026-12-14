@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Hkmast.Cli.Tests;
 
 /// <summary>
-/// G-146: <c>--exclude-owners</c> overrides <c>pgproj.json</c>'s <c>excludeOwners</c> for one run, in either direction, as <c>--exclude-grants</c> does (G-87).
+/// G-146: <c>--exclude-owners</c> overrides <c>hkmast.json</c>'s <c>excludeOwners</c> for one run, in either direction, as <c>--exclude-grants</c> does (G-87).
 /// The model carries the owners a project states (and dumps as JSON), and a project that states some and not all is told how many it leaves out.
 /// </summary>
 [TestClass]
@@ -47,7 +47,7 @@ public sealed class ExcludeOwnersCliTests
         Assert.AreEqual(0, Run(project).Owners);
     }
 
-    /// <summary>The flag is a tri-state override: <c>--exclude-owners false</c> forces owners back on although <c>pgproj.json</c> sets <c>excludeOwners: true</c>.</summary>
+    /// <summary>The flag is a tri-state override: <c>--exclude-owners false</c> forces owners back on although <c>hkmast.json</c> sets <c>excludeOwners: true</c>.</summary>
     [TestMethod]
     public void TheCliFlagOverridesHkmastJsonInEitherDirection()
     {
@@ -82,7 +82,7 @@ public sealed class ExcludeOwnersCliTests
     private static (int Owners, string Output) Run(TempProject project, params string[] extraArgs)
     {
         var dumpPath = Path.Combine(project.Directory, "model-" + Guid.NewGuid().ToString("N") + ".json");
-        var root = new RootCommand("pgproj") { BuildCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(new CliContext()) };
         var originalOut = Console.Out;
         var captured = new StringWriter();
         Console.SetOut(captured);
@@ -106,7 +106,7 @@ public sealed class ExcludeOwnersCliTests
         private TempProject(string directory)
         {
             Directory = directory;
-            ProjectFile = Path.Combine(directory, "pgproj.json");
+            ProjectFile = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -115,10 +115,10 @@ public sealed class ExcludeOwnersCliTests
 
         public static TempProject Create(string sql, bool excludeOwnersInJson)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-cli-tests-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-cli-tests-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
             File.WriteAllText(
-                Path.Combine(directory, "pgproj.json"),
+                Path.Combine(directory, "hkmast.json"),
                 $$"""{ "name": "exclude_owners_test", "version": "1.0", "source": "./"{{(excludeOwnersInJson ? ", \"excludeOwners\": true" : string.Empty)}} }""");
             File.WriteAllText(Path.Combine(directory, "t.sql"), sql);
             return new TempProject(directory);

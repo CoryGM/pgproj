@@ -3,7 +3,7 @@ using System.Text;
 namespace Hkmast.Core;
 
 /// <summary>
-/// Where a project's files are read from (G-309a). The loader reads <c>pgproj.json</c>, finds the schema files, expands the deploy scripts'
+/// Where a project's files are read from (G-309a). The loader reads <c>hkmast.json</c>, finds the schema files, expands the deploy scripts'
 /// <c>:r</c> includes, and reads the tenant file only through this contract, so a project can come from disk, from memory (a web front end
 /// that receives the files in a request), or from an editor's unsaved buffers laid over the files on disk.
 /// <para>

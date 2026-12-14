@@ -5,14 +5,14 @@
     <File Path="CONTRIBUTING.md" />
     <File Path="DEVELOPING.md" />
     <File Path="documentation.md" />
-    <File Path="pgproj.json.md" />
-    <File Path="pgproj.sample.json" />
+    <File Path="hkmast.json.md" />
+    <File Path="hkmast.sample.json" />
     <File Path="PROJECT.md" />
     <File Path="README.md" />
   </Folder>
   <Folder Name="/Samples/">
-    <File Path="samples/MultiSchema/pgproj.json" />
-    <File Path="samples/SchemaPerTenant/pgproj.json" />
+    <File Path="samples/MultiSchema/hkmast.json" />
+    <File Path="samples/SchemaPerTenant/hkmast.json" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="src/Hkmast.Cli.Tests/Hkmast.Cli.Tests.csproj" Id="746687f4-6f49-4a4e-945e-66fe69b4da67" />

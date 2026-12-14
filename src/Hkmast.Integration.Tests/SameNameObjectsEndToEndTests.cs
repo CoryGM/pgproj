@@ -14,7 +14,7 @@ public sealed class SameNameObjectsEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g228");
         var projectDirectory = CreateProjectDirectory("g228");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g228-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g228-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -40,7 +40,7 @@ public sealed class SameNameObjectsEndToEndTests
                 """));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

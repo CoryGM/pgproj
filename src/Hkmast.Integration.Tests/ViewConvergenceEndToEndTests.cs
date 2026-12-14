@@ -30,14 +30,14 @@ public sealed class ViewConvergenceEndToEndTests
     public async Task ViewsConverge_MaterializedViewIsNotRebuilt_AndARealChangeIsStillDeployed()
     {
         var databaseName = $"g96_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g96-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g96-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g96", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -61,7 +61,7 @@ public sealed class ViewConvergenceEndToEndTests
             await AssertDiffAsync(projectFile, connectionString, "Modified: 0");
 
             // Nothing the renderer created is left behind.
-            Assert.AreEqual(0L, await ScalarAsync<long>(connectionString, "SELECT count(*) FROM pg_catalog.pg_class WHERE relname LIKE 'pgproj_render%';"));
+            Assert.AreEqual(0L, await ScalarAsync<long>(connectionString, "SELECT count(*) FROM pg_catalog.pg_class WHERE relname LIKE 'hkmast_render%';"));
         }
         finally
         {
@@ -75,14 +75,14 @@ public sealed class ViewConvergenceEndToEndTests
     {
         var databaseName = $"g96t_{Guid.NewGuid():N}";
         var role = $"g96_reader_{Guid.NewGuid():N}"[..24];
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g96t-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g96t-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var ownerConnectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g96t", "version": "1.0", "source": "./sql", "excludeGrants": true }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), "CREATE TABLE public.c (id int); CREATE VIEW public.v AS SELECT id FROM public.c;");
 
@@ -138,7 +138,7 @@ public sealed class ViewConvergenceEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

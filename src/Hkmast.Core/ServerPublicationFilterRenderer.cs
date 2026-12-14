@@ -90,7 +90,7 @@ public sealed class ServerPublicationFilterRenderer
     /// </summary>
     internal bool IsRowFilter(string filter)
     {
-        var tree = _parser.Parse($"CREATE PUBLICATION pgproj_publication FOR TABLE pgproj_publication_table WHERE ({filter})");
+        var tree = _parser.Parse($"CREATE PUBLICATION hkmast_publication FOR TABLE hkmast_publication_table WHERE ({filter})");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -120,7 +120,7 @@ public sealed class ServerPublicationFilterRenderer
         return RenderAsync(
             connection,
             transaction,
-            $"pgproj_publication_live_{position}",
+            $"hkmast_publication_live_{position}",
             [],
             FilterQuery(publication.Name, liveTable),
             lockWaits,
@@ -139,7 +139,7 @@ public sealed class ServerPublicationFilterRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = LiveTable(table);
-        var scratch = $"pgproj_publication_{position}";
+        var scratch = $"hkmast_publication_{position}";
         var tableCopy = $"{SqlIdentifiers.Quote(table.SchemaName ?? "public")}.{scratch}";
         return RenderAsync(
             connection,

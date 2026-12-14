@@ -74,7 +74,7 @@ public sealed class RecreatedObjectPrivilegeEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = $"g116_{Guid.NewGuid():N}";
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g116-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g116-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'g116_reader') THEN CREATE ROLE g116_reader; END IF; END $$;");
@@ -91,7 +91,7 @@ public sealed class RecreatedObjectPrivilegeEndToEndTests
 
     private static async Task<string> WriteProjectAsync(string directory, bool excludeGrants, string sql)
     {
-        var projectFile = Path.Combine(directory, "pgproj.json");
+        var projectFile = Path.Combine(directory, "hkmast.json");
         var exclude = excludeGrants ? ", \"excludeGrants\": true" : string.Empty;
         await File.WriteAllTextAsync(projectFile, "{ \"name\": \"g116\", \"version\": \"1.0\", \"source\": \"./sql\"" + exclude + " }");
         await File.WriteAllTextAsync(Path.Combine(directory, "sql", "schema.sql"), sql);
@@ -129,7 +129,7 @@ public sealed class RecreatedObjectPrivilegeEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

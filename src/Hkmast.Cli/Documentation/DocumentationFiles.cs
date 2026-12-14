@@ -3,7 +3,7 @@ using EngineFiles = Hkmast.Engine.Documentation.DocumentationFiles;
 
 namespace Hkmast.Cli.Documentation;
 
-/// <summary>Chooses and writes the files of <c>pgproj document</c> (G-159); the engine renders them (G-309d).</summary>
+/// <summary>Chooses and writes the files of <c>hkmast document</c> (G-159); the engine renders them (G-309d).</summary>
 public static class DocumentationFiles
 {
     /// <summary>The text every file <c>document</c> writes carries near its top, which is how a later run tells a file it wrote from one a person wrote.</summary>

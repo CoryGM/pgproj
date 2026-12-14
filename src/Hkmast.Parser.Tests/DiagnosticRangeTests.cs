@@ -108,7 +108,7 @@ public sealed class DiagnosticRangeTests
     [TestMethod]
     public void AnUnreadClauseWarningCoversItsStatement()
     {
-        // The warning for a clause of a modeled statement that pgproj does not read (G-227) is placed like the unmodeled statement's.
+        // The warning for a clause of a modeled statement that hkmast does not read (G-227) is placed like the unmodeled statement's.
         var warnings = new PgQueryParser().Parse("CREATE TABLE public.t (a int) ON COMMIT DROP;\n").Diagnostics.ToArray();
 
         var warning = warnings.Single();

@@ -65,7 +65,7 @@ public sealed class TenantDiffOutputTests
         StringAssert.Contains(TenantDiffOutput.DescribeFormerTenants(["tenant_old"], forPublish: false), "tenant_old is no longer a tenant");
         StringAssert.Contains(TenantDiffOutput.DescribeFormerTenants(["tenant_old"], forPublish: false), "drop it by other means (for example DROP SCHEMA tenant_old CASCADE)");
         StringAssert.Contains(TenantDiffOutput.DescribeFormerTenants(["tenant_a", "tenant_b"], forPublish: true), "tenant_a, tenant_b are no longer tenants");
-        StringAssert.Contains(TenantDiffOutput.DescribeFormerTenants(["tenant_a", "tenant_b"], forPublish: true), "pgproj left these schemas");
+        StringAssert.Contains(TenantDiffOutput.DescribeFormerTenants(["tenant_a", "tenant_b"], forPublish: true), "hkmast left these schemas");
     }
 
     [TestMethod]

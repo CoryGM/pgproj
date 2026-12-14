@@ -44,7 +44,7 @@ public sealed class ParallelParseTests
     public void TheSamplesBuildTheSameModelAsBefore()
     {
         // A whole build (which parses in parallel) gives the model of the files parsed one after another.
-        var projectFile = Path.Combine(RepositoryRoot(), "samples", "MultiSchema", "pgproj.json");
+        var projectFile = Path.Combine(RepositoryRoot(), "samples", "MultiSchema", "hkmast.json");
         var snapshot = ProjectSnapshot.Read(DiskFileSource.Instance, projectFile, null, null, CancellationToken.None);
         var built = ProjectModelBuilder.Build(snapshot, null, null, null, null, CancellationToken.None);
 

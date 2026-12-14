@@ -3,7 +3,7 @@ using System.CommandLine;
 namespace Hkmast.Cli.Tests;
 
 /// <summary>
-/// Regression coverage for G-82 (<c>pgproj init</c>). The overwrite-safety guard is tested end to end through the
+/// Regression coverage for G-82 (<c>hkmast init</c>). The overwrite-safety guard is tested end to end through the
 /// real CLI (it must run before any connection attempt, so an unreachable --source-connection is fine here); the actual
 /// scaffold-and-write path needs a real database and is covered by
 /// <c>Hkmast.Integration.Tests.InitCommandEndToEndTests</c>.
@@ -41,9 +41,9 @@ public sealed class InitCommandTests
     [TestMethod]
     public async Task InitRefusesAnExistingProjectFileWithoutForce()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-init-test-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-init-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        var projectFile = Path.Combine(directory, "pgproj.json");
+        var projectFile = Path.Combine(directory, "hkmast.json");
         await File.WriteAllTextAsync(projectFile, "{}");
         try
         {
@@ -62,13 +62,13 @@ public sealed class InitCommandTests
     [TestMethod]
     public async Task InitRefusesANonEmptyOutputDirectoryWithoutForce()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-init-test-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-init-test-" + Guid.NewGuid().ToString("N"));
         var outputDirectory = Path.Combine(directory, "sql");
         Directory.CreateDirectory(outputDirectory);
         await File.WriteAllTextAsync(Path.Combine(outputDirectory, "existing.sql"), "-- pre-existing file");
         try
         {
-            var (exitCode, output) = await RunInitAsync(["--project", Path.Combine(directory, "pgproj.json"), "--output", outputDirectory, "--source-connection", UnreachableConnection]);
+            var (exitCode, output) = await RunInitAsync(["--project", Path.Combine(directory, "hkmast.json"), "--output", outputDirectory, "--source-connection", UnreachableConnection]);
 
             Assert.AreEqual(1, exitCode);
             StringAssert.Contains(output, "not empty");
@@ -83,7 +83,7 @@ public sealed class InitCommandTests
     [TestMethod]
     public async Task ShortDashOAliasResolvesToTheSameOutputOption()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-init-test-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-init-test-" + Guid.NewGuid().ToString("N"));
         var outputDirectory = Path.Combine(directory, "sql");
         Directory.CreateDirectory(outputDirectory);
         await File.WriteAllTextAsync(Path.Combine(outputDirectory, "existing.sql"), "-- pre-existing file");
@@ -91,7 +91,7 @@ public sealed class InitCommandTests
         {
             // -o must resolve to the exact same directory --output would: refused as non-empty, not silently
             // ignored in favor of the ./sql default (which would leave the pre-populated directory unnoticed).
-            var (exitCode, output) = await RunInitAsync(["--project", Path.Combine(directory, "pgproj.json"), "-o", outputDirectory, "--source-connection", UnreachableConnection]);
+            var (exitCode, output) = await RunInitAsync(["--project", Path.Combine(directory, "hkmast.json"), "-o", outputDirectory, "--source-connection", UnreachableConnection]);
 
             Assert.AreEqual(1, exitCode);
             StringAssert.Contains(output, "not empty");
@@ -114,7 +114,7 @@ public sealed class InitCommandTests
         var (_, output) = await RunInitAsync(["--help"]);
         var flattened = string.Join(" ", output.Split((char[])['\r', '\n', ' '], StringSplitOptions.RemoveEmptyEntries));
 
-        StringAssert.Contains(flattened, "Not read by pgproj, so absent from the scaffolded project even if the database has them:");
+        StringAssert.Contains(flattened, "Not read by hkmast, so absent from the scaffolded project even if the database has them:");
         string[] unreadKinds =
         [
             "roles and their settings (role memberships are scaffolded)",
@@ -143,7 +143,7 @@ public sealed class InitCommandTests
 
     private static async Task<(int ExitCode, string Output)> RunInitAsync(string[] args)
     {
-        var root = new RootCommand("pgproj") { InitCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { InitCommand.Create(new CliContext()) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

@@ -5,7 +5,7 @@ namespace Hkmast.Semantics.Tests;
 
 /// <summary>
 /// G-337: a grant on a type or a domain is declared as a grant (it was a warning, "GRANT ... ON TYPE is recognized but not modeled"), one grant however it is
-/// written (<c>ON TYPE</c> or <c>ON DOMAIN</c>, <c>USAGE</c> or <c>ALL</c>); and <c>REVOKE USAGE|ALL ... FROM PUBLIC</c> on one is the one revoke pgproj reads
+/// written (<c>ON TYPE</c> or <c>ON DOMAIN</c>, <c>USAGE</c> or <c>ALL</c>); and <c>REVOKE USAGE|ALL ... FROM PUBLIC</c> on one is the one revoke hkmast reads
 /// (option (B), the user's decision of 2026-11-09), declared as a <see cref="GrantDefinition.RevokesDefault"/> definition. Every other revoke stays a warning.
 /// </summary>
 [TestClass]

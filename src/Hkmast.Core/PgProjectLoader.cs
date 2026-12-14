@@ -39,7 +39,7 @@ public sealed class PgProjectLoader
 
     /// <summary>
     /// Loads a project from its settings and no file (G-309a), validated exactly as the file is. Relative paths are resolved against
-    /// <paramref name="rootDirectory"/>, and a message that names the project file names <c>pgproj.json</c> in that directory.
+    /// <paramref name="rootDirectory"/>, and a message that names the project file names <c>hkmast.json</c> in that directory.
     /// </summary>
     public PgProject Load(IProjectFileSource source, ProjectSettings settings, string rootDirectory)
     {
@@ -74,7 +74,7 @@ public sealed class PgProjectLoader
                     PostDeploy = settings.Tenants.PostDeploy,
                 },
         };
-        return Build(source, configuration, projectDirectory, Path.Combine(projectDirectory, "pgproj.json"));
+        return Build(source, configuration, projectDirectory, Path.Combine(projectDirectory, "hkmast.json"));
     }
 
     private static PgProject Build(IProjectFileSource source, PgProjectConfiguration configuration, string projectDirectory, string fullPath)
@@ -177,7 +177,7 @@ public sealed class PgProjectLoader
 
             if (string.Equals(schema, "$user", StringComparison.OrdinalIgnoreCase))
             {
-                throw new PgProjectValidationException($"Project file '{projectFilePath}' lists '$user' in 'searchPath'; pgproj cannot know the role a project is deployed as, so list the schema itself.");
+                throw new PgProjectValidationException($"Project file '{projectFilePath}' lists '$user' in 'searchPath'; hkmast cannot know the role a project is deployed as, so list the schema itself.");
             }
 
             // A schema name is read as PostgreSQL reads one in search_path: folded to lower case unless double-quoted (G-206).
@@ -200,7 +200,7 @@ public sealed class PgProjectLoader
 
     /// <summary>
     /// Reads and checks <c>tenants</c> (G-290): <c>template</c>, a folder; <c>prefix</c>, the start of every tenant schema's name and the template's stand-in
-    /// schema, read as a name in <c>pgproj.json</c> is (G-206); and at most one of <c>query</c> and <c>file</c> for the list of tenants. Null when absent.
+    /// schema, read as a name in <c>hkmast.json</c> is (G-206); and at most one of <c>query</c> and <c>file</c> for the list of tenants. Null when absent.
     /// </summary>
     private static PgProjectTenants? ReadTenants(
         IProjectFileSource source,
@@ -275,7 +275,7 @@ public sealed class PgProjectLoader
 
                 if (property is not null && schema.StartsWith(prefix + "_", StringComparison.Ordinal))
                 {
-                    throw new PgProjectValidationException(Problem($"'{property}' lists '{schema}', which is named as a tenant's schema is (prefix '{prefix}'). A tenant's schema is found or created by pgproj; leave it out of '{property}'."));
+                    throw new PgProjectValidationException(Problem($"'{property}' lists '{schema}', which is named as a tenant's schema is (prefix '{prefix}'). A tenant's schema is found or created by hkmast; leave it out of '{property}'."));
                 }
             }
         }
@@ -409,7 +409,7 @@ public sealed class PgProjectLoader
             if (part.RunWhen is { } value && !allowed.Contains(value, StringComparer.OrdinalIgnoreCase))
             {
                 throw new PgProjectValidationException(
-                    $"{part.FilePath}:{part.RunWhenLine}: '-- pgproj: run when={value}' is not a marker {what} script takes; it takes when={string.Join(" or when=", allowed)}, "
+                    $"{part.FilePath}:{part.RunWhenLine}: '-- hkmast: run when={value}' is not a marker {what} script takes; it takes when={string.Join(" or when=", allowed)}, "
                     + "or no marker, to run on every publish.");
             }
         }
@@ -437,7 +437,7 @@ public sealed class PgProjectLoader
     }
 
     /// <summary>
-    /// The error for a <c>pgproj.json</c> the JSON reader refused (G-381): where, as the line counted from 1 and the column in characters (the reader counts
+    /// The error for an <c>hkmast.json</c> the JSON reader refused (G-381): where, as the line counted from 1 and the column in characters (the reader counts
     /// lines from 0 and columns in UTF-8 bytes), then what is wrong, without the reader's own position and path. A value of the wrong kind is named by its
     /// setting and the kind it takes.
     /// </summary>
@@ -477,7 +477,7 @@ public sealed class PgProjectLoader
         return (suffix >= 0 ? message[..suffix] : message).Trim();
     }
 
-    /// <summary>The 1-based column, in characters (Unicode code points, as pgproj counts every column), of the UTF-8 byte offset <paramref name="bytePosition"/> in the 0-based line <paramref name="line"/>.</summary>
+    /// <summary>The 1-based column, in characters (Unicode code points, as hkmast counts every column), of the UTF-8 byte offset <paramref name="bytePosition"/> in the 0-based line <paramref name="line"/>.</summary>
     private static int? CharacterColumn(string json, long line, long bytePosition)
     {
         var start = 0;

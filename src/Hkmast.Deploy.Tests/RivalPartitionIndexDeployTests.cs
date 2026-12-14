@@ -109,7 +109,7 @@ public sealed class RivalPartitionIndexDeployTests
         StringAssert.Contains(script, "CREATE INDEX \"r_id\" ON \"public\".\"r\" USING btree (\"id\");");
         Assert.DoesNotContain("ON ONLY", script);
         Assert.DoesNotContain("ATTACH PARTITION", script);
-        Assert.DoesNotContain("DO $pgproj$", script);
+        Assert.DoesNotContain("DO $hkmast$", script);
     }
 
     [TestMethod]
@@ -169,7 +169,7 @@ public sealed class RivalPartitionIndexDeployTests
         var transactional = string.Join("\n", plan.Transactional.Operations.Select(static operation => operation.GenerateSql().Replace("\r\n", "\n", StringComparison.Ordinal)));
         StringAssert.Contains(transactional, "CREATE INDEX \"r_asc_desc\" ON ONLY \"public\".\"r\"");
         StringAssert.Contains(transactional, "CREATE INDEX \"r_desc_desc\" ON ONLY \"public\".\"r\"");
-        Assert.DoesNotContain("DO $pgproj$", transactional);
+        Assert.DoesNotContain("DO $hkmast$", transactional);
 
         var afterCommit = string.Join("\n", plan.AfterCommit.Select(static step => step.Sql));
         StringAssert.Contains(afterCommit, "CREATE INDEX CONCURRENTLY \"r1_asc_desc\" ON \"public\".\"r1\"");

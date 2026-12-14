@@ -96,7 +96,7 @@ public sealed class PublicGrantsTests
         Assert.IsFalse(warning.Contains("procedure app.p() (SECURITY DEFINER", StringComparison.Ordinal), "Only a SECURITY DEFINER routine says so.");
         StringAssert.Contains(warning, "To keep them revoked, add to the project:");
         StringAssert.Contains(warning, "REVOKE ALL PRIVILEGES ON FUNCTION \"app\".\"f\"() FROM PUBLIC;");
-        StringAssert.Contains(warning, "pgproj init writes these REVOKE statements");
+        StringAssert.Contains(warning, "hkmast init writes these REVOKE statements");
         StringAssert.Contains(warning, "If any of this is not what you want, do not run this publish.");
     }
 

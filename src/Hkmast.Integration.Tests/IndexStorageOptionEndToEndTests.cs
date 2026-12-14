@@ -26,7 +26,7 @@ public sealed class IndexStorageOptionEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g195");
         var projectDirectory = CreateProjectDirectory("g195");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g195-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g195-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -38,7 +38,7 @@ public sealed class IndexStorageOptionEndToEndTests
             Assert.AreEqual("t_a:fillfactor=70,deduplicate_items=off t_doc:fastupdate=off t_pk:fillfactor=80 t_u:fillfactor=60", await ScalarTextAsync(connectionString, Options));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

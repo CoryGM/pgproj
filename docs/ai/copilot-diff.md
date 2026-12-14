@@ -1,4 +1,4 @@
-# GitHub Copilot Diff Engine Instructions for pgproj
+# GitHub Copilot Diff Engine Instructions for hkmast
 
 These instructions tell GitHub Copilot how to safely modify the diff engine
 without breaking diff semantics or output formats.

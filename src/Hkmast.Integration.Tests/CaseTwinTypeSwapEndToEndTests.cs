@@ -53,11 +53,11 @@ public sealed class CaseTwinTypeSwapEndToEndTests
             Assert.AreEqual("1:a|2:b", await ScalarTextAsync(connectionString, "SELECT string_agg(id || ':' || cur, '|' ORDER BY id) FROM public.n"));
             Assert.AreEqual("(12345,1)", await ScalarTextAsync(connectionString, "SELECT a::text FROM public.t1"));
             Assert.AreEqual("(67890,2)", await ScalarTextAsync(connectionString, "SELECT a::text FROM public.t2"));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname LIKE '%pgproj_old'"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname LIKE '%hkmast_old'"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             var again = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            Assert.DoesNotContain("pgproj_old", again.Output, "a second publish has nothing to rebuild");
+            Assert.DoesNotContain("hkmast_old", again.Output, "a second publish has nothing to rebuild");
         }
         finally
         {

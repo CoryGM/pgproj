@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Hkmast.Parser;
 
 /// <summary>
-/// How pgproj reads libpg_query's JSON parse trees (G-272). System.Text.Json refuses a document nested deeper than 64 levels by
+/// How hkmast reads libpg_query's JSON parse trees (G-272). System.Text.Json refuses a document nested deeper than 64 levels by
 /// default, which an ordinary statement passes (a sum of about 23 terms does); libpg_query returns trees thousands of levels deep before
 /// it refuses a statement itself, and the reader is iterative, so every parse of a tree uses these options.
 /// </summary>
@@ -13,7 +13,7 @@ public static class PgQueryJson
     public const int MaxDocumentDepth = 1_000_000;
 
     /// <summary>
-    /// The deepest statement pgproj reads. libpg_query refuses a statement long before this on its own (it measured about 20,000 levels at
+    /// The deepest statement hkmast reads. libpg_query refuses a statement long before this on its own (it measured about 20,000 levels at
     /// most), so this only stands between a deeper tree and the stack of <see cref="LargeStack"/>: such a statement is an error naming it,
     /// and the rest of its file is read.
     /// </summary>

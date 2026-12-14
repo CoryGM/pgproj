@@ -5,7 +5,7 @@ namespace Hkmast.Integration.Tests;
 /// <summary>
 /// G-284 against a real server (approved by the user 2026-10-13). A schema declared with only <c>CREATE SCHEMA</c> was not created by <c>publish</c>, and nothing said so;
 /// Supabase declares its <c>graphql</c>, <c>storage</c>, and <c>vault</c> schemas that way for other tools to fill. It is now shown by <c>diff</c>, created, and converges,
-/// with <c>schemas</c> in <c>pgproj.json</c> or without; a comment the database has on it is kept, and a schema the project stops declaring is not dropped.
+/// with <c>schemas</c> in <c>hkmast.json</c> or without; a comment the database has on it is kept, and a schema the project stops declaring is not dropped.
 /// </summary>
 [TestClass]
 public sealed class EmptySchemaEndToEndTests

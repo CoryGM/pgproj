@@ -10,21 +10,21 @@ args = args
 args = CommandLineAliases.Normalize(args);
 
 var cliContext = new CliContext();
-var rootCommand = new RootCommand("pgproj")
+var rootCommand = new RootCommand("hkmast")
 {
     Description =
         """
-        PostgreSQL Database Project compiler.
+        Hidden Key Model and Schema Tool: a PostgreSQL database project compiler.
 
-        Parses the SQL files referenced by a pgproj.json project, builds a semantic model of the database schema, and can compare or publish that model against a live PostgreSQL database.
+        Parses the SQL files referenced by an hkmast.json project, builds a semantic model of the database schema, and can compare or publish that model against a live PostgreSQL database.
 
         Examples:
-          pgproj init --source-connection "Host=localhost;Database=app"
-          pgproj build
-          pgproj diff --target-connection "Host=localhost;Database=app"
-          pgproj publish --target-connection "Host=localhost;Database=app" --execute
-          pgproj document --format html,markdown,json
-          pgproj about
+          hkmast init --source-connection "Host=localhost;Database=app"
+          hkmast build
+          hkmast diff --target-connection "Host=localhost;Database=app"
+          hkmast publish --target-connection "Host=localhost;Database=app" --execute
+          hkmast document --format html,markdown,json
+          hkmast about
         """,
 };
 

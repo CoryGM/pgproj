@@ -14,7 +14,7 @@ public sealed class EmptyEnumEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g249");
         var projectDirectory = CreateProjectDirectory("g249");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g249-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g249-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g249b");
         try
         {
@@ -32,7 +32,7 @@ public sealed class EmptyEnumEndToEndTests
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_namespace WHERE nspname = 'lonely'"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

@@ -1,6 +1,6 @@
 # Real-world QA sweep
 
-This runs pgproj over the schemas of real projects instead of PostgreSQL's regression SQL (see [`../README.md`](../README.md) for that harness). It was first run on
+This runs hkmast over the schemas of real projects instead of PostgreSQL's regression SQL (see [`../README.md`](../README.md) for that harness). It was first run on
 2026-10-13 and again on 2026-10-15 and before the 0.3.0 release. The sweep finds defects that small, hand-written test schemas do not: a statement nested too deeply, a rule on an
 extension's view, a pgvector operator class, a schema too big for the server's lock table.
 
@@ -29,7 +29,7 @@ downloads and loaded in place of them, because the originals do not load into th
   `afterReset.sql` creates first.
 - `forum2.sql`: the `citext` extension, which the example's setup creates before its files.
 - `sbslack2.sql`, `sbtodo2.sql`: a stub of what they use of a Supabase project (the `auth` schema's `users` table and `uid()`, `role()`, `jwt()`, and `uuid-ossp`
-  in the `extensions` schema) before the example's own SQL. The slack example's last policy lacks its semicolon, which PostgreSQL refuses as pgproj does; it is
+  in the `extensions` schema) before the example's own SQL. The slack example's last policy lacks its semicolon, which PostgreSQL refuses as hkmast does; it is
   put back, so the rest of the file is tested.
 
 `runall.sh` creates the roles the Graphile schemas and the Supabase examples grant to (`starter_owner`, `starter_visitor`, `graphiledemo`, `graphiledemo_visitor`,
@@ -40,8 +40,8 @@ names its table `ttrss_error_log`.
 
 You need Docker, the .NET SDK, `curl`, Python 3, and Git Bash or another POSIX shell. Every command runs through the engine, `Hkmast.Engine`, so that is where a defect found here usually is.
 
-No server publishes a host port. The servers and pgproj share a Docker network of their own (`rwqa`, or `RW_NETWORK`): `runall.sh` publishes a self-contained
-`linux-x64` build of this checkout into `work/realworld/rw-tools/pgproj-linux` and runs each command in a container (`mcr.microsoft.com/dotnet/runtime-deps:10.0`)
+No server publishes a host port. The servers and hkmast share a Docker network of their own (`rwqa`, or `RW_NETWORK`): `runall.sh` publishes a self-contained
+`linux-x64` build of this checkout into `work/realworld/rw-tools/hkmast-linux` and runs each command in a container (`mcr.microsoft.com/dotnet/runtime-deps:10.0`)
 with `work/realworld` mounted at `/work`, so the sweep also tests the Linux build that is shipped. `psql` and `pg_dump` run in the server's container.
 
 ```sh
@@ -65,7 +65,7 @@ For each schema `rw.sh` loads the file into a database and prints one line per s
 - **kept script:** the script `publish --output` writes for another empty database, run with `psql -v ON_ERROR_STOP=1 -f` as a user would (it carries its own
   `BEGIN` and `COMMIT`), then `diff` and the same two dump comparisons.
 - **written path** (with `written`): the file itself as a project, with `build`, `publish`, `diff`, and the dump compared. Some files fail here for reasons of their own: a
-  `SET search_path` between schemas, which pgproj ignores, an extension the image lacks, or an installer step outside the file.
+  `SET search_path` between schemas, which hkmast ignores, an extension the image lacks, or an installer step outside the file.
 
 `runall.sh` adds, per schema, a second `publish` (it must propose nothing), `diff --exit-code` (0), and `document` (no errors); GitLab on a server with
 `max_locks_per_transaction=256` (the default table refuses it, G-280); and the Synapse v54 to v72 upgrade with `--concurrently` and `--lock-timeout`.
@@ -118,17 +118,17 @@ First run on 2026-12-06 (with the code for 0.5.0): Discourse and OpenStreetMap c
 ## A project of your own (G-445)
 
 The sweep's main path tests SQL that `init` wrote, so it says little about SQL a person wrote: a name PostgreSQL gives back another way, a comment on one overload of
-several. `project.sh` takes a real pgproj project from anywhere on the machine (it is copied into `work/realworld/project`, not tracked, and never written to) and
+several. `project.sh` takes a real hkmast project from anywhere on the machine (it is copied into `work/realworld/project`, not tracked, and never written to) and
 checks this checkout's build against it. **Run it on at least one real project before each release.**
 
 ```sh
-tools/diffqa/realworld/project.sh <directory that holds pgproj.json>
+tools/diffqa/realworld/project.sh <directory that holds hkmast.json>
 EXPECTED_WARNINGS="missing function 'public.unaccent'" BASE_VERSION=0.5.0 tools/diffqa/realworld/project.sh <directory>
 ```
 
 It exits 0 only when every check passes:
 
-- **reference:** plain `psql` runs the project's own files in a database of its own, so pgproj is not judged by itself. A file that needs a later one waits for the next
+- **reference:** plain `psql` runs the project's own files in a database of its own, so hkmast is not judged by itself. A file that needs a later one waits for the next
   pass; files that need each other run statement by statement. Two `CREATE TABLE`s with inline foreign keys to each other cannot be run that way, and the check
   says so.
 - **build:** no errors, and no warnings but those `EXPECTED_WARNINGS` matches (a call to an extension's function is always one).
@@ -141,4 +141,4 @@ It exits 0 only when every check passes:
 ## Random edits to a scaffolded schema (G-419)
 
 The project `init` scaffolds for each schema (`work/realworld/rw-out/<name>/init`) can also be given to the schema mutation fuzzer, which makes random edits
-to it and publishes each over a database made from the original: `PGPROJ_FUZZ_PROJECT=<that directory>`, on the image the schema needs. See `DEVELOPING.md` §7.
+to it and publishes each over a database made from the original: `HKMAST_FUZZ_PROJECT=<that directory>`, on the image the schema needs. See `DEVELOPING.md` §7.

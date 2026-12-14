@@ -15,7 +15,7 @@ public static class DiffCommand
         {
             HelpName = "connection-string",
             Description = "PostgreSQL connection string of the database to compare the project with. " +
-                $"If not given, the {ConnectionSettings.TargetVariable} environment variable is used, then targetConnectionString from pgproj.json.",
+                $"If not given, the {ConnectionSettings.TargetVariable} environment variable is used, then targetConnectionString from hkmast.json.",
         };
         var excludeGrantsOption = CreateExcludeGrantsOption();
         var excludeRoleMembershipsOption = CreateExcludeRoleMembershipsOption();
@@ -44,22 +44,22 @@ public static class DiffCommand
                 """
                 Parse the project's SQL files, build the semantic model, connect to a live PostgreSQL database, and report the differences between them: each added, removed, and modified object (a modified one with the properties that changed, old -> new, named as they are written: Default, Query, Columns changed), then the counts.
 
-                The database to compare with comes from --target-connection, the PGPROJ_TARGET_CONNECTION environment variable, or the targetConnectionString property in pgproj.json, in that order; one of them is required.
+                The database to compare with comes from --target-connection, the HKMAST_TARGET_CONNECTION environment variable, or the targetConnectionString property in hkmast.json, in that order; one of them is required.
 
-                With --source-connection, a live database is the desired state in place of the project's SQL files (environment promotion, dev -> QA -> prod, and parity checks): the target is compared with the source, so + is in the source only, - in the target only, and ~ in both with a difference. The first output line says "Source A -> Target B". The source is read as one consistent snapshot in short read-only transactions, so it is not locked for the whole read (a source that changes while it is read fails the run: run it again), and must not be the target; the project's schemas, searchPath, exclude options, and pre/post-deploy scripts still apply, and pgproj.json may be absent. Not for a project with tenants. Use --exit-code and --format json for a parity check between two databases.
+                With --source-connection, a live database is the desired state in place of the project's SQL files (environment promotion, dev -> QA -> prod, and parity checks): the target is compared with the source, so + is in the source only, - in the target only, and ~ in both with a difference. The first output line says "Source A -> Target B". The source is read as one consistent snapshot in short read-only transactions, so it is not locked for the whole read (a source that changes while it is read fails the run: run it again), and must not be the target; the project's schemas, searchPath, exclude options, and pre/post-deploy scripts still apply, and hkmast.json may be absent. Not for a project with tenants. Use --exit-code and --format json for a parity check between two databases.
 
-                --exclude-grants/--exclude-role-memberships/--exclude-owners override pgproj.json's excludeGrants/excludeRoleMemberships/excludeOwners for this run, in either direction.
+                --exclude-grants/--exclude-role-memberships/--exclude-owners override hkmast.json's excludeGrants/excludeRoleMemberships/excludeOwners for this run, in either direction.
 
                 --format json writes the comparison as one JSON document on standard output, for CI: schemaVersion, status, the project, the documents read, the diagnostics with their places, the added, removed, and modified objects, and the counts. When nothing could be compared (the project has errors, the run is refused, a database cannot be reached), the document has that status, the message, and what was read, and the exit code is 1.
 
-                A project with tenants ("tenants" in pgproj.json, a schema per tenant built from one template) is compared in parts: the shared schemas once, then each tenant's schema against the template. The tenants are grouped by the changes they need, shown once in the template's stand-in schema (the prefix); a tenant whose schema does not exist yet is counted, and tenants with nothing to change are named. A schema named as a tenant's that the tenant query or file no longer lists is left as it is, and a warning says to drop it by other means. --tenants a,b compares only those tenants. The closing counts add up every tenant. See docs/notes/tenants.md.
+                A project with tenants ("tenants" in hkmast.json, a schema per tenant built from one template) is compared in parts: the shared schemas once, then each tenant's schema against the template. The tenants are grouped by the changes they need, shown once in the template's stand-in schema (the prefix); a tenant whose schema does not exist yet is counted, and tenants with nothing to change are named. A schema named as a tenant's that the tenant query or file no longer lists is left as it is, and a warning says to drop it by other means. --tenants a,b compares only those tenants. The closing counts add up every tenant. See docs/notes/tenants.md.
 
                 diff only reads, but to compare what PostgreSQL rewrites (a view's query, a default, a trigger's WHEN, a policy) it creates the project's version on the target in a transaction that is always rolled back. Some of that locks the table for a moment; --lock-timeout bounds the wait for each lock (2 seconds by default), and an object that waits longer is compared without the server's rendering. Reading the database waits for a table another session holds locked (ACCESS EXCLUSIVE) no longer either: past --lock-timeout, diff stops with an error that names the table.
 
                 Exit codes: 0 when diff ran (whatever it found), 1 on an error (no connection, a project with errors). With --exit-code: 0 when there are no differences, 2 when there are, 1 on an error; warnings do not count as differences.
 
                 Diagram:
-                  - --erd also writes an entity relationship diagram of the project's tables (Mermaid, from the SQL files, not the database): erd-<time>.mmd and a companion erd-<time>.md in the directory of pgproj.json, or the path given after --erd. It is written before the database is read.
+                  - --erd also writes an entity relationship diagram of the project's tables (Mermaid, from the SQL files, not the database): erd-<time>.mmd and a companion erd-<time>.md in the directory of hkmast.json, or the path given after --erd. It is written before the database is read.
                   - --erd-schemas/--erd-exclude-schemas (not both) narrow the diagram to some schemas; a foreign key out of them is drawn to an (external) stub.
                   - --erd-html also writes a web page (erd-<time>.html) that draws the diagram in a browser; it loads Mermaid from a CDN.
                   - --erd-existing overwrite|backup|keep says what to do with a file already at the path; by default a file --erd wrote is backed up to name.<UTC time>.ext and any other file is kept.
@@ -69,16 +69,16 @@ public static class DiffCommand
                 When the change drops, renames, or retypes something the body of a PL/pgSQL routine names (a table or view, a function or procedure, a qualified column), a warning says which routine names what: PostgreSQL records no dependency for such a body, so nothing stops the change and the routine fails when it runs. The script and its order are unchanged.
 
                 Examples:
-                  pgproj diff --target-connection "Host=localhost;Database=app;Username=postgres"
-                  pgproj diff --project ./db/pgproj.json --target-connection "Host=localhost;Database=app"
-                  pgproj diff --target-connection "Host=localhost;Database=app" --exclude-grants
-                  pgproj diff --target-connection "Host=localhost;Database=app" --format json
-                  pgproj diff --target-connection "Host=localhost;Database=app" --exit-code
-                  pgproj diff --target-connection "Host=localhost;Database=app" --quiet
-                  pgproj diff --target-connection "Host=localhost;Database=app" --verbose
-                  pgproj diff --target-connection "Host=localhost;Database=app" --erd
-                  pgproj diff --target-connection "Host=localhost;Database=app" --tenants acme,globex
-                  pgproj diff --source-connection "Host=localhost;Database=qa" --target-connection "Host=localhost;Database=prod" --exit-code --exclude-owners
+                  hkmast diff --target-connection "Host=localhost;Database=app;Username=postgres"
+                  hkmast diff --project ./db/hkmast.json --target-connection "Host=localhost;Database=app"
+                  hkmast diff --target-connection "Host=localhost;Database=app" --exclude-grants
+                  hkmast diff --target-connection "Host=localhost;Database=app" --format json
+                  hkmast diff --target-connection "Host=localhost;Database=app" --exit-code
+                  hkmast diff --target-connection "Host=localhost;Database=app" --quiet
+                  hkmast diff --target-connection "Host=localhost;Database=app" --verbose
+                  hkmast diff --target-connection "Host=localhost;Database=app" --erd
+                  hkmast diff --target-connection "Host=localhost;Database=app" --tenants acme,globex
+                  hkmast diff --source-connection "Host=localhost;Database=qa" --target-connection "Host=localhost;Database=prod" --exit-code --exclude-owners
                 """,
         };
 
@@ -103,7 +103,7 @@ public static class DiffCommand
             var log = logOptions.Create(parseResult, infoToError: json);
             try
             {
-                var projectPath = parseResult.GetValue(projectOption) ?? "pgproj.json";
+                var projectPath = parseResult.GetValue(projectOption) ?? "hkmast.json";
                 var sourceConnection = parseResult.GetResult(sourceOption) is not null ? ConnectionSettings.ResolveInitSource(parseResult.GetValue(sourceOption)) : null;
                 var erdDirectory = Path.GetDirectoryName(Path.GetFullPath(projectPath)) ?? Environment.CurrentDirectory;
                 var startedUtc = DateTime.UtcNow;
@@ -163,7 +163,7 @@ public static class DiffCommand
                     case CompareStatus.ProjectNotFound:
                         log.Error("Diff failed: project file was not found.");
                         log.Error($"Looked for: {Path.GetFullPath(projectPath)}");
-                        log.Error("Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.");
+                        log.Error("Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.");
                         return 1;
                     case CompareStatus.Failed:
                         return 1;
@@ -210,7 +210,7 @@ public static class DiffCommand
                     DiffOutputWriter.WriteText(result.Changes, Console.Out);
                 }
 
-                // pgproj never drops a schema (G-166, the user's decision); it says which ones a publish would leave behind.
+                // hkmast never drops a schema (G-166, the user's decision); it says which ones a publish would leave behind.
                 if (result.UndroppedSchemas.Count > 0)
                 {
                     log.Warning(UndroppedSchemas.Describe(result.UndroppedSchemas));
@@ -228,8 +228,8 @@ public static class DiffCommand
             catch (FileNotFoundException)
             {
                 log.Error("Diff failed: project file was not found.");
-                log.Error($"Looked for: {Path.GetFullPath(parseResult.GetValue(projectOption) ?? "pgproj.json")}");
-                log.Error("Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.");
+                log.Error($"Looked for: {Path.GetFullPath(parseResult.GetValue(projectOption) ?? "hkmast.json")}");
+                log.Error("Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.");
                 return 1;
             }
             catch (Exception exception)
@@ -281,15 +281,15 @@ public static class DiffCommand
         => new("--project")
         {
             HelpName = "path",
-            Description = "Path to the pgproj.json project file. Defaults to 'pgproj.json' in the current directory.",
-            DefaultValueFactory = _ => "pgproj.json",
+            Description = "Path to the hkmast.json project file. Defaults to 'hkmast.json' in the current directory.",
+            DefaultValueFactory = static _ => FormerNames.DefaultProjectFile(),
         };
 
     private static Option<bool?> CreateExcludeGrantsOption()
         => new("--exclude-grants")
         {
             Description = "Exclude object/schema/column privilege grants from the model. " +
-                "Overrides the excludeGrants value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeGrants value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 
@@ -297,7 +297,7 @@ public static class DiffCommand
         => new("--exclude-role-memberships")
         {
             Description = "Exclude role memberships (GRANT role TO grantee) from the model. " +
-                "Overrides the excludeRoleMemberships value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeRoleMemberships value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 
@@ -305,7 +305,7 @@ public static class DiffCommand
         => new("--exclude-owners")
         {
             Description = "Exclude object owners (ALTER ... OWNER TO) from the model. " +
-                "Overrides the excludeOwners value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeOwners value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 }

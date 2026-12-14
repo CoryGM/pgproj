@@ -130,6 +130,8 @@ public sealed class LogOptions
         var verbosity = parseResult.GetValue(Quiet)
             ? Verbosity.Quiet
             : parseResult.GetValue(Verbose) ? Verbosity.Verbose : Verbosity.Normal;
-        return new CliLog(verbosity, infoToError ? Console.Error : Console.Out, Console.Error);
+        var log = new CliLog(verbosity, infoToError ? Console.Error : Console.Out, Console.Error);
+        FormerNames.Warn(parseResult, log);
+        return log;
     }
 }

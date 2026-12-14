@@ -90,7 +90,7 @@ public sealed class BuildAsyncTests
     [TestMethod]
     public async Task AMissingProjectFileIsAStatusNotAnException()
     {
-        var path = Path.Combine(Path.GetTempPath(), "pgproj-engine-none", "pgproj.json");
+        var path = Path.Combine(Path.GetTempPath(), "hkmast-engine-none", "hkmast.json");
 
         var result = await new HkmastEngine().BuildAsync(new BuildRequest { Files = new InMemoryFileSource(), ProjectFilePath = path }, TestContext.CancellationToken);
 
@@ -102,7 +102,7 @@ public sealed class BuildAsyncTests
     [TestMethod]
     public async Task AnInvalidProjectIsAStatusWithTheLoadersMessage()
     {
-        var fixture = new ProjectFixture().With("pgproj.json", """{ "version": "1", "source": "./sql" }""");
+        var fixture = new ProjectFixture().With("hkmast.json", """{ "version": "1", "source": "./sql" }""");
 
         var result = await new HkmastEngine().BuildAsync(new BuildRequest { Files = fixture.InMemory(), ProjectFilePath = fixture.ProjectFile }, TestContext.CancellationToken);
 
@@ -237,7 +237,7 @@ public sealed class BuildAsyncTests
             new[] { "schemaVersion", "status", "project", "documents", "diagnostics", "counts" },
             root.EnumerateObject().Select(static property => property.Name).ToArray());
         Assert.AreEqual("failed", root.GetProperty("status").GetString());
-        Assert.AreEqual("pgproj.json", root.GetProperty("project").GetProperty("file").GetString(), "every path goes through displayPath");
+        Assert.AreEqual("hkmast.json", root.GetProperty("project").GetProperty("file").GetString(), "every path goes through displayPath");
         var error = root.GetProperty("diagnostics").EnumerateArray().Single(static d => d.GetProperty("severity").GetString() == "Error");
         Assert.AreEqual("broken.sql", error.GetProperty("file").GetString());
         Assert.AreEqual(24, error.GetProperty("column").GetInt32());

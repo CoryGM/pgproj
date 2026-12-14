@@ -5,7 +5,7 @@ namespace Hkmast.Parser;
 /// <summary>
 /// Reading and writing PostgreSQL identifiers (G-70). PostgreSQL folds an unquoted identifier to lower case and keeps the case of a
 /// quoted one, so an identifier that reaches the model with an upper-case letter (or any character outside <c>[a-z0-9_$]</c>) can only
-/// have been quoted, and must be quoted again wherever pgproj writes it back out.
+/// have been quoted, and must be quoted again wherever hkmast writes it back out.
 /// </summary>
 public static class SqlIdentifiers
 {
@@ -18,7 +18,7 @@ public static class SqlIdentifiers
     public static StringComparer NameComparer { get; } = StringComparer.Ordinal;
 
     /// <summary>
-    /// A name a user types outside SQL (a command-line option, a <c>pgproj.json</c> setting), read the way PostgreSQL reads a name in SQL and the
+    /// A name a user types outside SQL (a command-line option, an <c>hkmast.json</c> setting), read the way PostgreSQL reads a name in SQL and the
     /// way <c>pg_dump -n</c> reads one (G-206): folded to lower case, unless it is double-quoted, when it is kept as written, without its quotes.
     /// </summary>
     public static string FoldName(string text)
@@ -56,7 +56,7 @@ public static class SqlIdentifiers
     public static IReadOnlyList<string> SplitQualifiedName(string? text) => Split(text, readAsSql: true);
 
     /// <summary>
-    /// A name as one part of a key or a dotted name pgproj builds (G-376): the name as it is, unless it has a dot or a double quote in it, or starts or ends
+    /// A name as one part of a key or a dotted name hkmast builds (G-376): the name as it is, unless it has a dot or a double quote in it, or starts or ends
     /// with white space, when it is quoted (<see cref="Quote"/>). Only such a name could be mistaken for another when parts are joined with dots, and only
     /// such a name is quoted, so every other name (<c>MyTable</c>, <c>order</c>, <c>my table</c>) keeps the key it has always had.
     /// <see cref="SplitKey"/> reads the parts back.

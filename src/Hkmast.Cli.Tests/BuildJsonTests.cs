@@ -17,7 +17,7 @@ public sealed class BuildJsonTests
         var directory = CreateProject("CREATE TABLE b (a int, ;\n");
         try
         {
-            var (exitCode, output, error) = await BuildJsonAsync(Path.Combine(directory, "pgproj.json"));
+            var (exitCode, output, error) = await BuildJsonAsync(Path.Combine(directory, "hkmast.json"));
 
             Assert.AreEqual(1, exitCode);
             using var json = JsonDocument.Parse(output); // standard output holds the JSON document and nothing else
@@ -52,7 +52,7 @@ public sealed class BuildJsonTests
         var directory = CreateProject("CREATE TABLE public.t (id int PRIMARY KEY);\n");
         try
         {
-            var (exitCode, output, _) = await BuildJsonAsync(Path.Combine(directory, "pgproj.json"));
+            var (exitCode, output, _) = await BuildJsonAsync(Path.Combine(directory, "hkmast.json"));
 
             Assert.AreEqual(0, exitCode);
             using var json = JsonDocument.Parse(output);
@@ -68,7 +68,7 @@ public sealed class BuildJsonTests
     [TestMethod]
     public async Task AMissingProjectIsADocumentThatSaysSo()
     {
-        var (exitCode, output, error) = await BuildJsonAsync(Path.Combine(Path.GetTempPath(), "pgproj-g309f-none", "pgproj.json"));
+        var (exitCode, output, error) = await BuildJsonAsync(Path.Combine(Path.GetTempPath(), "hkmast-g309f-none", "hkmast.json"));
 
         Assert.AreEqual(1, exitCode);
         using var json = JsonDocument.Parse(output);
@@ -79,9 +79,9 @@ public sealed class BuildJsonTests
 
     private static string CreateProject(string sql)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g309f-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g309f-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
-        File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "broken", "version": "1", "source": "./sql" }""");
+        File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "broken", "version": "1", "source": "./sql" }""");
         File.WriteAllText(Path.Combine(directory, "sql", "broken.sql"), sql);
         return directory;
     }
@@ -89,7 +89,7 @@ public sealed class BuildJsonTests
     /// <summary>Runs <c>build --format json</c> in process and returns what it wrote to standard output and to standard error.</summary>
     private static async Task<(int ExitCode, string Output, string Error)> BuildJsonAsync(string projectFile)
     {
-        var root = new RootCommand("pgproj") { BuildCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(new CliContext()) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();

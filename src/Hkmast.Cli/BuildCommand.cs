@@ -29,16 +29,16 @@ public static class BuildCommand
         {
             Description =
                 """
-                Parse the SQL files referenced by a pgproj.json project, build the semantic model, and print any diagnostics (errors and warnings) discovered while parsing.
+                Parse the SQL files referenced by an hkmast.json project, build the semantic model, and print any diagnostics (errors and warnings) discovered while parsing.
 
                 The command exits with code 0 when the model has no errors, or 1 when errors are found.
 
-                With --source-connection, a live database is built in place of the project's SQL files: it is scaffolded as init does (one consistent snapshot, read in short read-only transactions; a source that changes while it is read fails the run: run it again), so --dump-model and --erd describe the database, and the diagnostics say whether what init would write builds. Only the option on the command line turns the mode on (a bare option reads PGPROJ_SOURCE_CONNECTION); pgproj.json is optional and still supplies schemas, searchPath, and the exclude options; not for a project with tenants. build never connects to a target.
+                With --source-connection, a live database is built in place of the project's SQL files: it is scaffolded as init does (one consistent snapshot, read in short read-only transactions; a source that changes while it is read fails the run: run it again), so --dump-model and --erd describe the database, and the diagnostics say whether what init would write builds. Only the option on the command line turns the mode on (a bare option reads HKMAST_SOURCE_CONNECTION); hkmast.json is optional and still supplies schemas, searchPath, and the exclude options; not for a project with tenants. build never connects to a target.
 
-                A project with tenants ("tenants" in pgproj.json: a template folder every tenant's schema holds, and the prefix of their schema names) has its template read once, in the stand-in schema (the prefix), and checked: a template statement that creates something in a shared schema, writes a schema on the tenant's own objects, refers to one tenant's schema, or holds something that belongs to the whole database is an error, and so is a shared statement that reaches into a tenant. A CSV file of tenants is read and each bad line reported. See docs/notes/tenants.md.
+                A project with tenants ("tenants" in hkmast.json: a template folder every tenant's schema holds, and the prefix of their schema names) has its template read once, in the stand-in schema (the prefix), and checked: a template statement that creates something in a shared schema, writes a schema on the tenant's own objects, refers to one tenant's schema, or holds something that belongs to the whole database is an error, and so is a shared statement that reaches into a tenant. A CSV file of tenants is read and each bad line reported. See docs/notes/tenants.md.
 
                 Diagram:
-                  - --erd also writes an entity relationship diagram of the project's tables (Mermaid, from the SQL files): erd-<time>.mmd and a companion erd-<time>.md in the directory of pgproj.json, or the path given after --erd. Nothing is written if the project has errors.
+                  - --erd also writes an entity relationship diagram of the project's tables (Mermaid, from the SQL files): erd-<time>.mmd and a companion erd-<time>.md in the directory of hkmast.json, or the path given after --erd. Nothing is written if the project has errors.
                   - --erd-schemas/--erd-exclude-schemas (not both) narrow the diagram to some schemas; a foreign key out of them is drawn to an (external) stub.
                   - --erd-html also writes a web page (erd-<time>.html) that draws the diagram in a browser; it loads Mermaid from a CDN.
                   - --erd-existing overwrite|backup|keep says what to do with a file already at the path; by default a file --erd wrote is backed up to name.<UTC time>.ext and any other file is kept.
@@ -48,16 +48,16 @@ public static class BuildCommand
                 --verbose also writes each file read and the time taken to standard error; --quiet writes only the errors (to standard error). The exit code is the same either way.
 
                 Examples:
-                  pgproj build
-                  pgproj build --project ./db/pgproj.json
-                  pgproj build --dump-model ./model.json
-                  pgproj build --format json
-                  pgproj build --quiet
-                  pgproj build --verbose
-                  pgproj build --erd
-                  pgproj build --source-connection "Host=localhost;Database=app" --dump-model ./model.json
-                  pgproj build --erd docs/model
-                  pgproj build --erd docs/model --erd-html --erd-existing overwrite
+                  hkmast build
+                  hkmast build --project ./db/hkmast.json
+                  hkmast build --dump-model ./model.json
+                  hkmast build --format json
+                  hkmast build --quiet
+                  hkmast build --verbose
+                  hkmast build --erd
+                  hkmast build --source-connection "Host=localhost;Database=app" --dump-model ./model.json
+                  hkmast build --erd docs/model
+                  hkmast build --erd docs/model --erd-html --erd-existing overwrite
                 """,
         };
 
@@ -79,7 +79,7 @@ public static class BuildCommand
             var startedUtc = DateTime.UtcNow;
             try
             {
-                var projectPath = parseResult.GetValue(projectOption) ?? "pgproj.json";
+                var projectPath = parseResult.GetValue(projectOption) ?? "hkmast.json";
 
                 // A live database in place of the project's files (G-304c), built by the engine through its public API (G-318); only the option turns the mode on.
                 var sourceMode = parseResult.GetResult(sourceOption) is not null;
@@ -112,7 +112,7 @@ public static class BuildCommand
 
                 if (result.Status == BuildStatus.ProjectNotFound)
                 {
-                    return ReportProjectNotFound(log, parseResult.GetValue(projectOption) ?? "pgproj.json");
+                    return ReportProjectNotFound(log, parseResult.GetValue(projectOption) ?? "hkmast.json");
                 }
 
                 if (result.Status is BuildStatus.ProjectInvalid or BuildStatus.Refused or BuildStatus.ConnectionFailed or BuildStatus.Locked)
@@ -172,7 +172,7 @@ public static class BuildCommand
             }
             catch (FileNotFoundException)
             {
-                return ReportProjectNotFound(log, parseResult.GetValue(projectOption) ?? "pgproj.json");
+                return ReportProjectNotFound(log, parseResult.GetValue(projectOption) ?? "hkmast.json");
             }
             catch (Exception exception)
             {
@@ -188,7 +188,7 @@ public static class BuildCommand
     {
         log.Error("Build failed: project file was not found.");
         log.Error($"Looked for: {Path.GetFullPath(projectPath)}");
-        log.Error("Use --project <path> to specify a pgproj.json file, or create one based on pgproj.sample.json.");
+        log.Error("Use --project <path> to specify an hkmast.json file, or create one based on hkmast.sample.json.");
         return 1;
     }
 
@@ -222,15 +222,15 @@ public static class BuildCommand
         => new("--project")
         {
             HelpName = "path",
-            Description = "Path to the pgproj.json project file. Defaults to 'pgproj.json' in the current directory.",
-            DefaultValueFactory = _ => "pgproj.json",
+            Description = "Path to the hkmast.json project file. Defaults to 'hkmast.json' in the current directory.",
+            DefaultValueFactory = static _ => FormerNames.DefaultProjectFile(),
         };
 
     private static Option<bool?> CreateExcludeGrantsOption()
         => new("--exclude-grants")
         {
             Description = "Exclude object/schema/column privilege grants from the model. " +
-                "Overrides the excludeGrants value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeGrants value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 
@@ -238,7 +238,7 @@ public static class BuildCommand
         => new("--exclude-role-memberships")
         {
             Description = "Exclude role memberships (GRANT role TO grantee) from the model. " +
-                "Overrides the excludeRoleMemberships value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeRoleMemberships value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 
@@ -246,7 +246,7 @@ public static class BuildCommand
         => new("--exclude-owners")
         {
             Description = "Exclude object owners (ALTER ... OWNER TO) from the model. " +
-                "Overrides the excludeOwners value from pgproj.json (pass explicitly in either direction). " +
+                "Overrides the excludeOwners value from hkmast.json (pass explicitly in either direction). " +
                 "Included by default.",
         };
 }

@@ -70,7 +70,7 @@ public sealed class CompositeColumnMoveEndToEndTests
             Assert.AreEqual("one:1:null", await ScalarTextAsync(connectionString, "SELECT (r).b || ':' || (r).a || ':' || coalesce((r).z::text, 'null') FROM public.t WHERE id = 1"));
             Assert.AreEqual("three:3", await ScalarTextAsync(connectionString, "SELECT ((o).n).b || ':' || ((o).n).a FROM public.t WHERE id = 1"));
             Assert.AreEqual("true:false", await ScalarTextAsync(connectionString, "SELECT (r IS NULL)::text || ':' || (r::text IS NULL)::text FROM public.t WHERE id = 3"));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_proc WHERE proname LIKE '%pgproj_move'"), "the move's function was dropped");
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_proc WHERE proname LIKE '%hkmast_move'"), "the move's function was dropped");
             StringAssert.Contains(await ScalarTextAsync(connectionString, "SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE adrelid = 'public.t'::regclass"), "'y'");
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
@@ -150,7 +150,7 @@ public sealed class CompositeColumnMoveEndToEndTests
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
             Assert.AreEqual("c b, e a, ca b[]", await ScalarTextAsync(connectionString, ColumnTypes));
             Assert.AreEqual("(9,2,long)|(ok,3)|{\"(6,5,arr)\",NULL}", await ScalarTextAsync(connectionString, "SELECT concat_ws('|', c, e, ca) FROM public.t"));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname IN ('a_pgproj_old', '_a_pgproj_old')"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname IN ('a_hkmast_old', '_a_hkmast_old')"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             var again = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");

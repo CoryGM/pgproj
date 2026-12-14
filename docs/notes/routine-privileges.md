@@ -12,7 +12,7 @@ GRANT EXECUTE ON FUNCTION app.close_books() TO accounting;
 ```
 
 `REVOKE EXECUTE` or `REVOKE ALL`, `ON FUNCTION`, `ON PROCEDURE` or `ON ROUTINE`, `FROM PUBLIC`: each is the same. Like the [type case](type-privileges.md),
-it is one of the few `REVOKE`s pgproj reads; every other one is a warning and ignored, because a project states what it grants and pgproj revokes the rest.
+it is one of the few `REVOKE`s hkmast reads; every other one is a warning and ignored, because a project states what it grants and hkmast revokes the rest.
 Not read: `REVOKE ... ON ALL FUNCTIONS|PROCEDURES|ROUTINES IN SCHEMA`, and `REVOKE GRANT OPTION FOR`. A `REVOKE` that also names a role reads only its
 `PUBLIC` part, and says so.
 
@@ -23,9 +23,9 @@ This matters most for a `SECURITY DEFINER` routine, which runs with its owner's 
 As in PostgreSQL, a `GRANT` or `REVOKE` may name a routine without an argument list when it is the only routine of that name in its schema:
 `GRANT EXECUTE ON FUNCTION app.close_books TO accounting` is the same grant as `... ON FUNCTION app.close_books() ...`, and for a function with arguments the
 same as writing them. The routine may be in any of the project's files. As in PostgreSQL, `ON FUNCTION` looks among the schema's functions and aggregates
-and `ON PROCEDURE` among its procedures, so a function and a procedure of the same name are not ambiguous: each statement finds the one of its kind. pgproj
+and `ON PROCEDURE` among its procedures, so a function and a procedure of the same name are not ambiguous: each statement finds the one of its kind. hkmast
 refuses the statement (a `build` error), as PostgreSQL does, when two routines of that kind have the name, or when only a routine of the other kind has it.
-A name the project does not declare at all, such as a routine an extension makes, is a warning and the statement is ignored: write its argument types. `f()`, with empty parentheses, is always the routine with no arguments. Before pgproj 0.5.0 a routine named
+A name the project does not declare at all, such as a routine an extension makes, is a warning and the statement is ignored: write its argument types. `f()`, with empty parentheses, is always the routine with no arguments. Before hkmast 0.5.0 a routine named
 without an argument list was taken to be the one with no arguments, so `publish` failed (`function ... does not exist`) for one that has arguments.
 
 An array argument may be written with any number of dimensions, since PostgreSQL has one array type for them: `f(integer[][])` is `f(integer[])`.
@@ -35,7 +35,7 @@ An array argument may be written with any number of dimensions, since PostgreSQL
 - **A routine the project creates** is created, then its `REVOKE` and grants are applied after it.
 - **Taking `PUBLIC`'s default away from a routine that already exists** is a revoke: callers that relied on it stop working. It needs
   `--allow-destructive`. On a routine the script creates, it takes nothing away and needs nothing.
-- **A routine `publish` drops and creates again** (a changed return type or argument list, say) gets its `REVOKE` and grants back. Before pgproj 0.3.0 it came
+- **A routine `publish` drops and creates again** (a changed return type or argument list, say) gets its `REVOKE` and grants back. Before hkmast 0.3.0 it came
   back with `PUBLIC`'s `EXECUTE`, and `diff` reported no change. A routine changed with `CREATE OR REPLACE` keeps its privileges, as PostgreSQL keeps them.
 - **Giving the default back**, when the database's routine has it revoked and the project does not, is `GRANT ... TO PUBLIC`. It takes nothing away, so it
   needs no consent, but it opens the routine to every role, so `publish` says so before anything runs, in words, with the statement that keeps it revoked:
@@ -49,21 +49,21 @@ An array argument may be written with any number of dimensions, since PostgreSQL
         GRANT ALL PRIVILEGES ON FUNCTION "app"."close_books"() TO PUBLIC;
   To keep them revoked, add to the project:
         REVOKE ALL PRIVILEGES ON FUNCTION "app"."close_books"() FROM PUBLIC;
-    pgproj init writes these REVOKE statements when it scaffolds a project from the database.
+    hkmast init writes these REVOKE statements when it scaffolds a project from the database.
 
   If any of this is not what you want, do not run this publish.
   ```
 
   `--dry-run` shows the same warning.
 
-**A project written before pgproj 0.3.0 cannot have said so.** If its database has routines with `PUBLIC`'s `EXECUTE` revoked, `diff` now reports each one,
+**A project written before hkmast 0.3.0 cannot have said so.** If its database has routines with `PUBLIC`'s `EXECUTE` revoked, `diff` now reports each one,
 and `publish` would give it back, after the warning. Add the `REVOKE` statements to the project first (the warning lists them, and `init` writes them), or
 set `excludeGrants`.
 
 ## Default privileges
 
 `ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC` (or `ON ROUTINES`, or `USAGE ON TYPES`) makes new routines (or types) without the default.
-pgproj reads, deploys, and compares it, and `publish` writes it before the objects it covers. A routine or type the project does not revoke on its own is then
+hkmast reads, deploys, and compares it, and `publish` writes it before the objects it covers. A routine or type the project does not revoke on its own is then
 allowed either way: created under the rule it has no `PUBLIC` privilege, created before it it has the default, and neither is a difference. See [default
 privileges](default-privileges.md#revoking-publics-default-for-new-objects).
 
@@ -75,28 +75,28 @@ privileges the database had ([excluding grants and owners](excluding-grants-and-
 
 ## `ON ROUTINE`
 
-As in PostgreSQL, `GRANT` and `REVOKE ... ON ROUTINE` name a function, an aggregate, or a procedure. pgproj reads such a statement as the one written for that
+As in PostgreSQL, `GRANT` and `REVOKE ... ON ROUTINE` name a function, an aggregate, or a procedure. hkmast reads such a statement as the one written for that
 routine's kind, so `GRANT EXECUTE ON ROUTINE app.tidy(integer) TO ops` on a procedure is the same grant as `... ON PROCEDURE app.tidy(integer) ...`. It is
 deployed and read back in that form, and `diff` sees no change between the two spellings. One statement may name routines of different kinds. Without an
 argument list the name must be unique among all three kinds, as PostgreSQL requires: a function and a procedure of the same name make
 `ON ROUTINE app.h` a `build` error, where `ON FUNCTION app.h` and `ON PROCEDURE app.h` are not. A routine the project does not declare is a warning and
-the statement is ignored, since its kind is not known: write `ON FUNCTION` or `ON PROCEDURE`. Before pgproj 0.5.0 every `ON ROUTINE` statement was
+the statement is ignored, since its kind is not known: write `ON FUNCTION` or `ON PROCEDURE`. Before hkmast 0.5.0 every `ON ROUTINE` statement was
 ignored, with a warning.
 
 ## Aggregates
 
 PostgreSQL grants an aggregate as a function (`GRANT EXECUTE ON FUNCTION app.total(integer) TO reader`), and `GRANT ... ON ALL FUNCTIONS IN SCHEMA app`
-covers the schema's aggregates as well as its functions, but not its procedures. pgproj reads it the same way, so such a grant is on each aggregate, `diff`
-reports no difference once it is deployed, and a second `publish` has nothing to do. Before pgproj 0.4.0 the grant was applied to the functions only, and
+covers the schema's aggregates as well as its functions, but not its procedures. hkmast reads it the same way, so such a grant is on each aggregate, `diff`
+reports no difference once it is deployed, and a second `publish` has nothing to do. Before hkmast 0.4.0 the grant was applied to the functions only, and
 what `diff` knew of who may run an aggregate did not match the database's. `GRANT ... ON ALL PROCEDURES IN SCHEMA` covers the schema's procedures, and
-`ON ALL ROUTINES IN SCHEMA` its functions, aggregates, and procedures, as in PostgreSQL; each is written after the routines it covers. Before pgproj 0.5.0
+`ON ALL ROUTINES IN SCHEMA` its functions, aggregates, and procedures, as in PostgreSQL; each is written after the routines it covers. Before hkmast 0.5.0
 both were warned about and ignored. `ALTER DEFAULT PRIVILEGES ... ON FUNCTIONS` (or `ON ROUTINES`) applies to the aggregates and procedures created
 afterwards.
 
 An aggregate's `REVOKE ALL ON FUNCTION app.total(integer) FROM PUBLIC` (an aggregate is a function to `REVOKE` too) is read from the database as a function's
 is, and everything above applies to it: `diff` compares it, a revoke on an aggregate the script creates needs no `--allow-destructive` and one on an aggregate
 that exists does, the default given back is `GRANT ... TO PUBLIC` after the warning, an aggregate dropped and created again gets its revoke and grants back,
-and `init` writes them in the aggregate's file. The warning does not call an aggregate `SECURITY DEFINER`, which it cannot be. Before pgproj 0.4.0 the revoke
+and `init` writes them in the aggregate's file. The warning does not call an aggregate `SECURITY DEFINER`, which it cannot be. Before hkmast 0.4.0 the revoke
 was not read, so `diff` reported it on every run and `publish` wrote it again, with `--allow-destructive`, every time. See [aggregates](aggregates.md#privileges).
 
 ---

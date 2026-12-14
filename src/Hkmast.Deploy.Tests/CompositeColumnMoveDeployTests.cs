@@ -109,16 +109,16 @@ public sealed class CompositeColumnMoveDeployTests
     {
         var script = Script("c1[]", "c2[]").ReplaceLineEndings("\n");
 
-        StringAssert.Contains(script, "CREATE FUNCTION \"public\".\"c2_pgproj_move\"(v c1[], c text) RETURNS c2[] LANGUAGE plpgsql AS $pgproj_move$\n", script);
+        StringAssert.Contains(script, "CREATE FUNCTION \"public\".\"c2_hkmast_move\"(v c1[], c text) RETURNS c2[] LANGUAGE plpgsql AS $hkmast_move$\n", script);
         StringAssert.Contains(
             script,
             "    RETURN ARRAY(SELECT CASE WHEN v[i]::text IS NULL THEN NULL ELSE ROW((v[i]).\"b\", (v[i]).\"a\")::text::c2 END FROM generate_subscripts(v, 1) AS i ORDER BY i);\n",
             script);
         StringAssert.Contains(
             script,
-            "$pgproj_move$;\n"
-            + "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" TYPE c2[] USING \"public\".\"c2_pgproj_move\"(\"c\", 'public.t.c');\n"
-            + "DROP FUNCTION \"public\".\"c2_pgproj_move\"(c1[], text);",
+            "$hkmast_move$;\n"
+            + "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" TYPE c2[] USING \"public\".\"c2_hkmast_move\"(\"c\", 'public.t.c');\n"
+            + "DROP FUNCTION \"public\".\"c2_hkmast_move\"(c1[], text);",
             script);
     }
 
@@ -196,7 +196,7 @@ public sealed class CompositeColumnMoveDeployTests
             "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" TYPE public.b USING CASE WHEN \"c\"::text IS NULL THEN NULL ELSE ROW((\"c\").\"y\", (\"c\").\"x\")::text::public.b END;",
             script);
         Assert.AreEqual(1, CountOf(script, "ALTER COLUMN \"c\" TYPE"), script);
-        Assert.IsLessThan(script.IndexOf("DROP TYPE \"public\".\"a_pgproj_old\";", StringComparison.Ordinal), script.IndexOf("ALTER COLUMN \"c\" TYPE", StringComparison.Ordinal), script);
+        Assert.IsLessThan(script.IndexOf("DROP TYPE \"public\".\"a_hkmast_old\";", StringComparison.Ordinal), script.IndexOf("ALTER COLUMN \"c\" TYPE", StringComparison.Ordinal), script);
     }
 
     [TestMethod]
@@ -207,9 +207,9 @@ public sealed class CompositeColumnMoveDeployTests
 
         var script = new ScriptGenerator().GenerateSqlScript(Generate(oldModel, newModel));
 
-        StringAssert.Contains(script, "CREATE FUNCTION \"public\".\"b_pgproj_move\"(v \"public\".\"a_pgproj_old\"[], c text) RETURNS public.b[]", script);
-        StringAssert.Contains(script, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" TYPE public.b[] USING \"public\".\"b_pgproj_move\"(\"c\", 'public.t.c');", script);
-        StringAssert.Contains(script, "DROP FUNCTION \"public\".\"b_pgproj_move\"(\"public\".\"a_pgproj_old\"[], text);", script);
+        StringAssert.Contains(script, "CREATE FUNCTION \"public\".\"b_hkmast_move\"(v \"public\".\"a_hkmast_old\"[], c text) RETURNS public.b[]", script);
+        StringAssert.Contains(script, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" TYPE public.b[] USING \"public\".\"b_hkmast_move\"(\"c\", 'public.t.c');", script);
+        StringAssert.Contains(script, "DROP FUNCTION \"public\".\"b_hkmast_move\"(\"public\".\"a_hkmast_old\"[], text);", script);
     }
 
     [TestMethod]

@@ -4,12 +4,12 @@ using Hkmast.Semantics;
 
 namespace Hkmast.Cli;
 
-/// <summary>What the commands share: the diagnostics' text form, paths as they are shown, and <c>pgproj.json</c> read alone. The rest is the engine's (G-320).</summary>
+/// <summary>What the commands share: the diagnostics' text form, paths as they are shown, and <c>hkmast.json</c> read alone. The rest is the engine's (G-320).</summary>
 public sealed class CliContext
 {
     private readonly PgProjectLoader _projectLoader = new();
 
-    /// <summary>Reads <c>pgproj.json</c> alone, for a setting a command needs before it decides whether to read the project's SQL files.</summary>
+    /// <summary>Reads <c>hkmast.json</c> alone, for a setting a command needs before it decides whether to read the project's SQL files.</summary>
     public PgProject LoadProject(string projectFilePath) => _projectLoader.Load(projectFilePath);
 
     /// <summary>

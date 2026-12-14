@@ -1,10 +1,10 @@
 namespace Hkmast.Core;
 
 /// <summary>
-/// The properties of <c>pgproj.json</c> as an object (G-309a), for a caller with no such file to hand over: a web front end that receives a
+/// The properties of <c>hkmast.json</c> as an object (G-309a), for a caller with no such file to hand over: a web front end that receives a
 /// project's settings and files in a request. Validated by the same code as the file (<see cref="PgProjectLoader"/>), so every rule and every
 /// message is the file's; relative paths are resolved against the root directory the caller names. The meaning of each property is that of
-/// the file's (<c>pgproj.json.md</c>).
+/// the file's (<c>hkmast.json.md</c>).
 /// </summary>
 public sealed record class ProjectSettings
 {

@@ -42,7 +42,7 @@ public sealed class RelationColumnCommentEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g216");
         var projectDirectory = CreateProjectDirectory("g216");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g216-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g216-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -60,7 +60,7 @@ public sealed class RelationColumnCommentEndToEndTests
             Assert.AreEqual("view a | view b | mv a, changed | - | field y", await ScalarTextAsync(connectionString, CommentsQuery));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "ct.sql", SearchOption.AllDirectories).Single()), "COMMENT ON COLUMN public.ct.y IS 'field y';");

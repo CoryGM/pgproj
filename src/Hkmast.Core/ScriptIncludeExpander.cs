@@ -23,7 +23,7 @@ public sealed record ExpandedScript(string Text, IReadOnlyList<ScriptSourceFile>
 }
 
 /// <summary>
-/// One file of a pre- or post-deployment script (G-290e): its text, interleaved with the files it includes, and the <c>-- pgproj: run when=...</c> marker
+/// One file of a pre- or post-deployment script (G-290e): its text, interleaved with the files it includes, and the <c>-- hkmast: run when=...</c> marker
 /// among the comment lines at its top, if any. A file that is skipped is skipped with everything it includes.
 /// </summary>
 /// <param name="FilePath">The file's full path.</param>
@@ -75,7 +75,7 @@ public sealed record ScriptPart(string FilePath, string? RunWhen, int RunWhenLin
 
     /// <summary>What stands for a skipped file in the script: a comment naming it and its marker.</summary>
     public static string SkippedComment(ScriptPart part)
-        => $"-- pgproj: skipped {Path.GetFileName(part.FilePath)} (it runs when={part.RunWhen})";
+        => $"-- hkmast: skipped {Path.GetFileName(part.FilePath)} (it runs when={part.RunWhen})";
 }
 
 /// <summary>A <c>:r</c> include of a <see cref="ScriptPart"/>: the <c>-- :r path</c> comment that replaces the line, and the included file.</summary>
@@ -171,7 +171,7 @@ public static class ScriptIncludeExpander
         => Hkmast.Parser.ScriptStatementEnd.Terminate(text).TrimEnd('\r', '\n');
 
     /// <summary>
-    /// A file's <c>-- pgproj: run when=value</c> marker (G-290e): a line comment among the comment and blank lines at the top of the file, before its
+    /// A file's <c>-- hkmast: run when=value</c> marker (G-290e): a line comment among the comment and blank lines at the top of the file, before its
     /// first statement. Null when there is none; a second marker there is an error.
     /// </summary>
     private static (string? Value, int Line) ReadRunWhen(string content, string fullPath)
@@ -201,7 +201,7 @@ public static class ScriptIncludeExpander
 
             if (value is not null)
             {
-                throw new PgProjectValidationException($"{Describe(fullPath, lineNumber)}: a second '-- pgproj: run when=' marker (the first is on line {valueLine}); a file has one.");
+                throw new PgProjectValidationException($"{Describe(fullPath, lineNumber)}: a second '-- hkmast: run when=' marker (the first is on line {valueLine}); a file has one.");
             }
 
             value = match.Groups["value"].Value;
@@ -211,8 +211,9 @@ public static class ScriptIncludeExpander
         return (value, valueLine);
     }
 
+    // pgproj: the marker before the rename of 0.6.0. A script that still has it must not start running every time.
     private static readonly System.Text.RegularExpressions.Regex RunWhenMarker =
-        new(@"^--\s*pgproj:\s*run\s+when\s*=\s*(?<value>\S+)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new(@"^--\s*(?:hkmast|pgproj):\s*run\s+when\s*=\s*(?<value>\S+)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static string Describe(string filePath, int line) => $"{filePath}:{line}";
 

@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace Hkmast.Parser.Tests;
 
 /// <summary>
-/// G-390: the text pgproj rebuilds from an expression's tree (when the author's own text cannot be read) must parse back to the same tree.
+/// G-390: the text hkmast rebuilds from an expression's tree (when the author's own text cannot be read) must parse back to the same tree.
 /// <c>x IN (1, 2)</c> used to be rebuilt as <c>x = 1, 2</c>, which PostgreSQL rejects. Each expression is parsed, rebuilt, and parsed again.
 /// </summary>
 [TestClass]

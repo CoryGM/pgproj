@@ -169,7 +169,7 @@ public sealed class PolicyParsingTests
         // Assert
         var error = tree.Diagnostics.Single(static diagnostic => diagnostic.Severity == SqlDiagnosticSeverity.Error);
         Assert.AreEqual(
-            $"The policy own_rows on app.t is for {role}, which names whoever runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).",
+            $"The policy own_rows on app.t is for {role}, which names whoever runs publish, not a fixed role, so hkmast refuses it; name the role instead (TO role_name).",
             error.Message);
         Assert.IsEmpty(tree.Policies, "No policy is read, so none can be deployed TO PUBLIC.");
     }

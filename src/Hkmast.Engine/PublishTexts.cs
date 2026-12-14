@@ -6,7 +6,7 @@ namespace Hkmast.Engine;
 
 /// <summary>
 /// The words of a publish's warnings and refusals, and the checks on its request (G-309c; these were in <c>PublishCommand</c>, <c>TenantPublish</c>, and
-/// <c>TenantDiffOutput</c>). The texts are what <c>pgproj publish</c> has always printed.
+/// <c>TenantDiffOutput</c>). The texts are what <c>hkmast publish</c> has always printed.
 /// </summary>
 internal static class PublishTexts
 {
@@ -16,22 +16,22 @@ internal static class PublishTexts
     /// </summary>
     public const string ConcurrentScriptWarning =
         "Warning: the statements below the line \"" + ConcurrentPublishPlan.Marker + "\" run outside the script's transaction, after its COMMIT, one at a time. "
-        + "Run the script with psql -v ON_ERROR_STOP=1 -f <file>, so they are not run after a failed transaction; or use pgproj publish --execute --concurrently.";
+        + "Run the script with psql -v ON_ERROR_STOP=1 -f <file>, so they are not run after a failed transaction; or use hkmast publish --execute --concurrently.";
 
     /// <summary>
     /// A printed or written script for tenants (G-290): each part carries a transaction of its own (G-165), as <c>--execute</c> runs them, so a part that
     /// fails leaves the parts before it committed, and a client that goes on after an error runs the parts after it.
     /// </summary>
     public const string TenantScriptWarning =
-        "Warning: the shared part and each tenant's part (after its \"-- pgproj: tenant\" line) are transactions of their own, as pgproj publish --execute runs them: "
+        "Warning: the shared part and each tenant's part (after its \"-- hkmast: tenant\" line) are transactions of their own, as hkmast publish --execute runs them: "
         + "a part that fails is rolled back and leaves the parts before it committed. Run the script with psql -v ON_ERROR_STOP=1 -f <file>, so it stops at the part that fails.";
 
-    /// <summary>The variables pgproj sets for a tenant's scripts (G-290e); the environment may not give them (G-336).</summary>
+    /// <summary>The variables hkmast sets for a tenant's scripts (G-290e); the environment may not give them (G-336).</summary>
     public static bool IsTenantVariable(string name) => name is "tenant_schema" or "tenant_id";
 
     /// <summary>
     /// What is wrong with a request's <see cref="PublishRequest.Variables"/> (G-336), or null: a name psql's variable syntax cannot spell (letters, digits,
-    /// and <c>_</c>), or a tenant's variable, which pgproj sets.
+    /// and <c>_</c>), or a tenant's variable, which hkmast sets.
     /// </summary>
     public static string? VariablesProblem(IReadOnlyDictionary<string, string> variables)
     {
@@ -45,12 +45,12 @@ internal static class PublishTexts
 
         var tenantNames = variables.Keys.Where(IsTenantVariable).ToArray();
         return tenantNames.Length > 0
-            ? $"{string.Join(" and ", tenantNames)} {(tenantNames.Length == 1 ? "is" : "are")} set by pgproj for each tenant and cannot be given as a variable ({string.Join(", ", tenantNames.Select(static name => VariablePrefix + name))})."
+            ? $"{string.Join(" and ", tenantNames)} {(tenantNames.Length == 1 ? "is" : "are")} set by hkmast for each tenant and cannot be given as a variable ({string.Join(", ", tenantNames.Select(static name => VariablePrefix + name))})."
             : null;
     }
 
-    /// <summary>The prefix of the environment variables the CLI reads a script's variables from (G-336): <c>PGPROJ_VAR_app_password</c> is <c>:'app_password'</c>.</summary>
-    public const string VariablePrefix = "PGPROJ_VAR_";
+    /// <summary>The prefix of the environment variables the CLI reads a script's variables from (G-336): <c>HKMAST_VAR_app_password</c> is <c>:'app_password'</c>.</summary>
+    public const string VariablePrefix = "HKMAST_VAR_";
 
     /// <summary>The variables the scripts of <paramref name="scripts"/> use, each once, in order (G-336); a tenant's values are already in them.</summary>
     public static IReadOnlyList<string> VariablesUsed(IEnumerable<string> scripts)
@@ -58,7 +58,7 @@ internal static class PublishTexts
 
     /// <summary>The note for a printed or written script that uses variables (G-336): it keeps them, and how to run it.</summary>
     public static string DescribeVariablesKept(IReadOnlyList<string> names)
-        => $"Warning: the script uses {Names(names)}, which only pgproj publish --execute fills in (from {VariablePrefix}<name>); the script keeps them as written. "
+        => $"Warning: the script uses {Names(names)}, which only hkmast publish --execute fills in (from {VariablePrefix}<name>); the script keeps them as written. "
             + $"Run it with psql {string.Join(" ", names.Select(static name => $"-v {name}=..."))} -f <file>.";
 
     /// <summary>The refusal of <c>--execute</c> when a variable the script uses has no value (G-336).</summary>
@@ -138,7 +138,7 @@ internal static class PublishTexts
         return milliseconds <= int.MaxValue && (milliseconds > 0m || number == 0m);
     }
 
-    /// <summary>What is wrong with a request's options taken together, or null: the words <c>pgproj publish</c> says them in (without its <c>Publish failed:</c> lead).</summary>
+    /// <summary>What is wrong with a request's options taken together, or null: the words <c>hkmast publish</c> says them in (without its <c>Publish failed:</c> lead).</summary>
     public static string? RequestProblem(bool concurrently, bool commentsOnly, string? lockTimeout)
     {
         if (concurrently && commentsOnly)
@@ -187,7 +187,7 @@ internal static class PublishTexts
     }
 
     /// <summary>
-    /// The tablespaces the project's tables name that the server does not have (G-151). pgproj never creates a tablespace (it is cluster-wide and
+    /// The tablespaces the project's tables name that the server does not have (G-151). hkmast never creates a tablespace (it is cluster-wide and
     /// needs a directory on the database server), so <c>--execute</c> refuses to run the script, which PostgreSQL would stop partway through;
     /// a script that is only shown or written may be meant for another server, so it only warns.
     /// </summary>
@@ -203,14 +203,14 @@ internal static class PublishTexts
             ? "the project's tables name tablespaces the server does not have, so the script was not run:"
             : "Warning: the project's tables name tablespaces the server does not have, so this script cannot run on it:";
         var advice = executing
-            ? "Create the tablespaces first (CREATE TABLESPACE needs a superuser and a directory on the database server; pgproj does not create them), or remove the TABLESPACE clause."
-            : "pgproj does not create tablespaces: create them on the server first, or remove the TABLESPACE clause.";
+            ? "Create the tablespaces first (CREATE TABLESPACE needs a superuser and a directory on the database server; hkmast does not create them), or remove the TABLESPACE clause."
+            : "hkmast does not create tablespaces: create them on the server first, or remove the TABLESPACE clause.";
         return header + Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine + advice;
     }
 
     /// <summary>
     /// The roles the project's grants name that the server does not have and the pre-deploy script does not create (G-147). A role is
-    /// cluster-wide, so pgproj does not model or create one; <c>--execute</c> refuses to run the script, which PostgreSQL would stop partway
+    /// cluster-wide, so hkmast does not model or create one; <c>--execute</c> refuses to run the script, which PostgreSQL would stop partway
     /// through, and a script that is only shown or written may be meant for another server, so it only warns.
     /// </summary>
     public static string DescribeMissingRoles(IReadOnlyList<MissingRole> missing, bool executing)
@@ -224,14 +224,14 @@ internal static class PublishTexts
         var header = executing
             ? "the project's grants and owners name roles the server does not have, so the script was not run:"
             : "Warning: the project's grants and owners name roles the server does not have, so this script cannot run on it:";
-        const string Advice = "pgproj does not create roles (they are cluster-wide): create them on the server first, or create them in the pre-deploy script.";
+        const string Advice = "hkmast does not create roles (they are cluster-wide): create them on the server first, or create them in the pre-deploy script.";
         return header + Environment.NewLine + string.Join(Environment.NewLine, lines) + Environment.NewLine + Advice;
     }
 
     /// <summary>The warning for schemas named as tenants' are that the query or file no longer lists (G-290, the user's wording of 2026-10-14).</summary>
     public static string DescribeFormerTenants(IReadOnlyList<string> schemas, bool forPublish)
         => $"{(schemas.Count == 1 ? $"{schemas[0]} is" : $"{string.Join(", ", schemas)} are")} no longer {(schemas.Count == 1 ? "a tenant" : "tenants")}: the tenant list does not include "
-            + $"{(schemas.Count == 1 ? "it" : "them")}. pgproj {(forPublish ? "left" : "leaves")} {(schemas.Count == 1 ? "the schema" : "these schemas")} and everything in "
+            + $"{(schemas.Count == 1 ? "it" : "them")}. hkmast {(forPublish ? "left" : "leaves")} {(schemas.Count == 1 ? "the schema" : "these schemas")} and everything in "
             + $"{(schemas.Count == 1 ? "it" : "them")} as they are, and never drops a tenant's schema. If {(schemas.Count == 1 ? "it is" : "they are")} no longer needed, drop "
             + $"{(schemas.Count == 1 ? "it" : "them")} by other means (for example DROP SCHEMA {schemas[0]} CASCADE).";
 }

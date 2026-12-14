@@ -1,4 +1,4 @@
-# GitHub Copilot Refactoring Instructions for pgproj
+# GitHub Copilot Refactoring Instructions for hkmast
 
 See `copilot-instructions.md` §4 (Refactoring Rules) for what Copilot may and must not change
 when refactoring (public signatures, record shapes, semantic/diff/SQL-output types, and the CLI

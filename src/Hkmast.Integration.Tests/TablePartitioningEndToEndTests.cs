@@ -10,7 +10,7 @@ namespace Hkmast.Integration.Tests;
 /// G-24c (Phase 6, the last phase) against a real server. Before this gap, a project that declared a partition deployed wrong:
 /// <c>PARTITION BY</c> was silently dropped from a parent, and a partition (whose DDL never lists its own columns) built with
 /// zero columns and deployed as a disconnected, empty, unrelated table. The oracle is the server itself: the same
-/// <c>RANGE</c>/<c>LIST</c>/<c>HASH</c> hierarchies are created natively in one schema and deployed by pgproj (<c>publish</c>)
+/// <c>RANGE</c>/<c>LIST</c>/<c>HASH</c> hierarchies are created natively in one schema and deployed by hkmast (<c>publish</c>)
 /// in another, and what PostgreSQL stores (<c>pg_get_partkeydef</c>, <c>pg_get_expr(relpartbound, ...)</c>) must be identical.
 /// <see cref="TablePartitioningLiveLoaderEndToEndTests"/> (Phase 5) covers reading an already-partitioned database; this covers
 /// the full round trip through a real <c>publish</c>, plus the two ordering guarantees Phase 4 relied on at the graph level
@@ -54,32 +54,32 @@ public sealed class TablePartitioningEndToEndTests
     [TestMethod]
     public async Task APublishedHierarchyMatchesTheSameHierarchyCreatedNatively()
     {
-        var pgprojSchema = $"test_g24c6a_{Guid.NewGuid():N}";
+        var hkmastSchema = $"test_g24c6a_{Guid.NewGuid():N}";
         var nativeSchema = $"test_g24c6b_{Guid.NewGuid():N}";
         await using var connection = await OpenConnectionAsync();
         try
         {
-            var target = Build(Hierarchy(pgprojSchema));
+            var target = Build(Hierarchy(hkmastSchema));
             Assert.IsFalse(target.HasErrors, string.Join("; ", target.Diagnostics.Select(static d => d.Message)));
             await PublishAsync(connection, DatabaseModel.Empty, target);
             await ExecuteAsync(connection, Hierarchy(nativeSchema));
 
-            var deployed = await PartitionDefinitionsAsync(connection, pgprojSchema);
+            var deployed = await PartitionDefinitionsAsync(connection, hkmastSchema);
             var written = await PartitionDefinitionsAsync(connection, nativeSchema);
             foreach (var name in TableNames)
             {
-                Assert.AreEqual(written[name], deployed[name], $"Table '{name}' is stored differently when deployed by pgproj.");
+                Assert.AreEqual(written[name], deployed[name], $"Table '{name}' is stored differently when deployed by hkmast.");
             }
 
             // The re-diff and a second publish must have nothing to do.
-            var live = await LoadAsync(connection, pgprojSchema);
+            var live = await LoadAsync(connection, hkmastSchema);
             AssertConverged(live, target, "after the first publish");
             var again = await PublishAsync(connection, live, target);
             Assert.AreEqual(string.Empty, again.Trim(), "A second publish must have nothing to do: " + again);
         }
         finally
         {
-            await ExecuteAsync(connection, $"DROP SCHEMA IF EXISTS {pgprojSchema} CASCADE; DROP SCHEMA IF EXISTS {nativeSchema} CASCADE;");
+            await ExecuteAsync(connection, $"DROP SCHEMA IF EXISTS {hkmastSchema} CASCADE; DROP SCHEMA IF EXISTS {nativeSchema} CASCADE;");
         }
     }
 
@@ -112,7 +112,7 @@ public sealed class TablePartitioningEndToEndTests
     [TestMethod]
     public async Task DroppingJustAPublishedParentCascadesToItsPartitionsOnARealServer()
     {
-        // The reverse proof: a single "DROP TABLE parent" (the statement PostgreSQL itself would run, not pgproj's own
+        // The reverse proof: a single "DROP TABLE parent" (the statement PostgreSQL itself would run, not hkmast's own
         // dependent-first script) still removes every partition with it, confirmed against a real server during scoping and
         // relied on by Phase 4's reasoning for why no partition's drop is ever redundant.
         var schema = $"test_g24c6d_{Guid.NewGuid():N}";

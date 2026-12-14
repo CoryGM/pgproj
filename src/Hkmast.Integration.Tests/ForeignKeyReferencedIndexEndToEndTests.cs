@@ -16,7 +16,7 @@ public sealed class ForeignKeyReferencedIndexEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g273");
         var projectDirectory = CreateProjectDirectory("g273");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g273-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g273-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g273b");
         try
         {
@@ -40,7 +40,7 @@ public sealed class ForeignKeyReferencedIndexEndToEndTests
             Assert.AreEqual(0, second.ExitCode, "the second publish failed.\n" + second.Output);
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var tableFile = File.ReadAllText(Path.Combine(scaffoldDirectory, "sql", "Schema", "public", "Table", "p.sql"));

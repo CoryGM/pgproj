@@ -133,7 +133,7 @@ public sealed class ServerViewRenderer
                 continue;
             }
 
-            var savepoint = $"pgproj_rename_{index}";
+            var savepoint = $"hkmast_rename_{index}";
             await using (var save = new NpgsqlCommand($"SAVEPOINT {savepoint};", connection, transaction))
             {
                 await save.ExecuteNonQueryAsync(cancellationToken);
@@ -168,7 +168,7 @@ public sealed class ServerViewRenderer
             return;
         }
 
-        var savepoint = $"pgproj_view_rename_{index}";
+        var savepoint = $"hkmast_view_rename_{index}";
         await using (var save = new NpgsqlCommand($"SAVEPOINT {savepoint};", connection, transaction))
         {
             await save.ExecuteNonQueryAsync(cancellationToken);
@@ -282,7 +282,7 @@ public sealed class ServerViewRenderer
     /// </summary>
     internal bool IsSingleViewBody(string body)
     {
-        var tree = _parser.Parse($"CREATE VIEW pgproj_render_check AS {body}");
+        var tree = _parser.Parse($"CREATE VIEW hkmast_render_check AS {body}");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -310,7 +310,7 @@ public sealed class ServerViewRenderer
         string? schemaElementOf,
         CancellationToken cancellationToken)
     {
-        var viewName = $"pgproj_render_{index}";
+        var viewName = $"hkmast_render_{index}";
 
         // The rendering, then (after a record separator) the view's output columns, each "name type" (G-104).
         var rendering = await RolledBackRendering.TryRenderAsync(

@@ -113,7 +113,7 @@ public sealed class BooleanNestingEndToEndTests
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
 
-            var scaffold = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffold = Path.Combine(scaffoldDirectory, "hkmast.json");
             var initialized = await RunAsync("init", "--source-connection", connectionString, "--project", scaffold, "--output", "sql");
             Assert.AreEqual(0, initialized.ExitCode, initialized.Output);
             await AssertDiffIsEmptyAsync(scaffold, connectionString);

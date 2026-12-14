@@ -96,14 +96,14 @@ public sealed class CompositeTypeInPlaceEndToEndTests
         Func<Func<string, Task>, Func<string[], Task<(int ExitCode, string Output)>>, Func<string, Task<string?>>, Task> test)
     {
         var databaseName = $"g111_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g111-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g111-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g111", "version": "1.0", "source": "./sql" }""");
 
             await test(
@@ -140,7 +140,7 @@ public sealed class CompositeTypeInPlaceEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

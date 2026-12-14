@@ -9,7 +9,7 @@ namespace Hkmast.Engine;
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Compares a project with a live database (what <c>pgproj diff</c> does, G-309b): reads the project, reads the target, has the server render the project's
+    /// Compares a project with a live database (what <c>hkmast diff</c> does, G-309b): reads the project, reads the target, has the server render the project's
     /// objects the way it renders the live ones, and compares. With <see cref="CompareRequest.SourceConnectionString"/> a live database is compared in place of the
     /// project's files. A project or request that cannot be run is a <see cref="CompareStatus"/>, not an exception; a defect is an exception, as is a cancelled
     /// <paramref name="cancellationToken"/>.
@@ -127,7 +127,7 @@ public sealed partial class HkmastEngine
 
         if (request.Tenants.Count > 0 && project.Tenants is null)
         {
-            throw new RefusedException("--tenants is only for a project with tenants ('tenants' in pgproj.json).");
+            throw new RefusedException("--tenants is only for a project with tenants ('tenants' in hkmast.json).");
         }
 
         var targetConnectionString = source?.TargetConnectionString ?? SourceProject.ResolveTarget(request.TargetConnectionString, project.TargetConnectionString);

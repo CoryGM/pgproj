@@ -11,7 +11,7 @@ A policy with no `TO` clause is for `PUBLIC`, as in PostgreSQL. The role list na
 on the word, and `diff` and `publish` stop before they read or change the database:
 
 ```
-sql/policies.sql:3:41-3:53: [Error] The policy own_rows on app.orders is for current_user, which names whoever runs publish, not a fixed role, so pgproj refuses it; name the role instead (TO role_name).
+sql/policies.sql:3:41-3:53: [Error] The policy own_rows on app.orders is for current_user, which names whoever runs publish, not a fixed role, so hkmast refuses it; name the role instead (TO role_name).
 ```
 
 Write the role's name instead, `TO app_user`. A role is compared by its name; the order of the list does not matter.

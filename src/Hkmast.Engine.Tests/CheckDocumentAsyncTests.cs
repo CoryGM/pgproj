@@ -128,7 +128,7 @@ public sealed class CheckDocumentAsyncTests
         Assert.IsFalse(check.Diagnostics.Any(static d => d.Message.Contains("hunter2", StringComparison.Ordinal)), string.Join("\n", check.Diagnostics));
     }
 
-    private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "pgproj.json"));
+    private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "hkmast.json"));
 
     /// <summary>The project's SQL files a build parses through its cache: four schema and template files and the project's three script files (a tenant's
     /// script is parsed with its variables as stand-ins of their length, not cached).</summary>
@@ -138,7 +138,7 @@ public sealed class CheckDocumentAsyncTests
     {
         var files = new InMemoryFileSource();
         void Put(string path, string text) => files.Set(Path.GetFullPath(Path.Combine(Root, path)), text);
-        Put("pgproj.json", """
+        Put("hkmast.json", """
             {
               "name": "check", "version": "1", "source": "./sql", "searchPath": ["app", "public"],
               "predeploy": "./scripts/pre.sql", "postdeploy": "./scripts/vars.sql",

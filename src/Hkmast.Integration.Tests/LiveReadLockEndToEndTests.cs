@@ -58,7 +58,7 @@ public sealed class LiveReadLockEndToEndTests
     [TestMethod]
     public async Task EveryEngineCallThatReadsADatabaseReturnsTheLockedStatus()
     {
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), $"pgproj-g399e-{Guid.NewGuid():N}");
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), $"hkmast-g399e-{Guid.NewGuid():N}");
         try
         {
             await WithLockedTableAsync("g399e", async (projectFile, connectionString) =>
@@ -96,7 +96,7 @@ public sealed class LiveReadLockEndToEndTests
                 }
 
                 var scaffolded = await engine.ScaffoldAsync(
-                    new ScaffoldRequest { SourceConnectionString = connectionString, ProjectFilePath = Path.Combine(scaffoldDirectory, "pgproj.json"), OutputDirectory = scaffoldDirectory },
+                    new ScaffoldRequest { SourceConnectionString = connectionString, ProjectFilePath = Path.Combine(scaffoldDirectory, "hkmast.json"), OutputDirectory = scaffoldDirectory },
                     cancellationToken);
                 Assert.AreEqual(InitStatus.Locked, scaffolded.Status, scaffolded.Message);
                 StringAssert.Contains(scaffolded.Message, "holds a lock on public.a (ACCESS EXCLUSIVE) that was not released within 2s.");
@@ -118,7 +118,7 @@ public sealed class LiveReadLockEndToEndTests
     {
         await WithLockedTableAsync("g399b", async (_, connectionString) =>
         {
-            var (result, elapsed) = await TimedAsync(() => RunAsync("build", "--project", Path.Combine(Path.GetTempPath(), "pgproj-g399-none", "pgproj.json"), "--source-connection", connectionString, "--format", "json"));
+            var (result, elapsed) = await TimedAsync(() => RunAsync("build", "--project", Path.Combine(Path.GetTempPath(), "hkmast-g399-none", "hkmast.json"), "--source-connection", connectionString, "--format", "json"));
 
             Assert.AreEqual(1, result.ExitCode, result.Output);
             StringAssert.Contains(result.Output, "\"status\": \"locked\"");
@@ -160,12 +160,12 @@ public sealed class LiveReadLockEndToEndTests
     [TestMethod]
     public async Task InitFromADatabaseWithALockedTableFailsAndNamesTheTable()
     {
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), $"pgproj-g399i-{Guid.NewGuid():N}");
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), $"hkmast-g399i-{Guid.NewGuid():N}");
         try
         {
             await WithLockedTableAsync("g399i", async (_, connectionString) =>
             {
-                var (result, elapsed) = await TimedAsync(() => RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json")));
+                var (result, elapsed) = await TimedAsync(() => RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json")));
 
                 Assert.AreEqual(1, result.ExitCode, result.Output);
                 StringAssert.Contains(result.Output, "Init failed: the database could not be read, because another session holds a lock on public.a (ACCESS EXCLUSIVE) that was not released within 2s.");
@@ -181,7 +181,7 @@ public sealed class LiveReadLockEndToEndTests
     [TestMethod]
     public async Task DocumentFromADatabaseWithALockedTableFailsAndNamesTheTable()
     {
-        var outputDirectory = Path.Combine(Path.GetTempPath(), $"pgproj-g399o-{Guid.NewGuid():N}");
+        var outputDirectory = Path.Combine(Path.GetTempPath(), $"hkmast-g399o-{Guid.NewGuid():N}");
         try
         {
             await WithLockedTableAsync("g399o", async (_, connectionString) =>

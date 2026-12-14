@@ -1,4 +1,4 @@
-# GitHub Copilot Test-Writing Instructions for pgproj
+# GitHub Copilot Test-Writing Instructions for hkmast
 
 These instructions tell GitHub Copilot how to safely generate or modify tests in
 this repository without breaking architectural invariants or changing behavior.
@@ -124,7 +124,7 @@ the G-106 example statements were swapped as each kind was modeled). The change 
 - **Convergence is the test of a modeled thing.** After `publish --execute`, `diff` against the same database reports `0/0/0`. Most defects found have been a
   thing that deployed but never converged (a phantom diff: a view PostgreSQL prints differently, a default with an implicit cast, an unqualified name), and the
   worst were silent: an object read as empty, a character changed, a statement ignored.
-- **Silent is worse than loud.** A statement pgproj does not model is a `build` warning naming it; something it cannot deploy is refused before anything runs;
+- **Silent is worse than loud.** A statement hkmast does not model is a `build` warning naming it; something it cannot deploy is refused before anything runs;
   something that discards data needs `--allow-destructive`. A test checks the warning or refusal, not only the happy path.
 - **Both directions, for every comparison.** Diff a model against itself and assert an empty change set; diff two inputs that differ only cosmetically
   (whitespace, identifier casing, order within an order-insensitive collection) and assert no change; diff two inputs that genuinely differ and assert the

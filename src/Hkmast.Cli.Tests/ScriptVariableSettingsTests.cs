@@ -2,7 +2,7 @@ using System.Collections;
 
 namespace Hkmast.Cli.Tests;
 
-/// <summary>G-336 (the user's design of 2026-11-09): the CLI reads the deploy scripts' variables from <c>PGPROJ_VAR_&lt;name&gt;</c> and never shows a value.</summary>
+/// <summary>G-336 (the user's design of 2026-11-09): the CLI reads the deploy scripts' variables from <c>HKMAST_VAR_&lt;name&gt;</c> and never shows a value.</summary>
 [TestClass]
 public sealed class ScriptVariableSettingsTests
 {
@@ -11,10 +11,10 @@ public sealed class ScriptVariableSettingsTests
     {
         var environment = new Hashtable
         {
-            ["PGPROJ_VAR_app_password"] = "s3cret",
-            ["pgproj_var_Region"] = "eu", // Windows does not keep the prefix's case
-            ["PGPROJ_VAR_"] = "no name",
-            ["PGPROJ_TARGET_CONNECTION"] = "Host=x",
+            ["HKMAST_VAR_app_password"] = "s3cret",
+            ["hkmast_var_Region"] = "eu", // Windows does not keep the prefix's case
+            ["HKMAST_VAR_"] = "no name",
+            ["HKMAST_TARGET_CONNECTION"] = "Host=x",
             ["PATH"] = "/bin",
         };
 
@@ -41,7 +41,7 @@ public sealed class ScriptVariableSettingsTests
     {
         var command = PublishCommand.Create(new CliContext());
 
-        StringAssert.Contains(command.Description!, "PGPROJ_VAR_<name>");
+        StringAssert.Contains(command.Description!, "HKMAST_VAR_<name>");
         StringAssert.Contains(command.Description!, "A printed or written script keeps the variables as written");
         StringAssert.Contains(command.Description!, "psql -v name=value -f <file>");
     }

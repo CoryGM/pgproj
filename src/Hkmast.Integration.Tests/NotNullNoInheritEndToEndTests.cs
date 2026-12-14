@@ -27,7 +27,7 @@ public sealed class NotNullNoInheritEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g253");
         var projectDirectory = CreateProjectDirectory("g253");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g253-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g253-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g253b");
         try
         {
@@ -46,7 +46,7 @@ public sealed class NotNullNoInheritEndToEndTests
             StringAssert.Contains(state, "c3.a:true:foo3:true:true");
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

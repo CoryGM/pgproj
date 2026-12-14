@@ -7,7 +7,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Engine;
 
 /// <summary>
-/// The pre- and post-deploy scripts a publish runs (G-290e): each file of a script runs unless its <c>-- pgproj: run when=...</c> marker says otherwise for
+/// The pre- and post-deploy scripts a publish runs (G-290e): each file of a script runs unless its <c>-- hkmast: run when=...</c> marker says otherwise for
 /// this part, and a skipped file (with what it includes) is a comment saying so in the script. A tenant's scripts also get the tenant's values for psql's
 /// variables, and settings for function and <c>DO</c> bodies.
 /// </summary>
@@ -27,9 +27,9 @@ internal static class DeployScripts
     }
 
     /// <summary>
-    /// A tenant's scripts: each file that runs for this tenant (no marker; <c>tenant-changed</c> when it has changes; <c>tenant-created</c> when pgproj creates
+    /// A tenant's scripts: each file that runs for this tenant (no marker; <c>tenant-changed</c> when it has changes; <c>tenant-created</c> when hkmast creates
     /// its schema or it has no objects yet), its variables substituted. When anything runs, the script starts by creating the tenant's schema if it is new
-    /// (so the scripts can use it before the template's objects are created) and setting <c>pgproj.tenant_schema</c> and <c>pgproj.tenant_id</c> for the
+    /// (so the scripts can use it before the template's objects are created) and setting <c>hkmast.tenant_schema</c> and <c>hkmast.tenant_id</c> for the
     /// transaction. Null when nothing runs.
     /// </summary>
     public static (string? Pre, string? Post) ForTenant(PgProjectTenants tenants, TenantTarget tenant, ChangeSet changes, DatabaseModel live)
@@ -60,6 +60,9 @@ internal static class DeployScripts
         }
 
         var setup = (tenant.Exists ? string.Empty : $"CREATE SCHEMA IF NOT EXISTS {SqlIdentifiers.QuoteName(tenant.Schema)};{Environment.NewLine}")
+            + $"SET LOCAL hkmast.tenant_schema = {Literal(tenant.Schema)};{Environment.NewLine}"
+            + $"SET LOCAL hkmast.tenant_id = {Literal(tenant.Identifier)};{Environment.NewLine}"
+            // Their names before the rename of 0.6.0, for scripts that still read them; until 1.0.
             + $"SET LOCAL pgproj.tenant_schema = {Literal(tenant.Schema)};{Environment.NewLine}"
             + $"SET LOCAL pgproj.tenant_id = {Literal(tenant.Identifier)};{Environment.NewLine}";
         return (setup + (pre ?? string.Empty), post);
@@ -69,7 +72,7 @@ internal static class DeployScripts
     public static IEnumerable<SemanticDiagnostic> Check(PgProject project, PgQueryParser parser)
         => Hkmast.Engine.DeployScriptCheck.Check(project, parser);
 
-    /// <summary>A tenant's schema has no table, view, sequence, type, or routine yet: the first time pgproj fills it (prefix mode, where the application creates it).</summary>
+    /// <summary>A tenant's schema has no table, view, sequence, type, or routine yet: the first time hkmast fills it (prefix mode, where the application creates it).</summary>
     private static bool IsEmpty(DatabaseModel live, string schema)
         => !live.Tables.Values.Cast<ISemanticNode>()
             .Concat(live.Views.Values)

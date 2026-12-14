@@ -4,7 +4,7 @@ namespace Hkmast.Engine;
 
 /// <summary>
 /// What <see cref="HkmastEngine.CheckDocumentAsync"/> checks (G-313): one file of a project, named by <see cref="DocumentPath"/>, with the project named as
-/// <see cref="BuildRequest"/> names it (its <c>pgproj.json</c> in <see cref="Files"/>, or its <see cref="Settings"/> and <see cref="RootDirectory"/>).
+/// <see cref="BuildRequest"/> names it (its <c>hkmast.json</c> in <see cref="Files"/>, or its <see cref="Settings"/> and <see cref="RootDirectory"/>).
 /// </summary>
 public sealed record DocumentCheckRequest
 {
@@ -14,7 +14,7 @@ public sealed record DocumentCheckRequest
     /// <summary>The path of the project file in <see cref="Files"/>; relative paths are resolved against the current directory.</summary>
     public string? ProjectFilePath { get; init; }
 
-    /// <summary>The project's settings, for a caller with no <c>pgproj.json</c>; validated as the file is. Needs <see cref="RootDirectory"/>.</summary>
+    /// <summary>The project's settings, for a caller with no <c>hkmast.json</c>; validated as the file is. Needs <see cref="RootDirectory"/>.</summary>
     public ProjectSettings? Settings { get; init; }
 
     /// <summary>The directory relative paths in <see cref="Settings"/> are resolved against.</summary>

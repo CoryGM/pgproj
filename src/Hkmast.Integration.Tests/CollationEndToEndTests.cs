@@ -55,12 +55,12 @@ public sealed class CollationEndToEndTests
 
             // Round trip through init: each collation is in a file of its own, and the scaffold deploys the same into a second database.
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.AreEqual(3, Directory.GetFiles(Path.Combine(scaffoldDirectory, "Schema", "app", "Collation"), "*.sql").Length);
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
             var scaffoldConnectionString = ConnectionStringFor(scaffoldDatabaseName);
-            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "pgproj.json"), "--target-connection", scaffoldConnectionString, "--execute");
+            var deployedScaffold = await RunAsync("publish", "--project", Path.Combine(scaffoldDirectory, "hkmast.json"), "--target-connection", scaffoldConnectionString, "--execute");
             Assert.AreEqual(0, deployedScaffold.ExitCode, deployedScaffold.Output);
             Assert.AreEqual("c_posix:libc:true|ci:icu:false|unused:icu:true", await ScalarTextAsync(scaffoldConnectionString, Query));
             await AssertDiffIsEmptyAsync(projectFile, scaffoldConnectionString);
@@ -72,7 +72,7 @@ public sealed class CollationEndToEndTests
             Assert.AreEqual("fr", await ScalarTextAsync(connectionString, "SELECT coalesce(to_jsonb(c) ->> 'colllocale', to_jsonb(c) ->> 'colliculocale', case when c.collprovider = 'i' then to_jsonb(c) ->> 'collcollate' end) FROM pg_collation c WHERE collname = 'unused';"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            // One something uses is not changed: PostgreSQL refuses to drop it, so pgproj says so before running anything.
+            // One something uses is not changed: PostgreSQL refuses to drop it, so hkmast says so before running anything.
             WriteSchema(projectDirectory, Schema(unusedLocale: "fr").Replace("und-u-ks-level2", "und-u-ks-level1", StringComparison.Ordinal));
             var refused = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(1, refused.ExitCode, refused.Output);

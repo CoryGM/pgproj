@@ -42,7 +42,7 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOnlyList<AfterCommitStep> AfterCommit)
 {
     /// <summary>The line a printed or written script puts between the two parts.</summary>
-    public const string Marker = "-- pgproj --concurrently: the statements below run outside a transaction, one at a time";
+    public const string Marker = "-- hkmast --concurrently: the statements below run outside a transaction, one at a time";
 
     /// <summary>
     /// Splits <paramref name="batch"/>. <paramref name="existingRelations"/> is every relation name the database has in the schemas involved (schema, name), which an index
@@ -566,10 +566,10 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         }
     }
 
-    /// <summary>The name a changed index is built under before the old one is dropped: its own name, clipped to fit 63 bytes, and <c>_pgproj_new</c>.</summary>
+    /// <summary>The name a changed index is built under before the old one is dropped: its own name, clipped to fit 63 bytes, and <c>_hkmast_new</c>.</summary>
     public static string TemporaryName(string name)
     {
-        const string Suffix = "_pgproj_new";
+        const string Suffix = "_hkmast_new";
         var limit = 63 - Suffix.Length;
         return Hkmast.Parser.TextClipping.TruncateToUtf8Bytes(name, limit) + Suffix;
     }

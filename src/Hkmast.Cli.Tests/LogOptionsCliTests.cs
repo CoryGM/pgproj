@@ -57,7 +57,7 @@ public sealed class LogOptionsCliTests
     [TestMethod]
     public void QuietStillReportsAMissingProjectFile()
     {
-        var run = Run(null, "build", "--project", Path.Combine(Path.GetTempPath(), "pgproj-no-such-" + Guid.NewGuid().ToString("N"), "pgproj.json"), "--quiet");
+        var run = Run(null, "build", "--project", Path.Combine(Path.GetTempPath(), "hkmast-no-such-" + Guid.NewGuid().ToString("N"), "hkmast.json"), "--quiet");
 
         Assert.AreEqual(1, run.ExitCode);
         StringAssert.Contains(run.Error, "Build failed: project file was not found.");
@@ -151,7 +151,7 @@ public sealed class LogOptionsCliTests
     private static (int ExitCode, string Out, string Error) Run(TempProject? project, string command, params string[] args)
     {
         var context = new CliContext();
-        var root = new RootCommand("pgproj") { BuildCommand.Create(context) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(context) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();
@@ -176,7 +176,7 @@ public sealed class LogOptionsCliTests
         private TempProject(string directory)
         {
             Directory = directory;
-            ProjectFile = Path.Combine(directory, "pgproj.json");
+            ProjectFile = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -185,9 +185,9 @@ public sealed class LogOptionsCliTests
 
         public static TempProject Create(string sql)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-cli-tests-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-cli-tests-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
-            File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "log_options_test", "version": "1.0", "source": "./" }""");
+            File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "log_options_test", "version": "1.0", "source": "./" }""");
             File.WriteAllText(Path.Combine(directory, "t.sql"), sql);
             return new TempProject(directory);
         }

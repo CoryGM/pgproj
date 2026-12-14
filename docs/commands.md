@@ -1,13 +1,13 @@
 # Command reference
 
-Every `pgproj` command and option, in full. For what pgproj is, how to install it, and a first project, start with the [README](../README.md);
-`pgproj --help` and `pgproj <command> --help` print the same options at the terminal.
+Every `hkmast` command and option, in full. For what hkmast is, how to install it, and a first project, start with the [README](../README.md);
+`hkmast --help` and `hkmast <command> --help` print the same options at the terminal.
 
 - [The commands](#commands): [`init`](#init), [`build`](#build), [`diff`](#diff), [`publish`](#publish), [`document`](#document), [`about`](#about)
 - [Promoting between environments](#promoting-between-environments): the rules of `--source-connection` on `build`, `diff`, and `publish`
 - [Options every command takes](#options-every-command-takes): `--help`, `--verbose` and `--quiet`, and the diagram (`--erd`)
 
-The project file is [`pgproj.json.md`](../pgproj.json.md), connections are [Connections](../README.md#connections), and how pgproj treats each part of a
+The project file is [`hkmast.json.md`](../hkmast.json.md), connections are [Connections](../README.md#connections), and how hkmast treats each part of a
 schema is in the [notes](notes/README.md).
 
 ## Commands
@@ -19,14 +19,14 @@ schema is in the [notes](notes/README.md).
 | [`diff`](#diff) | Compares the project with a live database. |
 | [`publish`](#publish) | Writes, and optionally runs, the script that updates a database. |
 | [`document`](#document) | Writes a data dictionary and diagram of the project or a database. |
-| [`about`](#about) | Prints pgproj's version and environment, the project it finds, and its databases, for a bug report. |
+| [`about`](#about) | Prints hkmast's version and environment, the project it finds, and its databases, for a bug report. |
 
 Every command also takes `--verbose` or `--quiet` and `--help` (see [Options every command takes](#options-every-command-takes)).
 `init`, `build`, `diff`, and `publish` take `--erd` to draw the project's tables ([Entity relationship diagram](#entity-relationship-diagram---erd)).
 
 ### init
 
-Scaffolds a new project from an existing database: a `pgproj.json` and one SQL file per object.
+Scaffolds a new project from an existing database: an `hkmast.json` and one SQL file per object.
 
 Files go in Title Case folders under the output directory:
 
@@ -48,58 +48,58 @@ Each object's owner is written beside it as `ALTER ... OWNER TO` (a sequence own
 folder names are only a convention: `build`, `diff`, and `publish` read every `*.sql` file under `source`, whatever its folder is called.
 
 Two objects whose names differ only by case, such as tables `"T"` and `t`, get files of those names (`T.sql`, `t.sql`) when the output folder's
-file system tells them apart, and `t~2.sql` for the second when it doesn't. pgproj asks the file system by writing a temporary file and checking
+file system tells them apart, and `t~2.sql` for the second when it doesn't. hkmast asks the file system by writing a temporary file and checking
 whether the same name in the other case finds it. If it can't write there, it assumes Windows and macOS are case-insensitive and other systems
 case-sensitive.
 
 Options:
 
-- `--source-connection <connection-string>` - the database to read (the source). Without it, the `PGPROJ_SOURCE_CONNECTION` environment variable is used; one of the two is required. A table another session holds `ACCESS EXCLUSIVE` for more than 2 seconds stops `init` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
-- `--project <path>` - where to write `pgproj.json` (default `pgproj.json`).
+- `--source-connection <connection-string>` - the database to read (the source). Without it, the `HKMAST_SOURCE_CONNECTION` environment variable is used; one of the two is required. A table another session holds `ACCESS EXCLUSIVE` for more than 2 seconds stops `init` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
+- `--project <path>` - where to write `hkmast.json` (default `hkmast.json`).
 - `--output <directory>`, `-o <directory>` - where to write the SQL files, relative to `--project`'s folder unless absolute (default
   `./sql`). It is created if it does not exist.
 - `--name <name>` - the project's `name` (default: the database name from `--source-connection`).
-- `--force` - overwrite an existing `pgproj.json`, or write into an output directory that is not empty. Without it, `init` refuses to.
+- `--force` - overwrite an existing `hkmast.json`, or write into an output directory that is not empty. Without it, `init` refuses to.
 - `--schemas <list>` - scaffold only these schemas, as a comma-separated list (`--schemas app,reporting`) or the option repeated.
   `public` is included only if it is named. A schema the database does not have is an error.
 - `--exclude-schemas <list>` - scaffold every schema except these. It cannot be combined with `--schemas`. `pg_catalog` and
   `information_schema` are never scaffolded.
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - leave that category out, and set `excludeGrants`,
-  `excludeRoleMemberships`, or `excludeOwners` to `true` in the new `pgproj.json`.
+  `excludeRoleMemberships`, or `excludeOwners` to `true` in the new `hkmast.json`.
 - `--report` - also write a Markdown report of the run (see [The report](#the-report)).
 - `--tenant-prefix <prefix>` - for a database with a schema per tenant (`tenant_acme`, `tenant_globex`, ...): scaffold the shared schemas as usual,
   one tenant (the first by name, or `--tenant-from <identifier>`) into `Tenant/` as the template with its schema name taken out, name the tenants that
-  differ from it, and write the `tenants` block into `pgproj.json`. `--tenant-file` also writes `tenants.csv` listing the tenants found; `--tenant-query
+  differ from it, and write the `tenants` block into `hkmast.json`. `--tenant-file` also writes `tenants.csv` listing the tenants found; `--tenant-query
   <sql>` writes that query instead. See [Schema-per-tenant databases](notes/tenants.md#starting-from-a-database-init).
 - `--erd [path]` and the other ERD options - also draw the tables (see [Entity relationship diagram](#entity-relationship-diagram---erd)).
 
 Examples:
 
 ```sh
-pgproj init --source-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj init --source-connection "Host=localhost;Database=mydb" -o ./schema --project ./db/pgproj.json
-pgproj init --source-connection "Host=localhost;Database=mydb" --force
-pgproj init --source-connection "Host=localhost;Database=mydb" --exclude-grants --exclude-role-memberships
-pgproj init --source-connection "Host=localhost;Database=mydb" --schemas app,reporting --report --erd
-pgproj init --source-connection "Host=localhost;Database=mydb" --exclude-schemas audit,staging
-pgproj init --source-connection "Host=localhost;Database=mydb" --tenant-prefix tenant --tenant-file
+hkmast init --source-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast init --source-connection "Host=localhost;Database=mydb" -o ./schema --project ./db/hkmast.json
+hkmast init --source-connection "Host=localhost;Database=mydb" --force
+hkmast init --source-connection "Host=localhost;Database=mydb" --exclude-grants --exclude-role-memberships
+hkmast init --source-connection "Host=localhost;Database=mydb" --schemas app,reporting --report --erd
+hkmast init --source-connection "Host=localhost;Database=mydb" --exclude-schemas audit,staging
+hkmast init --source-connection "Host=localhost;Database=mydb" --tenant-prefix tenant --tenant-file
 ```
 
-**The connection string** in the new `pgproj.json` is `sourceConnectionString`: `--source-connection` as you gave it, with the password replaced by `<password>`. It records where
+**The connection string** in the new `hkmast.json` is `sourceConnectionString`: `--source-connection` as you gave it, with the password replaced by `<password>`. It records where
 the project came from and is never the database `diff` and `publish` change; name that with `--target-connection` ([Connections](../README.md#connections)).
 
-**Choosing schemas.** With `--schemas` or `--exclude-schemas`, the new `pgproj.json` lists the schemas that were scaffolded in `schemas`,
+**Choosing schemas.** With `--schemas` or `--exclude-schemas`, the new `hkmast.json` lists the schemas that were scaffolded in `schemas`,
 so later commands read only those; without either, `schemas` is left out. Objects in a schema that was left out are not in the
-project, and references to them (a foreign key, a column type, a view's source) are kept as they are: `pgproj build` reports each one
+project, and references to them (a foreign key, a column type, a view's source) are kept as they are: `hkmast build` reports each one
 as a warning, and the report lists them.
 
 **What `init` prints:**
 
 ```
 Wrote 7 SQL file(s) to: C:\work\shop\sql
-Wrote project file: C:\work\shop\pgproj.json
+Wrote project file: C:\work\shop\hkmast.json
 Wrote report: C:\work\shop\sql\init-report-2026-10-02-14-03-11.md
-Not read by pgproj, so absent from the scaffolded project even if the database has them:
+Not read by hkmast, so absent from the scaffolded project even if the database has them:
   - roles and their settings (role memberships are scaffolded)
   - text search parsers and templates (a text search configuration and a dictionary are scaffolded)
   - tablespaces (a table's TABLESPACE clause is scaffolded)
@@ -115,10 +115,10 @@ Not read by pgproj, so absent from the scaffolded project even if the database h
   - comments on event triggers, rules, operators, aggregates, casts, publications, and a domain's constraints (the objects themselves are scaffolded)
   - indexes PostgreSQL marks INVALID, left by a failed CREATE INDEX CONCURRENTLY (each is named)
 Check for them before relying on the scaffold as complete.
-Run 'pgproj build' to validate the scaffolded project.
+Run 'hkmast build' to validate the scaffolded project.
 ```
 
-The list of kinds pgproj does not read is also in `pgproj init --help`; `--quiet` leaves it out of the output. Everything else a database
+The list of kinds hkmast does not read is also in `hkmast init --help`; `--quiet` leaves it out of the output. Everything else a database
 can hold is scaffolded, including event triggers, casts, operators, aggregates, collations, text search dictionaries and
 configurations, publications, rules, extended statistics, foreign data wrappers, servers and user mappings, and foreign tables (in `Schema/<schema>/ForeignTable/`). See [What is supported](notes/supported-objects.md). A base type is written with its shell and its support functions in its own file ([base types](notes/base-types.md)); a shell left without a definition is left out, and `init` names it. An index of a plain table that PostgreSQL marks `INVALID` (left by a failed `CREATE INDEX CONCURRENTLY`) is left out, as `pg_dump` leaves it out, and `init` names it; an index `ON ONLY` a partitioned table, invalid until its partitions' indexes are attached, is kept and written `ON ONLY`. A partition's index attached to its partitioned table's index is written with `ALTER INDEX ... ATTACH PARTITION` when nothing else would make it: one with a name of its own, and every one attached to an index written `ON ONLY` ([partitioning](notes/storage-partitioning-and-comments.md#partitioning)).
 
@@ -133,14 +133,14 @@ Markdown, not SQL, so `build` ignores it. It starts with a contents list and has
   objects of each type.
 - **Modeled objects** - a table per schema, by type then name, with the file each object is in. Indexes, constraints, triggers,
   policies, rules, and extended statistics are listed too; grants, owners, and comments are not (they are in their object's file).
-- **Not modeled: not supported** - the kinds pgproj cannot read, and the objects of those kinds it found: in the scaffolded schemas (a
+- **Not modeled: not supported** - the kinds hkmast cannot read, and the objects of those kinds it found: in the scaffolded schemas (a
   text search parser or template, an operator class or family, a conversion, a shell type) and in the database (a language, a transform,
   an access method).
 - **Not modeled: excluded** - the schemas left out and the files that refer to them, and how many grants, memberships, or owners each
   `--exclude-*` option left out. References are found by looking for `schema.` in the SQL, and PostgreSQL writes names in `public`
   without the schema, so a reference into an excluded `public` is not found.
 - **Not modeled: cluster-wide** - the roles that own, or hold a privilege or membership on, a scaffolded object; the tablespaces its
-  tables use; and the database's subscriptions. These belong to the whole server, so pgproj reports them and does not model them.
+  tables use; and the database's subscriptions. These belong to the whole server, so hkmast reports them and does not model them.
 
 ### build
 
@@ -153,7 +153,7 @@ sql/Schema/s/Table/b.sql:3:30-3:31: [Error] syntax error at or near ","
 
 That is `file:line:column-endLine:endColumn`, 1-based, counted in characters. The end is the position just after the last character, as an editor's
 range has it, so the comma above (one character at column 30) ends at column 31, and an error at the end of the text, with nothing to underline, starts
-and ends in the same place. A syntax error covers the token the parser stopped at; a warning about a statement pgproj does not model covers the
+and ends in the same place. A syntax error covers the token the parser stopped at; a warning about a statement hkmast does not model covers the
 statement (without its closing `;`); a warning about an expression or type whose text could not be read as written runs from where it starts to the end
 of its statement; a warning about a `-- @renamed-from` comment covers the comment. A problem found once the project is read (a missing table, type, or
 function, a duplicate, a name off the search path, a dependency cycle) covers what it is about: the name it cannot find where that name is written (the
@@ -165,8 +165,8 @@ The path is relative to the current directory when the file is under it. `diff` 
 
 Options:
 
-- `--project <path>` - the project file (default `pgproj.json`).
-- `--dump-model <file>` - write the model pgproj built as indented JSON, to see how it read the project.
+- `--project <path>` - the project file (default `hkmast.json`).
+- `--dump-model <file>` - write the model hkmast built as indented JSON, to see how it read the project.
 - `--format text|json` - `text` (the default) is the header and the problems above. `json` writes the result as one JSON document on standard output, for an
   editor or CI: the start of the document `diff --format json` writes (`schemaVersion`, `status`, which is `succeeded`, `failed`, `projectNotFound`, or
   `projectInvalid`, and with `--source-connection` also `refused`, `connectionFailed`, or `locked` (a table another session holds, [Reading the database](notes/locks.md#reading-the-database)), `project`, `documents` with their versions, `diagnostics`, each with its
@@ -175,24 +175,24 @@ Options:
 - `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override `excludeGrants`, `excludeRoleMemberships`, or
   `excludeOwners` for this run, either way (`--exclude-grants false` brings grants back).
 - `--source-connection [<connection-string>]` - build a live database in place of the project's SQL files: it is scaffolded as `init` does, in one consistent snapshot read in
-  short read-only transactions ([Reading the database](notes/locks.md#reading-the-database)), so `--dump-model` and `--erd` describe the database and the diagnostics say whether what `init` would write builds. With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the
-  option on the command line turns the mode on. `pgproj.json` is optional and still supplies `schemas`, `searchPath`, and the `exclude*` settings; not for a project with tenants.
+  short read-only transactions ([Reading the database](notes/locks.md#reading-the-database)), so `--dump-model` and `--erd` describe the database and the diagnostics say whether what `init` would write builds. With no value it reads `HKMAST_SOURCE_CONNECTION`; only the
+  option on the command line turns the mode on. `hkmast.json` is optional and still supplies `schemas`, `searchPath`, and the `exclude*` settings; not for a project with tenants.
   `build` never connects to a target.
 - `--erd [path]` and the other ERD options - also draw the tables.
 
 Examples:
 
 ```sh
-pgproj build
-pgproj build --project ./pgproj.json
-pgproj build --dump-model ./model.json
-pgproj build --format json
-pgproj build --quiet
-pgproj build --verbose
-pgproj build --erd
-pgproj build --erd docs/model
-pgproj build --source-connection "Host=localhost;Database=mydb" --dump-model ./model.json
-pgproj build --erd policies --erd-schemas policies
+hkmast build
+hkmast build --project ./hkmast.json
+hkmast build --dump-model ./model.json
+hkmast build --format json
+hkmast build --quiet
+hkmast build --verbose
+hkmast build --erd
+hkmast build --erd docs/model
+hkmast build --source-connection "Host=localhost;Database=mydb" --dump-model ./model.json
+hkmast build --erd policies --erd-schemas policies
 ```
 
 ### diff
@@ -203,11 +203,11 @@ as `old -> new`, and ends with the counts (`Added: n`, `Removed: n`, `Modified: 
 
 Options:
 
-- `--project <path>` - the project file (default `pgproj.json`).
-- `--target-connection <connection-string>` - the database to compare with (the target). Without it, the `PGPROJ_TARGET_CONNECTION` environment variable is
-  used, then `targetConnectionString` from `pgproj.json`; one of the three is required.
+- `--project <path>` - the project file (default `hkmast.json`).
+- `--target-connection <connection-string>` - the database to compare with (the target). Without it, the `HKMAST_TARGET_CONNECTION` environment variable is
+  used, then `targetConnectionString` from `hkmast.json`; one of the three is required.
 - `--source-connection [<connection-string>]` - use a live database as the desired state in place of the project's SQL files, to compare two databases
-  ([Promoting between environments](#promoting-between-environments)). With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the option on the command line turns
+  ([Promoting between environments](#promoting-between-environments)). With no value it reads `HKMAST_SOURCE_CONNECTION`; only the option on the command line turns
   the mode on.
 - `--format text|json` - `text` (the default) is the list above. `json` writes the comparison as one JSON document on standard output, for
   an editor or CI, the same document the engine returns (it starts as `build --format json`'s does: `schemaVersion`, `status`, `project`, `documents` with their versions, `diagnostics` (each with its `file`,
@@ -218,7 +218,7 @@ Options:
   comparison's part, and the exit code is `1`.
 - `--exit-code` - exit with `2` when there are differences (an added, removed, or modified object) and `0` when there are none, for a CI
   drift check; an error is still `1`, and warnings are not differences. Without it, `diff` exits `0` whether or not it finds differences.
-- `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override the `pgproj.json` setting for this run; it applies to
+- `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override the `hkmast.json` setting for this run; it applies to
   both the project and the database.
 - `--lock-timeout <duration>` - wait at most this long for each lock taken while the server renders the project's objects to compare them
   (`5s`, `500ms`, `2min`; `0` waits as long as the server allows; `2s` when not given). `diff` changes nothing, but rendering a trigger, rule, or policy
@@ -235,14 +235,14 @@ Options:
 Examples:
 
 ```sh
-pgproj diff --project ./pgproj.json
-pgproj diff --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj diff --target-connection "Host=localhost;Database=mydb" --exclude-grants
-pgproj diff --target-connection "Host=localhost;Database=mydb" --format json
-pgproj diff --target-connection "Host=localhost;Database=mydb" --exit-code
-pgproj diff --target-connection "Host=localhost;Database=mydb" --verbose
-pgproj diff --target-connection "Host=localhost;Database=mydb" --erd
-pgproj diff --target-connection "Host=localhost;Database=mydb" --tenants acme,globex
+hkmast diff --project ./hkmast.json
+hkmast diff --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast diff --target-connection "Host=localhost;Database=mydb" --exclude-grants
+hkmast diff --target-connection "Host=localhost;Database=mydb" --format json
+hkmast diff --target-connection "Host=localhost;Database=mydb" --exit-code
+hkmast diff --target-connection "Host=localhost;Database=mydb" --verbose
+hkmast diff --target-connection "Host=localhost;Database=mydb" --erd
+hkmast diff --target-connection "Host=localhost;Database=mydb" --tenants acme,globex
 ```
 
 ### publish
@@ -274,7 +274,7 @@ and an object in the way of a change (a view on a column whose type changes, say
   transaction (`COMMIT`, `END`, `ROLLBACK`, `ABORT`, `PREPARE TRANSACTION`) and one PostgreSQL refuses inside a transaction (`VACUUM`,
   `CREATE INDEX CONCURRENTLY`, `CREATE DATABASE`, `ALTER SYSTEM`, ...) are errors, which stop `publish`; a `BEGIN` is a warning. A savepoint is fine.
 - **The deploy scripts can name a value instead of writing it:** `:'name'` or `:"name"`, psql's syntax, for a password or a value per environment.
-  `--execute` takes it from the environment variable `PGPROJ_VAR_<name>`, only in what it runs, and refuses to run when one is not set; the value is
+  `--execute` takes it from the environment variable `HKMAST_VAR_<name>`, only in what it runs, and refuses to run when one is not set; the value is
   never printed and is masked in an error. A printed or written script keeps the variables, and `publish` names them: run it with
   `psql -v name=value -f deploy.sql`. See [Variables in the deploy scripts](notes/variables.md).
 - **A project with tenants is published in parts:** the shared changes in one transaction, then each tenant in a transaction of its own, a new tenant's
@@ -292,12 +292,12 @@ and an object in the way of a change (a view on a column whose type changes, say
 
 Options:
 
-- `--project <path>` - the project file (default `pgproj.json`).
-- `--target-connection <connection-string>` - the database to update (the target). Without it, the `PGPROJ_TARGET_CONNECTION` environment variable is
-  used, then `targetConnectionString` from `pgproj.json`; one of the three is required.
+- `--project <path>` - the project file (default `hkmast.json`).
+- `--target-connection <connection-string>` - the database to update (the target). Without it, the `HKMAST_TARGET_CONNECTION` environment variable is
+  used, then `targetConnectionString` from `hkmast.json`; one of the three is required.
 - `--execute` - run the script, in a single transaction.
 - `--source-connection [<connection-string>]` - use a live database as the desired state in place of the project's SQL files: the target is changed to match it
-  ([Promoting between environments](#promoting-between-environments)). With no value it reads `PGPROJ_SOURCE_CONNECTION`; only the option on the command line turns
+  ([Promoting between environments](#promoting-between-environments)). With no value it reads `HKMAST_SOURCE_CONNECTION`; only the option on the command line turns
   the mode on.
 - `--dry-run` - print the script without running it, even with `--execute`.
 - `--output <file>` - write the script to a file.
@@ -310,7 +310,7 @@ Options:
   a function or procedure created or replaced `LEAKPROOF` or in an untrusted language (`c`, `internal`, `plpython3u`, ...), and a base type or its shell created, or its options changed with `ALTER TYPE ... SET`. Without it,
   `--execute` refuses such a script, even for a superuser; with it, a role that is not a superuser is refused before anything runs (see
   [Statements only a superuser can run](notes/superuser-statements.md)).
-- `--apply-secrets [names]` - send the secrets of user mappings that already exist again, for a password that changed in `PGPROJ_VAR_<name>`: every variable the
+- `--apply-secrets [names]` - send the secrets of user mappings that already exist again, for a password that changed in `HKMAST_VAR_<name>`: every variable the
   project's user mappings name, or only those listed (a comma-separated list or the option repeated). A secret is otherwise sent only when its mapping is
   created. Each is an `ALTER USER MAPPING ... OPTIONS (SET password :'name')` in the script, filled in only by `--execute` ([foreign data](notes/foreign-data.md)).
   A name no user mapping's options use (a typo) is refused before anything runs, naming the variables the mappings do use.
@@ -331,28 +331,28 @@ Options:
 - `--comments-only` - deploy only the script's `COMMENT ON` statements: no schema changes, grants, or owners, and not the `predeploy` or
   `postdeploy` script. A comment on an object the database does not have yet, such as a new table or column, is skipped with a warning
   that names it (see [Publishing only the comments](notes/comments-only.md)).
-- `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override the `pgproj.json` setting for this run; it applies to
+- `--exclude-grants`, `--exclude-role-memberships`, `--exclude-owners` - override the `hkmast.json` setting for this run; it applies to
   both the project and the database.
 - `--erd [path]` and the other ERD options - also draw the tables.
 
 Examples:
 
 ```sh
-pgproj publish --project ./pgproj.json --dry-run
-pgproj publish --output ./deploy.sql
-pgproj publish --dry-run --quiet > deploy.sql
-pgproj publish --dry-run --verbose
-pgproj publish --dry-run --erd docs/model
-pgproj publish --execute --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --execute --allow-destructive --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --execute --lock-timeout 5s --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --execute --concurrently --lock-timeout 5s --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --execute --allow-lock-limit --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --execute --allow-superuser-statements --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --comments-only --execute --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --comments-only --output ./comments.sql
-pgproj publish --execute --tenants acme,globex --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
-pgproj publish --execute --exclude-role-memberships --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --project ./hkmast.json --dry-run
+hkmast publish --output ./deploy.sql
+hkmast publish --dry-run --quiet > deploy.sql
+hkmast publish --dry-run --verbose
+hkmast publish --dry-run --erd docs/model
+hkmast publish --execute --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --execute --allow-destructive --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --execute --lock-timeout 5s --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --execute --concurrently --lock-timeout 5s --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --execute --allow-lock-limit --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --execute --allow-superuser-statements --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --comments-only --execute --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --comments-only --output ./comments.sql
+hkmast publish --execute --tenants acme,globex --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
+hkmast publish --execute --exclude-role-memberships --target-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres"
 ```
 
 ### document
@@ -391,17 +391,17 @@ full rules and the output format.
 
 Options:
 
-- `--project <path>` - the project to document (default `pgproj.json`); not read with `--source-connection`.
+- `--project <path>` - the project to document (default `hkmast.json`); not read with `--source-connection`.
 - `--source-connection [<connection-string>]` - document a live database instead (the source). Given with no value, it reads the
-  `PGPROJ_SOURCE_CONNECTION` environment variable, then `sourceConnectionString` from `pgproj.json`; the variable and the file alone never make
+  `HKMAST_SOURCE_CONNECTION` environment variable, then `sourceConnectionString` from `hkmast.json`; the variable and the file alone never make
   `document` read a database. Grants, role memberships, and owners are not read. A table another session holds `ACCESS EXCLUSIVE` for more than 2
   seconds stops `document` with an error that names it ([Reading the database](notes/locks.md#reading-the-database)).
 - `--format <list>` - any of `html`, `markdown` (or `md`), and `json`, as a comma-separated list or the option repeated (default `html`
   and `json`).
-- `--output <directory>` - where to write `database-documentation.html`, `.md`, and `.json`, relative to the folder of `pgproj.json` (to
+- `--output <directory>` - where to write `database-documentation.html`, `.md`, and `.json`, relative to the folder of `hkmast.json` (to
   the current directory with `--source-connection`); default `docs`.
 - `--existing overwrite|backup|keep` - what to do with a file already there. By default, a file `document` wrote (it has a
-  `Generated by pgproj document` line) is backed up to `name.<yyyy-MM-dd-HH-mm-ss>.ext` (UTC), and any other file is kept and the new
+  `Generated by hkmast document` line) is backed up to `name.<yyyy-MM-dd-HH-mm-ss>.ext` (UTC), and any other file is kept and the new
   documentation goes to the stamped name, with a line saying so even with `--quiet`. The files are handled together. Old backups are
   not pruned.
 - `--schemas <list>`, `--exclude-schemas <list>` - document only, or all but, the schemas named (a comma-separated list or the option
@@ -413,17 +413,17 @@ The HTML is one page with a contents list, the data dictionary, and the diagram,
 so it needs internet access to show the diagram. The Markdown has the diagram in a `mermaid` block. The JSON is the canonical form
 (`schemaVersion` 1). Schemas, constraints, triggers, and policies take their description from their comment like everything else, and so
 do the columns of views and the fields of composite types. Not
-documented yet: event triggers, extensions, cluster-wide objects, and comments on rules and on domain constraints (pgproj does not model
+documented yet: event triggers, extensions, cluster-wide objects, and comments on rules and on domain constraints (hkmast does not model
 those comments).
 
 Examples:
 
 ```sh
-pgproj document
-pgproj document --format html,markdown,json --output ./docs
-pgproj document --source-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres" --format markdown
-pgproj document --schemas billing --output ./docs/billing
-pgproj document --existing overwrite --no-fail-on-doc-errors
+hkmast document
+hkmast document --format html,markdown,json --output ./docs
+hkmast document --source-connection "Host=localhost;Database=mydb;Username=postgres;Password=postgres" --format markdown
+hkmast document --schemas billing --output ./docs/billing
+hkmast document --existing overwrite --no-fail-on-doc-errors
 ```
 
 ### about
@@ -431,13 +431,13 @@ pgproj document --existing overwrite --no-fail-on-doc-errors
 Prints what a bug report needs, in a form safe to paste into an issue. Run it in the folder you run the other commands in, with the same options,
 and paste its output into the report.
 
-- **pgproj:** its version (what `pgproj --version` prints), how it was installed (a .NET tool, a `.deb` or `.rpm` package, the Windows installer, an
+- **hkmast:** its version (what `hkmast --version` prints), how it was installed (a .NET tool, a `.deb` or `.rpm` package, the Windows installer, an
   archive, or a build from source), the operating system and its architecture, the .NET runtime, and whether PostgreSQL's parser (libpg_query) loads
-  on this machine. Without it pgproj can read no SQL ([troubleshooting](troubleshooting.md#unable-to-load-libpg_query)).
-- **The project:** the `pgproj.json` it finds, or that it finds none, then the project's name and version, its source folder and number of SQL files,
-  its schemas, search path, deploy scripts, what it leaves out of comparisons, and its tenants. The project is read, not built: `pgproj build`
+  on this machine. Without it hkmast can read no SQL ([troubleshooting](troubleshooting.md#unable-to-load-libpg_query)).
+- **The project:** the `hkmast.json` it finds, or that it finds none, then the project's name and version, its source folder and number of SQL files,
+  its schemas, search path, deploy scripts, what it leaves out of comparisons, and its tenants. The project is read, not built: `hkmast build`
   checks it.
-- **The target and source databases:** where each connection string came from (the option, the environment variable, or `pgproj.json`, in the
+- **The target and source databases:** where each connection string came from (the option, the environment variable, or `hkmast.json`, in the
   order the other commands take them), and the host, port, database, and user it names. Connected to, it adds the server's PostgreSQL version,
   whether the role is a superuser, and whether it can create temporary objects (without that, `diff` compares views, defaults, and other
   expressions as text, which can show changes that are not there).
@@ -448,26 +448,26 @@ remove them before pasting if they are private.
 
 Options:
 
-- `--project <path>` - the project to describe (default `pgproj.json`).
-- `--target-connection <connection-string>` - the target database, as `diff` and `publish` take it; otherwise `PGPROJ_TARGET_CONNECTION`, then
-  `targetConnectionString` from `pgproj.json`.
-- `--source-connection <connection-string>` - the source database, as `init` and `document` take it; otherwise `PGPROJ_SOURCE_CONNECTION`, then
-  `sourceConnectionString` from `pgproj.json`.
+- `--project <path>` - the project to describe (default `hkmast.json`).
+- `--target-connection <connection-string>` - the target database, as `diff` and `publish` take it; otherwise `HKMAST_TARGET_CONNECTION`, then
+  `targetConnectionString` from `hkmast.json`.
+- `--source-connection <connection-string>` - the source database, as `init` and `document` take it; otherwise `HKMAST_SOURCE_CONNECTION`, then
+  `sourceConnectionString` from `hkmast.json`.
 
 ```text
-pgproj 0.2.0+<commit>
+hkmast 0.2.0+<commit>
   Installed as: a .NET tool
   Operating system: Ubuntu 24.04.1 LTS (X64)
   .NET: .NET 11.0.0 (linux-x64)
   PostgreSQL parser: loads (libpg_query, PostgreSQL 18's grammar)
 
-Project: pgproj.json
+Project: hkmast.json
   Name: shop (version 1.0.0)
   Source: sql (42 SQL files)
   Schemas: app, billing
   Search path: public
 
-Target database: from the PGPROJ_TARGET_CONNECTION environment variable
+Target database: from the HKMAST_TARGET_CONNECTION environment variable
   localhost:5432, database shop_test, user postgres
   Server: PostgreSQL 17.2
   Superuser: yes; can create temporary objects: yes
@@ -479,9 +479,9 @@ No password is shown. Host names and paths are: remove them before pasting this 
 Examples:
 
 ```sh
-pgproj about
-pgproj about --project ./db/pgproj.json
-pgproj about --target-connection "Host=localhost;Database=app;Username=postgres"
+hkmast about
+hkmast about --project ./db/hkmast.json
+hkmast about --target-connection "Host=localhost;Database=app;Username=postgres"
 ```
 
 ## Promoting between environments
@@ -504,7 +504,7 @@ pgproj about --target-connection "Host=localhost;Database=app;Username=postgres"
 
 ### Help
 
-`pgproj --help` (or `-h`) lists the commands. `pgproj <command> --help` shows that command's description, its options with the value
+`hkmast --help` (or `-h`) lists the commands. `hkmast <command> --help` shows that command's description, its options with the value
 each takes, and examples.
 
 ### How much is printed: `--verbose` and `--quiet`
@@ -517,7 +517,7 @@ By default a command prints a header (the project, its source folder, and the nu
   changes; errors and refusals still go to standard error, and the exit code is the same.
 - `--verbose` also writes what the command is doing to standard error, each line starting `[verbose]`: the project file read, each SQL
   file parsed, the problems by severity, the server version, how long each step took, and the number of changes (`init` also names each
-  file it writes). Standard output is unchanged, so `pgproj publish --dry-run --verbose > deploy.sql` still holds only the script.
+  file it writes). Standard output is unchanged, so `hkmast publish --dry-run --verbose > deploy.sql` still holds only the script.
 
 They cannot be used together. The result goes to standard output and everything else to standard error, except that without `--quiet`
 the header and problems go to standard output too (but to standard error for `build --format json` and `diff --format json`, so that standard output
@@ -532,7 +532,7 @@ name, because the output is not where you asked for it.
 [Mermaid](https://mermaid.js.org/) diagram. It is drawn from the project's SQL files, never from a database, and is not written if the
 project has errors.
 
-- `--erd` alone writes `erd-<yyyy-MM-dd-HH-mm-ss>.mmd` (UTC) beside `pgproj.json`; `--erd docs/model` writes `docs/model.mmd`. `build`,
+- `--erd` alone writes `erd-<yyyy-MM-dd-HH-mm-ss>.mmd` (UTC) beside `hkmast.json`; `--erd docs/model` writes `docs/model.mmd`. `build`,
   `diff`, and `publish` also write a `.md` that GitHub and VS Code render.
 - `--erd-html` also writes a web page that draws the diagram in any browser.
 - `--erd-schemas <list>` or `--erd-exclude-schemas <list>` draws only, or all but, the schemas named.

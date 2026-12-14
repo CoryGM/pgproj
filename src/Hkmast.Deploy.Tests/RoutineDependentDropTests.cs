@@ -9,7 +9,7 @@ namespace Hkmast.Deploy.Tests;
 /// G-105: a routine whose return type or arguments change is dropped and created again, and PostgreSQL won't drop it while anything
 /// uses it. What the live database records as using it is taken off first and put back after: a column default and a domain CHECK are
 /// detached and reattached, and a view, index, CHECK, trigger, or policy is dropped and recreated (a CHECK re-added <c>NOT VALID</c> and
-/// then validated). Something pgproj can't recreate is refused.
+/// then validated). Something hkmast can't recreate is refused.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -86,13 +86,13 @@ public sealed class RoutineDependentDropTests
     }
 
     [TestMethod]
-    public void SomethingPgprojDoesNotModelIsRefused()
+    public void SomethingHkmastDoesNotModelIsRefused()
     {
         var blocked = Batch(Live(Before, [new("other", "cast from integer to s.money", "s.next_code(int4)", null, "routine")]), Build(After))
             .GetUnsupportedOperations().Single();
 
         StringAssert.Contains(blocked.GenerateSql(), "cast from integer to s.money");
-        StringAssert.Contains(blocked.GenerateSql(), "not something pgproj models");
+        StringAssert.Contains(blocked.GenerateSql(), "not something hkmast models");
     }
 
     [TestMethod]

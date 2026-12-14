@@ -12,7 +12,7 @@
     </PropertyGroup>
     <Error
       Condition="!$(_HkmastEngineRuntimes.Contains(';$(RuntimeIdentifier);'))"
-      Code="PGPROJ001"
+      Code="HKMAST001"
       Text="Hkmast.Engine runs on win-x64, win-arm64, linux-x64, linux-arm64, and osx-arm64, the platforms its PostgreSQL parser (libpg_query) is built for; this project builds for $(RuntimeIdentifier)." />
   </Target>
 

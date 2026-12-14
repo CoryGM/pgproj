@@ -3,7 +3,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-339 against a real server: PostgreSQL gives a new object what its creator's default privileges (<c>ALTER DEFAULT PRIVILEGES ... GRANT</c>) name, and pgproj
+/// G-339 against a real server: PostgreSQL gives a new object what its creator's default privileges (<c>ALTER DEFAULT PRIVILEGES ... GRANT</c>) name, and hkmast
 /// expected a new object to have only the grants the project wrote for it, so the publish that created a table in a database with such a rule did not converge:
 /// <c>diff</c> reported the rule's grant as one to remove, and the next publish planned its <c>REVOKE</c>. What a project's rule may give an object is now allowed
 /// and not required (option (c), the user's decision of 2026-11-09), and the rules run before the objects they cover.
@@ -75,7 +75,7 @@ public sealed class DefaultPrivilegeEndToEndTests
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
             Assert.IsTrue(await CanSelectAsync(connectionString, role, "public.t"), await TableAclAsync(connectionString, "public.t"));
-            Assert.IsFalse(await CanSelectAsync(connectionString, role, "public.older"), "A rule is not retroactive, and pgproj does not make it so.");
+            Assert.IsFalse(await CanSelectAsync(connectionString, role, "public.older"), "A rule is not retroactive, and hkmast does not make it so.");
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
         }
         finally

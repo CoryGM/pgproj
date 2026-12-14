@@ -1,24 +1,25 @@
-# pgproj notes
+# hkmast notes
 
-How pgproj treats each part of a PostgreSQL schema: what it models, how it compares and deploys it, and its limits. The command
-reference is [`docs/commands.md`](../commands.md), and the project file [`pgproj.json.md`](../../pgproj.json.md).
+How hkmast treats each part of a PostgreSQL schema: what it models, how it compares and deploys it, and its limits. The command
+reference is [`docs/commands.md`](../commands.md), and the project file [`hkmast.json.md`](../../hkmast.json.md).
 
 ## Workflows
 
-How to use pgproj beyond one project deployed to one database. The three ways in are in the [README](../../README.md#three-ways-to-use-it), and the connection options in
+How to use hkmast beyond one project deployed to one database. The three ways in are in the [README](../../README.md#three-ways-to-use-it), and the connection options in
 [Connections](../../README.md#connections).
 
 - [Schema-per-tenant databases](tenants.md) — one template for every tenant's schema, and where the list of tenants comes from
 - [Promoting between environments](promoting-environments.md) — a live database as the desired state: `--source-connection`, `--target-connection`, parity checks, and CI
 - [CI/CD](../ci.md) — checking every pull request, catching drift, and deploying with a review, with GitHub Actions workflows
 - [Troubleshooting](../troubleshooting.md) — what a message means and what to do about it
-- [Why pgproj?](../why-pgproj.md) — pgproj side by side with EF Core migrations, Flyway, Atlas, and pgCodeKeeper, and which fits which situation
-- [Using pgproj as a library](../library.md) — `Hkmast.Engine` for an editor, a language server, or a web service: the file sources, the calls, their results, and the JSON document
+- [Why hkmast?](../why-hkmast.md) — hkmast side by side with EF Core migrations, Flyway, Atlas, and pgCodeKeeper, and which fits which situation
+- [Moving from pgproj to hkmast](renamed-from-pgproj.md) — what to rename after 0.6.0, and how long the old names are read
+- [Using hkmast as a library](../library.md) — `Hkmast.Engine` for an editor, a language server, or a web service: the file sources, the calls, their results, and the JSON document
 
 ## The basics
 
-- [PostgreSQL versions](postgresql-versions.md) — 14 to 18, what each newer version adds, and the PostgreSQL 18 features pgproj supports
-- [What is supported](supported-objects.md) — the object kinds pgproj models end to end, and those it does not
+- [PostgreSQL versions](postgresql-versions.md) — 14 to 18, what each newer version adds, and the PostgreSQL 18 features hkmast supports
+- [What is supported](supported-objects.md) — the object kinds hkmast models end to end, and those it does not
 - [Statements that are not modeled](unmodeled-statements.md) — what `build` warns about and ignores (a statement, or a clause of one), and how passwords are masked
 - [Order](order.md) — which ordering is a change and which is not
 - [Identifiers](identifiers.md) — quoted names and case
@@ -43,7 +44,7 @@ How to use pgproj beyond one project deployed to one database. The three ways in
 - [Locks and large tables](locks.md) — the warning before a rewrite or a long lock, `publish --lock-timeout`, and `publish --concurrently`
 - [Entity relationship diagrams](erd.md) — `--erd`: the files, what is drawn, and a file already there
 - [Excluding grants, role memberships, and owners](excluding-grants-and-owners.md) — `excludeGrants`, `excludeRoleMemberships`, `excludeOwners`
-- [Variables in the deploy scripts](variables.md) — `:'name'` for a secret or a value per environment, from `PGPROJ_VAR_<name>`, and what the server keeps
+- [Variables in the deploy scripts](variables.md) — `:'name'` for a secret or a value per environment, from `HKMAST_VAR_<name>`, and what the server keeps
 
 ## Cluster-wide objects and ownership
 

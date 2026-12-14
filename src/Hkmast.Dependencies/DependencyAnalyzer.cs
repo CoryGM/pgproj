@@ -193,7 +193,7 @@ public sealed class DependencyAnalyzer
     /// <summary>
     /// An object that casts to a type (<c>id::app.mood</c>) is created after every project cast to that type, and so after the cast's function, and dropped
     /// before it (G-372): PostgreSQL looks the cast up when the object is created. Which cast an expression uses depends on the type of what is cast, which
-    /// pgproj does not infer, so the edge goes to every cast whose target is the type named, a project type or a built-in one (<c>::int</c>). The casts read are
+    /// hkmast does not infer, so the edge goes to every cast whose target is the type named, a project type or a built-in one (<c>::int</c>). The casts read are
     /// those in a clause (<see cref="ClauseTrees"/>), a routine parameter's <c>DEFAULT</c>, and a view's, rule's or SQL routine's query. An edge that would close a
     /// cycle is not added: the cast's own function may cast to its type too.
     /// </summary>

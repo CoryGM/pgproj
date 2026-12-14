@@ -41,7 +41,7 @@ public sealed class LiveForeignDataSnapshotTests
         var server = files.Single(static file => file.RelativePath == "Server/remote.sql").Content;
         StringAssert.Contains(server, "password :'remote_app_user_password'");
         StringAssert.Contains(server, "GRANT USAGE ON FOREIGN SERVER remote TO app;");
-        StringAssert.Contains(server, "-- pgproj: the role init connected as cannot read this mapping's options");
+        StringAssert.Contains(server, "-- hkmast: the role init connected as cannot read this mapping's options");
         Assert.DoesNotContain("*****", server);
         CollectionAssert.Contains(files.Select(static file => file.RelativePath).ToArray(), "ForeignDataWrapper/plain_fdw.sql");
     }

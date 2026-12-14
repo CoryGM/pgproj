@@ -116,7 +116,7 @@ public sealed class ServerPolicyRenderer
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
-            $"pgproj_policy_{position}",
+            $"hkmast_policy_{position}",
             [$"DROP POLICY {name} ON {table};", statement],
             $"SELECT coalesce(pg_catalog.pg_get_expr(pol.polqual, pol.polrelid), '') || chr(31) || coalesce(pg_catalog.pg_get_expr(pol.polwithcheck, pol.polrelid), '') FROM pg_catalog.pg_policy pol WHERE pol.polrelid = '{literalTable}'::regclass AND pol.polname = '{literalName}';",
             cancellationToken,

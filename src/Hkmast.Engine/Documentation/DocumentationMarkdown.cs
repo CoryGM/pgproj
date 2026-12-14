@@ -15,7 +15,7 @@ internal static class DocumentationMarkdown
         text.Line($"<!-- {DocumentationFiles.Marker} on {DocAttributes.Utc(document.GeneratedUtc)} -->");
         text.Line($"# Database documentation: {document.Source.Name}");
         text.Line();
-        text.Line($"Generated {DocAttributes.Utc(document.GeneratedUtc)} from the {document.Source.Kind} `{document.Source.Name}` by `pgproj document`.");
+        text.Line($"Generated {DocAttributes.Utc(document.GeneratedUtc)} from the {document.Source.Kind} `{document.Source.Name}` by `hkmast document`.");
         if (document.SchemasOnly.Count > 0)
         {
             text.Line($" Limited to the schemas: {string.Join(", ", document.SchemasOnly.Select(static name => $"`{name}`"))}.");

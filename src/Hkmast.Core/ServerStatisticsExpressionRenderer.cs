@@ -92,7 +92,7 @@ public sealed class ServerStatisticsExpressionRenderer
     /// </summary>
     internal bool IsStatisticsElementList(string elementsSql)
     {
-        var tree = _parser.Parse($"CREATE STATISTICS pgproj_statistics ON {elementsSql} FROM pgproj_statistics_table");
+        var tree = _parser.Parse($"CREATE STATISTICS hkmast_statistics ON {elementsSql} FROM hkmast_statistics_table");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -119,14 +119,14 @@ public sealed class ServerStatisticsExpressionRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(statistics.TableSchemaName ?? "public")}.{SqlIdentifiers.Quote(statistics.TableName!)}";
-        var tableCopy = $"pgproj_statistics_{position}";
+        var tableCopy = $"hkmast_statistics_{position}";
         var condition = project
             ? $"stx.stxrelid = 'pg_temp.{tableCopy}'::regclass AND stx.stxname = '{tableCopy}'"
             : $"stx.stxnamespace = {Literal(SqlIdentifiers.Quote(statistics.SchemaName ?? "public"))}::regnamespace AND stx.stxname = {Literal(statistics.Name)}";
         var json = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,
-            project ? tableCopy : $"pgproj_statistics_live_{position}",
+            project ? tableCopy : $"hkmast_statistics_live_{position}",
             project
                 ? [$"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveTable});", $"CREATE STATISTICS pg_temp.{tableCopy} ON {ElementsSql(statistics)} FROM pg_temp.{tableCopy};"]
                 : [],

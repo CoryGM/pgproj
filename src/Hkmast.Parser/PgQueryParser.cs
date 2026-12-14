@@ -299,7 +299,7 @@ public sealed partial class PgQueryParser
             // Never a warning: the file's statements are lost, so build must fail rather than deploy without them (G-272).
             diagnostics.Add(new SqlDiagnostic(
                 SqlDiagnosticSeverity.Error,
-                $"pgproj could not read the parse tree of this file, so none of its statements were read: {exception.Message}",
+                $"hkmast could not read the parse tree of this file, so none of its statements were read: {exception.Message}",
                 nameof(PgQueryParser)));
 
             return [];
@@ -414,7 +414,7 @@ public sealed partial class PgQueryParser
         return end <= position ? null : SourceRange.Of(context.Sql, at, context.StatementOffset + end);
     }
 
-    /// <summary>A statement nested deeper than pgproj reads is an error naming it; the rest of the file is read (G-272).</summary>
+    /// <summary>A statement nested deeper than hkmast reads is an error naming it; the rest of the file is read (G-272).</summary>
     private static void ReportTooDeepStatement(string sql, JsonElement rawStatement, ICollection<SqlDiagnostic> diagnostics)
     {
         var location = TryGetDirectInt32Property(rawStatement, "stmt_location", out var statementLocation) ? statementLocation : 0;
@@ -422,7 +422,7 @@ public sealed partial class PgQueryParser
         var range = UnmodeledStatementReader.DescribeWithRange(sql, location, length);
         diagnostics.Add(new SqlDiagnostic(
             SqlDiagnosticSeverity.Error,
-            $"This statement is nested more than {PgQueryJson.MaxStatementDepth:N0} levels deep, deeper than pgproj reads, so it was not read: {range.Snippet}",
+            $"This statement is nested more than {PgQueryJson.MaxStatementDepth:N0} levels deep, deeper than hkmast reads, so it was not read: {range.Snippet}",
             nameof(PgQueryParser),
             range.Line)
         {
@@ -432,7 +432,7 @@ public sealed partial class PgQueryParser
         });
     }
 
-    /// <summary>A warning naming a top-level statement pgproj does not model (G-106), quoted and with its line.</summary>
+    /// <summary>A warning naming a top-level statement hkmast does not model (G-106), quoted and with its line.</summary>
     /// <summary>A clause of a modeled statement that no reader asks for is dropped from what is deployed (G-227): warn, as for a statement that is not modeled.</summary>
     private static void ReportUnreadClauses(string sql, JsonElement rawStatement, JsonElement statementBody, ICollection<SqlDiagnostic> diagnostics)
     {

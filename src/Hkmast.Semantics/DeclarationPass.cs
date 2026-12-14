@@ -575,7 +575,7 @@ internal sealed class DeclarationPass
             if (mapping.Options.Any(static option => option.IsPassword && option.Variable is null))
             {
                 diagnostics.Add(SemanticDiagnostics.Warning(
-                    $"The user mapping for {node.Role} on server {node.Server} writes its password in the project, where anyone who can read the project can read it. Name it with a variable instead, OPTIONS (password :'name'), and give it at publish time in PGPROJ_VAR_name. The password is deployed when the mapping is created and is never compared.",
+                    $"The user mapping for {node.Role} on server {node.Server} writes its password in the project, where anyone who can read the project can read it. Name it with a variable instead, OPTIONS (password :'name'), and give it at publish time in HKMAST_VAR_name. The password is deployed when the mapping is created and is never compared.",
                     mapping.Location,
                     nameof(DeclarationPass)));
             }
@@ -740,7 +740,7 @@ internal sealed class DeclarationPass
             var extensionName = extensionNode.Name ?? "unknown_extension";
             if (BuiltInExtensions.IsBuiltIn(extensionName))
             {
-                // Every database ships with these; pgproj neither creates nor drops them (G-46).
+                // Every database ships with these; hkmast neither creates nor drops them (G-46).
                 continue;
             }
 

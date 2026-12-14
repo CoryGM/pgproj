@@ -10,7 +10,7 @@ namespace Hkmast.Integration.Tests;
 /// G-72 and G-73 against a real server. A CHECK constraint, an index predicate, and an index key expression used to be re-rendered by a
 /// renderer that knew a few node kinds and dropped the rest, so <c>a BETWEEN 1 AND 9</c> was deployed as <c>a BETWEEN 1, 9</c> or not at
 /// all, and any compound CHECK failed the build. The oracle is the server itself: the same statements are run natively in one schema and
-/// deployed by pgproj in another, and what PostgreSQL stores (<c>pg_get_constraintdef</c>, <c>pg_get_indexdef</c>) must be identical.
+/// deployed by hkmast in another, and what PostgreSQL stores (<c>pg_get_constraintdef</c>, <c>pg_get_indexdef</c>) must be identical.
 /// </summary>
 [TestClass]
 public sealed class CheckAndIndexExpressionEndToEndTests
@@ -89,7 +89,7 @@ public sealed class CheckAndIndexExpressionEndToEndTests
     [TestMethod]
     public async Task CheckConstraints_AreStoredByTheServerAsIfWrittenNatively_AndConverge()
     {
-        var pgproj = $"test_g73a_{Guid.NewGuid():N}";
+        var hkmast = $"test_g73a_{Guid.NewGuid():N}";
         var native = $"test_g73b_{Guid.NewGuid():N}";
         await using var connection = await OpenConnectionAsync();
         try
@@ -99,39 +99,39 @@ public sealed class CheckAndIndexExpressionEndToEndTests
                 {string.Join("\n", Checks.Select((check, index) => $"CREATE TABLE {schema}.t{index} (a integer, b integer, n text, v varchar(20), arr integer[], x numeric(10,4), CONSTRAINT c CHECK ({check}));"))}
                 """;
 
-            var target = Build(Source(pgproj));
+            var target = Build(Source(hkmast));
             Assert.IsFalse(target.Diagnostics.Any(static d => d.Severity == SemanticDiagnosticSeverity.Error), string.Join("; ", target.Diagnostics.Select(static d => d.Message)));
             await PublishAsync(connection, DatabaseModel.Empty, target);
             await ExecuteAsync(connection, Source(native));
 
-            var deployed = await ConstraintDefinitionsAsync(connection, pgproj);
+            var deployed = await ConstraintDefinitionsAsync(connection, hkmast);
             var written = await ConstraintDefinitionsAsync(connection, native);
             for (var i = 0; i < Checks.Length; i++)
             {
-                Assert.AreEqual(written[$"t{i}"], deployed[$"t{i}"], $"CHECK ({Checks[i]}) is stored differently when deployed by pgproj");
+                Assert.AreEqual(written[$"t{i}"], deployed[$"t{i}"], $"CHECK ({Checks[i]}) is stored differently when deployed by hkmast");
             }
 
             // The good row satisfies every condition, so a check that was deployed as something else is caught by the comparison above.
             for (var i = 0; i < Checks.Length; i++)
             {
-                await ExecuteAsync(connection, $"INSERT INTO {pgproj}.t{i} (a, b, n, v, arr, x) VALUES (5, 3, 'hi', 'vv', '{{1,2}}', 1.5);");
+                await ExecuteAsync(connection, $"INSERT INTO {hkmast}.t{i} (a, b, n, v, arr, x) VALUES (5, 3, 'hi', 'vv', '{{1,2}}', 1.5);");
             }
 
-            var live = await LoadAsync(connection, pgproj);
+            var live = await LoadAsync(connection, hkmast);
             AssertConverged(live, target, "after the first publish");
             var again = await PublishAsync(connection, live, target);
             Assert.AreEqual(string.Empty, again.Trim(), "A second publish must have nothing to do: " + again);
         }
         finally
         {
-            await ExecuteAsync(connection, $"DROP SCHEMA IF EXISTS {pgproj} CASCADE; DROP SCHEMA IF EXISTS {native} CASCADE;");
+            await ExecuteAsync(connection, $"DROP SCHEMA IF EXISTS {hkmast} CASCADE; DROP SCHEMA IF EXISTS {native} CASCADE;");
         }
     }
 
     [TestMethod]
     public async Task IndexPredicatesAndExpressions_AreStoredByTheServerAsIfWrittenNatively_AndConverge()
     {
-        var pgproj = $"test_g73c_{Guid.NewGuid():N}";
+        var hkmast = $"test_g73c_{Guid.NewGuid():N}";
         var native = $"test_g73d_{Guid.NewGuid():N}";
         await using var connection = await OpenConnectionAsync();
         try
@@ -142,26 +142,26 @@ public sealed class CheckAndIndexExpressionEndToEndTests
                 {string.Join(";\n", Indexes.Select(index => index.Replace("{S}", schema, StringComparison.Ordinal)))};
                 """;
 
-            var target = Build(Source(pgproj));
+            var target = Build(Source(hkmast));
             Assert.IsFalse(target.Diagnostics.Any(static d => d.Severity == SemanticDiagnosticSeverity.Error), string.Join("; ", target.Diagnostics.Select(static d => d.Message)));
             await PublishAsync(connection, DatabaseModel.Empty, target);
             await ExecuteAsync(connection, Source(native));
 
-            var deployed = await IndexDefinitionsAsync(connection, pgproj);
+            var deployed = await IndexDefinitionsAsync(connection, hkmast);
             var written = await IndexDefinitionsAsync(connection, native);
             for (var i = 0; i < Indexes.Length; i++)
             {
-                Assert.AreEqual(written[$"i{i}"], deployed[$"i{i}"], $"{Indexes[i]} is stored differently when deployed by pgproj");
+                Assert.AreEqual(written[$"i{i}"], deployed[$"i{i}"], $"{Indexes[i]} is stored differently when deployed by hkmast");
             }
 
-            var live = await LoadAsync(connection, pgproj);
+            var live = await LoadAsync(connection, hkmast);
             AssertConverged(live, target, "after the first publish");
             var again = await PublishAsync(connection, live, target);
             Assert.AreEqual(string.Empty, again.Trim(), "A second publish must have nothing to do: " + again);
         }
         finally
         {
-            await ExecuteAsync(connection, $"DROP SCHEMA IF EXISTS {pgproj} CASCADE; DROP SCHEMA IF EXISTS {native} CASCADE;");
+            await ExecuteAsync(connection, $"DROP SCHEMA IF EXISTS {hkmast} CASCADE; DROP SCHEMA IF EXISTS {native} CASCADE;");
         }
     }
 

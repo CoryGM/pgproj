@@ -27,7 +27,7 @@ public sealed partial class PgQueryParser
             // Never expected: the elements are read from the whole statement, as before, and the build says so.
             unsplit.Diagnostics.Add(StatementDiagnostic(
                 SqlDiagnosticSeverity.Warning,
-                "pgproj could not find where each element of this CREATE SCHEMA starts, so each was read from the text of the whole statement and may have taken another element's DEFAULT, index key, view body or trigger WHEN; write the elements as statements of their own.",
+                "hkmast could not find where each element of this CREATE SCHEMA starts, so each was read from the text of the whole statement and may have taken another element's DEFAULT, index key, view body or trigger WHEN; write the elements as statements of their own.",
                 statementOffset,
                 statementSql.Length));
         }

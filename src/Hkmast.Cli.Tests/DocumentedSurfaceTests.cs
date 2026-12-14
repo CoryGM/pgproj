@@ -52,18 +52,18 @@ public sealed partial class DocumentedSurfaceTests
         Assert.IsGreaterThan(10, properties.Length);
 
         var readme = Read("README.md");
-        var reference = Read("pgproj.json.md");
+        var reference = Read("hkmast.json.md");
         foreach (var property in properties)
         {
             Assert.IsTrue(readme.Contains($"| `{property}` |", StringComparison.OrdinalIgnoreCase), $"README's project file table lacks {property}.");
-            Assert.IsTrue(reference.Contains($"| `{property}`", StringComparison.OrdinalIgnoreCase), $"pgproj.json.md's fields table lacks {property}.");
+            Assert.IsTrue(reference.Contains($"| `{property}`", StringComparison.OrdinalIgnoreCase), $"hkmast.json.md's fields table lacks {property}.");
         }
     }
 
     [TestMethod]
     public void TheRemovedConnectionIsNamedOnlyToSayItIsGone()
     {
-        var files = new List<string> { "README.md", "pgproj.json.md", "documentation.md", "DEVELOPING.md", Path.Combine("docs", "ai", "copilot-cli.md") };
+        var files = new List<string> { "README.md", "hkmast.json.md", "documentation.md", "DEVELOPING.md", Path.Combine("docs", "ai", "copilot-cli.md") };
         var ruleDocs = Path.Combine(Root, "docs", "ai") + Path.DirectorySeparatorChar;
         files.AddRange(Directory.GetFiles(Path.Combine(Root, "docs"), "*.md", SearchOption.AllDirectories)
             .Where(path => !path.StartsWith(ruleDocs, StringComparison.Ordinal))
@@ -110,10 +110,10 @@ public sealed partial class DocumentedSurfaceTests
         {
             var section = Section(reference, command);
             StringAssert.Contains(section, "`--format text|json`", $"docs/commands.md, under `{command}`");
-            Assert.IsTrue(section.Split('\n').Any(line => line.StartsWith($"pgproj {command} ", StringComparison.Ordinal) && line.TrimEnd().EndsWith("--format json", StringComparison.Ordinal)), $"docs/commands.md, under `{command}`, has no --format json example");
+            Assert.IsTrue(section.Split('\n').Any(line => line.StartsWith($"hkmast {command} ", StringComparison.Ordinal) && line.TrimEnd().EndsWith("--format json", StringComparison.Ordinal)), $"docs/commands.md, under `{command}`, has no --format json example");
         }
 
-        StringAssert.Contains(readme, "## Using pgproj as a library");
+        StringAssert.Contains(readme, "## Using hkmast as a library");
         foreach (var page in new[] { "docs/library.md", "docs/shells.md" })
         {
             StringAssert.Contains(readme, $"]({page})", $"README links {page}");

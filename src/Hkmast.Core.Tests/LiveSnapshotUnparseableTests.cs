@@ -6,7 +6,7 @@ namespace Hkmast.Core.Tests;
 /// <summary>
 /// G-121: a live snapshot the parser cannot read stops the read with an error naming each object to blame, instead of giving an empty
 /// model (the parser returns no nodes at all for text with a syntax error). The SQL here is what PostgreSQL 18 reports for a
-/// <c>NOT ENFORCED</c> constraint and a temporal key, which pgproj's parser reads but reports as unsupported (`PostgreSql18Syntax`) until they are modeled (G-121 part 2).
+/// <c>NOT ENFORCED</c> constraint and a temporal key, which hkmast's parser reads but reports as unsupported (`PostgreSql18Syntax`) until they are modeled (G-121 part 2).
 /// </summary>
 [TestClass]
 public sealed class LiveSnapshotUnparseableTests
@@ -25,7 +25,7 @@ public sealed class LiveSnapshotUnparseableTests
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() => Load([Other, Enforced], constraints));
 
         // Assert
-        StringAssert.StartsWith(exception.Message, "The database could not be read: pgproj cannot parse the SQL PostgreSQL gives for this object");
+        StringAssert.StartsWith(exception.Message, "The database could not be read: hkmast cannot parse the SQL PostgreSQL gives for this object");
         StringAssert.Contains(exception.Message, "Schema/s/Table/t.sql: syntax error at or near \"BOGUS\": ");
         StringAssert.Contains(exception.Message, "CHECK ((a > 0)) BOGUS;");
         Assert.DoesNotContain("other.sql", exception.Message, StringComparison.Ordinal);
@@ -209,7 +209,7 @@ public sealed class LiveSnapshotUnparseableTests
         var exception = Assert.ThrowsExactly<InvalidOperationException>(() => CreateLoader().BuildModelFromSnapshotSql(snapshotSql));
 
         // Assert
-        StringAssert.StartsWith(exception.Message, "The database could not be read: pgproj cannot parse the SQL PostgreSQL gives for it (syntax error at or near \"BOGUS\"). ");
+        StringAssert.StartsWith(exception.Message, "The database could not be read: hkmast cannot parse the SQL PostgreSQL gives for it (syntax error at or near \"BOGUS\"). ");
     }
 
     [TestMethod]
@@ -252,7 +252,7 @@ public sealed class LiveSnapshotUnparseableTests
         var exception = LiveDatabaseModelLoader.CreateUnparseableException("scaffolded", unparseable, []);
 
         // Assert
-        StringAssert.StartsWith(exception.Message, "The database could not be scaffolded: pgproj cannot parse the SQL PostgreSQL gives for these 12 objects");
+        StringAssert.StartsWith(exception.Message, "The database could not be scaffolded: hkmast cannot parse the SQL PostgreSQL gives for these 12 objects");
         StringAssert.Contains(exception.Message, "t10.sql");
         Assert.DoesNotContain("t11.sql", exception.Message, StringComparison.Ordinal);
         StringAssert.Contains(exception.Message, "... and 2 more");

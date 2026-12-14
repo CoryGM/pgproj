@@ -525,7 +525,7 @@ public sealed class PublishRollbackReDiffTests
 
     /// <summary>
     /// G-45: a column's full type (precision, scale, length, interval fields, array-ness) must survive
-    /// deployment. The same definitions are created natively in one schema and deployed through pgproj into
+    /// deployment. The same definitions are created natively in one schema and deployed through hkmast into
     /// another, and every column's <c>format_type</c> must match; then the modifiers are changed and deployed again.
     /// </summary>
     [TestMethod]
@@ -544,7 +544,7 @@ public sealed class PublishRollbackReDiffTests
             // The expected result: PostgreSQL's own interpretation of the definitions.
             await ExecuteRawAsync(connection, $"CREATE SCHEMA {nativeSchema}; " + ColumnTypeTable(nativeSchema, "20", "10,2", "3", "3", "numeric(10,2)"));
 
-            // The same definitions, deployed by pgproj.
+            // The same definitions, deployed by hkmast.
             var initialSql = $"CREATE SCHEMA {deployedSchema}; " + ColumnTypeTable(deployedSchema, "20", "10,2", "3", "3", "numeric(10,2)");
             var sourceModel = BuildModel(initialSql);
             Assert.IsFalse(sourceModel.HasErrors, string.Join(Environment.NewLine, sourceModel.Diagnostics.Select(static diagnostic => diagnostic.Message)));
@@ -634,7 +634,7 @@ public sealed class PublishRollbackReDiffTests
 
     /// <summary>
     /// G-49: a routine's array parameters and array return type must survive deployment, and a scalar and an array
-    /// overload must coexist. The same routines are created natively in one schema and deployed through pgproj into
+    /// overload must coexist. The same routines are created natively in one schema and deployed through hkmast into
     /// another, and PostgreSQL's own description of each (identity arguments and result) must match; the deployment
     /// must round-trip to no changes, and dropping just the array overloads must work.
     /// </summary>

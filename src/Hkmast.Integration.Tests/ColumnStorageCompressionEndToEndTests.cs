@@ -17,7 +17,7 @@ public sealed class ColumnStorageCompressionEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g222");
         var projectDirectory = CreateProjectDirectory("g222");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g222-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g222-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -37,7 +37,7 @@ public sealed class ColumnStorageCompressionEndToEndTests
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM public.t;"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var tableFile = File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "t.sql", SearchOption.AllDirectories).Single());

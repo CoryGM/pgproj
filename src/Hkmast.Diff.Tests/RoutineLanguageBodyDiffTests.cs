@@ -3,7 +3,7 @@ using Hkmast.Semantics;
 
 namespace Hkmast.Diff.Tests;
 
-/// <summary>G-211: a routine in a language pgproj does not read is compared by its body as text: a change to the code is a change, whitespace alone is not; a C function's link symbol is compared too.</summary>
+/// <summary>G-211: a routine in a language hkmast does not read is compared by its body as text: a change to the code is a change, whitespace alone is not; a C function's link symbol is compared too.</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class RoutineLanguageBodyDiffTests

@@ -30,15 +30,15 @@ public sealed class ExclusionConstraintEndToEndTests
     public async Task ExclusionConstraintsConverge_AreChangedAndScaffolded()
     {
         var databaseName = $"g176_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g176-" + Guid.NewGuid().ToString("N"));
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g176-init-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g176-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g176-init-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g176", "version": "1.0", "source": "./sql", "schemas": ["s"] }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -51,7 +51,7 @@ public sealed class ExclusionConstraintEndToEndTests
             Assert.AreEqual(0, republished.ExitCode, "the second publish failed.\n" + republished.Output);
 
             // init writes both constraints into the table's file, and that project converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var tableFile = Directory.EnumerateFiles(scaffoldDirectory, "r.sql", SearchOption.AllDirectories).Single();
@@ -114,7 +114,7 @@ public sealed class ExclusionConstraintEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

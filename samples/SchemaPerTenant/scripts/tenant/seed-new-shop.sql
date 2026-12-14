@@ -1,5 +1,5 @@
 -- Seeds a new shop: its customer groups and a counter customer.
--- pgproj: run when=tenant-created
+-- hkmast: run when=tenant-created
 INSERT INTO :"tenant_schema".customer_groups (name, discount_percent) VALUES ('retail', 0), ('wholesale', 15);
 
 INSERT INTO :"tenant_schema".customers (name, group_id)

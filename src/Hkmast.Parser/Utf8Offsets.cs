@@ -6,7 +6,7 @@ namespace Hkmast.Parser;
 
 /// <summary>
 /// libpg_query is given the SQL as UTF-8 (G-125), so every position in its JSON tree (<c>location</c>, <c>stmt_location</c>, the list bounds,
-/// <c>stmt_len</c>) counts UTF-8 bytes. The rest of pgproj indexes the .NET string, whose characters are UTF-16 code units, so the
+/// <c>stmt_len</c>) counts UTF-8 bytes. The rest of hkmast indexes the .NET string, whose characters are UTF-16 code units, so the
 /// tree is rewritten once, where it is read, to count those instead. For ASCII text the two agree and the tree is returned as is.
 /// </summary>
 public static partial class Utf8Offsets

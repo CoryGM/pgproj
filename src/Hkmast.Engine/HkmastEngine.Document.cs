@@ -8,7 +8,7 @@ namespace Hkmast.Engine;
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Documents a project or a live database (what <c>pgproj document</c> does, G-309d): reads it, builds the data dictionary and the diagram from the objects and
+    /// Documents a project or a live database (what <c>hkmast document</c> does, G-309d): reads it, builds the data dictionary and the diagram from the objects and
     /// their comments, and renders it in each format asked for. It returns the files' text and writes none. A project or request that cannot be run is a
     /// <see cref="DocumentStatus"/>, not an exception; a defect is an exception, as is a cancelled <paramref name="cancellationToken"/>.
     /// </summary>

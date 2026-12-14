@@ -8,7 +8,7 @@ public sealed record MissingTablespace(string TablespaceName, IReadOnlyList<stri
 
 /// <summary>
 /// The tablespaces a project's tables name that the server it is published to lacks (G-151). A tablespace is cluster-wide, needs a superuser
-/// and a directory that already exists on the database server, and cannot be created inside a transaction, so pgproj does not create one: it
+/// and a directory that already exists on the database server, and cannot be created inside a transaction, so hkmast does not create one: it
 /// stays outside the project, like a role. A table that names a missing one would stop the deployment with <c>42704</c> halfway through;
 /// <c>publish --execute</c> asks first, and names each tablespace and table.
 /// </summary>

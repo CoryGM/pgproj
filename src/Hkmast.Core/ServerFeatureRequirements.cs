@@ -12,7 +12,7 @@ public sealed record ServerFeature(int MinimumMajorVersion, string Description);
 /// </summary>
 public static class ServerFeatureRequirements
 {
-    /// <summary>Every construct in <paramref name="model"/> that needs a server newer than PostgreSQL 14 (pgproj's oldest supported since G-269).</summary>
+    /// <summary>Every construct in <paramref name="model"/> that needs a server newer than PostgreSQL 14 (hkmast's oldest supported since G-269).</summary>
     public static IReadOnlyList<ServerFeature> Find(DatabaseModel model)
     {
         ArgumentNullException.ThrowIfNull(model);

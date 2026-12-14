@@ -137,7 +137,7 @@ public sealed class TriggerAndRuleStateEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g257");
         var projectDirectory = CreateProjectDirectory("g257");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g257-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g257-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g257b");
         try
         {
@@ -160,7 +160,7 @@ public sealed class TriggerAndRuleStateEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init writes the states, and the scaffold publishes into another database with the same ones.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

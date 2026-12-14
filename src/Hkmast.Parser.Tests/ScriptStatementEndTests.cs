@@ -1,6 +1,6 @@
 namespace Hkmast.Parser.Tests;
 
-/// <summary>G-379: a deploy script's last statement is given its <c>;</c> when it has none, so it cannot run into the SQL pgproj puts after it.</summary>
+/// <summary>G-379: a deploy script's last statement is given its <c>;</c> when it has none, so it cannot run into the SQL hkmast puts after it.</summary>
 [TestClass]
 public sealed class ScriptStatementEndTests
 {

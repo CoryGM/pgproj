@@ -2,7 +2,7 @@
 
 internal sealed class FunctionSignatureValidationPass
 {
-    // Any language is accepted (G-211): PostgreSQL rejects one it does not have when the routine is created. pgproj reads the body of a routine in
+    // Any language is accepted (G-211): PostgreSQL rejects one it does not have when the routine is created. hkmast reads the body of a routine in
     // one of these for what it uses; internal and c name compiled code, which uses no object of the project's.
     private static readonly HashSet<string> LanguagesReadForDependencies = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -56,7 +56,7 @@ internal sealed class FunctionSignatureValidationPass
     }
 
     /// <summary>
-    /// A routine in a language pgproj does not read (PL/Perl, PL/Python, PL/Tcl, PL/v8, ...) is deployed and compared as written, but what its body uses is
+    /// A routine in a language hkmast does not read (PL/Perl, PL/Python, PL/Tcl, PL/v8, ...) is deployed and compared as written, but what its body uses is
     /// not known, so those objects are not ordered before it (G-211). Said once per routine.
     /// </summary>
     private void WarnOfUnreadBody(string kind, string key, string? language, SemanticLocation? location)
@@ -67,7 +67,7 @@ internal sealed class FunctionSignatureValidationPass
         }
 
         _diagnostics?.Add(SemanticDiagnostics.Warning(
-            $"{kind} '{key}' is written in LANGUAGE {language.Trim()}, whose body pgproj does not read: it is deployed and compared as written, but the objects it uses are not ordered before it.",
+            $"{kind} '{key}' is written in LANGUAGE {language.Trim()}, whose body hkmast does not read: it is deployed and compared as written, but the objects it uses are not ordered before it.",
             location,
             nameof(FunctionSignatureValidationPass)));
     }

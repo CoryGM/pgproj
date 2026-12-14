@@ -19,14 +19,14 @@ public sealed class DefaultPublicSchemaGrantEndToEndTests
     public async Task AProjectThatNeverMentionsThePublicSchemaGrantConvergesWithoutRevokingIt()
     {
         var databaseName = $"g86_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g86-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g86-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g86", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), "CREATE TABLE public.widgets (id bigint PRIMARY KEY);");
 
@@ -66,14 +66,14 @@ public sealed class DefaultPublicSchemaGrantEndToEndTests
     public async Task AProjectThatExplicitlyDeclaresThePublicSchemaGrantAlsoConverges()
     {
         var databaseName = $"g86_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g86-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g86-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g86", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(
                 Path.Combine(projectDirectory, "sql", "schema.sql"),
@@ -106,7 +106,7 @@ public sealed class DefaultPublicSchemaGrantEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(Func<CliContext, Command> createCommand, params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { createCommand(context) };
+        var root = new RootCommand("hkmast") { createCommand(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

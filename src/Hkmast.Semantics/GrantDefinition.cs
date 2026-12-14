@@ -46,7 +46,7 @@ public sealed record GrantDefinition(
 
     /// <summary>
     /// True for <c>REVOKE USAGE|ALL ON TYPE|DOMAIN t FROM PUBLIC</c> (G-337, option (B)): the type does not have PostgreSQL's default, <c>USAGE</c> for
-    /// <c>PUBLIC</c>, which every new type and domain is given. It is the one <c>REVOKE</c> pgproj reads; a type without one is compared as having the
+    /// <c>PUBLIC</c>, which every new type and domain is given. It is the one <c>REVOKE</c> hkmast reads; a type without one is compared as having the
     /// default. Its <see cref="Grantee"/> is <c>PUBLIC</c>; it stands for no <see cref="GrantAtom"/> and is compared by its key. Deployed as that
     /// <c>REVOKE</c>, and undone by <c>GRANT ... TO PUBLIC</c>.
     /// </summary>

@@ -53,7 +53,7 @@ public sealed partial class PgQueryParser
         var rebuilt = TryRenderSqlFragment(expression);
         if (rebuilt is not null && diagnostics is not null)
         {
-            var message = $"The text of an expression could not be read as written, so it is deployed as pgproj rebuilt it, which may differ from what was written: {rebuilt}";
+            var message = $"The text of an expression could not be read as written, so it is deployed as hkmast rebuilt it, which may differ from what was written: {rebuilt}";
             diagnostics.Add(FirstPosition(expression) is { } first
                 ? LocatedAt(SqlDiagnosticSeverity.Warning, message, nameof(PgQueryParser), sql, first, StatementEndIndex(sql, statementOffset, statementSql, first))
                 : new SqlDiagnostic(SqlDiagnosticSeverity.Warning, message, nameof(PgQueryParser)));
@@ -73,7 +73,7 @@ public sealed partial class PgQueryParser
     /// <summary>
     /// The text the author wrote for a type name (G-207): <c>VARCHAR(10)</c>, <c>"My S"."My T"</c>, <c>"char"</c>, which is what is deployed;
     /// the type's normalized spelling is kept beside it for comparison and identity. Null when it cannot be read: the caller then deploys
-    /// pgproj's own spelling, and a warning says so (not for a <c>%TYPE</c> reference, which is not a type name and has no other text).
+    /// hkmast's own spelling, and a warning says so (not for a <c>%TYPE</c> reference, which is not a type name and has no other text).
     /// </summary>
     internal static string? ReadTypeText(JsonElement typeName)
         => s_context is { } context ? ReadTypeText(context.StatementSql, context.StatementOffset, typeName) : null;
@@ -88,7 +88,7 @@ public sealed partial class PgQueryParser
 
         if (!typeName.TryGetProperty("pct_type", out _) && s_context is { } context)
         {
-            const string message = "The text of a type could not be read as written, so it is deployed in pgproj's own spelling, which may differ from what was written.";
+            const string message = "The text of a type could not be read as written, so it is deployed in hkmast's own spelling, which may differ from what was written.";
             context.Diagnostics.Add(FirstPosition(typeName) is { } first
                 ? LocatedAt(SqlDiagnosticSeverity.Warning, message, nameof(PgQueryParser), context.Sql, first, StatementEndIndex(context.Sql, statementOffset, statementSql, first))
                 : new SqlDiagnostic(SqlDiagnosticSeverity.Warning, message, nameof(PgQueryParser)));

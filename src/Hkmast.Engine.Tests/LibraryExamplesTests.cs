@@ -60,10 +60,10 @@ public sealed partial class LibraryExamplesTests
         var cancellationToken = TestContext.CancellationToken;
 
         var files = new InMemoryFileSource()
-            .Set("/project/pgproj.json", """{ "name": "shop", "version": "1.0", "source": "./sql" }""")
+            .Set("/project/hkmast.json", """{ "name": "shop", "version": "1.0", "source": "./sql" }""")
             .Set("/project/sql/customer.sql", "CREATE TABLE customer (id bigint PRIMARY KEY, email text NOT NULL);");
 
-        var fromMemory = await new HkmastEngine().BuildAsync(new BuildRequest { Files = files, ProjectFilePath = "/project/pgproj.json" }, cancellationToken);
+        var fromMemory = await new HkmastEngine().BuildAsync(new BuildRequest { Files = files, ProjectFilePath = "/project/hkmast.json" }, cancellationToken);
 
         var settings = new ProjectSettings { Name = "shop", Version = "1.0", Source = "./sql" };
         var fromSettings = await new HkmastEngine().BuildAsync(new BuildRequest { Files = files, Settings = settings, RootDirectory = "/project" }, cancellationToken);
@@ -281,7 +281,7 @@ public sealed partial class LibraryExamplesTests
         var cancellationToken = TestContext.CancellationToken;
 
         var scaffold = await new HkmastEngine().ScaffoldAsync(
-            new ScaffoldRequest { SourceConnectionString = connectionString, ProjectFilePath = "/new/pgproj.json", Files = new InMemoryFileSource() },
+            new ScaffoldRequest { SourceConnectionString = connectionString, ProjectFilePath = "/new/hkmast.json", Files = new InMemoryFileSource() },
             cancellationToken);
 
         if (scaffold.Status == InitStatus.Succeeded)
@@ -344,7 +344,7 @@ public sealed partial class LibraryExamplesTests
                 new AboutRequest { ProjectFilePath = projectFile, TargetConnectionString = connectionString, TargetConnectionOrigin = "settings" },
                 cancellationToken);
 
-            Console.WriteLine($"pgproj {about.EngineVersion} on {about.OperatingSystem} ({about.Runtime}); parser loads: {about.ParserLoaded}");
+            Console.WriteLine($"hkmast {about.EngineVersion} on {about.OperatingSystem} ({about.Runtime}); parser loads: {about.ParserLoaded}");
             if (about.Target is { } target)
             {
                 Console.WriteLine(target.Status == AboutConnectionStatus.Connected

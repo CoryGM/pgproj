@@ -30,7 +30,7 @@ public enum AboutConnectionStatus
 }
 
 /// <summary>
-/// pgproj's environment and how it reads a project and its connections (G-332): what a bug report needs, in one result. Nothing in it is a secret: a
+/// hkmast's environment and how it reads a project and its connections (G-332): what a bug report needs, in one result. Nothing in it is a secret: a
 /// connection is described by its host, port, database, and user, never its password, and every message is masked. Host names and paths are as they are.
 /// </summary>
 public sealed record AboutResult
@@ -53,7 +53,7 @@ public sealed record AboutResult
     /// <summary>The runtime identifier .NET gives this platform (<c>win-x64</c>, <c>linux-arm64</c>, <c>linux-musl-x64</c>).</summary>
     public required string RuntimeIdentifier { get; init; }
 
-    /// <summary>Whether PostgreSQL's parser (libpg_query) loads and parses on this machine. pgproj cannot read SQL without it.</summary>
+    /// <summary>Whether PostgreSQL's parser (libpg_query) loads and parses on this machine. hkmast cannot read SQL without it.</summary>
     public required bool ParserLoaded { get; init; }
 
     /// <summary>Why the parser did not load, when <see cref="ParserLoaded"/> is false.</summary>
@@ -121,7 +121,7 @@ public sealed record AboutProject
 /// <summary>A database <see cref="HkmastEngine.AboutAsync"/> described: where its connection string came from, what it names, and what the server said.</summary>
 public sealed record AboutConnection
 {
-    /// <summary>Where the connection string came from: the shell's words for it, or <c>targetConnectionString in pgproj.json</c> (<c>sourceConnectionString</c>).</summary>
+    /// <summary>Where the connection string came from: the shell's words for it, or <c>targetConnectionString in hkmast.json</c> (<c>sourceConnectionString</c>).</summary>
     public required string Origin { get; init; }
 
     /// <summary>Whether it was reached.</summary>

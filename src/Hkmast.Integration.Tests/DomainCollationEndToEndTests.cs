@@ -22,7 +22,7 @@ public sealed class DomainCollationEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g196");
         var projectDirectory = CreateProjectDirectory("g196");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g196-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g196-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -36,7 +36,7 @@ public sealed class DomainCollationEndToEndTests
                 await ScalarTextAsync(connectionString, "SELECT string_agg(typname || ':' || typcollation::regcollation::text, ',' ORDER BY typname) FROM pg_type WHERE typtype = 'd' AND typnamespace = 'public'::regnamespace;"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

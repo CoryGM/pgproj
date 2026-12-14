@@ -23,7 +23,7 @@ internal sealed record FuzzOutcome(string Category, string Detail = "")
 /// <c>public</c> schema's owner, which even a new database has), and checks, in order:
 /// the fresh publish succeeds (when it fails and PostgreSQL also refuses the edited SQL, run in file order with <c>psql</c>, the case is discarded), a fresh
 /// <c>diff --exit-code</c> is 0, the publish over the original succeeds, its <c>diff --exit-code</c> is 0, and the two databases' <c>pg_dump --schema-only</c>
-/// match, with each table's columns in sorted order, since pgproj does not compare column order.
+/// match, with each table's columns in sorted order, since hkmast does not compare column order.
 /// </summary>
 internal sealed class FuzzRunner : IAsyncDisposable
 {
@@ -76,7 +76,7 @@ internal sealed class FuzzRunner : IAsyncDisposable
             var (overPublish, overDiff) = await PublishAndDiffAsync(edited, over);
             if (overPublish.ExitCode != 0)
             {
-                // A change pgproj says it cannot make is a limit it states: a run reports it apart from a failure nothing announced.
+                // A change hkmast says it cannot make is a limit it states: a run reports it apart from a failure nothing announced.
                 var category = overPublish.Output.Contains("could only emit a TODO/unsupported placeholder", StringComparison.Ordinal)
                     ? "publish over the original is refused as unsupported"
                     : "publish over the original fails";
@@ -133,7 +133,7 @@ internal sealed class FuzzRunner : IAsyncDisposable
 
     private async Task<((int ExitCode, string Output, string? Script) Publish, (int ExitCode, string Output) Diff)> PublishAndDiffAsync(FuzzProject project, string database)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"pgproj-fuzz-{Guid.NewGuid():N}");
+        var directory = Path.Combine(Path.GetTempPath(), $"hkmast-fuzz-{Guid.NewGuid():N}");
         try
         {
             WriteProject(project, directory);
@@ -188,7 +188,7 @@ internal sealed class FuzzRunner : IAsyncDisposable
 /// <summary>
 /// <c>pg_dump --schema-only</c> output made comparable (the differential harness's <c>norm.py</c>, in C#): one statement per entry, dollar-quoted bodies kept
 /// whole, white space collapsed, <c>SET</c>, <c>set_config</c>, and <c>psql</c> meta-commands left out, each <c>CREATE TABLE</c>'s lines in sorted order
-/// (pgproj does not compare column order), as a sorted set.
+/// (hkmast does not compare column order), as a sorted set.
 /// </summary>
 internal static partial class FuzzDump
 {

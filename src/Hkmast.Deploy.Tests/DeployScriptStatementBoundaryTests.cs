@@ -127,7 +127,7 @@ public sealed class DeployScriptStatementBoundaryTests
     public void ATenantScriptAfterItsSetupLinesEndsAtTheEndOfTheScript()
     {
         // The shape DeployScripts.ForTenant gives a tenant's pre-deploy script: its setup lines, then the tenant's own script.
-        var pre = "SET LOCAL pgproj.tenant_schema = 'acme';\nSET LOCAL pgproj.tenant_id = 'acme';\nINSERT INTO acme.log VALUES (1)";
+        var pre = "SET LOCAL hkmast.tenant_schema = 'acme';\nSET LOCAL hkmast.tenant_id = 'acme';\nINSERT INTO acme.log VALUES (1)";
 
         var statements = SqlStatementSplitter.Split(new ScriptWriter().Write(Batch(pre: pre, post: null)));
 
@@ -150,15 +150,15 @@ public sealed class DeployScriptStatementBoundaryTests
         {
             NodeId = "t",
             NodeKind = ChangeNodeKind.Table,
-            Statement = "COMMENT ON TABLE t IS 'ends with $pgproj_comments_only$ and $pgproj_comments_only_1$'",
+            Statement = "COMMENT ON TABLE t IS 'ends with $hkmast_comments_only$ and $hkmast_comments_only_1$'",
         };
 
         var sql = operation.GenerateSql();
 
         var statements = SqlStatementSplitter.Split(sql + "\nSELECT 1;");
         Assert.HasCount(2, statements, sql);
-        StringAssert.Contains(sql, "DO $pgproj_comments_only_2$");
-        StringAssert.EndsWith(sql, "$pgproj_comments_only_2$;");
+        StringAssert.Contains(sql, "DO $hkmast_comments_only_2$");
+        StringAssert.EndsWith(sql, "$hkmast_comments_only_2$;");
         StringAssert.Contains(sql, operation.Statement + ";");
     }
 

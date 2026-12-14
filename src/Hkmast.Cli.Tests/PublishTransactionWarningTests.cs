@@ -24,6 +24,6 @@ public sealed class PublishTransactionWarningTests
     {
         StringAssert.Contains(PublishCommand.ConcurrentScriptWarning, "run outside the script's transaction, after its COMMIT");
         StringAssert.Contains(PublishCommand.ConcurrentScriptWarning, "psql -v ON_ERROR_STOP=1 -f <file>");
-        StringAssert.Contains(PublishCommand.ConcurrentScriptWarning, "pgproj publish --execute --concurrently");
+        StringAssert.Contains(PublishCommand.ConcurrentScriptWarning, "hkmast publish --execute --concurrently");
     }
 }

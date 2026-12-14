@@ -34,9 +34,9 @@ public sealed class HelpLayoutTests
         }
 
         // A command's long description is in its own help, not the root's.
-        Assert.IsFalse(run.Out.Contains("Not read by pgproj", StringComparison.Ordinal), run.Out);
-        Assert.IsFalse(run.Out.Contains("pgproj init --source-connection \"Host=localhost;Database=app\" --force", StringComparison.Ordinal), run.Out);
-        StringAssert.Contains(run.Out, "Run 'pgproj <command> --help'");
+        Assert.IsFalse(run.Out.Contains("Not read by hkmast", StringComparison.Ordinal), run.Out);
+        Assert.IsFalse(run.Out.Contains("hkmast init --source-connection \"Host=localhost;Database=app\" --force", StringComparison.Ordinal), run.Out);
+        StringAssert.Contains(run.Out, "Run 'hkmast <command> --help'");
         StringAssert.Contains(run.Out, "--version");
     }
 
@@ -57,8 +57,8 @@ public sealed class HelpLayoutTests
                 Assert.AreEqual(string.Empty, lines[heading - 1], $"{name}: no blank line before '{lines[heading]}'");
             }
 
-            StringAssert.StartsWith(lines[headings[1] - 2], "  pgproj " + name, $"{name}: the usage line");
-            Assert.IsTrue(lines.Skip(headings[3] + 1).Where(static line => line.Length > 0).All(line => line.StartsWith("  pgproj " + name, StringComparison.Ordinal)), $"{name}: an example is not a command line");
+            StringAssert.StartsWith(lines[headings[1] - 2], "  hkmast " + name, $"{name}: the usage line");
+            Assert.IsTrue(lines.Skip(headings[3] + 1).Where(static line => line.Length > 0).All(line => line.StartsWith("  hkmast " + name, StringComparison.Ordinal)), $"{name}: an example is not a command line");
         }
     }
 
@@ -94,7 +94,7 @@ public sealed class HelpLayoutTests
         {
             foreach (var line in Lines(HelpLayout.Render(command, Width)).Where(static line => line.Length > Width))
             {
-                Assert.IsFalse(line.Trim().Contains(' ', StringComparison.Ordinal) && !line.TrimStart().StartsWith("pgproj ", StringComparison.Ordinal), $"{command.Name}: {line}");
+                Assert.IsFalse(line.Trim().Contains(' ', StringComparison.Ordinal) && !line.TrimStart().StartsWith("hkmast ", StringComparison.Ordinal), $"{command.Name}: {line}");
             }
         }
     }

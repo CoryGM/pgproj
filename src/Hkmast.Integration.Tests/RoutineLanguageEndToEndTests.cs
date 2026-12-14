@@ -21,7 +21,7 @@ public sealed class RoutineLanguageEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g211");
         var projectDirectory = CreateProjectDirectory("g211");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g211-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g211-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -37,7 +37,7 @@ public sealed class RoutineLanguageEndToEndTests
             Assert.AreEqual("5", await ScalarTextAsync(connectionString, "SELECT public.abs_of(-5);"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldBuilt = await RunAsync("build", "--project", scaffoldProject);

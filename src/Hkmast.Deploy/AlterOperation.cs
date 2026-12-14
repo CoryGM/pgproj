@@ -603,10 +603,10 @@ public sealed record class AlterOperation : SqlOperation
                 var table = CommentSqlHelper.QuoteLiteral(qualifiedName);
                 var column = CommentSqlHelper.QuoteLiteral(newColumn.Name);
                 statements.Add(
-                    "DO $pgproj$\nBEGIN\n"
+                    "DO $hkmast$\nBEGIN\n"
                     + "    IF current_setting('server_version_num')::int >= 180000 THEN\n"
                     + $"        EXECUTE format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', {table}::regclass, (SELECT conname FROM pg_catalog.pg_constraint WHERE conrelid = {table}::regclass AND contype = 'n' AND conkey = ARRAY[(SELECT attnum FROM pg_catalog.pg_attribute WHERE attrelid = {table}::regclass AND attname = {column})]::int2[]), {CommentSqlHelper.QuoteLiteral(name)});\n"
-                    + "    END IF;\nEND\n$pgproj$;");
+                    + "    END IF;\nEND\n$hkmast$;");
             }
         }
         else if (oldColumn.NotNullName is { Length: > 0 } oldName && !string.Equals(oldName, name, StringComparison.Ordinal))
@@ -628,13 +628,13 @@ public sealed record class AlterOperation : SqlOperation
         var quotedColumn = QuoteIdentifier(column.Name);
         string Execute(string statement) => $"        EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\n";
         var own = string.IsNullOrWhiteSpace(column.NotNullName) ? string.Empty : $"CONSTRAINT {QuoteIdentifier(column.NotNullName)} ";
-        return "DO $pgproj$\nBEGIN\n"
+        return "DO $hkmast$\nBEGIN\n"
             + "    IF current_setting('server_version_num')::int >= 180000 THEN\n"
             + string.Concat(namesBelow.Select(below => Execute($"ALTER TABLE {below.Table} ADD CONSTRAINT {QuoteIdentifier(below.Name)} NOT NULL {quotedColumn}")))
             + Execute($"ALTER TABLE {qualifiedName} ADD {own}NOT NULL {quotedColumn}")
             + "    ELSE\n"
             + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} SET NOT NULL")
-            + "    END IF;\nEND\n$pgproj$;";
+            + "    END IF;\nEND\n$hkmast$;";
     }
 
     /// <summary>
@@ -647,7 +647,7 @@ public sealed record class AlterOperation : SqlOperation
         string Execute(string statement) => $"    EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\n";
         var sequence = $"pg_get_serial_sequence({CommentSqlHelper.QuoteLiteral(qualifiedName)}, {CommentSqlHelper.QuoteLiteral(column.Name)})";
         var own = string.IsNullOrWhiteSpace(column.NotNullName) ? string.Empty : $"CONSTRAINT {QuoteIdentifier(column.NotNullName)} ";
-        return "DO $pgproj$\nDECLARE\n    reached bigint;\n    used boolean;\nBEGIN\n"
+        return "DO $hkmast$\nDECLARE\n    reached bigint;\n    used boolean;\nBEGIN\n"
             + "    IF current_setting('server_version_num')::int < 180000 THEN\n        RETURN;\n    END IF;\n"
             + $"    EXECUTE 'SELECT last_value, is_called FROM ' || {sequence} INTO reached, used;\n"
             + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} DROP IDENTITY")
@@ -655,7 +655,7 @@ public sealed record class AlterOperation : SqlOperation
             + string.Concat(namesBelow.Select(below => Execute($"ALTER TABLE {below.Table} ADD CONSTRAINT {QuoteIdentifier(below.Name)} NOT NULL {quotedColumn}")))
             + Execute($"ALTER TABLE {qualifiedName} ADD {own}NOT NULL {quotedColumn}")
             + Execute($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} ADD GENERATED {column.IdentityGeneration} AS IDENTITY{CreateOperation.FormatIdentityOptions(column)}")
-            + $"    PERFORM setval({sequence}::regclass, reached, used);\nEND\n$pgproj$;";
+            + $"    PERFORM setval({sequence}::regclass, reached, used);\nEND\n$hkmast$;";
     }
 
     private static void AddNotNullComment(List<string> statements, TableDefinition newTable, ColumnDefinition oldColumn, ColumnDefinition newColumn)
@@ -741,11 +741,11 @@ public sealed record class AlterOperation : SqlOperation
         var qualifiedName = FormatQualifiedName(table.SchemaName, table.Name);
         var statement = $"ALTER TABLE ONLY {qualifiedName} ALTER COLUMN {QuoteIdentifier(column.Name)} SET EXPRESSION AS ({CreateOperation.NormalizeParenthesizedExpression(column.GeneratedExpression!)})";
         var refusal = $"The expression of generated column {QuoteIdentifier(column.Name)} of {qualifiedName} changes, and a table above it has the column too: only PostgreSQL 17 and later can change it.";
-        return "DO $pgproj$\nBEGIN\n"
+        return "DO $hkmast$\nBEGIN\n"
             + "    IF current_setting('server_version_num')::int < 170000 THEN\n"
             + $"        RAISE EXCEPTION USING MESSAGE = {CommentSqlHelper.QuoteLiteral(refusal)};\n"
             + "    END IF;\n"
-            + $"    EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\nEND\n$pgproj$;";
+            + $"    EXECUTE {CommentSqlHelper.QuoteLiteral(statement)};\nEND\n$hkmast$;";
     }
 
     /// <summary>Both generated by the same expression, stored or virtual alike, or neither generated.</summary>
@@ -1127,7 +1127,7 @@ public sealed record class AlterOperation : SqlOperation
             {
                 statements.Add($"-- TODO: Column {QuoteIdentifier(newColumn.Name)} of {qualifiedName} is in its partition key and {(retyped ? "changed its type" : "changed its collation")}. PostgreSQL cannot alter a column of a partition key; recreate the partitioned table.");
             }
-            // A move pgproj cannot make is refused by an operation of its own, which says why (ScriptGenerator.AddModifiedOperations); nothing is written for it here.
+            // A move hkmast cannot make is refused by an operation of its own, which says why (ScriptGenerator.AddModifiedOperations); nothing is written for it here.
             else if (altersType && compositeMove?.Problem is null)
             {
                 var quotedColumn = QuoteIdentifier(newColumn.Name);

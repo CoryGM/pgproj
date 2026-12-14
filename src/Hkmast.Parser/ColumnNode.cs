@@ -23,7 +23,7 @@ public sealed record ColumnNode(
     /// <see cref="IntervalFields"/>.
     /// </summary>
     /// <summary>
-    /// The column's type exactly as written (<c>VARCHAR(10)</c>), which is what is deployed (G-207); null for a serial column (pgproj writes
+    /// The column's type exactly as written (<c>VARCHAR(10)</c>), which is what is deployed (G-207); null for a serial column (hkmast writes
     /// its underlying type and sequence) or when the text could not be read. <see cref="DataType"/> is the normalized spelling.
     /// </summary>
     public string? WrittenType { get; init; }

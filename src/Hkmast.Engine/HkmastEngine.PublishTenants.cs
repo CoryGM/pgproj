@@ -326,7 +326,7 @@ public sealed partial class HkmastEngine
         {
             var scripts = parts
                 .Where(static unit => unit.HasStatements)
-                .Select(static unit => unit.Label == SharedLabel ? unit.Script.TrimEnd() : $"-- pgproj: tenant {unit.Label} (a transaction of its own){Environment.NewLine}{unit.Script.TrimEnd()}")
+                .Select(static unit => unit.Label == SharedLabel ? unit.Script.TrimEnd() : $"-- hkmast: tenant {unit.Label} (a transaction of its own){Environment.NewLine}{unit.Script.TrimEnd()}")
                 .ToArray();
             var script = scripts.Length == 0 ? string.Empty : string.Join(Environment.NewLine + Environment.NewLine, scripts) + Environment.NewLine;
             var composed = timeout is null ? script : $"SET lock_timeout = '{timeout}';{Environment.NewLine}{Environment.NewLine}{script}";
@@ -524,7 +524,7 @@ public sealed partial class HkmastEngine
             {
                 Warn(warnings, progress, new PublishNotice(
                     PublishNoticeKind.Superuser,
-                    $"Warning: the script has statements that only a superuser can run; pgproj publish --execute runs them only with {SuperuserStatements.OptionName}:{Environment.NewLine}{listed}",
+                    $"Warning: the script has statements that only a superuser can run; hkmast publish --execute runs them only with {SuperuserStatements.OptionName}:{Environment.NewLine}{listed}",
                     items));
                 return true;
             }

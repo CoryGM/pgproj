@@ -5,7 +5,7 @@ namespace Hkmast.Parser;
 /// <summary>
 /// Shortens text to a length without cutting through a character (G-383). A string counts UTF-16 code units, so a character outside the Basic
 /// Multilingual Plane (an emoji, for example) is two of them, a surrogate pair; a cut between the two leaves half a character, which is not valid text
-/// and, in SQL pgproj runs, can make the statement fail. The cut here falls between text elements (what a reader sees as one character: a pair, an
+/// and, in SQL hkmast runs, can make the statement fail. The cut here falls between text elements (what a reader sees as one character: a pair, an
 /// emoji with its modifier or joiner sequence, a letter with its combining marks).
 /// </summary>
 internal static class TextClipping

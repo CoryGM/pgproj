@@ -42,7 +42,7 @@ public sealed class BuildFromDatabaseEndToEndTests
             Assert.AreEqual("succeeded", json.RootElement.GetProperty("status").GetString());
 
             // The command is the engine's call, printed.
-            var run = await RunAsync("build", "--project", Path.Combine(Path.GetTempPath(), "pgproj-g318-none", "pgproj.json"), "--source-connection", connection);
+            var run = await RunAsync("build", "--project", Path.Combine(Path.GetTempPath(), "hkmast-g318-none", "hkmast.json"), "--source-connection", connection);
             Assert.AreEqual(0, run.ExitCode, run.Output);
             StringAssert.Contains(run.Output, $"Source database: {result.Source}");
             StringAssert.Contains(run.Output, $"Files scaffolded from it: {result.Documents.Count}");
@@ -65,7 +65,7 @@ public sealed class BuildFromDatabaseEndToEndTests
         Assert.DoesNotContain("not-the-password-g318", result.Message!);
         Assert.IsNull(result.Model);
 
-        var run = await RunAsync("build", "--project", Path.Combine(Path.GetTempPath(), "pgproj-g318-none", "pgproj.json"), "--source-connection", connection, "--format", "json");
+        var run = await RunAsync("build", "--project", Path.Combine(Path.GetTempPath(), "hkmast-g318-none", "hkmast.json"), "--source-connection", connection, "--format", "json");
         Assert.AreEqual(1, run.ExitCode, run.Output);
         StringAssert.Contains(run.Output, "\"status\": \"connectionFailed\"");
         StringAssert.Contains(run.Output, "Build failed: ");

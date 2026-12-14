@@ -6,8 +6,8 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-304a against a real server, on every version. A connection has a direction: <c>init</c> and <c>document</c> read a source (<c>--source-connection</c>,
-/// <c>PGPROJ_SOURCE_CONNECTION</c>, <c>sourceConnectionString</c>), <c>diff</c> and <c>publish</c> work on a target (<c>--target-connection</c>,
-/// <c>PGPROJ_TARGET_CONNECTION</c>, <c>targetConnectionString</c>). Before, <c>init</c> wrote the database it scaffolded from where <c>diff</c> and <c>publish</c> read
+/// <c>HKMAST_SOURCE_CONNECTION</c>, <c>sourceConnectionString</c>), <c>diff</c> and <c>publish</c> work on a target (<c>--target-connection</c>,
+/// <c>HKMAST_TARGET_CONNECTION</c>, <c>targetConnectionString</c>). Before, <c>init</c> wrote the database it scaffolded from where <c>diff</c> and <c>publish</c> read
 /// their database, so scaffolding production pointed <c>publish</c> at production.
 /// </summary>
 [TestClass]
@@ -67,11 +67,11 @@ public sealed class DirectionalConnectionsEndToEndTests
     public async Task AScaffoldRecordsItsSourceAndNeverNamesATarget()
     {
         var databaseName = await CreateDatabaseAsync("g304a_scaffold");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g304a-scaffold-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g304a-scaffold-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(ConnectionStringFor(databaseName), "CREATE TABLE t (id int PRIMARY KEY);");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", ConnectionStringFor(databaseName));
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
 
@@ -103,24 +103,24 @@ public sealed class DirectionalConnectionsEndToEndTests
     public async Task InitReadsTheSourceFromTheVariableWithOrWithoutTheBareOption()
     {
         var databaseName = await CreateDatabaseAsync("g304a_init_env");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g304a-initenv-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g304a-initenv-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(ConnectionStringFor(databaseName), "CREATE TABLE t (id int PRIMARY KEY);");
             using (new EnvironmentVariable(ConnectionSettings.SourceVariable, ConnectionStringFor(databaseName)))
             {
-                var first = await RunAsync("init", "--project", Path.Combine(scaffoldDirectory, "one", "pgproj.json"));
+                var first = await RunAsync("init", "--project", Path.Combine(scaffoldDirectory, "one", "hkmast.json"));
                 Assert.AreEqual(0, first.ExitCode, first.Output);
-                var second = await RunAsync("init", "--project", Path.Combine(scaffoldDirectory, "two", "pgproj.json"), "--source-connection");
+                var second = await RunAsync("init", "--project", Path.Combine(scaffoldDirectory, "two", "hkmast.json"), "--source-connection");
                 Assert.AreEqual(0, second.ExitCode, second.Output);
             }
 
             Assert.IsTrue(File.Exists(Path.Combine(scaffoldDirectory, "one", "sql", "Schema", "public", "Table", "t.sql")));
-            StringAssert.Contains(File.ReadAllText(Path.Combine(scaffoldDirectory, "two", "pgproj.json")), "sourceConnectionString");
+            StringAssert.Contains(File.ReadAllText(Path.Combine(scaffoldDirectory, "two", "hkmast.json")), "sourceConnectionString");
 
             using (new EnvironmentVariable(ConnectionSettings.SourceVariable, null))
             {
-                var none = await RunAsync("init", "--project", Path.Combine(scaffoldDirectory, "three", "pgproj.json"));
+                var none = await RunAsync("init", "--project", Path.Combine(scaffoldDirectory, "three", "hkmast.json"));
                 Assert.AreEqual(1, none.ExitCode, none.Output);
                 StringAssert.Contains(none.Output, "source connection string is required");
                 StringAssert.Contains(none.Output, ConnectionSettings.SourceVariable);

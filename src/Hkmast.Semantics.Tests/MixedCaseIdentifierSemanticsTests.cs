@@ -3,7 +3,7 @@ using Hkmast.Parser;
 namespace Hkmast.Semantics.Tests;
 
 /// <summary>
-/// G-70: PostgreSQL keeps the case of a quoted identifier, and the model folded every name to lower case, so the name pgproj deployed was
+/// G-70: PostgreSQL keeps the case of a quoted identifier, and the model folded every name to lower case, so the name hkmast deployed was
 /// not the name the project declared. The model now keeps the spelling of a name (it is what generated SQL writes), while identity stays
 /// case-insensitive as it always was: keys and lookups are lower case, so two spellings of one name are one object.
 /// </summary>

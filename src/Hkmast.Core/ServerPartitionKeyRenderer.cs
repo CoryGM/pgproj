@@ -114,7 +114,7 @@ public sealed class ServerPartitionKeyRenderer
             return false;
         }
 
-        var tree = _parser.Parse($"CREATE TABLE pgproj_key_check (LIKE pgproj_key_table) PARTITION BY {strategy} ({keySql})");
+        var tree = _parser.Parse($"CREATE TABLE hkmast_key_check (LIKE hkmast_key_table) PARTITION BY {strategy} ({keySql})");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -141,7 +141,7 @@ public sealed class ServerPartitionKeyRenderer
         CancellationToken cancellationToken)
     {
         var liveTable = $"{SqlIdentifiers.Quote(table.SchemaName ?? "public")}.{SqlIdentifiers.Quote(table.Name)}";
-        var tableCopy = $"pgproj_partition_key_{position}";
+        var tableCopy = $"hkmast_partition_key_{position}";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,

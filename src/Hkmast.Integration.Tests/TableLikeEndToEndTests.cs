@@ -29,7 +29,7 @@ public sealed class TableLikeEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g221");
         var projectDirectory = CreateProjectDirectory("g221");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g221-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g221-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -55,7 +55,7 @@ public sealed class TableLikeEndToEndTests
             Assert.AreEqual("1", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_index WHERE indexrelid = 'public.b_m_idx'::regclass;"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldBuilt = await RunAsync("build", "--project", scaffoldProject);

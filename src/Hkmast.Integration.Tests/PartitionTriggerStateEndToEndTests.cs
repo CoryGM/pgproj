@@ -40,7 +40,7 @@ public sealed class PartitionTriggerStateEndToEndTests
         var databaseName = await CreateDatabaseAsync("g293");
         var secondDatabaseName = await CreateDatabaseAsync("g293b");
         var projectDirectory = CreateProjectDirectory("g293");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g293-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g293-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -64,7 +64,7 @@ public sealed class PartitionTriggerStateEndToEndTests
             Assert.AreEqual("parted=O parted_p1=R parted_p2=D parted_p2_2=D", await ScalarTextAsync(connectionString, StatesQuery));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldBuilt = await RunAsync("build", "--project", scaffoldProject);

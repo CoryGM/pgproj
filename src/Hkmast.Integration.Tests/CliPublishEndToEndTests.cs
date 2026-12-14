@@ -5,7 +5,7 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-44: runs the real <c>pgproj publish --execute</c> command (project loading, live model, diff, script
+/// G-44: runs the real <c>hkmast publish --execute</c> command (project loading, live model, diff, script
 /// generation, the unsupported-operation check, and transactional execution) against a disposable database.
 /// The other integration tests execute generated scripts directly and so never exercised the CLI's
 /// fail-closed check, which used to refuse any publish that added a table or a column.
@@ -34,7 +34,7 @@ public sealed class CliPublishEndToEndTests
 
         CREATE FUNCTION public.audit_order() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
-            -- TODO: record the change somewhere (a user comment, not a pgproj placeholder)
+            -- TODO: record the change somewhere (a user comment, not an hkmast placeholder)
             RETURN NEW;
         END;
         $$;
@@ -59,14 +59,14 @@ public sealed class CliPublishEndToEndTests
     public async Task PublishExecute_AddsTablesAndColumns_ThenConvergesToNoChanges()
     {
         var databaseName = $"g44_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g44-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g44-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g44", "version": "1.0", "source": "./sql" }""");
 
             // 1. Publish from an empty database: adds tables, columns, constraints, an index, a function, and a trigger.
@@ -120,7 +120,7 @@ public sealed class CliPublishEndToEndTests
     private static async Task<(int ExitCode, string Output)> PublishAsync(string projectFile, string connectionString)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

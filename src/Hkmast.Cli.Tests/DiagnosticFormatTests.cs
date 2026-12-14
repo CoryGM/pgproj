@@ -144,17 +144,17 @@ public sealed class DiagnosticFormatTests
     public async Task AProjectsSyntaxErrorNamesItsFile()
     {
         // Arrange
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g123-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g123-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql", "SCHEMA"));
         try
         {
-            File.WriteAllText(Path.Combine(projectDirectory, "pgproj.json"), """{ "name": "g123", "version": "1.0", "source": "./sql" }""");
+            File.WriteAllText(Path.Combine(projectDirectory, "hkmast.json"), """{ "name": "g123", "version": "1.0", "source": "./sql" }""");
             File.WriteAllText(Path.Combine(projectDirectory, "sql", "a.sql"), "CREATE TABLE public.a (x int);\n");
             File.WriteAllText(Path.Combine(projectDirectory, "sql", "SCHEMA", "b.sql"), "-- b\n\nCREATE TABLE public.b (y int,, z int);\n");
             var context = new CliContext();
 
             // Act
-            var model = (await new HkmastEngine().BuildAsync(new BuildRequest { ProjectFilePath = Path.Combine(projectDirectory, "pgproj.json") })).Model!;
+            var model = (await new HkmastEngine().BuildAsync(new BuildRequest { ProjectFilePath = Path.Combine(projectDirectory, "hkmast.json") })).Model!;
             var output = new StringWriter();
             context.WriteDiagnostics(model, output);
 

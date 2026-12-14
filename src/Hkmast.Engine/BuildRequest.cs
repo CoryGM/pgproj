@@ -3,7 +3,7 @@ using Hkmast.Core;
 namespace Hkmast.Engine;
 
 /// <summary>
-/// What <see cref="HkmastEngine.BuildAsync"/> builds (G-309a): a project, named either by its <c>pgproj.json</c> in a file source
+/// What <see cref="HkmastEngine.BuildAsync"/> builds (G-309a): a project, named either by its <c>hkmast.json</c> in a file source
 /// (<see cref="ProjectFilePath"/>) or by its settings and a root directory (<see cref="Settings"/>, <see cref="RootDirectory"/>), not both; or a live database
 /// in place of the project's files (<see cref="SourceConnectionString"/>, G-318).
 /// </summary>
@@ -27,7 +27,7 @@ public sealed record BuildRequest
     /// </summary>
     public string? SourceConnectionString { get; init; }
 
-    /// <summary>The project's settings, for a caller with no <c>pgproj.json</c>; validated as the file is. Needs <see cref="RootDirectory"/>.</summary>
+    /// <summary>The project's settings, for a caller with no <c>hkmast.json</c>; validated as the file is. Needs <see cref="RootDirectory"/>.</summary>
     public ProjectSettings? Settings { get; init; }
 
     /// <summary>The directory relative paths in <see cref="Settings"/> are resolved against.</summary>

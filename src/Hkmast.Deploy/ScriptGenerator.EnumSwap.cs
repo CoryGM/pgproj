@@ -46,7 +46,7 @@ public sealed partial class ScriptGenerator
 
             if (OtherTypeUsers(change.NodeId, graph) is { } others)
             {
-                refusals[change.NodeId] = $"{others}, and pgproj rebuilds an enum type only under table columns, not under a domain, a composite type, or a routine";
+                refusals[change.NodeId] = $"{others}, and hkmast rebuilds an enum type only under table columns, not under a domain, a composite type, or a routine";
                 continue;
             }
 
@@ -84,7 +84,7 @@ public sealed partial class ScriptGenerator
     /// whose default names the type is not moved, but its default is dropped and set again around the swap (G-392), and counts toward neither the
     /// columns by table nor a partition key's refusal. False, with the reason, when a partition or an inheritance child uses it, or a partition key does.
     /// A column the project gives another type is moved straight to it (G-389; for a composite type's rebuild too since G-395, a move to another composite type
-    /// rebuilt by field name from the old type), and one whose move pgproj cannot make refuses the rebuild. A column the publish drops (the project has none of
+    /// rebuilt by field name from the old type), and one whose move hkmast cannot make refuses the rebuild. A column the publish drops (the project has none of
     /// its name, nor one renamed from it) is dropped by the swap, before the old type, and not moved (G-393).
     /// </summary>
     private static bool TryCollectSwapColumns(
@@ -115,7 +115,7 @@ public sealed partial class ScriptGenerator
             var defaultOnly = naming.Where(column => !types.IsOfType(column, nodeId) && !column.IsGenerated && !string.IsNullOrWhiteSpace(column.RawDefaultExpression)).ToArray();
             if (using_.Length > 0 && (table.PartitionOfTableName is not null || table.InheritsFrom.Count > 0))
             {
-                problem = $"{table.Key} uses it and is a partition or an inheritance child, whose columns pgproj does not move on their own";
+                problem = $"{table.Key} uses it and is a partition or an inheritance child, whose columns hkmast does not move on their own";
                 return false;
             }
 
@@ -154,7 +154,7 @@ public sealed partial class ScriptGenerator
                     : null;
                 if (compositeMove?.Problem is { } moveProblem)
                 {
-                    problem = $"{table.Key}.{column.Name} moves from it to the composite type {compositeMove.NewTypeName}, which pgproj rebuilds by field name, and cannot here: {moveProblem}";
+                    problem = $"{table.Key}.{column.Name} moves from it to the composite type {compositeMove.NewTypeName}, which hkmast rebuilds by field name, and cannot here: {moveProblem}";
                     return false;
                 }
 

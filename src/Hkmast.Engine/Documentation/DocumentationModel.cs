@@ -285,14 +285,14 @@ internal sealed record DocSource(string Kind, string Name);
 /// <param name="Warnings">The documentation problems that are warnings.</param>
 public sealed record DocCounts(int Schemas, int Tables, int Columns, int Views, int Routines, int Types, int Sequences, int Indexes, int Constraints, int Triggers, int Policies, int Errors, int Warnings);
 
-/// <summary>The documentation <c>pgproj document</c> writes (G-159): the data dictionary and the entity relationship diagram. The JSON output is this record as it stands.</summary>
+/// <summary>The documentation <c>hkmast document</c> writes (G-159): the data dictionary and the entity relationship diagram. The JSON output is this record as it stands.</summary>
 internal sealed record DatabaseDocumentation
 {
     public const int CurrentSchemaVersion = 1;
 
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
 
-    /// <summary>The line that marks the file as written by <c>pgproj document</c>, which is how a later run tells it from a file a person wrote.</summary>
+    /// <summary>The line that marks the file as written by <c>hkmast document</c>, which is how a later run tells it from a file a person wrote.</summary>
     public string Generator { get; init; } = DocumentationFiles.Marker;
 
     public required DateTime GeneratedUtc { get; init; }

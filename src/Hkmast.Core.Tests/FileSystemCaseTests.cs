@@ -11,7 +11,7 @@ public sealed class FileSystemCaseTests
     [TestMethod]
     public void TheAnswerIsTheFileSystemsOwn()
     {
-        var directory = Directory.CreateTempSubdirectory("pgproj-g212-").FullName;
+        var directory = Directory.CreateTempSubdirectory("hkmast-g212-").FullName;
         try
         {
             // An independent check: write two files whose names differ only by case, and count what is there.
@@ -36,7 +36,7 @@ public sealed class FileSystemCaseTests
     [TestMethod]
     public void ADirectoryThatDoesNotExistYetIsAnsweredByItsNearestParent()
     {
-        var directory = Directory.CreateTempSubdirectory("pgproj-g212-").FullName;
+        var directory = Directory.CreateTempSubdirectory("hkmast-g212-").FullName;
         try
         {
             var missing = Path.Combine(directory, "not", "yet");
@@ -54,7 +54,7 @@ public sealed class FileSystemCaseTests
     public void AWriteErrorFallsBackToTheOperatingSystem()
     {
         // The user's rule: when the temporary file cannot be written (no permission there), the operating system decides.
-        var directory = Directory.CreateTempSubdirectory("pgproj-g212-").FullName;
+        var directory = Directory.CreateTempSubdirectory("hkmast-g212-").FullName;
         try
         {
             Assert.AreEqual(FileSystemCase.DefaultForOperatingSystem(), FileSystemCase.IsCaseSensitive(directory, static _ => throw new UnauthorizedAccessException("denied")));

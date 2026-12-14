@@ -4,9 +4,9 @@ using Hkmast.Core;
 
 namespace Hkmast.Engine;
 
-/// <summary>What the report of <c>pgproj init --report</c> says (G-157): how the command was run, what it modeled, and what it left out.</summary>
+/// <summary>What the report of <c>hkmast init --report</c> says (G-157): how the command was run, what it modeled, and what it left out.</summary>
 /// <param name="Arguments">The command's arguments as they were used, in order, with any secret already masked.</param>
-/// <param name="ProjectDirectory">The directory of the new <c>pgproj.json</c>; file paths in the report are relative to it.</param>
+/// <param name="ProjectDirectory">The directory of the new <c>hkmast.json</c>; file paths in the report are relative to it.</param>
 /// <param name="SourceDirectory">The directory the SQL files were written to (<c>--output</c>), also where the report is written.</param>
 /// <param name="SchemasOptionName">The option that chose the schemas (<c>--schemas</c>, <c>--exclude-schemas</c>), or <see langword="null"/>.</param>
 internal sealed record InitReportInput(
@@ -43,7 +43,7 @@ internal sealed record InitTenantSummary(
     IReadOnlyList<string> LeftOut,
     IReadOnlyList<string> BodiesNamingSchema);
 
-/// <summary>Writes the Markdown report of <c>pgproj init --report</c> (G-157).</summary>
+/// <summary>Writes the Markdown report of <c>hkmast init --report</c> (G-157).</summary>
 internal static class InitReport
 {
     private const string NoSchema = "(no schema)";
@@ -164,7 +164,7 @@ internal static class InitReport
         if (result.UnsupportedObjects.Count > 0 || input.UnreadKinds.Count > 0)
         {
             Heading(2, "Not modeled: not supported");
-            body.AppendLine("pgproj cannot read these kinds of object, so they are not in the new project even if the database has them:").AppendLine();
+            body.AppendLine("hkmast cannot read these kinds of object, so they are not in the new project even if the database has them:").AppendLine();
             foreach (var kind in input.UnreadKinds)
             {
                 body.Append("- ").AppendLine(kind);
@@ -218,7 +218,7 @@ internal static class InitReport
                 body.AppendLine().AppendLine("The objects in these schemas are not listed.");
                 if (result.DanglingReferences.Count > 0)
                 {
-                    body.AppendLine().AppendLine("Files that refer to an excluded schema (a foreign key, a column type, a view's source); `pgproj build` cannot resolve these in the new project:").AppendLine();
+                    body.AppendLine().AppendLine("Files that refer to an excluded schema (a foreign key, a column type, a view's source); `hkmast build` cannot resolve these in the new project:").AppendLine();
                     Header("File", "Excluded schema", "References");
                     foreach (var reference in result.DanglingReferences.OrderBy(static item => item.RelativePath, StringComparer.OrdinalIgnoreCase).ThenBy(static item => item.ExcludedSchema, StringComparer.OrdinalIgnoreCase))
                     {
@@ -247,7 +247,7 @@ internal static class InitReport
             body.AppendLine($"The database has {tenants.TenantSchemas.Count} tenant schema(s), named `{tenants.Prefix}_...`. The template (the `Tenant` folder) was scaffolded from `{tenants.TemplateSchema}`, with its schema name taken out; where it names the schema itself, it names the stand-in `{tenants.Prefix}`.").AppendLine();
             body.AppendLine(tenants.Differing.Count == 0
                 ? "Every other tenant matches the template."
-                : $"{tenants.Differing.Count} tenant(s) differ from the template. `pgproj diff` shows how, and `pgproj publish` would make each match it:").AppendLine();
+                : $"{tenants.Differing.Count} tenant(s) differ from the template. `hkmast diff` shows how, and `hkmast publish` would make each match it:").AppendLine();
             if (tenants.Differing.Count > 0)
             {
                 Header("Tenant", "Added", "Removed", "Modified");
@@ -276,7 +276,7 @@ internal static class InitReport
         if (result.ClusterWideObjects.Count > 0)
         {
             Heading(2, "Not modeled: cluster-wide");
-            body.AppendLine("Roles, tablespaces, and subscriptions belong to the whole server, not to a schema; pgproj reports them and does not model them. Roles are the ones that own, or hold a privilege or membership on, an object that was modeled.").AppendLine();
+            body.AppendLine("Roles, tablespaces, and subscriptions belong to the whole server, not to a schema; hkmast reports them and does not model them. Roles are the ones that own, or hold a privilege or membership on, an object that was modeled.").AppendLine();
             Header("Type", "Name");
             foreach (var item in result.ClusterWideObjects.OrderBy(static item => item.ObjectType, StringComparer.Ordinal).ThenBy(static item => item.Name, StringComparer.Ordinal))
             {
@@ -285,7 +285,7 @@ internal static class InitReport
         }
 
         var report = new StringBuilder();
-        report.AppendLine("# pgproj init report").AppendLine().AppendLine("## Contents").AppendLine();
+        report.AppendLine("# hkmast init report").AppendLine().AppendLine("## Contents").AppendLine();
         foreach (var (level, text, anchor) in headings)
         {
             report.Append(' ', (level - 2) * 2).Append("- [").Append(text).Append("](#").Append(anchor).AppendLine(")");

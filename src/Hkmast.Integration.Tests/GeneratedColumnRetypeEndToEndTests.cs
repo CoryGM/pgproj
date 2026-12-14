@@ -42,7 +42,7 @@ public sealed class GeneratedColumnRetypeEndToEndTests
             var both = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--allow-destructive");
             Assert.AreNotEqual(0, both.ExitCode, both.Output);
             StringAssert.Contains(both.Output, Refusal, both.Output);
-            Assert.DoesNotContain("0A000", both.Output, "refused by pgproj, not failed on the server");
+            Assert.DoesNotContain("0A000", both.Output, "refused by hkmast, not failed on the server");
             Assert.AreEqual("id integer, n integer, g integer", await ScalarTextAsync(connectionString, ColumnTypes), "nothing ran");
             Assert.AreEqual("1:5:10", await ScalarTextAsync(connectionString, "SELECT concat_ws(':', id, n, g) FROM public.t"));
         });

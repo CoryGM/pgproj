@@ -19,7 +19,7 @@ public sealed class NotValidConstraintEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g234");
         var projectDirectory = CreateProjectDirectory("g234");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g234-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g234-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -42,7 +42,7 @@ public sealed class NotValidConstraintEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // init scaffolds them, and what it writes builds and converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var built = await RunAsync("build", "--project", scaffoldProject);

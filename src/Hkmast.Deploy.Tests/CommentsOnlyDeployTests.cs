@@ -49,7 +49,7 @@ public sealed class CommentsOnlyDeployTests
         var sql = CommentsOnly(Table, Table + " COMMENT ON TABLE app.t IS 'Things.';").Single();
 
         Assert.AreEqual(
-            "DO $pgproj_comments_only$\nBEGIN\n    COMMENT ON TABLE \"app\".\"t\" IS 'Things.';\nEXCEPTION WHEN undefined_table OR undefined_column OR undefined_object OR undefined_function OR invalid_schema_name THEN\n    RAISE WARNING 'pgproj publish --comments-only skipped a comment: % (%)', 'COMMENT ON TABLE \"app\".\"t\"', SQLERRM;\nEND\n$pgproj_comments_only$;",
+            "DO $hkmast_comments_only$\nBEGIN\n    COMMENT ON TABLE \"app\".\"t\" IS 'Things.';\nEXCEPTION WHEN undefined_table OR undefined_column OR undefined_object OR undefined_function OR invalid_schema_name THEN\n    RAISE WARNING 'hkmast publish --comments-only skipped a comment: % (%)', 'COMMENT ON TABLE \"app\".\"t\"', SQLERRM;\nEND\n$hkmast_comments_only$;",
             sql);
     }
 

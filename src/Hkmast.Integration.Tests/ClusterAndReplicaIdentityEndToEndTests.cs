@@ -60,7 +60,7 @@ public sealed class ClusterAndReplicaIdentityEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g255");
         var projectDirectory = CreateProjectDirectory("g255");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g255-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g255-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g255b");
         try
         {
@@ -81,7 +81,7 @@ public sealed class ClusterAndReplicaIdentityEndToEndTests
             Assert.AreEqual(expected, await ScalarTextAsync(connectionString, Query));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

@@ -38,10 +38,10 @@ public sealed record class CompositeSwapOperation : SqlOperation
     private CompositeRow Plan => Row ?? CompositeRow.ByName(OldFieldNames, NewFieldNames);
 
     /// <summary>
-    /// The function an array column moves through when its fields do not line up by position: <c>&lt;type&gt;_pgproj_move</c> in the type's schema, the
+    /// The function an array column moves through when its fields do not line up by position: <c>&lt;type&gt;_hkmast_move</c> in the type's schema, the
     /// type's name shortened to fit PostgreSQL's 63 bytes. It is dropped before the old type.
     /// </summary>
-    public static string MoveFunctionName(string typeName) => EnumSwapRenameOperation.SwapName(typeName, "_pgproj_move");
+    public static string MoveFunctionName(string typeName) => EnumSwapRenameOperation.SwapName(typeName, "_hkmast_move");
 
     /// <summary>True when the fields the old and new types share are all the fields of both, in the same order: a value's text reads the same in both.</summary>
     public bool FieldsLineUp => Plan.LinesUp;
@@ -87,14 +87,14 @@ public sealed record class CompositeSwapOperation : SqlOperation
                     : $"{name}::{(column.MovedThrough is null ? string.Empty : column.MovedThrough + "::")}{movedTo}";
                 statements.AddRange(column.CompositeMove?.Before(movedTo) ?? []);
                 statements.Add(
-                    "DO $pgproj$" + Environment.NewLine
+                    "DO $hkmast$" + Environment.NewLine
                     + "BEGIN" + Environment.NewLine
                     + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {movedTo} USING {expression};" + Environment.NewLine
                     + "EXCEPTION WHEN data_exception OR integrity_constraint_violation THEN" + Environment.NewLine
                     + $"    RAISE EXCEPTION 'the column % holds a value its new type % cannot take, so it was not moved: %', {EnumSwapSql.Literal(columnName)}, {EnumSwapSql.Literal(movedTo)}, SQLERRM" + Environment.NewLine
                     + "        USING ERRCODE = SQLSTATE, HINT = 'Change those rows first (a pre-deploy script can), or keep the column''s type.';" + Environment.NewLine
                     + "END" + Environment.NewLine
-                    + "$pgproj$;");
+                    + "$hkmast$;");
                 statements.AddRange(column.CompositeMove?.After() ?? []);
             }
             else if (column.IsMoved)
@@ -106,14 +106,14 @@ public sealed record class CompositeSwapOperation : SqlOperation
                     (true, false) => ($"{type}[]", $"{function}({name}, {EnumSwapSql.Literal(columnName)})"),
                 };
                 statements.Add(
-                    "DO $pgproj$" + Environment.NewLine
+                    "DO $hkmast$" + Environment.NewLine
                     + "BEGIN" + Environment.NewLine
                     + $"    ALTER TABLE {table} ALTER COLUMN {name} TYPE {newType} USING {expression};" + Environment.NewLine
                     + "EXCEPTION WHEN data_exception OR integrity_constraint_violation THEN" + Environment.NewLine
                     + $"    RAISE EXCEPTION 'the column % holds a value the composite type % cannot take after the change, so the type was not rebuilt: %', {EnumSwapSql.Literal(columnName)}, {typeText}, SQLERRM" + Environment.NewLine
                     + "        USING ERRCODE = SQLSTATE, HINT = 'Change those rows first (a pre-deploy script can), or keep the field''s type.';" + Environment.NewLine
                     + "END" + Environment.NewLine
-                    + "$pgproj$;");
+                    + "$hkmast$;");
             }
             if (column.DefaultExpression is { } defaultExpression)
             {

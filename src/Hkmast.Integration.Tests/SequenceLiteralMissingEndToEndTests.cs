@@ -29,7 +29,7 @@ public sealed class SequenceLiteralMissingEndToEndTests
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
 
             var built = await RunAsync("build", "--project", projectFile);
             Assert.AreEqual(1, built.ExitCode, built.Output);
@@ -53,7 +53,7 @@ public sealed class SequenceLiteralMissingEndToEndTests
         var projectDirectory = NewProject(Sql, """{ "name": "g386", "version": "1.0", "source": "./sql" }""");
         try
         {
-            var built = await RunAsync("build", "--project", Path.Combine(projectDirectory, "pgproj.json"));
+            var built = await RunAsync("build", "--project", Path.Combine(projectDirectory, "hkmast.json"));
             Assert.AreEqual(0, built.ExitCode, built.Output);
             Assert.Contains("[Warning] Column 's.a.id' references missing sequence 'q'.", built.Output, StringComparison.Ordinal);
         }
@@ -75,11 +75,11 @@ public sealed class SequenceLiteralMissingEndToEndTests
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
 
-            var built = await RunAsync("build", "--project", Path.Combine(onPath, "pgproj.json"));
+            var built = await RunAsync("build", "--project", Path.Combine(onPath, "hkmast.json"));
             Assert.AreEqual(0, built.ExitCode, built.Output);
             Assert.DoesNotContain("references missing", built.Output, StringComparison.Ordinal);
 
-            var published = await RunAsync("publish", "--project", Path.Combine(qualified, "pgproj.json"), "--target-connection", connectionString, "--execute");
+            var published = await RunAsync("publish", "--project", Path.Combine(qualified, "hkmast.json"), "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
         }
         finally
@@ -92,9 +92,9 @@ public sealed class SequenceLiteralMissingEndToEndTests
 
     private static string NewProject(string sql, string projectJson)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g386-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g386-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "sql"));
-        File.WriteAllText(Path.Combine(directory, "pgproj.json"), projectJson);
+        File.WriteAllText(Path.Combine(directory, "hkmast.json"), projectJson);
         File.WriteAllText(Path.Combine(directory, "sql", "schema.sql"), sql);
         return directory;
     }
@@ -118,7 +118,7 @@ public sealed class SequenceLiteralMissingEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             BuildCommand.Create(context),
             PublishCommand.Create(context),

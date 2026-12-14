@@ -101,7 +101,7 @@ public sealed class ServerPartitionBoundRenderer
     /// </summary>
     internal bool IsPartitionBound(string bound)
     {
-        var tree = _parser.Parse($"CREATE TABLE pgproj_bound_check PARTITION OF pgproj_bound_parent {bound}");
+        var tree = _parser.Parse($"CREATE TABLE hkmast_bound_check PARTITION OF hkmast_bound_parent {bound}");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -135,8 +135,8 @@ public sealed class ServerPartitionBoundRenderer
             return null;
         }
 
-        var parentCopy = $"pgproj_bound_parent_{index}";
-        var partitionCopy = $"pgproj_bound_{index}";
+        var parentCopy = $"hkmast_bound_parent_{index}";
+        var partitionCopy = $"hkmast_bound_{index}";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,

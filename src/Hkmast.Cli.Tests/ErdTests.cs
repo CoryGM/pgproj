@@ -521,14 +521,14 @@ public sealed class ErdTests
             var format = command.Options.Single(static o => o.Name == "--format");
             Assert.AreEqual("text|json", format.HelpName, $"{command.Name}'s --format");
             StringAssert.Contains(command.Description!, "--format json writes", $"{command.Name}'s description");
-            Assert.IsTrue(command.Description!.Split('\n').Any(static line => line.TrimStart().StartsWith("pgproj ", StringComparison.Ordinal) && line.TrimEnd().EndsWith("--format json", StringComparison.Ordinal)), $"{command.Name} has no --format json example");
+            Assert.IsTrue(command.Description!.Split('\n').Any(static line => line.TrimStart().StartsWith("hkmast ", StringComparison.Ordinal) && line.TrimEnd().EndsWith("--format json", StringComparison.Ordinal)), $"{command.Name} has no --format json example");
         }
     }
 
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = new CliContext();
-        var root = new RootCommand("pgproj") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();
@@ -550,7 +550,7 @@ public sealed class ErdTests
         private TempProject(string directory)
         {
             Directory = directory;
-            File = Path.Combine(directory, "pgproj.json");
+            File = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -559,9 +559,9 @@ public sealed class ErdTests
 
         public static TempProject Create(string sql)
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-erd-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-erd-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
-            System.IO.File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "erd_test", "version": "1.0", "source": "./sql" }""");
+            System.IO.File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "erd_test", "version": "1.0", "source": "./sql" }""");
             System.IO.Directory.CreateDirectory(Path.Combine(directory, "sql"));
             System.IO.File.WriteAllText(Path.Combine(directory, "sql", "t.sql"), sql);
             return new TempProject(directory);

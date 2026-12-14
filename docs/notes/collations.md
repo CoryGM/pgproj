@@ -45,7 +45,7 @@ system or ICU provides (`"en-US-x-icu"`), or one of the project's (`FROM app.src
 when that is the project's, whatever order the files are in.
 
 PostgreSQL does not keep the `FROM`: the new collation holds the source's provider, locale (or `LC_COLLATE` and `LC_CTYPE`), determinism, and rules, and so
-does the database `pgproj` reads, and `init` writes it with those settings. A copy is therefore compared by its source's settings, so it is the same as
+does the database `hkmast` reads, and `init` writes it with those settings. A copy is therefore compared by its source's settings, so it is the same as
 the settings written out (`FROM "C"` is `(PROVIDER = libc, LOCALE = 'C')`), in either direction, and `diff` and `publish` have nothing to do once it exists.
 
 - A source that is the project's gives its settings with no connection.

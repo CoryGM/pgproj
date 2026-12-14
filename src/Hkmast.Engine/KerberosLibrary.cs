@@ -4,7 +4,7 @@ using Npgsql;
 namespace Hkmast.Engine;
 
 /// <summary>
-/// The connection string pgproj opens, adjusted to the machine (G-324). Npgsql tries GSSAPI encryption by default (<c>GSS Encryption Mode=Prefer</c>),
+/// The connection string hkmast opens, adjusted to the machine (G-324). Npgsql tries GSSAPI encryption by default (<c>GSS Encryption Mode=Prefer</c>),
 /// which makes .NET load the Kerberos library; on a Linux system without it, .NET prints <c>Cannot load library libgssapi_krb5.so.2</c> on every
 /// connection, though the connection works. When the library cannot be loaded, GSSAPI cannot be used anyway, so the mode is turned off, unless the
 /// connection string asks for one other than the default. Windows and macOS always have what GSSAPI needs.

@@ -164,7 +164,7 @@ internal static class SuperuserStatements
 
         return statements.Count == 0
             ? string.Empty
-            : "-- pgproj: this script has statements that only a superuser can run (pgproj publish --execute runs them only with " + OptionName + "):"
+            : "-- hkmast: this script has statements that only a superuser can run (hkmast publish --execute runs them only with " + OptionName + "):"
                 + Environment.NewLine
                 + string.Join(Environment.NewLine, Describe(statements).Select(static line => "--   " + line))
                 + Environment.NewLine + Environment.NewLine;

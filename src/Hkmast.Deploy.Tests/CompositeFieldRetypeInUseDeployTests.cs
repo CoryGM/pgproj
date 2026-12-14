@@ -26,13 +26,13 @@ public sealed class CompositeFieldRetypeInUseDeployTests
 
         Assert.IsEmpty(batch.GetUnsupportedOperations());
         var sql = batch.Operations.Select(static operation => operation.GenerateSql()).ToList();
-        var rename = sql.FindIndex(static text => text == "ALTER TYPE \"public\".\"addr\" RENAME TO \"addr_pgproj_old\";");
+        var rename = sql.FindIndex(static text => text == "ALTER TYPE \"public\".\"addr\" RENAME TO \"addr_hkmast_old\";");
         var create = sql.FindIndex(static text => text.StartsWith("CREATE TYPE \"public\".\"addr\"", StringComparison.Ordinal));
         var move = sql.FindIndex(static text => text.Contains(
             "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"a\" TYPE \"public\".\"addr\" USING CASE WHEN \"a\"::text IS NULL THEN NULL ELSE ROW((\"a\").\"street\", (\"a\").\"zip\", (\"a\").\"n\")::text::\"public\".\"addr\" END;",
             StringComparison.Ordinal));
         Assert.IsTrue(rename >= 0 && create > rename && move > create, string.Join(Environment.NewLine, sql));
-        StringAssert.EndsWith(sql[move], "DROP TYPE \"public\".\"addr_pgproj_old\";");
+        StringAssert.EndsWith(sql[move], "DROP TYPE \"public\".\"addr_hkmast_old\";");
         Assert.DoesNotContain("ALTER ATTRIBUTE", string.Join(Environment.NewLine, sql));
         Assert.IsEmpty(batch.GetDestructiveOperations(), "a widening keeps every value");
     }
@@ -77,7 +77,7 @@ public sealed class CompositeFieldRetypeInUseDeployTests
         var swap = batch.Operations.OfType<CompositeSwapOperation>().Single().GenerateSql();
         StringAssert.Contains(swap, "ALTER COLUMN \"past\" TYPE \"public\".\"addr\"[] USING \"past\"::text::\"public\".\"addr\"[];");
         StringAssert.Contains(swap, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"past\" SET DEFAULT '{}';");
-        Assert.DoesNotContain("pgproj_move", swap);
+        Assert.DoesNotContain("hkmast_move", swap);
     }
 
     [TestMethod]
@@ -89,11 +89,11 @@ public sealed class CompositeFieldRetypeInUseDeployTests
         var swap = batch.Operations.OfType<CompositeSwapOperation>().Single().GenerateSql();
         var statements = SqlStatementSplitter.Split(swap).ToArray();
         Assert.HasCount(4, statements, swap);
-        StringAssert.StartsWith(statements[0], "CREATE FUNCTION \"public\".\"addr_pgproj_move\"(v \"public\".\"addr_pgproj_old\"[], c text) RETURNS \"public\".\"addr\"[]");
+        StringAssert.StartsWith(statements[0], "CREATE FUNCTION \"public\".\"addr_hkmast_move\"(v \"public\".\"addr_hkmast_old\"[], c text) RETURNS \"public\".\"addr\"[]");
         StringAssert.Contains(statements[0], "ROW((v[i]).\"n\", (v[i]).\"zip\")::text::\"public\".\"addr\"");
-        StringAssert.Contains(statements[1], "USING \"public\".\"addr_pgproj_move\"(\"past\", 'public.t.past');");
-        Assert.AreEqual("DROP FUNCTION \"public\".\"addr_pgproj_move\"(\"public\".\"addr_pgproj_old\"[], text)", statements[2].Trim().TrimEnd(';'));
-        Assert.AreEqual("DROP TYPE \"public\".\"addr_pgproj_old\"", statements[3].Trim().TrimEnd(';'));
+        StringAssert.Contains(statements[1], "USING \"public\".\"addr_hkmast_move\"(\"past\", 'public.t.past');");
+        Assert.AreEqual("DROP FUNCTION \"public\".\"addr_hkmast_move\"(\"public\".\"addr_hkmast_old\"[], text)", statements[2].Trim().TrimEnd(';'));
+        Assert.AreEqual("DROP TYPE \"public\".\"addr_hkmast_old\"", statements[3].Trim().TrimEnd(';'));
     }
 
     [TestMethod]
@@ -154,7 +154,7 @@ public sealed class CompositeFieldRetypeInUseDeployTests
         var name = CompositeSwapOperation.MoveFunctionName(new string('n', 60));
 
         Assert.AreEqual(63, name.Length);
-        StringAssert.EndsWith(name, "_pgproj_move");
+        StringAssert.EndsWith(name, "_hkmast_move");
     }
 
     private static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)

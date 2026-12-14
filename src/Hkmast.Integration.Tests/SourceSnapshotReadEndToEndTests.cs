@@ -376,7 +376,7 @@ public sealed class SourceSnapshotReadEndToEndTests
             (source, target, timeout) => new HkmastEngine().CompareAsync(
                 new CompareRequest
                 {
-                    ProjectFilePath = Path.Combine(Path.GetTempPath(), $"pgproj-{prefix}-none", "pgproj.json"),
+                    ProjectFilePath = Path.Combine(Path.GetTempPath(), $"hkmast-{prefix}-none", "hkmast.json"),
                     SourceConnectionString = source,
                     TargetConnectionString = target,
                     LockTimeout = timeout,

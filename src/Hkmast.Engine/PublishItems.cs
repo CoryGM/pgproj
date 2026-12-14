@@ -6,7 +6,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Engine;
 
 /// <summary>
-/// The items a publish's warnings and refusals name (G-316): each with the object it is about, so a shell can go to it, and the line <c>pgproj publish</c> lists it
+/// The items a publish's warnings and refusals name (G-316): each with the object it is about, so a shell can go to it, and the line <c>hkmast publish</c> lists it
 /// as. A method's <c>part</c> is the part of a tenants publish the item is in, or null.
 /// </summary>
 internal static class PublishItems

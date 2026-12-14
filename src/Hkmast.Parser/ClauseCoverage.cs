@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Hkmast.Parser;
 
 /// <summary>
-/// The clause-coverage check (G-227). A statement pgproj models can carry a clause no reader asks for; the clause is then dropped from what is deployed, the database matches what was deployed,
-/// and nothing shows the loss. For the node types of the statements pgproj models, this lists the fields pgproj reads or ignores on purpose, and reports any other field a parsed statement has
+/// The clause-coverage check (G-227). A statement hkmast models can carry a clause no reader asks for; the clause is then dropped from what is deployed, the database matches what was deployed,
+/// and nothing shows the loss. For the node types of the statements hkmast models, this lists the fields hkmast reads or ignores on purpose, and reports any other field a parsed statement has
 /// (pg_query leaves out a field that has its default value, so a field that is there was written): <c>build</c> warns that the clause is ignored.
 /// </summary>
 /// <remarks>

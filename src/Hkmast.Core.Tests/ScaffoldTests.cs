@@ -180,7 +180,7 @@ public sealed class ScaffoldTests
         Assert.IsEmpty(BuildScaffoldFiles());
     }
 
-    /// <summary>G-87: pgproj init --exclude-grants/--exclude-role-memberships filters what LoadForScaffoldAsync scaffolds, independently for each category.</summary>
+    /// <summary>G-87: hkmast init --exclude-grants/--exclude-role-memberships filters what LoadForScaffoldAsync scaffolds, independently for each category.</summary>
     [TestMethod]
     public void FilterGrantsForScaffoldExcludesEachCategoryIndependently()
     {

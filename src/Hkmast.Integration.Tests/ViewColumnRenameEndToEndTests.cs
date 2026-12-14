@@ -35,7 +35,7 @@ public sealed class ViewColumnRenameEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g276");
         var projectDirectory = CreateProjectDirectory("g276");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g276-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g276-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g276b");
         try
         {
@@ -62,7 +62,7 @@ public sealed class ViewColumnRenameEndToEndTests
             Assert.AreEqual("where receipts go", await ScalarTextAsync(connectionString, "SELECT col_description('public.v_customer'::regclass, 2)"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

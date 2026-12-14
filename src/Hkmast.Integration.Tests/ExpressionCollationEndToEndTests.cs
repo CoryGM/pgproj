@@ -62,7 +62,7 @@ public sealed class ExpressionCollationEndToEndTests
     [TestMethod]
     public async Task ObjectsInTheDatabaseAreDroppedBeforeACollationTheirExpressionsName()
     {
-        // The database is set up with plain SQL, so only the drop is pgproj's.
+        // The database is set up with plain SQL, so only the drop is hkmast's.
         var databaseName = await CreateDatabaseAsync("g353drop");
         var projectDirectory = CreateProjectDirectory("g353drop");
         try

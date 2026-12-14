@@ -5,10 +5,10 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-82: runs the real <c>pgproj init</c> command against a disposable database with a representative mix of
+/// G-82: runs the real <c>hkmast init</c> command against a disposable database with a representative mix of
 /// object kinds (tables with constraints/indexes/triggers, a view, a function, a sequence, an enum type, an
 /// extension, and grants), then proves the scaffolded project is not just files on disk but a faithful,
-/// pgproj-buildable, pgproj-diffable representation of that same database.
+/// hkmast-buildable, hkmast-diffable representation of that same database.
 /// </summary>
 [TestClass]
 public sealed class InitCommandEndToEndTests
@@ -48,7 +48,7 @@ public sealed class InitCommandEndToEndTests
     public async Task Init_ScaffoldsABuildableProjectThatDiffsEmptyAgainstTheSameDatabase()
     {
         var databaseName = $"g82_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g82-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g82-" + Guid.NewGuid().ToString("N"));
 
         await CreateDatabaseAsync(databaseName);
         try
@@ -61,12 +61,12 @@ public sealed class InitCommandEndToEndTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var initResult = await RunAsync("init", "--project", projectFile, "--output", Path.Combine(projectDirectory, "sql"), "--source-connection", connectionString);
             Assert.AreEqual(0, initResult.ExitCode, "init failed.\n" + initResult.Output);
 
             // A run says what it cannot read, as the help does (G-152): roles and subscriptions stand for the kinds that were once left out unmentioned (foreign tables, the example until G-133, are read).
-            StringAssert.Contains(initResult.Output, "Not read by pgproj, so absent from the scaffolded project");
+            StringAssert.Contains(initResult.Output, "Not read by hkmast, so absent from the scaffolded project");
             StringAssert.Contains(initResult.Output, "roles and their settings (role memberships are scaffolded)");
             StringAssert.Contains(initResult.Output, "  - subscriptions");
             Assert.IsFalse(initResult.Output.Contains("foreign tables", StringComparison.Ordinal), initResult.Output);
@@ -126,7 +126,7 @@ public sealed class InitCommandEndToEndTests
     public async Task Init_RefusesToOverwriteWithoutForce_ThenSucceedsWithForce()
     {
         var databaseName = $"g82force_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g82force-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g82force-" + Guid.NewGuid().ToString("N"));
 
         await CreateDatabaseAsync(databaseName);
         try
@@ -139,7 +139,7 @@ public sealed class InitCommandEndToEndTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
 
             var first = await RunAsync("init", "--project", projectFile, "--source-connection", connectionString);
             Assert.AreEqual(0, first.ExitCode, "First init failed.\n" + first.Output);
@@ -168,13 +168,13 @@ public sealed class InitCommandEndToEndTests
     public async Task Init_CreatesTheOutputDirectoryIncludingMissingParents_EvenForAnEmptyDatabase()
     {
         var databaseName = $"g82empty_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g82empty-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g82empty-" + Guid.NewGuid().ToString("N"));
 
         await CreateDatabaseAsync(databaseName);
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             // Several levels deep and not yet created, to prove -o creates the whole chain, not just the leaf.
             var outputDirectory = Path.Combine(projectDirectory, "generated", "nested", "sql");
 
@@ -183,7 +183,7 @@ public sealed class InitCommandEndToEndTests
             Assert.AreEqual(0, result.ExitCode, "init against an empty database failed.\n" + result.Output);
             Assert.IsTrue(Directory.Exists(outputDirectory), "Output directory (and its missing parents) should have been created even though there was nothing to scaffold.");
 
-            // The generated pgproj.json's source must resolve to an existing directory (PgProjectLoader requires
+            // The generated hkmast.json's source must resolve to an existing directory (PgProjectLoader requires
             // this), so build must succeed against it too, even with zero SQL files.
             var buildResult = await RunAsync("build", "--project", projectFile);
             Assert.AreEqual(0, buildResult.ExitCode, "build against the empty scaffolded project failed.\n" + buildResult.Output);
@@ -203,8 +203,8 @@ public sealed class InitCommandEndToEndTests
     }
 
     /// <summary>
-    /// G-87: pgproj init --exclude-grants/--exclude-role-memberships (1) doesn't scaffold that category's SQL at
-    /// all, and (2) writes the matching excludeGrants/excludeRoleMemberships: true into the generated pgproj.json
+    /// G-87: hkmast init --exclude-grants/--exclude-role-memberships (1) doesn't scaffold that category's SQL at
+    /// all, and (2) writes the matching excludeGrants/excludeRoleMemberships: true into the generated hkmast.json
     /// so a later diff/publish against the same live database - which still has both, since init reads a database,
     /// never writes to it - doesn't propose removing what was deliberately left out of the scaffold. That second
     /// part is the one this gap exists to get right: an asymmetric exclusion here would make every live grant
@@ -214,7 +214,7 @@ public sealed class InitCommandEndToEndTests
     public async Task Init_ExcludeGrantsAndRoleMemberships_SkipsScaffoldingAndPersistsTheChoiceSoDiffStaysEmpty()
     {
         var databaseName = $"g87_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g87-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g87-" + Guid.NewGuid().ToString("N"));
         const string role = "g87_reader";
         const string member = "g87_admin";
 
@@ -237,7 +237,7 @@ public sealed class InitCommandEndToEndTests
                 await setup.ExecuteNonQueryAsync();
             }
 
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var initResult = await RunAsync(
                 "init", "--project", projectFile, "--output", Path.Combine(projectDirectory, "sql"),
                 "--source-connection", connectionString, "--exclude-grants", "--exclude-role-memberships");
@@ -252,7 +252,7 @@ public sealed class InitCommandEndToEndTests
             StringAssert.Contains(projectJson, "\"excludeRoleMemberships\": true");
 
             // The scaffolded project builds clean and diffs empty even though the live database still has both
-            // the grant and the role membership - proof the persisted pgproj.json fields keep diff/publish from
+            // the grant and the role membership - proof the persisted hkmast.json fields keep diff/publish from
             // ever seeing them, not just init's own scaffold.
             var buildResult = await RunAsync("build", "--project", projectFile);
             Assert.AreEqual(0, buildResult.ExitCode, "build of the scaffolded project failed.\n" + buildResult.Output);
@@ -287,7 +287,7 @@ public sealed class InitCommandEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { InitCommand.Create(context), BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { InitCommand.Create(context), BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

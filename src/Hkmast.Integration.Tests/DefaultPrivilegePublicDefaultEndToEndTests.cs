@@ -4,7 +4,7 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-340 against a real server: a default-privilege rule on types or functions with no <c>IN SCHEMA</c> makes PostgreSQL store the kind's whole list,
-/// <c>PUBLIC</c>'s built-in <c>USAGE</c> or <c>EXECUTE</c> included, and pgproj read that entry as a rule the project did not state: <c>diff</c> reported it
+/// <c>PUBLIC</c>'s built-in <c>USAGE</c> or <c>EXECUTE</c> included, and hkmast read that entry as a rule the project did not state: <c>diff</c> reported it
 /// after every publish, and <c>publish</c> planned <c>ALTER DEFAULT PRIVILEGES REVOKE ALL PRIVILEGES ON TYPES FROM PUBLIC</c>. It is PostgreSQL's default now.
 /// </summary>
 [TestClass]
@@ -79,7 +79,7 @@ public sealed class DefaultPrivilegePublicDefaultEndToEndTests
             await ExecuteAsync(connectionString, $"ALTER DEFAULT PRIVILEGES GRANT USAGE ON TYPES TO {role}; ALTER DEFAULT PRIVILEGES GRANT EXECUTE ON FUNCTIONS TO {role};");
 
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var init = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, init.ExitCode, init.Output);
             var sql = string.Concat(Directory.EnumerateFiles(scaffoldDirectory, "*.sql", SearchOption.AllDirectories).Select(File.ReadAllText));

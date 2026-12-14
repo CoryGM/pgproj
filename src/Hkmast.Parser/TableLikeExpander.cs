@@ -173,7 +173,7 @@ public static class TableLikeExpander
                 {
                     diagnostics.Add(new SqlDiagnostic(
                         SqlDiagnosticSeverity.Warning,
-                        $"Table '{TableKey(table)}' copies the columns of view '{sourceKey}' (LIKE), which pgproj cannot know without the database; the table is read as having only its own columns.",
+                        $"Table '{TableKey(table)}' copies the columns of view '{sourceKey}' (LIKE), which hkmast cannot know without the database; the table is read as having only its own columns.",
                         DiagnosticSource));
                 }
                 else

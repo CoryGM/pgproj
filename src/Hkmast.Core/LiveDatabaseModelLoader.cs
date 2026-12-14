@@ -19,7 +19,7 @@ public sealed partial class LiveDatabaseModelLoader
 
     /// <summary>
     /// Reads a live database into a <see cref="DatabaseModel"/> for <c>diff</c>/<c>publish</c> to compare against a
-    /// project's own model. <paramref name="scopeSchemas"/> is the project's <c>pgproj.json</c> <c>schemas</c> list,
+    /// project's own model. <paramref name="scopeSchemas"/> is the project's <c>hkmast.json</c> <c>schemas</c> list,
     /// widened by the caller to also include every schema the project's own SQL actually declares an object in
     /// (see <c>CliContext.GetLiveScanSchemas</c>) — never narrowed here. When empty (the project never populates
     /// <c>schemas</c>, or passes none), every schema the database exposes is read, exactly as before G-85. When

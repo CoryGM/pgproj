@@ -23,7 +23,7 @@ public sealed class NullsNotDistinctEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g262");
         var projectDirectory = CreateProjectDirectory("g262");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g262-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g262-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g262b");
         try
         {
@@ -44,7 +44,7 @@ public sealed class NullsNotDistinctEndToEndTests
             var refused = await TryExecuteAsync(connectionString, "INSERT INTO public.t (a, b, c, d) VALUES (NULL, 1, 1, 1), (NULL, 2, 2, 2)");
             Assert.IsFalse(refused, "NULLS NOT DISTINCT must refuse a second NULL.");
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

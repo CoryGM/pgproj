@@ -289,7 +289,7 @@ public sealed partial class LiveDatabaseModelLoader
     /// <summary>
     /// Privileges on enum, composite, range, and base types (G-267) and on domains (G-337), read as a project states them. A type whose list is null has PostgreSQL's default
     /// (the owner and <c>PUBLIC</c> have <c>USAGE</c>) and is not reported. Once a grant or revoke has written the list out, each role but the owner is reported with
-    /// a <c>GRANT</c>, and a list without <c>PUBLIC</c> as <c>REVOKE USAGE ... FROM PUBLIC</c>, the one revoke pgproj reads (option (B)). An array type has no
+    /// a <c>GRANT</c>, and a list without <c>PUBLIC</c> as <c>REVOKE USAGE ... FROM PUBLIC</c>, the one revoke hkmast reads (option (B)). An array type has no
     /// privileges of its own (PostgreSQL refuses a grant on one), a table's row type is the table's, and a multirange type is made with its range type: none is read.
     /// </summary>
     private static async Task<IReadOnlyList<LiveGrantSnapshot>> ReadTypeGrantsAsync(NpgsqlConnection connection, IReadOnlyList<string> scopeSchemas, CancellationToken cancellationToken)

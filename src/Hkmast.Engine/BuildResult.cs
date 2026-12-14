@@ -58,7 +58,7 @@ public sealed record BuildResult
     /// <summary>The full path of the project file that was looked for, when a project file was named.</summary>
     public string? ProjectFilePath { get; init; }
 
-    /// <summary>The project's <c>name</c> from <c>pgproj.json</c>, when it was read.</summary>
+    /// <summary>The project's <c>name</c> from <c>hkmast.json</c>, when it was read.</summary>
     public string? ProjectName { get; init; }
 
     /// <summary>The full path of the folder the schema files are read from.</summary>
@@ -104,7 +104,7 @@ public sealed record BuildResult
     internal Workspace? Workspace { get; init; }
 
     /// <summary>
-    /// The result as the engine's JSON document (camelCase, indented), the document <c>pgproj build --format json</c> writes (G-309f): the envelope
+    /// The result as the engine's JSON document (camelCase, indented), the document <c>hkmast build --format json</c> writes (G-309f): the envelope
     /// <see cref="CompareResult.ToJson"/> starts with, with only its build part, then <c>source</c> when a database was built (G-318). <paramref name="displayPath"/>
     /// rewrites each file path in it; the CLI makes them relative to the current directory when they are under it.
     /// </summary>

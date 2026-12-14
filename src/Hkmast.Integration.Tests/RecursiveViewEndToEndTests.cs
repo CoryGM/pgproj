@@ -19,7 +19,7 @@ public sealed class RecursiveViewEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g181");
         var projectDirectory = CreateProjectDirectory("g181");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g181-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g181-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -36,7 +36,7 @@ public sealed class RecursiveViewEndToEndTests
             Assert.AreEqual(0, republished.ExitCode, republished.Output);
             Assert.DoesNotContain("CREATE OR REPLACE VIEW", File.Exists(scriptPath) ? await File.ReadAllTextAsync(scriptPath) : string.Empty, StringComparison.Ordinal);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

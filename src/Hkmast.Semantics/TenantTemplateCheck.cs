@@ -62,7 +62,7 @@ public static class TenantTemplateCheck
             var more = unpinned.Length > 3 ? $", and {unpinned.Length - 3} more" : string.Empty;
             diagnostics.Add(SemanticDiagnostics.Warning(
                 $"Tenant template: {unpinned.Length} routine(s) ({named}{more}) do not set search_path. PostgreSQL resolves the names in such a body when it runs, along "
-                + "the caller's search_path, which may not start with the tenant's schema. Add SET search_path FROM CURRENT to each: pgproj creates a tenant's "
+                + "the caller's search_path, which may not start with the tenant's schema. Add SET search_path FROM CURRENT to each: hkmast creates a tenant's "
                 + "routines with that tenant's schema first on the path, so FROM CURRENT keeps it. Or make sure every session sets search_path to the tenant's schema.",
                 // The first such routine (G-309e).
                 SemanticLocation.Of(unpinned[0].FilePath, unpinned[0].Range) ?? new SemanticLocation(unpinned[0].FilePath, null),

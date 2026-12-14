@@ -20,7 +20,7 @@ public sealed class DomainCommentEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g302");
         var projectDirectory = CreateProjectDirectory("g302");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), $"pgproj-g302s-{Guid.NewGuid():N}");
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), $"hkmast-g302s-{Guid.NewGuid():N}");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -44,11 +44,11 @@ public sealed class DomainCommentEndToEndTests
             Assert.AreEqual("A non-negative amount.", await CommentAsync());
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffold = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(scaffoldDirectory, "pgproj.json"));
+            var scaffold = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(scaffoldDirectory, "hkmast.json"));
             Assert.AreEqual(0, scaffold.ExitCode, scaffold.Output);
             var domainFile = Directory.EnumerateFiles(scaffoldDirectory, "amount.sql", SearchOption.AllDirectories).Single();
             StringAssert.Contains(File.ReadAllText(domainFile), "COMMENT ON TYPE app.amount IS 'A non-negative amount.';");
-            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "pgproj.json"), connectionString);
+            await AssertDiffIsEmptyAsync(Path.Combine(scaffoldDirectory, "hkmast.json"), connectionString);
         }
         finally
         {

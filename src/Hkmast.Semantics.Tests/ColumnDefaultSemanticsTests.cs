@@ -122,7 +122,7 @@ public sealed class ColumnDefaultSemanticsTests
     /// <summary>
     /// G-102: the text parser has no cast, so every default written with one was "unparsable" (a warning), and a cast to a
     /// schema-qualified type was read as a missing column (an error once <c>schemas</c> is set). These are the forms
-    /// <c>pgproj init</c> writes, so no scaffolded project was warning-free.
+    /// <c>hkmast init</c> writes, so no scaffolded project was warning-free.
     /// </summary>
     [TestMethod]
     [DataRow("numeric default 0::numeric")]

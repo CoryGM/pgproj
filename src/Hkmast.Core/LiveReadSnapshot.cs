@@ -10,7 +10,7 @@ namespace Hkmast.Core;
 /// ...) last only to the end of their step, not to the end of the whole read, so an <c>ALTER TABLE</c> on the database waits for one step at most.
 /// </summary>
 /// <remarks>
-/// A snapshot can be exported on a primary and, from PostgreSQL 10, on a hot standby, so on every version pgproj supports. The exporting transaction holds back
+/// A snapshot can be exported on a primary and, from PostgreSQL 10, on a hot standby, so on every version hkmast supports. The exporting transaction holds back
 /// what <c>VACUUM</c> may remove for as long as it is open, as the single transaction it replaces did.
 /// </remarks>
 public sealed class LiveReadSnapshot : IAsyncDisposable

@@ -8,7 +8,7 @@ public sealed record PlpgsqlBodyNote(string RoutineKind, string RoutineKey, stri
 
 /// <summary>
 /// When a change drops, renames, or retypes something a PL/pgSQL routine's body names (G-303b), say so. PostgreSQL records no dependency for a PL/pgSQL body and looks its names
-/// up only when the routine runs, so nothing stops the change and the routine fails later, at run time. pgproj does not rebuild the routine: a PL/pgSQL function survives a table
+/// up only when the routine runs, so nothing stops the change and the routine fails later, at run time. hkmast does not rebuild the routine: a PL/pgSQL function survives a table
 /// being dropped and created again, and recreating it cannot make a body valid whose table is gone. The note is information only; it changes no script and no order.
 /// <para>
 /// What it covers, from what the body names (<see cref="PlpgsqlBodyReferences"/>): a table or view that is removed, a function or procedure that is removed with no routine of

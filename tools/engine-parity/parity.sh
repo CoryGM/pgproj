@@ -11,7 +11,7 @@
 #   tools/engine-parity/parity.sh wide    <new-cli-dir>             build --dump-model over a generated 1,200-column table and other wide statements
 #   tools/engine-parity/parity.sh corpus  <new-cli-dir> [pg18 ...]  build --dump-model over the differential harness's projects
 #                                                                   (tools/diffqa/work/<version>/<case>/{iproj,wproj}; needs a harness run)
-#   PARITY_PG="Host=pgproj-parity-pg;Port=5432;Username=postgres;Password=..." tools/engine-parity/parity.sh diff <new-cli-dir>
+#   PARITY_PG="Host=hkmast-parity-pg;Port=5432;Username=postgres;Password=..." tools/engine-parity/parity.sh diff <new-cli-dir>
 #                                                                   diff (and build/diff in source mode) over the samples against a throwaway server (databases parity_a, parity_b, parity_t)
 #   PARITY_PG="..." PARITY_CONTAINER=<name> tools/engine-parity/parity.sh publish <new-cli-dir>
 #                                                                   publish (printed, --dry-run, --output, --execute, --concurrently, --comments-only, refusals, failures, tenants, source mode)
@@ -28,13 +28,13 @@
 # standard error as one stream, in the order a terminal shows them).
 #
 # Both CLIs run in a container (PARITY_IMAGE, default mcr.microsoft.com/dotnet/runtime:10.0) with the repository mounted at /repo, so BASELINE, the new CLI,
-# and OUT must be inside the repository. The throwaway server publishes no host port: make a Docker network (PARITY_NETWORK, default pgproj-parity), start
+# and OUT must be inside the repository. The throwaway server publishes no host port: make a Docker network (PARITY_NETWORK, default hkmast-parity), start
 # the server on it, and name it in PARITY_PG by its container name; the CLI containers join that network whenever PARITY_PG is set:
 #
-#   docker network create pgproj-parity
-#   docker run -d --name pgproj-parity-pg --network pgproj-parity -e POSTGRES_PASSWORD=... postgres:18-alpine
-#   PARITY_PG="Host=pgproj-parity-pg;Port=5432;Username=postgres;Password=..." PARITY_CONTAINER=pgproj-parity-pg tools/engine-parity/parity.sh publish <dir>
-#   docker rm -f pgproj-parity-pg; docker network rm pgproj-parity
+#   docker network create hkmast-parity
+#   docker run -d --name hkmast-parity-pg --network hkmast-parity -e POSTGRES_PASSWORD=... postgres:18-alpine
+#   PARITY_PG="Host=hkmast-parity-pg;Port=5432;Username=postgres;Password=..." PARITY_CONTAINER=hkmast-parity-pg tools/engine-parity/parity.sh publish <dir>
+#   docker rm -f hkmast-parity-pg; docker network rm hkmast-parity
 # Exit code: 0 when every case matched, 1 otherwise; a case that differs keeps both outputs under OUT.
 set -u
 export MSYS_NO_PATHCONV=1
@@ -51,11 +51,11 @@ shift 2
 mkdir -p "$OUT"
 
 # psql on the throwaway server (publish mode), through its container.
-PARITY_CONTAINER="${PARITY_CONTAINER:-pgproj-parity-pg}"
+PARITY_CONTAINER="${PARITY_CONTAINER:-hkmast-parity-pg}"
 psql_run() { docker exec -i "$PARITY_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -q -At "$@"; }
 
 # The CLIs run in a container on the server's network, with the repository at /repo (see the header): a path inside the repository is given as /repo/...
-PARITY_NETWORK="${PARITY_NETWORK:-pgproj-parity}"
+PARITY_NETWORK="${PARITY_NETWORK:-hkmast-parity}"
 PARITY_IMAGE="${PARITY_IMAGE:-mcr.microsoft.com/dotnet/runtime:10.0}"
 inrepo() { echo "${1//"$ROOT"//repo}"; }
 for dir in "$BASELINE" "$NEW" "$OUT"; do
@@ -63,11 +63,12 @@ for dir in "$BASELINE" "$NEW" "$OUT"; do
 done
 # cli_run <cli-dir> <arguments>: the CLI in that folder, run in a container, every repository path in the arguments given as the container sees it.
 cli_run() {
-  local cli="$1" a args=() net=()
+  local cli="$1" a args=() net=() dll=hkmast.dll
+  [ -f "$cli/$dll" ] || dll=pgproj.dll # a baseline from before 0.6.0
   shift
   for a in "$@"; do args+=("$(inrepo "$a")"); done
   [ -n "${PARITY_PG:-}" ] && net=(--network "$PARITY_NETWORK")
-  docker run --rm "${net[@]}" -v "$ROOT:/repo" -w /repo "$PARITY_IMAGE" dotnet "$(inrepo "$cli")/pgproj.dll" "${args[@]}"
+  docker run --rm "${net[@]}" -v "$ROOT:/repo" -w /repo "$PARITY_IMAGE" dotnet "$(inrepo "$cli")/$dll" "${args[@]}"
 }
 
 # pg_recreate <name> <template>: a fresh database from a template (publish mode).
@@ -104,6 +105,10 @@ run_one() {
     (cd "$ROOT" && cli_run "$cli" "${args[@]}" >"$dir/stdout.txt" 2>&1; echo $? >"$dir/exit.txt"; : >"$dir/stderr.txt")
   else
     (cd "$ROOT" && cli_run "$cli" "${args[@]}" >"$dir/stdout.txt" 2>"$dir/stderr.txt"; echo $? >"$dir/exit.txt")
+  fi
+  # A baseline from before 0.6.0 says pgproj where this one says hkmast.
+  if [ -f "$cli/pgproj.dll" ]; then
+    find "$dir" -type f ! -name model.json -exec sed -i -e 's/pgproj/hkmast/g' -e 's/PGPROJ/HKMAST/g' -e 's/a hkmast/an hkmast/g' {} +
   fi
   # HASH_DUMPS=1 (wide mode): the dump of the wide project is about 10 GB, so it is replaced by its SHA-256 as soon as it is written, and the two sides'
   # hashes are compared. Only one dump is on disk at a time, and only until it is hashed (G-309e).
@@ -173,14 +178,14 @@ failures=0
 
 case "$mode" in
   samples)
-    ms="$ROOT/samples/MultiSchema/pgproj.json"
-    pt="$ROOT/samples/SchemaPerTenant/pgproj.json"
+    ms="$ROOT/samples/MultiSchema/hkmast.json"
+    pt="$ROOT/samples/SchemaPerTenant/hkmast.json"
     # A project with errors, so the diagnostics and the exit code 1 are compared too.
     broken="$OUT/inputs/broken"
     mkdir -p "$broken/sql"
-    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$broken/pgproj.json"
+    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$broken/hkmast.json"
     printf 'CREATE TABLE b (a int, ;\nCREATE TABLE c (x int REFERENCES nowhere (id));\nINSERT INTO c VALUES (1);\n' >"$broken/sql/broken.sql"
-    for p in "multischema:$ms" "tenant:$pt" "broken:$broken/pgproj.json"; do
+    for p in "multischema:$ms" "tenant:$pt" "broken:$broken/hkmast.json"; do
       n="${p%%:*}"
       f="${p#*:}"
       compare "$n-build" -- build --project "$f" || failures=$((failures + 1))
@@ -192,19 +197,19 @@ case "$mode" in
     done
     # A project file that is not there, one that is not valid JSON, and one that lacks a name: the messages and the exit code 1.
     mkdir -p "$OUT/inputs/invalid" "$OUT/inputs/badjson"
-    printf '{"version":"1","source":"./sql"}\n' >"$OUT/inputs/invalid/pgproj.json"
-    printf '{ not json\n' >"$OUT/inputs/badjson/pgproj.json"
-    compare "notfound-build" -- build --project "$OUT/inputs/none/pgproj.json" || failures=$((failures + 1))
-    compare "invalid-build" -- build --project "$OUT/inputs/invalid/pgproj.json" || failures=$((failures + 1))
-    compare "badjson-build" -- build --project "$OUT/inputs/badjson/pgproj.json" || failures=$((failures + 1))
-    show "notfound-build-json" -- build --project "$OUT/inputs/none/pgproj.json" --format json
-    show "invalid-build-json" -- build --project "$OUT/inputs/invalid/pgproj.json" --format json
+    printf '{"version":"1","source":"./sql"}\n' >"$OUT/inputs/invalid/hkmast.json"
+    printf '{ not json\n' >"$OUT/inputs/badjson/hkmast.json"
+    compare "notfound-build" -- build --project "$OUT/inputs/none/hkmast.json" || failures=$((failures + 1))
+    compare "invalid-build" -- build --project "$OUT/inputs/invalid/hkmast.json" || failures=$((failures + 1))
+    compare "badjson-build" -- build --project "$OUT/inputs/badjson/hkmast.json" || failures=$((failures + 1))
+    show "notfound-build-json" -- build --project "$OUT/inputs/none/hkmast.json" --format json
+    show "invalid-build-json" -- build --project "$OUT/inputs/invalid/hkmast.json" --format json
     ;;
   wide)
     # One table of 1,200 columns of five kinds (default, identity, rename annotation, generated, check) and other wide statements.
     wide="$OUT/inputs/wide"
     mkdir -p "$wide/sql"
-    printf '{"name":"wide","version":"1","source":"./sql"}\n' >"$wide/pgproj.json"
+    printf '{"name":"wide","version":"1","source":"./sql"}\n' >"$wide/hkmast.json"
     {
       echo "CREATE TABLE public.wide ("
       for ((i = 0; i < 1200; i++)); do
@@ -244,7 +249,7 @@ case "$mode" in
       done
       echo ');'
     } >"$wide/sql/wide.sql"
-    HASH_DUMPS=1 compare "wide-build" -- build --project "$wide/pgproj.json" --dump-model "{OUT}/model.json" || failures=$((failures + 1))
+    HASH_DUMPS=1 compare "wide-build" -- build --project "$wide/hkmast.json" --dump-model "{OUT}/model.json" || failures=$((failures + 1))
     ;;
   corpus)
     versions=("$@")
@@ -255,30 +260,30 @@ case "$mode" in
     for v in "${versions[@]}"; do
       for d in "$ROOT/tools/diffqa/work/$v"/*/; do
         c="$(basename "$d")"
-        # The projects' own pgproj.json files name a connection the loader no longer accepts: each is replaced by a minimal one.
+        # The projects' own hkmast.json files name a connection the loader no longer accepts: each is replaced by a minimal one.
         if [ -d "$d/iproj/sql" ]; then
           mkdir -p "$inputs/$v-$c-i"
-          printf '{"name":"p","version":"1","source":"%s"}\n' "${d}iproj/sql" >"$inputs/$v-$c-i/pgproj.json"
+          printf '{"name":"p","version":"1","source":"%s"}\n' "${d}iproj/sql" >"$inputs/$v-$c-i/hkmast.json"
           cases+=("$v-$c-i")
         fi
         if [ -d "${d}wproj" ]; then
           mkdir -p "$inputs/$v-$c-w"
-          printf '{"name":"p","version":"1","source":"%s"}\n' "${d}wproj" >"$inputs/$v-$c-w/pgproj.json"
+          printf '{"name":"p","version":"1","source":"%s"}\n' "${d}wproj" >"$inputs/$v-$c-w/hkmast.json"
           cases+=("$v-$c-w")
         fi
       done
     done
     echo "${#cases[@]} projects"
     for c in "${cases[@]}"; do
-      compare "$c" -- build --project "$inputs/$c/pgproj.json" --dump-model "{OUT}/model.json" || failures=$((failures + 1))
+      compare "$c" -- build --project "$inputs/$c/hkmast.json" --dump-model "{OUT}/model.json" || failures=$((failures + 1))
     done
     ;;
   diff)
     # diff against a throwaway server: PARITY_PG is a connection string without a database (Host=<server container>;Port=5432;Username=postgres;Password=...; see the header),
     # and the databases parity_a, parity_b, and parity_t exist on it. The samples are published with the baseline first.
     : "${PARITY_PG:?PARITY_PG: a connection string to a throwaway server, without a database}"
-    ms="$ROOT/samples/MultiSchema/pgproj.json"
-    pt="$ROOT/samples/SchemaPerTenant/pgproj.json"
+    ms="$ROOT/samples/MultiSchema/hkmast.json"
+    pt="$ROOT/samples/SchemaPerTenant/hkmast.json"
     a="$PARITY_PG;Database=parity_a"
     b="$PARITY_PG;Database=parity_b"
     t="$PARITY_PG;Database=parity_t"
@@ -295,9 +300,9 @@ case "$mode" in
     printf 'CREATE TABLE parity_added (id integer PRIMARY KEY);\n' >"$tchanged/sql/Tenant/parity_added.sql"
     broken="$OUT/inputs/broken"
     mkdir -p "$broken/sql"
-    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$broken/pgproj.json"
+    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$broken/hkmast.json"
     printf 'CREATE TABLE b (a int, ;\n' >"$broken/sql/broken.sql"
-    for p in "ms|$ms|$a" "mschanged|$changed/pgproj.json|$a" "tenant|$pt|$t" "tenantchanged|$tchanged/pgproj.json|$t"; do
+    for p in "ms|$ms|$a" "mschanged|$changed/hkmast.json|$a" "tenant|$pt|$t" "tenantchanged|$tchanged/hkmast.json|$t"; do
       IFS="|" read -r n f c <<<"$p"
       compare "$n-diff" -- diff --project "$f" --target-connection "$c" || failures=$((failures + 1))
       compare "$n-diff-verbose" -- diff --project "$f" --target-connection "$c" --verbose || failures=$((failures + 1))
@@ -306,22 +311,22 @@ case "$mode" in
       compare "$n-diff-erd" -- diff --project "$f" --target-connection "$c" --erd "{OUT}/erd" || failures=$((failures + 1))
       show "$n-diff-json" -- diff --project "$f" --target-connection "$c" --format json
     done
-    compare "tenant-only" -- diff --project "$tchanged/pgproj.json" --target-connection "$t" --tenants acme || failures=$((failures + 1))
-    compare "tenant-unknown" -- diff --project "$tchanged/pgproj.json" --target-connection "$t" --tenants nobody || failures=$((failures + 1))
+    compare "tenant-only" -- diff --project "$tchanged/hkmast.json" --target-connection "$t" --tenants acme || failures=$((failures + 1))
+    compare "tenant-unknown" -- diff --project "$tchanged/hkmast.json" --target-connection "$t" --tenants nobody || failures=$((failures + 1))
     compare "tenants-without-tenants" -- diff --project "$ms" --target-connection "$a" --tenants acme || failures=$((failures + 1))
     # Source mode: the database parity_a as the desired state, parity_b as the target; with no project file, and with the sample's.
-    compare "source-nofile" -- diff --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" --target-connection "$b" || failures=$((failures + 1))
-    compare "source-verbose" -- diff --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" --target-connection "$b" --verbose || failures=$((failures + 1))
-    compare "source-exit" -- diff --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" --target-connection "$b" --exit-code --exclude-owners || failures=$((failures + 1))
+    compare "source-nofile" -- diff --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" --target-connection "$b" || failures=$((failures + 1))
+    compare "source-verbose" -- diff --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" --target-connection "$b" --verbose || failures=$((failures + 1))
+    compare "source-exit" -- diff --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" --target-connection "$b" --exit-code --exclude-owners || failures=$((failures + 1))
     compare "source-sample" -- diff --project "$ms" --source-connection "$a" --target-connection "$b" || failures=$((failures + 1))
-    compare "source-same" -- diff --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" --target-connection "$a" || failures=$((failures + 1))
-    show "source-json" -- diff --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" --target-connection "$b" --format json
+    compare "source-same" -- diff --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" --target-connection "$a" || failures=$((failures + 1))
+    show "source-json" -- diff --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" --target-connection "$b" --format json
     compare "source-tenants" -- diff --project "$pt" --source-connection "$a" --target-connection "$b" || failures=$((failures + 1))
-    compare "build-source" -- build --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" || failures=$((failures + 1))
-    compare "build-source-verbose" -- build --project "$OUT/inputs/none/pgproj.json" --source-connection "$a" --verbose --dump-model "{OUT}/model.json" || failures=$((failures + 1))
+    compare "build-source" -- build --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" || failures=$((failures + 1))
+    compare "build-source-verbose" -- build --project "$OUT/inputs/none/hkmast.json" --source-connection "$a" --verbose --dump-model "{OUT}/model.json" || failures=$((failures + 1))
     # Errors: a project with errors, a missing project, no target, a malformed target, an unreachable one.
-    compare "broken-diff" -- diff --project "$broken/pgproj.json" --target-connection "$a" || failures=$((failures + 1))
-    compare "notfound-diff" -- diff --project "$OUT/inputs/none/pgproj.json" --target-connection "$a" || failures=$((failures + 1))
+    compare "broken-diff" -- diff --project "$broken/hkmast.json" --target-connection "$a" || failures=$((failures + 1))
+    compare "notfound-diff" -- diff --project "$OUT/inputs/none/hkmast.json" --target-connection "$a" || failures=$((failures + 1))
     compare "notarget-diff" -- diff --project "$ms" || failures=$((failures + 1))
     compare "badtarget-diff" -- diff --project "$ms" --target-connection "Host=localhost;Port=notaport" || failures=$((failures + 1))
     compare "unreachable-diff" -- diff --project "$ms" --target-connection "Host=127.0.0.1;Port=1;Database=x;Timeout=3" || failures=$((failures + 1))
@@ -332,35 +337,35 @@ case "$mode" in
     # project with rows). Every case passes --target-connection: the samples' own connection strings are never used.
     : "${PARITY_PG:?PARITY_PG: a connection string to a throwaway server, without a database}"
     # The shell must not supply a connection of its own to a case that gives none.
-    unset PGPROJ_TARGET_CONNECTION PGPROJ_SOURCE_CONNECTION
-    ms="$ROOT/samples/MultiSchema/pgproj.json"
-    pt="$ROOT/samples/SchemaPerTenant/pgproj.json"
+    unset HKMAST_TARGET_CONNECTION HKMAST_SOURCE_CONNECTION PGPROJ_TARGET_CONNECTION PGPROJ_SOURCE_CONNECTION
+    ms="$ROOT/samples/MultiSchema/hkmast.json"
+    pt="$ROOT/samples/SchemaPerTenant/hkmast.json"
     for d in pp_empty pp_ms pp_pt pp_small; do psql_run -d postgres -c "DROP DATABASE IF EXISTS $d WITH (FORCE)" >/dev/null; psql_run -d postgres -c "CREATE DATABASE $d" >/dev/null; done
     cli_run "$BASELINE" publish --project "$ms" --target-connection "$PARITY_PG;Database=pp_ms" --execute --allow-destructive >/dev/null 2>&1
     cli_run "$BASELINE" publish --project "$pt" --target-connection "$PARITY_PG;Database=pp_pt" --execute --allow-destructive >/dev/null 2>&1
 
     # A small project, and variations of it.
     inputs="$OUT/inputs"
-    mkproj() { mkdir -p "$inputs/$1/sql"; printf '{"name":"%s","version":"1","source":"./sql"%s}\n' "$1" "${3:-}" >"$inputs/$1/pgproj.json"; printf '%s\n' "$2" >"$inputs/$1/sql/s.sql"; }
+    mkproj() { mkdir -p "$inputs/$1/sql"; printf '{"name":"%s","version":"1","source":"./sql"%s}\n' "$1" "${3:-}" >"$inputs/$1/hkmast.json"; printf '%s\n' "$2" >"$inputs/$1/sql/s.sql"; }
     base_sql='CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int); CREATE TABLE s.u (id int);'
     mkproj small "$base_sql"
-    cli_run "$BASELINE" publish --project "$inputs/small/pgproj.json" --target-connection "$PARITY_PG;Database=pp_small" --execute >/dev/null 2>&1
+    cli_run "$BASELINE" publish --project "$inputs/small/hkmast.json" --target-connection "$PARITY_PG;Database=pp_small" --execute >/dev/null 2>&1
     psql_run -d pp_small -c "INSERT INTO s.t VALUES (1, 1), (2, 2); INSERT INTO s.u VALUES (1);" >/dev/null
     mkproj sm_index 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int); CREATE TABLE s.u (id int); CREATE INDEX t_v_idx ON s.t (v); ALTER TABLE s.u ADD CONSTRAINT u_fk FOREIGN KEY (id) REFERENCES s.t (id);'
     mkproj sm_notnull 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int NOT NULL); CREATE TABLE s.u (id int);'
     mkproj sm_comments "CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int, note text); COMMENT ON TABLE s.t IS 'orders'; CREATE TABLE s.u (id int); CREATE TABLE s.w (id int); COMMENT ON TABLE s.w IS 'new';"
     mkproj sm_drop 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int);'
     mkproj sm_fail 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int, must_have text NOT NULL); CREATE TABLE s.u (id int);'
-    mkproj sm_role 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int); CREATE TABLE s.u (id int); GRANT SELECT ON s.t TO pgproj_parity_missing_role;'
+    mkproj sm_role 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int); CREATE TABLE s.u (id int); GRANT SELECT ON s.t TO hkmast_parity_missing_role;'
     mkproj sm_event 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int); CREATE TABLE s.u (id int); CREATE FUNCTION s.on_ddl() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN END $$; CREATE EVENT TRIGGER pp_event ON ddl_command_start EXECUTE FUNCTION s.on_ddl();'
     mkproj sm_script 'CREATE SCHEMA s; CREATE TABLE s.t (id int PRIMARY KEY, v int, extra int); CREATE TABLE s.u (id int);' ',"predeploy":"./pre.sql","postdeploy":"./post.sql"'
     printf 'SELECT 1;\n' >"$inputs/sm_script/pre.sql"
     printf 'SELECT 2;\n' >"$inputs/sm_script/post.sql"
     mkproj nameless 'CREATE TABLE x (a int);'
-    printf '{"version":"1","source":"./sql"}\n' >"$inputs/nameless/pgproj.json"
+    printf '{"version":"1","source":"./sql"}\n' >"$inputs/nameless/hkmast.json"
     broken="$inputs/broken"
     mkdir -p "$broken/sql"
-    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$broken/pgproj.json"
+    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$broken/hkmast.json"
     printf 'CREATE TABLE b (a int, ;\n' >"$broken/sql/broken.sql"
 
     # The samples against an empty database: printed, dry run, written, quiet, verbose, with a lock timeout, then run, and run again.
@@ -388,7 +393,7 @@ case "$mode" in
     mkdir -p "$tchanged"
     cp -r "$ROOT/samples/SchemaPerTenant/." "$tchanged/"
     printf 'CREATE TABLE parity_added (id integer PRIMARY KEY);\n' >"$tchanged/sql/Tenant/parity_added.sql"
-    for p in "mschanged|$changed/pgproj.json|pp_ms" "tenantchanged|$tchanged/pgproj.json|pp_pt"; do
+    for p in "mschanged|$changed/hkmast.json|pp_ms" "tenantchanged|$tchanged/hkmast.json|pp_pt"; do
       IFS="|" read -r n f tpl <<<"$p"
       compare "$n-publish" -- publish --project "$f" --target-connection "{NEWDB:$tpl:$n}" || failures=$((failures + 1))
       compare "$n-publish-output" -- publish --project "$f" --target-connection "{NEWDB:$tpl:$n}" --output "{OUT}/deploy.sql" --dry-run || failures=$((failures + 1))
@@ -402,62 +407,62 @@ case "$mode" in
     mkdir -p "$tdrop"
     cp -r "$ROOT/samples/SchemaPerTenant/." "$tdrop/"
     rm -f "$tdrop/sql/Tenant/Table/customer_groups.sql"
-    compare "tenant-drop-refused" -- publish --project "$tdrop/pgproj.json" --target-connection "{NEWDB:pp_pt:tdrop}" --execute || failures=$((failures + 1))
-    compare "tenant-drop-allowed" -- publish --project "$tdrop/pgproj.json" --target-connection "{NEWDB:pp_pt:tdrop}" --execute --allow-destructive || failures=$((failures + 1))
-    compare "tenant-drop-plan" -- publish --project "$tdrop/pgproj.json" --target-connection "{NEWDB:pp_pt:tdrop}" || failures=$((failures + 1))
-    compare "tenant-only" -- publish --project "$tchanged/pgproj.json" --target-connection "{NEWDB:pp_pt:tonly}" --execute --tenants acme || failures=$((failures + 1))
-    compare "tenant-only-plan" -- publish --project "$tchanged/pgproj.json" --target-connection "{NEWDB:pp_pt:tonly}" --tenants acme,globex || failures=$((failures + 1))
-    compare "tenant-unknown" -- publish --project "$tchanged/pgproj.json" --target-connection "{NEWDB:pp_pt:tonly}" --tenants nobody || failures=$((failures + 1))
-    compare "tenant-verbose" -- publish --project "$tchanged/pgproj.json" --target-connection "{NEWDB:pp_pt:tonly}" --verbose --execute || failures=$((failures + 1))
+    compare "tenant-drop-refused" -- publish --project "$tdrop/hkmast.json" --target-connection "{NEWDB:pp_pt:tdrop}" --execute || failures=$((failures + 1))
+    compare "tenant-drop-allowed" -- publish --project "$tdrop/hkmast.json" --target-connection "{NEWDB:pp_pt:tdrop}" --execute --allow-destructive || failures=$((failures + 1))
+    compare "tenant-drop-plan" -- publish --project "$tdrop/hkmast.json" --target-connection "{NEWDB:pp_pt:tdrop}" || failures=$((failures + 1))
+    compare "tenant-only" -- publish --project "$tchanged/hkmast.json" --target-connection "{NEWDB:pp_pt:tonly}" --execute --tenants acme || failures=$((failures + 1))
+    compare "tenant-only-plan" -- publish --project "$tchanged/hkmast.json" --target-connection "{NEWDB:pp_pt:tonly}" --tenants acme,globex || failures=$((failures + 1))
+    compare "tenant-unknown" -- publish --project "$tchanged/hkmast.json" --target-connection "{NEWDB:pp_pt:tonly}" --tenants nobody || failures=$((failures + 1))
+    compare "tenant-verbose" -- publish --project "$tchanged/hkmast.json" --target-connection "{NEWDB:pp_pt:tonly}" --verbose --execute || failures=$((failures + 1))
     # A project with tenants against an empty database: the tenants are new (their schemas are created).
     compare "tenant-new-plan" -- publish --project "$pt" --target-connection "{NEWDB:pp_empty:tnew}" || failures=$((failures + 1))
     compare "tenant-new-execute" -- publish --project "$pt" --target-connection "{NEWDB:pp_empty:tnew}" --execute --allow-destructive || failures=$((failures + 1))
 
     # The small project: each kind of warning, refusal, and failure.
     for c in sm_index sm_notnull sm_comments sm_drop sm_fail sm_role sm_event sm_script; do
-      compare "$c-plan" -- publish --project "$inputs/$c/pgproj.json" --target-connection "{NEWDB:pp_small:$c}" || failures=$((failures + 1))
-      compare "$c-plan-verbose" -- publish --project "$inputs/$c/pgproj.json" --target-connection "{NEWDB:pp_small:$c}" --verbose --output "{OUT}/d.sql" || failures=$((failures + 1))
-      compare "$c-execute" -- publish --project "$inputs/$c/pgproj.json" --target-connection "{NEWDB:pp_small:$c}" --execute || failures=$((failures + 1))
-      compare "$c-execute-allowed" -- publish --project "$inputs/$c/pgproj.json" --target-connection "{NEWDB:pp_small:$c}" --execute --allow-destructive --allow-superuser-statements || failures=$((failures + 1))
+      compare "$c-plan" -- publish --project "$inputs/$c/hkmast.json" --target-connection "{NEWDB:pp_small:$c}" || failures=$((failures + 1))
+      compare "$c-plan-verbose" -- publish --project "$inputs/$c/hkmast.json" --target-connection "{NEWDB:pp_small:$c}" --verbose --output "{OUT}/d.sql" || failures=$((failures + 1))
+      compare "$c-execute" -- publish --project "$inputs/$c/hkmast.json" --target-connection "{NEWDB:pp_small:$c}" --execute || failures=$((failures + 1))
+      compare "$c-execute-allowed" -- publish --project "$inputs/$c/hkmast.json" --target-connection "{NEWDB:pp_small:$c}" --execute --allow-destructive --allow-superuser-statements || failures=$((failures + 1))
     done
-    compare "sm_index-concurrently-plan" -- publish --project "$inputs/sm_index/pgproj.json" --target-connection "{NEWDB:pp_small:cc}" --concurrently || failures=$((failures + 1))
-    compare "sm_index-concurrently-output" -- publish --project "$inputs/sm_index/pgproj.json" --target-connection "{NEWDB:pp_small:cc}" --concurrently --output "{OUT}/d.sql" --quiet || failures=$((failures + 1))
-    compare "sm_index-concurrently-execute" -- publish --project "$inputs/sm_index/pgproj.json" --target-connection "{NEWDB:pp_small:cc}" --concurrently --execute || failures=$((failures + 1))
-    compare "sm_index-concurrently-verbose" -- publish --project "$inputs/sm_index/pgproj.json" --target-connection "{NEWDB:pp_small:cc2}" --concurrently --execute --lock-timeout 10s --verbose --output "{OUT}/d.sql" || failures=$((failures + 1))
-    compare "sm_comments-comments-execute" -- publish --project "$inputs/sm_comments/pgproj.json" --target-connection "{NEWDB:pp_small:cm}" --comments-only --execute || failures=$((failures + 1))
-    compare "sm_comments-comments-plan" -- publish --project "$inputs/sm_comments/pgproj.json" --target-connection "{NEWDB:pp_small:cm}" --comments-only || failures=$((failures + 1))
-    compare "sm_notnull-timeout-execute" -- publish --project "$inputs/sm_notnull/pgproj.json" --target-connection "{NEWDB:pp_small:to}" --execute --lock-timeout 5s || failures=$((failures + 1))
+    compare "sm_index-concurrently-plan" -- publish --project "$inputs/sm_index/hkmast.json" --target-connection "{NEWDB:pp_small:cc}" --concurrently || failures=$((failures + 1))
+    compare "sm_index-concurrently-output" -- publish --project "$inputs/sm_index/hkmast.json" --target-connection "{NEWDB:pp_small:cc}" --concurrently --output "{OUT}/d.sql" --quiet || failures=$((failures + 1))
+    compare "sm_index-concurrently-execute" -- publish --project "$inputs/sm_index/hkmast.json" --target-connection "{NEWDB:pp_small:cc}" --concurrently --execute || failures=$((failures + 1))
+    compare "sm_index-concurrently-verbose" -- publish --project "$inputs/sm_index/hkmast.json" --target-connection "{NEWDB:pp_small:cc2}" --concurrently --execute --lock-timeout 10s --verbose --output "{OUT}/d.sql" || failures=$((failures + 1))
+    compare "sm_comments-comments-execute" -- publish --project "$inputs/sm_comments/hkmast.json" --target-connection "{NEWDB:pp_small:cm}" --comments-only --execute || failures=$((failures + 1))
+    compare "sm_comments-comments-plan" -- publish --project "$inputs/sm_comments/hkmast.json" --target-connection "{NEWDB:pp_small:cm}" --comments-only || failures=$((failures + 1))
+    compare "sm_notnull-timeout-execute" -- publish --project "$inputs/sm_notnull/hkmast.json" --target-connection "{NEWDB:pp_small:to}" --execute --lock-timeout 5s || failures=$((failures + 1))
     # A failing statement in the middle of a script: what the error says.
-    compare "sm_fail-failed" -- publish --project "$inputs/sm_fail/pgproj.json" --target-connection "{NEWDB:pp_small:ff}" --execute || failures=$((failures + 1))
+    compare "sm_fail-failed" -- publish --project "$inputs/sm_fail/hkmast.json" --target-connection "{NEWDB:pp_small:ff}" --execute || failures=$((failures + 1))
     # A lock wait that times out: another session holds the table.
     # Source mode: a database as the desired state.
-    compare "source-plan" -- publish --source-connection "{NEWDB:pp_ms:srca}" --target-connection "{NEWDB:pp_empty:srcb}" --project "$inputs/none/pgproj.json" || failures=$((failures + 1))
-    compare "source-execute" -- publish --source-connection "{NEWDB:pp_ms:srca}" --target-connection "{NEWDB:pp_empty:srcb}" --project "$inputs/none/pgproj.json" --execute --exclude-owners || failures=$((failures + 1))
-    compare "source-verbose" -- publish --source-connection "{NEWDB:pp_small:srca}" --target-connection "{NEWDB:pp_empty:srcb}" --project "$inputs/none/pgproj.json" --verbose --dry-run || failures=$((failures + 1))
-    compare "source-same" -- publish --source-connection "{DB:srca}" --target-connection "{DB:srca}" --project "$inputs/none/pgproj.json" || failures=$((failures + 1))
+    compare "source-plan" -- publish --source-connection "{NEWDB:pp_ms:srca}" --target-connection "{NEWDB:pp_empty:srcb}" --project "$inputs/none/hkmast.json" || failures=$((failures + 1))
+    compare "source-execute" -- publish --source-connection "{NEWDB:pp_ms:srca}" --target-connection "{NEWDB:pp_empty:srcb}" --project "$inputs/none/hkmast.json" --execute --exclude-owners || failures=$((failures + 1))
+    compare "source-verbose" -- publish --source-connection "{NEWDB:pp_small:srca}" --target-connection "{NEWDB:pp_empty:srcb}" --project "$inputs/none/hkmast.json" --verbose --dry-run || failures=$((failures + 1))
+    compare "source-same" -- publish --source-connection "{DB:srca}" --target-connection "{DB:srca}" --project "$inputs/none/hkmast.json" || failures=$((failures + 1))
     compare "source-tenants" -- publish --source-connection "{DB:srca}" --target-connection "{DB:srcb}" --project "$pt" || failures=$((failures + 1))
 
     # Errors: options that cannot be combined, a bad lock timeout, tenants on a project without, a missing project, a project with errors or without a name, no target,
     # a malformed target, an unreachable one.
-    compare "err-conc-comments" -- publish --project "$inputs/small/pgproj.json" --target-connection "{DB:err}" --concurrently --comments-only || failures=$((failures + 1))
-    compare "err-timeout" -- publish --project "$inputs/small/pgproj.json" --target-connection "{DB:err}" --lock-timeout soon || failures=$((failures + 1))
-    compare "err-timeout-missing-project" -- publish --project "$inputs/none/pgproj.json" --lock-timeout soon --verbose || failures=$((failures + 1))
-    compare "err-tenants" -- publish --project "$inputs/small/pgproj.json" --target-connection "{NEWDB:pp_small:e1}" --tenants acme || failures=$((failures + 1))
-    compare "err-notfound" -- publish --project "$inputs/none/pgproj.json" --target-connection "{DB:err}" || failures=$((failures + 1))
-    compare "err-broken" -- publish --project "$broken/pgproj.json" --target-connection "{DB:err}" --erd "{OUT}/erd" || failures=$((failures + 1))
-    compare "err-nameless" -- publish --project "$inputs/nameless/pgproj.json" --target-connection "{DB:err}" || failures=$((failures + 1))
-    compare "err-notarget" -- publish --project "$inputs/small/pgproj.json" || failures=$((failures + 1))
-    compare "err-badtarget" -- publish --project "$inputs/small/pgproj.json" --target-connection "Host=localhost;Port=notaport" || failures=$((failures + 1))
-    compare "err-unreachable" -- publish --project "$inputs/small/pgproj.json" --target-connection "Host=127.0.0.1;Port=1;Database=x;Timeout=3" --execute || failures=$((failures + 1))
+    compare "err-conc-comments" -- publish --project "$inputs/small/hkmast.json" --target-connection "{DB:err}" --concurrently --comments-only || failures=$((failures + 1))
+    compare "err-timeout" -- publish --project "$inputs/small/hkmast.json" --target-connection "{DB:err}" --lock-timeout soon || failures=$((failures + 1))
+    compare "err-timeout-missing-project" -- publish --project "$inputs/none/hkmast.json" --lock-timeout soon --verbose || failures=$((failures + 1))
+    compare "err-tenants" -- publish --project "$inputs/small/hkmast.json" --target-connection "{NEWDB:pp_small:e1}" --tenants acme || failures=$((failures + 1))
+    compare "err-notfound" -- publish --project "$inputs/none/hkmast.json" --target-connection "{DB:err}" || failures=$((failures + 1))
+    compare "err-broken" -- publish --project "$broken/hkmast.json" --target-connection "{DB:err}" --erd "{OUT}/erd" || failures=$((failures + 1))
+    compare "err-nameless" -- publish --project "$inputs/nameless/hkmast.json" --target-connection "{DB:err}" || failures=$((failures + 1))
+    compare "err-notarget" -- publish --project "$inputs/small/hkmast.json" || failures=$((failures + 1))
+    compare "err-badtarget" -- publish --project "$inputs/small/hkmast.json" --target-connection "Host=localhost;Port=notaport" || failures=$((failures + 1))
+    compare "err-unreachable" -- publish --project "$inputs/small/hkmast.json" --target-connection "Host=127.0.0.1;Port=1;Database=x;Timeout=3" --execute || failures=$((failures + 1))
     ;;
   init)
     # init against a throwaway server (G-309d): PARITY_PG is a connection string without a database, PARITY_CONTAINER the container's name. init only reads, so both
     # sides read the same databases: pp_init_ms and pp_init_pt (the samples, published by the baseline). Each side writes into folders of its own, compared file by file.
     : "${PARITY_PG:?PARITY_PG: a connection string to a throwaway server, without a database}"
-    unset PGPROJ_TARGET_CONNECTION PGPROJ_SOURCE_CONNECTION
+    unset HKMAST_TARGET_CONNECTION HKMAST_SOURCE_CONNECTION PGPROJ_TARGET_CONNECTION PGPROJ_SOURCE_CONNECTION
     MASK_TREE=1
-    ms="$ROOT/samples/MultiSchema/pgproj.json"
-    pt="$ROOT/samples/SchemaPerTenant/pgproj.json"
+    ms="$ROOT/samples/MultiSchema/hkmast.json"
+    pt="$ROOT/samples/SchemaPerTenant/hkmast.json"
     for d in pp_init_ms pp_init_pt pp_init_empty; do psql_run -d postgres -c "DROP DATABASE IF EXISTS $d WITH (FORCE)" >/dev/null; psql_run -d postgres -c "CREATE DATABASE $d" >/dev/null; done
     cli_run "$BASELINE" publish --project "$ms" --target-connection "$PARITY_PG;Database=pp_init_ms" --execute --allow-destructive >/dev/null 2>&1
     cli_run "$BASELINE" publish --project "$pt" --target-connection "$PARITY_PG;Database=pp_init_pt" --execute --allow-destructive >/dev/null 2>&1
@@ -467,47 +472,47 @@ case "$mode" in
     ptdb="$PARITY_PG;Database=pp_init_pt"
     existing="$OUT/inputs/existing"
     mkdir -p "$existing/sql"
-    printf '{}\n' >"$existing/pgproj.json"
+    printf '{}\n' >"$existing/hkmast.json"
     printf 'x\n' >"$existing/sql/x.sql"
 
-    compare "ms-init" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" || failures=$((failures + 1))
-    compare "ms-init-verbose" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --verbose || failures=$((failures + 1))
-    compare "ms-init-quiet" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --quiet || failures=$((failures + 1))
-    compare "ms-init-report" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --report || failures=$((failures + 1))
-    compare "ms-init-schemas" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --schemas sales,catalog --report --name shop || failures=$((failures + 1))
-    compare "ms-init-exclude" -- init --project "{OUT}/p/pgproj.json" --output ../schema --source-connection "$msdb" --exclude-schemas reporting --exclude-grants --exclude-owners --exclude-role-memberships --report || failures=$((failures + 1))
-    compare "ms-init-erd" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --report --erd --erd-html --erd-schemas sales || failures=$((failures + 1))
-    compare "ms-init-erd-path" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --report --erd "{OUT}/diagram" --verbose || failures=$((failures + 1))
-    compare "empty-init" -- init --project "{OUT}/p/pgproj.json" --source-connection "$PARITY_PG;Database=pp_init_empty" --report || failures=$((failures + 1))
-    compare "pt-init-tenants" -- init --project "{OUT}/p/pgproj.json" --source-connection "$ptdb" --tenant-prefix shop || failures=$((failures + 1))
-    compare "pt-init-tenant-file" -- init --project "{OUT}/p/pgproj.json" --source-connection "$ptdb" --tenant-prefix SHOP --tenant-file --report --verbose || failures=$((failures + 1))
-    compare "pt-init-tenant-from" -- init --project "{OUT}/p/pgproj.json" --source-connection "$ptdb" --tenant-prefix shop --tenant-from globex --tenant-query "SELECT 'acme'" --report --erd || failures=$((failures + 1))
-    compare "pt-init-shared" -- init --project "{OUT}/p/pgproj.json" --source-connection "$ptdb" --schemas platform --report || failures=$((failures + 1))
+    compare "ms-init" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" || failures=$((failures + 1))
+    compare "ms-init-verbose" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --verbose || failures=$((failures + 1))
+    compare "ms-init-quiet" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --quiet || failures=$((failures + 1))
+    compare "ms-init-report" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --report || failures=$((failures + 1))
+    compare "ms-init-schemas" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --schemas sales,catalog --report --name shop || failures=$((failures + 1))
+    compare "ms-init-exclude" -- init --project "{OUT}/p/hkmast.json" --output ../schema --source-connection "$msdb" --exclude-schemas reporting --exclude-grants --exclude-owners --exclude-role-memberships --report || failures=$((failures + 1))
+    compare "ms-init-erd" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --report --erd --erd-html --erd-schemas sales || failures=$((failures + 1))
+    compare "ms-init-erd-path" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --report --erd "{OUT}/diagram" --verbose || failures=$((failures + 1))
+    compare "empty-init" -- init --project "{OUT}/p/hkmast.json" --source-connection "$PARITY_PG;Database=pp_init_empty" --report || failures=$((failures + 1))
+    compare "pt-init-tenants" -- init --project "{OUT}/p/hkmast.json" --source-connection "$ptdb" --tenant-prefix shop || failures=$((failures + 1))
+    compare "pt-init-tenant-file" -- init --project "{OUT}/p/hkmast.json" --source-connection "$ptdb" --tenant-prefix SHOP --tenant-file --report --verbose || failures=$((failures + 1))
+    compare "pt-init-tenant-from" -- init --project "{OUT}/p/hkmast.json" --source-connection "$ptdb" --tenant-prefix shop --tenant-from globex --tenant-query "SELECT 'acme'" --report --erd || failures=$((failures + 1))
+    compare "pt-init-shared" -- init --project "{OUT}/p/hkmast.json" --source-connection "$ptdb" --schemas platform --report || failures=$((failures + 1))
     # Errors: a project or folder already there, schemas the database lacks, a tenant prefix with no tenant, a tenant schema named in --schemas, a diagram schema not
     # scaffolded, no connection, a malformed one, an unreachable one.
-    compare "err-exists" -- init --project "$existing/pgproj.json" --source-connection "$msdb" || failures=$((failures + 1))
-    compare "err-folder" -- init --project "{OUT}/p/pgproj.json" --output "$existing/sql" --source-connection "$msdb" || failures=$((failures + 1))
-    compare "err-schemas" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --schemas nope,sales || failures=$((failures + 1))
-    compare "err-exclude-all" -- init --project "{OUT}/p/pgproj.json" --source-connection "$PARITY_PG;Database=pp_init_empty" --exclude-schemas public || failures=$((failures + 1))
-    compare "err-no-tenant" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --tenant-prefix shop || failures=$((failures + 1))
-    compare "err-tenant-from" -- init --project "{OUT}/p/pgproj.json" --source-connection "$ptdb" --tenant-prefix shop --tenant-from nobody || failures=$((failures + 1))
-    compare "err-tenant-schemas" -- init --project "{OUT}/p/pgproj.json" --source-connection "$ptdb" --tenant-prefix shop --schemas shop_acme || failures=$((failures + 1))
-    compare "err-erd-schemas" -- init --project "{OUT}/p/pgproj.json" --source-connection "$msdb" --erd --erd-schemas nope || failures=$((failures + 1))
-    compare "err-noconnection" -- init --project "{OUT}/p/pgproj.json" || failures=$((failures + 1))
-    compare "err-badconnection" -- init --project "{OUT}/p/pgproj.json" --source-connection "Host=localhost;Port=notaport" || failures=$((failures + 1))
-    compare "err-unreachable" -- init --project "{OUT}/p/pgproj.json" --source-connection "Host=127.0.0.1;Port=1;Database=x;Timeout=3" || failures=$((failures + 1))
+    compare "err-exists" -- init --project "$existing/hkmast.json" --source-connection "$msdb" || failures=$((failures + 1))
+    compare "err-folder" -- init --project "{OUT}/p/hkmast.json" --output "$existing/sql" --source-connection "$msdb" || failures=$((failures + 1))
+    compare "err-schemas" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --schemas nope,sales || failures=$((failures + 1))
+    compare "err-exclude-all" -- init --project "{OUT}/p/hkmast.json" --source-connection "$PARITY_PG;Database=pp_init_empty" --exclude-schemas public || failures=$((failures + 1))
+    compare "err-no-tenant" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --tenant-prefix shop || failures=$((failures + 1))
+    compare "err-tenant-from" -- init --project "{OUT}/p/hkmast.json" --source-connection "$ptdb" --tenant-prefix shop --tenant-from nobody || failures=$((failures + 1))
+    compare "err-tenant-schemas" -- init --project "{OUT}/p/hkmast.json" --source-connection "$ptdb" --tenant-prefix shop --schemas shop_acme || failures=$((failures + 1))
+    compare "err-erd-schemas" -- init --project "{OUT}/p/hkmast.json" --source-connection "$msdb" --erd --erd-schemas nope || failures=$((failures + 1))
+    compare "err-noconnection" -- init --project "{OUT}/p/hkmast.json" || failures=$((failures + 1))
+    compare "err-badconnection" -- init --project "{OUT}/p/hkmast.json" --source-connection "Host=localhost;Port=notaport" || failures=$((failures + 1))
+    compare "err-unreachable" -- init --project "{OUT}/p/hkmast.json" --source-connection "Host=127.0.0.1;Port=1;Database=x;Timeout=3" || failures=$((failures + 1))
     ;;
   document)
     # document (G-309d): the samples' projects without a server, and with PARITY_PG a database (the multi-schema sample, published by the baseline).
-    unset PGPROJ_TARGET_CONNECTION PGPROJ_SOURCE_CONNECTION
+    unset HKMAST_TARGET_CONNECTION HKMAST_SOURCE_CONNECTION PGPROJ_TARGET_CONNECTION PGPROJ_SOURCE_CONNECTION
     MASK_TREE=1
-    ms="$ROOT/samples/MultiSchema/pgproj.json"
-    pt="$ROOT/samples/SchemaPerTenant/pgproj.json"
+    ms="$ROOT/samples/MultiSchema/hkmast.json"
+    pt="$ROOT/samples/SchemaPerTenant/hkmast.json"
     inputs="$OUT/inputs"
     mkdir -p "$inputs/tags/sql" "$inputs/broken/sql"
-    printf '{"name":"tags","version":"1","source":"./sql"}\n' >"$inputs/tags/pgproj.json"
+    printf '{"name":"tags","version":"1","source":"./sql"}\n' >"$inputs/tags/hkmast.json"
     printf "CREATE TABLE app.t (id int PRIMARY KEY, a int, CONSTRAINT t_ck CHECK (id > 0));\nCOMMENT ON COLUMN app.t.a IS '@retention-months: soon';\nCOMMENT ON CONSTRAINT t_ck ON app.t IS '@pii: true';\n" >"$inputs/tags/sql/t.sql"
-    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$inputs/broken/pgproj.json"
+    printf '{"name":"broken","version":"1","source":"./sql"}\n' >"$inputs/broken/hkmast.json"
     printf 'CREATE TABLE b (a int, ;\n' >"$inputs/broken/sql/broken.sql"
     for p in "ms|$ms" "tenant|$pt"; do
       IFS="|" read -r n f <<<"$p"
@@ -518,10 +523,10 @@ case "$mode" in
     done
     compare "ms-document-schemas" -- document --project "$ms" --output "{OUT}/docs" --schemas sales,catalog --format markdown || failures=$((failures + 1))
     compare "ms-document-exclude" -- document --project "$ms" --output "{OUT}/docs" --exclude-schemas sales --format json || failures=$((failures + 1))
-    compare "tags-document" -- document --project "$inputs/tags/pgproj.json" --output "{OUT}/docs" --format json || failures=$((failures + 1))
-    compare "tags-document-nofail" -- document --project "$inputs/tags/pgproj.json" --output "{OUT}/docs" --no-fail-on-doc-errors --verbose || failures=$((failures + 1))
-    compare "err-broken" -- document --project "$inputs/broken/pgproj.json" --output "{OUT}/docs" || failures=$((failures + 1))
-    compare "err-notfound" -- document --project "$inputs/none/pgproj.json" --output "{OUT}/docs" || failures=$((failures + 1))
+    compare "tags-document" -- document --project "$inputs/tags/hkmast.json" --output "{OUT}/docs" --format json || failures=$((failures + 1))
+    compare "tags-document-nofail" -- document --project "$inputs/tags/hkmast.json" --output "{OUT}/docs" --no-fail-on-doc-errors --verbose || failures=$((failures + 1))
+    compare "err-broken" -- document --project "$inputs/broken/hkmast.json" --output "{OUT}/docs" || failures=$((failures + 1))
+    compare "err-notfound" -- document --project "$inputs/none/hkmast.json" --output "{OUT}/docs" || failures=$((failures + 1))
     compare "err-schemas" -- document --project "$ms" --output "{OUT}/docs" --schemas nope || failures=$((failures + 1))
     compare "err-exclude-schemas" -- document --project "$ms" --output "{OUT}/docs" --exclude-schemas nope,other || failures=$((failures + 1))
     compare "err-badconnection" -- document --source-connection "Host=localhost;Port=notaport" --output "{OUT}/docs" || failures=$((failures + 1))

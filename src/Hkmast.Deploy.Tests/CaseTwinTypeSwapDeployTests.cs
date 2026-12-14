@@ -43,11 +43,11 @@ public sealed class CaseTwinTypeSwapDeployTests
     private static void AssertEachTypeRebuiltOnce(List<string> sql, string type, string table)
     {
         var all = string.Join("\n", sql);
-        var rename = $"ALTER TYPE \"public\".\"{type}\" RENAME TO \"{type}_pgproj_old\";";
+        var rename = $"ALTER TYPE \"public\".\"{type}\" RENAME TO \"{type}_hkmast_old\";";
         Assert.AreEqual(1, sql.Count(text => text == rename), all);
         Assert.AreEqual(1, sql.Count(text => text.StartsWith($"CREATE TYPE \"public\".\"{type}\"", StringComparison.Ordinal)), all);
         Assert.AreEqual(1, sql.Count(text => text.Contains($"ALTER TABLE \"public\".\"{table}\" ALTER COLUMN", StringComparison.Ordinal)), all);
-        Assert.AreEqual(1, sql.Count(text => text.Contains($"DROP TYPE \"public\".\"{type}_pgproj_old\";", StringComparison.Ordinal)), all);
+        Assert.AreEqual(1, sql.Count(text => text.Contains($"DROP TYPE \"public\".\"{type}_hkmast_old\";", StringComparison.Ordinal)), all);
     }
 
     private static List<string> Statements(string oldSql, string newSql)

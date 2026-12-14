@@ -87,7 +87,7 @@ public static class ConstraintNameAssigner
                         (warningsByTree[treeIndex] ??= []).Add(new SqlDiagnostic(
                             SqlDiagnosticSeverity.Warning,
                             $"Unnamed index on '{indexSchema}.{indexTable}' was given the generated name '{indexName}' because '{indexBaseName}' is already used by another relation in the schema. "
-                            + "PostgreSQL chooses this name from statement order, which pgproj cannot know across files or against a deployed database; give the index an explicit name.",
+                            + "PostgreSQL chooses this name from statement order, which hkmast cannot know across files or against a deployed database; give the index an explicit name.",
                             DiagnosticSource));
                     }
 
@@ -130,7 +130,7 @@ public static class ConstraintNameAssigner
                         SqlDiagnosticSeverity.Warning,
                         $"Unnamed {Describe(constraint.ConstraintType)} constraint on '{schema}.{table}' was given the generated name '{name}' "
                         + $"because '{baseName}' is already used by another constraint or relation in the schema. "
-                        + "PostgreSQL chooses this name from statement order, which pgproj cannot know across files or against a deployed "
+                        + "PostgreSQL chooses this name from statement order, which hkmast cannot know across files or against a deployed "
                         + "database; give the constraint an explicit name.",
                         DiagnosticSource));
                 }

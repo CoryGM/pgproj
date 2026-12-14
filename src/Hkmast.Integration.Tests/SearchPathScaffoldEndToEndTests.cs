@@ -15,7 +15,7 @@ public sealed class SearchPathScaffoldEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g251");
         var secondDatabase = await CreateDatabaseAsync("g251b");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g251-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g251-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -37,7 +37,7 @@ public sealed class SearchPathScaffoldEndToEndTests
                 }
             }
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             StringAssert.Contains(scaffolded.Output, "searchPath");
@@ -67,7 +67,7 @@ public sealed class SearchPathScaffoldEndToEndTests
     public async Task ADatabaseThatNeedsNoSearchPathGetsNone()
     {
         var databaseName = await CreateDatabaseAsync("g251n");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g251n-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g251n-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -78,7 +78,7 @@ public sealed class SearchPathScaffoldEndToEndTests
                 await command.ExecuteNonQueryAsync();
             }
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             Assert.IsFalse((await File.ReadAllTextAsync(scaffoldProject)).Contains("searchPath", StringComparison.Ordinal));

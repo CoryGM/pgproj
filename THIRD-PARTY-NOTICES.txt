@@ -1,12 +1,12 @@
 THIRD-PARTY NOTICES
 
-pgproj is licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE). A release of pgproj is self-contained and
+hkmast is licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE). A release of hkmast is self-contained and
 includes the third-party components below, each under its own license, reproduced here as those licenses require.
 
 --------------------------------------------------------------------------------
 libpg_query (native library: libpg_query.dll / libpg_query.so / libpg_query.dylib)
 https://github.com/pganalyze/libpg_query
-Used through the Npgquery NuGet package (https://github.com/JaredMSFT/Npgquery), whose native binaries pgproj ships.
+Used through the Npgquery NuGet package (https://github.com/JaredMSFT/Npgquery), whose native binaries hkmast ships.
 --------------------------------------------------------------------------------
 
 Copyright (c) 2015, Lukas Fittl <lukas@fittl.com>

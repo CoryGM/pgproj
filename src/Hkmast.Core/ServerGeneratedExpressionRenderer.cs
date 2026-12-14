@@ -19,7 +19,7 @@ public sealed class ServerGeneratedExpressionRenderer
     /// <summary>Where a rendering that gives up for a lock is recorded (G-358), for the run's warning; null records nothing.</summary>
     public RenderingLockWaits? LockWaits { get; init; }
 
-    private const string RenderedColumn = "pgproj_generated";
+    private const string RenderedColumn = "hkmast_generated";
 
     private readonly PgQueryParser _parser;
 
@@ -125,7 +125,7 @@ public sealed class ServerGeneratedExpressionRenderer
     /// </summary>
     internal bool IsGeneratedExpression(string expression)
     {
-        var tree = _parser.Parse($"CREATE TABLE pgproj_generated_check (c integer GENERATED ALWAYS AS ({expression}) STORED)");
+        var tree = _parser.Parse($"CREATE TABLE hkmast_generated_check (c integer GENERATED ALWAYS AS ({expression}) STORED)");
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -158,7 +158,7 @@ public sealed class ServerGeneratedExpressionRenderer
             return null;
         }
 
-        var tableCopy = $"pgproj_generated_{index}";
+        var tableCopy = $"hkmast_generated_{index}";
         var rendering = await RolledBackRendering.TryRenderAsync(
             connection,
             transaction,

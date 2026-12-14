@@ -6,7 +6,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-309b against a real server: <see cref="HkmastEngine.CompareAsync"/> called as a library, with the project held in memory, finds what <c>pgproj diff</c> finds;
+/// G-309b against a real server: <see cref="HkmastEngine.CompareAsync"/> called as a library, with the project held in memory, finds what <c>hkmast diff</c> finds;
 /// a source database is scaffolded in memory, so no temporary folder is made, and its files are named <c>source:/...</c>.
 /// </summary>
 [TestClass]
@@ -72,7 +72,7 @@ public sealed class CompareAsyncEndToEndTests
             var result = await new HkmastEngine().CompareAsync(
                 new CompareRequest
                 {
-                    ProjectFilePath = Path.Combine(Path.GetTempPath(), "pgproj-g309b-none", "pgproj.json"),
+                    ProjectFilePath = Path.Combine(Path.GetTempPath(), "hkmast-g309b-none", "hkmast.json"),
                     SourceConnectionString = ConnectionStringFor(sourceName),
                     TargetConnectionString = ConnectionStringFor(targetName),
                 },
@@ -95,7 +95,7 @@ public sealed class CompareAsyncEndToEndTests
     public TestContext TestContext { get; set; } = null!;
 
     private static string[] TemporarySourceFolders()
-        => Directory.GetDirectories(Path.GetTempPath(), "pgproj-source-*");
+        => Directory.GetDirectories(Path.GetTempPath(), "hkmast-source-*");
 
     private sealed class Collect(List<EngineEvent> events) : IProgress<EngineEvent>
     {

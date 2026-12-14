@@ -4,7 +4,7 @@ namespace Hkmast.Integration.Tests;
 
 /// <summary>
 /// G-337 against a real server: privileges on enum, composite, and range types and on domains. A project grants <c>USAGE</c> with <c>GRANT ... ON TYPE|DOMAIN</c>
-/// and takes away PostgreSQL's default (<c>USAGE</c> for <c>PUBLIC</c>) with <c>REVOKE ... FROM PUBLIC</c>, the one revoke pgproj reads (option (B), the user's
+/// and takes away PostgreSQL's default (<c>USAGE</c> for <c>PUBLIC</c>) with <c>REVOKE ... FROM PUBLIC</c>, the one revoke hkmast reads (option (B), the user's
 /// decision of 2026-11-09); a type without it is compared as having the default. Before, a grant on a type was a warning and ignored, the live read took no
 /// <c>typacl</c>, and a type <c>publish</c> rebuilt came back with the default, silently.
 /// </summary>
@@ -43,7 +43,7 @@ public sealed class TypePrivilegeEndToEndTests
         var databaseName = await CreateDatabaseAsync("g337");
         var secondDatabase = await CreateDatabaseAsync("g337b");
         var projectDirectory = CreateProjectDirectory("g337");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g337-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g337-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE ROLE {role} NOLOGIN;");
@@ -66,7 +66,7 @@ public sealed class TypePrivilegeEndToEndTests
             Assert.IsFalse(again.Output.Contains("ON TYPE", StringComparison.Ordinal) || again.Output.Contains("ON DOMAIN", StringComparison.Ordinal), "A second publish changes nothing.\n" + again.Output);
 
             // init writes each type's privileges in its own file, and the scaffold builds the same privileges in another database.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var moodFile = File.ReadAllText(Directory.GetFiles(scaffoldDirectory, "mood.sql", SearchOption.AllDirectories).Single());

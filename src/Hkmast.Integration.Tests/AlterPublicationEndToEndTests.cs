@@ -34,7 +34,7 @@ public sealed class AlterPublicationEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g258");
         var projectDirectory = CreateProjectDirectory("g258");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g258-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g258-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g258b");
         try
         {
@@ -51,7 +51,7 @@ public sealed class AlterPublicationEndToEndTests
             Assert.AreEqual(expected, await ScalarTextAsync(connectionString, Query));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

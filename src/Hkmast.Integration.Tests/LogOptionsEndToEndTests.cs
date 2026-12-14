@@ -115,19 +115,19 @@ public sealed class LogOptionsEndToEndTests
     {
         var databaseName = await EndToEndSupport.CreateDatabaseAsync("g143_init");
         var connectionString = EndToEndSupport.ConnectionStringFor(databaseName);
-        var quietDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g143-quiet-" + Guid.NewGuid().ToString("N"));
-        var verboseDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g143-verbose-" + Guid.NewGuid().ToString("N"));
+        var quietDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g143-quiet-" + Guid.NewGuid().ToString("N"));
+        var verboseDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g143-verbose-" + Guid.NewGuid().ToString("N"));
         try
         {
             await EndToEndSupport.ExecuteAsync(connectionString, Sql);
 
-            var quiet = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(quietDirectory, "pgproj.json"), "--quiet");
-            var verbose = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(verboseDirectory, "pgproj.json"), "--verbose");
+            var quiet = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(quietDirectory, "hkmast.json"), "--quiet");
+            var verbose = await RunAsync("init", "--source-connection", connectionString, "--project", Path.Combine(verboseDirectory, "hkmast.json"), "--verbose");
 
             Assert.AreEqual(0, quiet.ExitCode, quiet.Error);
             Assert.AreEqual(string.Empty, quiet.Out);
             Assert.AreEqual(string.Empty, quiet.Error);
-            Assert.IsTrue(File.Exists(Path.Combine(quietDirectory, "pgproj.json")));
+            Assert.IsTrue(File.Exists(Path.Combine(quietDirectory, "hkmast.json")));
 
             Assert.AreEqual(0, verbose.ExitCode, verbose.Error);
             StringAssert.Contains(verbose.Out, "SQL file(s) to:");
@@ -184,7 +184,7 @@ public sealed class LogOptionsEndToEndTests
     private static async Task<(int ExitCode, string Out, string Error)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

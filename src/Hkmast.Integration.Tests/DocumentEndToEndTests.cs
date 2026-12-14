@@ -4,7 +4,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-159 against a real server, on every version: <c>pgproj document --source-connection</c> documents the live database, a project scaffolded from it documents to the same dictionary,
+/// G-159 against a real server, on every version: <c>hkmast document --source-connection</c> documents the live database, a project scaffolded from it documents to the same dictionary,
 /// the comments' tags come through the database (<c>pg_description</c>) as they do from files, and all three formats are written.
 /// </summary>
 [TestClass]
@@ -46,7 +46,7 @@ public sealed class DocumentEndToEndTests
             var live = await RunAsync("document", "--source-connection", connectionString, "--output", Path.Combine(directory, "live"), "--format", "json,markdown,html", "--no-fail-on-doc-errors");
             Assert.AreEqual(0, live.ExitCode, live.Output);
 
-            var project = Path.Combine(directory, "pgproj.json");
+            var project = Path.Combine(directory, "hkmast.json");
             var init = await RunAsync("init", "--source-connection", connectionString, "--project", project);
             Assert.AreEqual(0, init.ExitCode, init.Output);
             var fromProject = await RunAsync("document", "--project", project, "--output", Path.Combine(directory, "project"), "--format", "json", "--no-fail-on-doc-errors");
@@ -147,7 +147,7 @@ public sealed class DocumentEndToEndTests
     private static async Task WithDatabaseAsync(Func<string, string, Task> test)
     {
         var databaseName = await CreateDatabaseAsync("g159");
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-g159-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-g159-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);

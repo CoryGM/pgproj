@@ -5,7 +5,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-332 against a real server, on every version: <c>pgproj about</c> connects to the target and the source, reads the server's version and the role's
+/// G-332 against a real server, on every version: <c>hkmast about</c> connects to the target and the source, reads the server's version and the role's
 /// privileges (a superuser, and a role that may not create temporary objects), and reports a refused login with its reason and without the password.
 /// </summary>
 [TestClass]

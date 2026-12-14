@@ -103,14 +103,14 @@ public sealed class TenantBuildTests
     [DataRow("publish", "Publish failed: --tenants is only for a project with tenants")]
     public async Task TenantsIsOnlyForAProjectWithTenants(string command, string expected)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "pgproj-tenants-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "hkmast-tenants-" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(Path.Combine(directory, "sql"));
         try
         {
-            File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "plain", "version": "1.0", "source": "./sql" }""");
+            File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "plain", "version": "1.0", "source": "./sql" }""");
             File.WriteAllText(Path.Combine(directory, "sql", "t.sql"), "CREATE TABLE t (id int);");
 
-            var (exitCode, output) = await RunAsync(command, "--project", Path.Combine(directory, "pgproj.json"), "--target-connection", "Host=127.0.0.1;Port=1;Timeout=1", "--tenants", "acme");
+            var (exitCode, output) = await RunAsync(command, "--project", Path.Combine(directory, "hkmast.json"), "--target-connection", "Host=127.0.0.1;Port=1;Timeout=1", "--tenants", "acme");
 
             Assert.AreEqual(1, exitCode, output);
             StringAssert.Contains(output, expected);
@@ -135,13 +135,13 @@ public sealed class TenantBuildTests
         StringAssert.Contains(PublishCommand.Create(context).Description!, "--execute --tenants acme,globex");
         Assert.IsTrue(PublishCommand.Create(context).Options.Any(static option => option.Name == "--tenants"));
         StringAssert.Contains(PublishCommand.Create(context).Description!, "A tenant's own scripts (tenants.predeploy and tenants.postdeploy) run in its transaction");
-        StringAssert.Contains(PublishCommand.Create(context).Description!, "-- pgproj: run when=tenant-changed or when=tenant-created");
+        StringAssert.Contains(PublishCommand.Create(context).Description!, "-- hkmast: run when=tenant-changed or when=tenant-created");
     }
 
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = new CliContext();
-        var root = new RootCommand("pgproj") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { BuildCommand.Create(context), DiffCommand.Create(context), PublishCommand.Create(context) };
         var originalOut = Console.Out;
         var originalError = Console.Error;
         var output = new StringWriter();
@@ -166,7 +166,7 @@ public sealed class TenantBuildTests
         private TempProject(string directory)
         {
             Directory = directory;
-            File = Path.Combine(directory, "pgproj.json");
+            File = Path.Combine(directory, "hkmast.json");
         }
 
         public string Directory { get; }
@@ -175,10 +175,10 @@ public sealed class TenantBuildTests
 
         public static TempProject Create(string tenantSource, string templateSql, string tenantsCsv = "tenant\nacme\nglobex\n")
         {
-            var directory = Path.Combine(Path.GetTempPath(), "pgproj-tenants-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "hkmast-tenants-" + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(Path.Combine(directory, "sql", "Tenant"));
             System.IO.File.WriteAllText(
-                Path.Combine(directory, "pgproj.json"),
+                Path.Combine(directory, "hkmast.json"),
                 $$"""{ "name": "shop", "version": "1.0", "source": "./sql", "tenants": { "template": "./sql/Tenant", "prefix": "tenant"{{tenantSource}} } }""");
             System.IO.File.WriteAllText(Path.Combine(directory, "sql", "shared.sql"), SharedSql);
             System.IO.File.WriteAllText(Path.Combine(directory, "sql", "Tenant", "t.sql"), templateSql);

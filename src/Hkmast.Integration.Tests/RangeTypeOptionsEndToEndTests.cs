@@ -32,8 +32,8 @@ public sealed class RangeTypeOptionsEndToEndTests
     {
         var databaseName = $"g115_{Guid.NewGuid():N}";
         var scaffoldDatabaseName = $"g115s_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g115-" + Guid.NewGuid().ToString("N"));
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g115s-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g115-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g115s-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
         Directory.CreateDirectory(scaffoldDirectory);
 
@@ -42,7 +42,7 @@ public sealed class RangeTypeOptionsEndToEndTests
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g115", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -60,7 +60,7 @@ public sealed class RangeTypeOptionsEndToEndTests
             Assert.IsFalse(secondScript.Contains("Type", StringComparison.Ordinal), secondScript);
             Assert.AreEqual(typeOid, await ScalarAsync(connectionString, "SELECT 'public.r1'::regtype::oid::text;"), "The type was recreated.");
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);
@@ -115,7 +115,7 @@ public sealed class RangeTypeOptionsEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

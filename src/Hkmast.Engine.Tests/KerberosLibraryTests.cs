@@ -4,7 +4,7 @@ namespace Hkmast.Engine.Tests;
 
 /// <summary>
 /// G-324: on a Linux system without the Kerberos library, .NET printed <c>Cannot load library libgssapi_krb5.so.2</c> on every connection, because Npgsql
-/// tries GSSAPI encryption by default. Where the library cannot be loaded, pgproj's connections do not try it, unless the connection string asks for a mode.
+/// tries GSSAPI encryption by default. Where the library cannot be loaded, hkmast's connections do not try it, unless the connection string asks for a mode.
 /// </summary>
 [TestClass]
 public sealed class KerberosLibraryTests

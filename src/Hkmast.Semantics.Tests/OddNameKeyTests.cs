@@ -4,7 +4,7 @@ namespace Hkmast.Semantics.Tests;
 
 /// <summary>
 /// G-376: PostgreSQL allows any character in a quoted name, a dot or a leading or trailing space too. Keys joined names with dots and trimmed them, so
-/// <c>"a.b".c</c> and <c>a."b.c"</c>, or <c>" t"</c> and <c>t</c>, were one object to pgproj ("Duplicate Table definition"). A name with a dot or a double
+/// <c>"a.b".c</c> and <c>a."b.c"</c>, or <c>" t"</c> and <c>t</c>, were one object to hkmast ("Duplicate Table definition"). A name with a dot or a double
 /// quote in it, or a space at either end, is now quoted in a key; every other name keeps the key it had.
 /// </summary>
 [TestClass]

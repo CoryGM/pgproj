@@ -9,7 +9,7 @@ namespace Hkmast.Engine;
 public sealed partial class HkmastEngine
 {
     /// <summary>
-    /// Plans a publish, or plans and runs it (what <c>pgproj publish</c> does, G-309c): reads the project, compares it with the target database, composes the script, and
+    /// Plans a publish, or plans and runs it (what <c>hkmast publish</c> does, G-309c): reads the project, compares it with the target database, composes the script, and
     /// checks it. With <see cref="PublishMode.Plan"/> nothing is run; with <see cref="PublishMode.Execute"/> the script is planned again on this call's own connection and
     /// run in a transaction (a project with tenants: the shared part, then each tenant in a transaction of its own), unless a check refuses it. A request that cannot be run,
     /// a refusal, and a failed statement are a <see cref="PublishStatus"/> on the result, not exceptions; a defect is an exception, as is a cancelled
@@ -172,7 +172,7 @@ public sealed partial class HkmastEngine
 
         if (request.Tenants.Count > 0 && project.Tenants is null)
         {
-            throw new RefusedException("--tenants is only for a project with tenants ('tenants' in pgproj.json).");
+            throw new RefusedException("--tenants is only for a project with tenants ('tenants' in hkmast.json).");
         }
 
         var targetConnectionString = source?.TargetConnectionString ?? SourceProject.ResolveTarget(request.TargetConnectionString, project.TargetConnectionString);
@@ -274,14 +274,14 @@ public sealed partial class HkmastEngine
 
         progress?.Report(new EngineEvent(EngineEventKind.ScriptPlanned, Script: written));
 
-        // The script pgproj writes or prints carries its own transaction (G-165); only its --concurrently part runs outside one, which a kept script is warned
+        // The script hkmast writes or prints carries its own transaction (G-165); only its --concurrently part runs outside one, which a kept script is warned
         // about. A shell that runs the script and does not keep it leaves this out.
         if (unit.AfterCommit.Count > 0)
         {
             Warn(warnings, progress, new PublishNotice(PublishNoticeKind.NotTransactional, PublishTexts.ConcurrentScriptWarning, [], ForKeptScript: true));
         }
 
-        // pgproj never drops a schema (G-166, the user's decision); it says which ones it is leaving behind.
+        // hkmast never drops a schema (G-166, the user's decision); it says which ones it is leaving behind.
         var undroppedSchemas = commentsOnly ? [] : UndroppedSchemas.Find(liveModel, model);
         if (undroppedSchemas.Count > 0)
         {
@@ -331,7 +331,7 @@ public sealed partial class HkmastEngine
         {
             Warn(warnings, progress, new PublishNotice(
                 PublishNoticeKind.Superuser,
-                "Warning: the script has statements that only a superuser can run; pgproj publish --execute runs them only with " + SuperuserStatements.OptionName + ":"
+                "Warning: the script has statements that only a superuser can run; hkmast publish --execute runs them only with " + SuperuserStatements.OptionName + ":"
                     + Environment.NewLine + string.Join(Environment.NewLine, superuserLines.Select(static line => "  " + line)),
                 superuserItems));
         }
@@ -391,7 +391,7 @@ public sealed partial class HkmastEngine
         {
             connection.Notice += (_, noticeArgs) =>
             {
-                if (noticeArgs.Notice.MessageText.StartsWith("pgproj publish --comments-only skipped", StringComparison.Ordinal))
+                if (noticeArgs.Notice.MessageText.StartsWith("hkmast publish --comments-only skipped", StringComparison.Ordinal))
                 {
                     Warn(serverNotices, progress, new PublishNotice(PublishNoticeKind.ServerNotice, "Warning: " + noticeArgs.Notice.MessageText, []));
                 }

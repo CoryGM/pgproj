@@ -17,7 +17,7 @@ public sealed class DomainQuotedBaseTypeEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g286");
         var projectDirectory = CreateProjectDirectory("g286");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g286-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g286-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g286b");
         try
         {
@@ -45,7 +45,7 @@ public sealed class DomainQuotedBaseTypeEndToEndTests
                     """));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var scaffoldBuilt = await RunAsync("build", "--project", scaffoldProject);

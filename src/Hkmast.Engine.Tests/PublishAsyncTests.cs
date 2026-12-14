@@ -24,7 +24,7 @@ public sealed class PublishAsyncTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => engine.PublishAsync(new PublishRequest(), TestContext.CancellationToken));
         await Assert.ThrowsAsync<ArgumentException>(() => engine.PublishAsync(
-            new PublishRequest { ProjectFilePath = "pgproj.json", Settings = new ProjectSettings { Name = "x", Version = "1", Source = "./sql" }, RootDirectory = "." },
+            new PublishRequest { ProjectFilePath = "hkmast.json", Settings = new ProjectSettings { Name = "x", Version = "1", Source = "./sql" }, RootDirectory = "." },
             TestContext.CancellationToken));
     }
 
@@ -62,7 +62,7 @@ public sealed class PublishAsyncTests
     [TestMethod]
     public async Task AnInvalidProjectFileIsAStatusWithTheLoadersMessage()
     {
-        var path = Path.Combine(Path.GetTempPath(), "pgproj-publish", "pgproj.json");
+        var path = Path.Combine(Path.GetTempPath(), "hkmast-publish", "hkmast.json");
 
         var result = await new HkmastEngine().PublishAsync(
             new PublishRequest { Files = new InMemoryFileSource().Set(path, "{ not json"), ProjectFilePath = path },
@@ -136,7 +136,7 @@ public sealed class PublishAsyncTests
         // Since G-165 a printed or written script carries its transaction: only the --concurrently part and the tenants' separate parts are warned about.
         StringAssert.Contains(PublishTexts.ConcurrentScriptWarning, ConcurrentPublishPlan.Marker);
         StringAssert.Contains(PublishTexts.ConcurrentScriptWarning, "ON_ERROR_STOP=1");
-        StringAssert.Contains(PublishTexts.TenantScriptWarning, "-- pgproj: tenant");
+        StringAssert.Contains(PublishTexts.TenantScriptWarning, "-- hkmast: tenant");
         StringAssert.Contains(PublishTexts.TenantScriptWarning, "ON_ERROR_STOP=1");
         Assert.IsFalse(PublishTexts.ConcurrentScriptWarning.Contains("single-transaction", StringComparison.Ordinal), "psql --single-transaction is no longer advised");
         Assert.IsFalse(PublishTexts.TenantScriptWarning.Contains("single-transaction", StringComparison.Ordinal), "psql --single-transaction is no longer advised");
@@ -148,11 +148,11 @@ public sealed class PublishAsyncTests
 
         var tablespaces = new[] { new MissingTablespace("fast", ["public.t"]) };
         StringAssert.Contains(PublishTexts.DescribeMissingTablespaces(tablespaces, executing: true), "tablespace \"fast\", named by public.t");
-        StringAssert.Contains(PublishTexts.DescribeMissingTablespaces(tablespaces, executing: false), "pgproj does not create tablespaces");
+        StringAssert.Contains(PublishTexts.DescribeMissingTablespaces(tablespaces, executing: false), "hkmast does not create tablespaces");
 
         var roles = new[] { new MissingRole("app", ["public.t"]) };
         StringAssert.Contains(PublishTexts.DescribeMissingRoles(roles, executing: true), "role \"app\", named by public.t");
-        StringAssert.Contains(PublishTexts.DescribeMissingRoles(roles, executing: false), "pgproj does not create roles");
+        StringAssert.Contains(PublishTexts.DescribeMissingRoles(roles, executing: false), "hkmast does not create roles");
 
         StringAssert.Contains(PublishTexts.DescribeFormerTenants(["tenant_old"], forPublish: true), "tenant_old is no longer a tenant");
     }
@@ -222,7 +222,7 @@ public sealed class PublishAsyncTests
     public void ARequestsVariablesMayNotBeATenantsOrUnspellable()
     {
         Assert.IsNull(PublishTexts.VariablesProblem(new Dictionary<string, string> { ["app_password"] = "x", ["Region2"] = "eu" }));
-        StringAssert.Contains(PublishTexts.VariablesProblem(new Dictionary<string, string> { ["tenant_id"] = "x" })!, "set by pgproj for each tenant");
+        StringAssert.Contains(PublishTexts.VariablesProblem(new Dictionary<string, string> { ["tenant_id"] = "x" })!, "set by hkmast for each tenant");
         StringAssert.Contains(PublishTexts.VariablesProblem(new Dictionary<string, string> { ["app-password"] = "x" })!, "only letters, digits, and _");
     }
 
@@ -235,7 +235,7 @@ public sealed class PublishAsyncTests
         StringAssert.Contains(kept, ":'app_password', :'region'");
         StringAssert.Contains(kept, "psql -v app_password=... -v region=... -f <file>");
         StringAssert.StartsWith(missing, "Publish failed: the script uses :'app_password', which has no value, so nothing was run.");
-        StringAssert.Contains(missing, "PGPROJ_VAR_app_password");
+        StringAssert.Contains(missing, "HKMAST_VAR_app_password");
         CollectionAssert.AreEqual(new[] { "app_password", "region" }, PublishTexts.VariablesUsed(["SELECT :'app_password';", "SELECT :'region', :'app_password';"]).ToArray());
     }
 
@@ -305,7 +305,7 @@ public sealed class PublishAsyncTests
 
         var unit = Plan(Project(), DatabaseModel.Empty, wanted, label: null, commentsOnly: false, concurrently: false);
 
-        StringAssert.StartsWith(unit.Script, "-- pgproj: this script has statements that only a superuser can run");
+        StringAssert.StartsWith(unit.Script, "-- hkmast: this script has statements that only a superuser can run");
         Assert.IsTrue(unit.Script.IndexOf("--   ", StringComparison.Ordinal) < unit.Script.IndexOf("BEGIN;", StringComparison.Ordinal), "the comment comes first");
         Assert.AreEqual("BEGIN", SqlStatementSplitter.Split(unit.Script)[0].Split('\n').Last(static line => line.Trim().Length > 0).Trim().TrimEnd(';'));
     }
@@ -408,7 +408,7 @@ public sealed class PublishAsyncTests
         var unit = Plan(Project(), DatabaseModel.Empty, wanted, label: null, commentsOnly: false, concurrently: false);
 
         Assert.IsNotEmpty(unit.SuperuserStatements);
-        StringAssert.StartsWith(unit.TransactionalScript, "-- pgproj: this script has statements that only a superuser can run");
+        StringAssert.StartsWith(unit.TransactionalScript, "-- hkmast: this script has statements that only a superuser can run");
     }
 
     [TestMethod]

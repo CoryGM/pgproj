@@ -37,7 +37,7 @@ internal static class GrantDeclarations
             }
 
             diagnostics.Add(SemanticDiagnostics.Warning(
-                "REVOKE is not modeled and is ignored: a project states the privileges it wants with GRANT, and pgproj revokes the rest.",
+                "REVOKE is not modeled and is ignored: a project states the privileges it wants with GRANT, and hkmast revokes the rest.",
                 location,
                 nameof(DeclarationPass)));
             return [];
@@ -78,7 +78,7 @@ internal static class GrantDeclarations
     /// part (i)): a rule that new routines (or types) are created without the default. With <c>IN SCHEMA</c> PostgreSQL makes no rule of it (a per-schema rule only
     /// adds to the global one), so it is a warning that says so.</item>
     /// </list>
-    /// A grantee other than <c>PUBLIC</c> in the same statement is not read (a project states what it grants, and pgproj revokes the rest), and says so.
+    /// A grantee other than <c>PUBLIC</c> in the same statement is not read (a project states what it grants, and hkmast revokes the rest), and says so.
     /// The <c>public</c> schema's defaults are read by <see cref="DeclarePublicSchemaRevokes"/> (G-341).
     /// </summary>
     private static List<GrantDefinition>? DeclareRevokedDefaults(GrantNode node, ICollection<SemanticDiagnostic> diagnostics, SemanticLocation? location)
@@ -109,7 +109,7 @@ internal static class GrantDeclarations
         if (others.Length > 0)
         {
             diagnostics.Add(SemanticDiagnostics.Warning(
-                $"REVOKE ... FROM {string.Join(", ", others)} is not modeled and is ignored: a project states the privileges it wants with GRANT, and pgproj revokes the rest. Only REVOKE ... FROM PUBLIC is read on a type, domain, function, or procedure, on the public schema, and in ALTER DEFAULT PRIVILEGES on types and functions.",
+                $"REVOKE ... FROM {string.Join(", ", others)} is not modeled and is ignored: a project states the privileges it wants with GRANT, and hkmast revokes the rest. Only REVOKE ... FROM PUBLIC is read on a type, domain, function, or procedure, on the public schema, and in ALTER DEFAULT PRIVILEGES on types and functions.",
                 location,
                 nameof(DeclarationPass)));
         }
@@ -151,7 +151,7 @@ internal static class GrantDeclarations
     /// <c>REVOKE USAGE|CREATE|ALL ON SCHEMA public FROM PUBLIC</c> (G-341, approved by the user on 2026-11-10): one <see cref="GrantDefinition.RevokesDefault"/>
     /// definition per privilege the statement takes from <c>PUBLIC</c>, on the schema named <c>public</c>, the only schema PostgreSQL gives <c>PUBLIC</c> anything on.
     /// <c>USAGE</c> is G-337's option (B): a project that says nothing wants the default. <c>CREATE</c>, which <c>PUBLIC</c> has there by default only before PostgreSQL
-    /// 15, is compared only when stated, so pgproj never gives it back. Null when the statement names no such privilege on <c>public</c> (it stays the general warning);
+    /// 15, is compared only when stated, so hkmast never gives it back. Null when the statement names no such privilege on <c>public</c> (it stays the general warning);
     /// another schema it names, and a grantee other than <c>PUBLIC</c>, are warned about and not read.
     /// </summary>
     private static List<GrantDefinition>? DeclarePublicSchemaRevokes(GrantNode node, ICollection<SemanticDiagnostic> diagnostics, SemanticLocation? location)
@@ -180,7 +180,7 @@ internal static class GrantDeclarations
         if (others.Length > 0)
         {
             diagnostics.Add(SemanticDiagnostics.Warning(
-                $"REVOKE ... FROM {string.Join(", ", others)} is not modeled and is ignored: a project states the privileges it wants with GRANT, and pgproj revokes the rest. Only REVOKE ... FROM PUBLIC is read on the public schema.",
+                $"REVOKE ... FROM {string.Join(", ", others)} is not modeled and is ignored: a project states the privileges it wants with GRANT, and hkmast revokes the rest. Only REVOKE ... FROM PUBLIC is read on the public schema.",
                 location,
                 nameof(DeclarationPass)));
         }

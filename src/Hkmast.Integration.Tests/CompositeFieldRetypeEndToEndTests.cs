@@ -26,7 +26,7 @@ public sealed class CompositeFieldRetypeEndToEndTests
         CREATE VIEW public.v AS SELECT id, (a).zip AS zip FROM public.h;
         """;
 
-    private const string OldTypeLeft = "SELECT count(*)::text FROM pg_type WHERE typname IN ('addr_pgproj_old', '_addr_pgproj_old')";
+    private const string OldTypeLeft = "SELECT count(*)::text FROM pg_type WHERE typname IN ('addr_hkmast_old', '_addr_hkmast_old')";
 
     private const string Rows = "SELECT string_agg(id || ':' || coalesce(a::text, 'null') || ':' || coalesce(past::text, 'null'), '|' ORDER BY id) FROM public.h";
 
@@ -46,7 +46,7 @@ public sealed class CompositeFieldRetypeEndToEndTests
             WriteSchema(projectDirectory, Edit(Sql, "(street text, zip varchar(5), n int)", "(street text, zip varchar(10), n bigint)"));
 
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            StringAssert.Contains(dryRun.Output, "ALTER TYPE \"public\".\"addr\" RENAME TO \"addr_pgproj_old\";");
+            StringAssert.Contains(dryRun.Output, "ALTER TYPE \"public\".\"addr\" RENAME TO \"addr_hkmast_old\";");
             StringAssert.Contains(dryRun.Output, "ALTER COLUMN a TYPE (composite public.addr rebuilt)", "the rewrite is warned about");
 
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
@@ -65,7 +65,7 @@ public sealed class CompositeFieldRetypeEndToEndTests
 
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
             var again = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            Assert.DoesNotContain("pgproj_old", again.Output, "a second publish has nothing to rebuild");
+            Assert.DoesNotContain("hkmast_old", again.Output, "a second publish has nothing to rebuild");
         });
     }
 
@@ -105,7 +105,7 @@ public sealed class CompositeFieldRetypeEndToEndTests
             WriteSchema(projectDirectory, Edit(Edit(Sql, "(street text, zip varchar(5), n int)", "(n bigint, extra int, zip varchar(10), street text)"), "ROW('main', '1', 0)", "ROW(0, NULL, '1', 'main')"));
 
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            StringAssert.Contains(dryRun.Output, "CREATE FUNCTION \"public\".\"addr_pgproj_move\"");
+            StringAssert.Contains(dryRun.Output, "CREATE FUNCTION \"public\".\"addr_hkmast_move\"");
 
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);
@@ -113,7 +113,7 @@ public sealed class CompositeFieldRetypeEndToEndTests
                 "1:(1,,12345,high):{\"(2,,54321,old)\",NULL}|2:null:{}|3:(,,,):null",
                 await ScalarTextAsync(connectionString, Rows),
                 "each field by its name, the new one null, the array's order and its null element kept");
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_proc WHERE proname = 'addr_pgproj_move'"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_proc WHERE proname = 'addr_hkmast_move'"));
             Assert.AreEqual("0", await ScalarTextAsync(connectionString, OldTypeLeft));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
         });
@@ -130,7 +130,7 @@ public sealed class CompositeFieldRetypeEndToEndTests
             var failed = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
 
             Assert.AreEqual(1, failed.ExitCode, failed.Output);
-            StringAssert.Contains(failed.Output, "the column public.h.past holds a multi-dimensional array, which pgproj does not move to the changed composite type public.addr");
+            StringAssert.Contains(failed.Output, "the column public.h.past holds a multi-dimensional array, which hkmast does not move to the changed composite type public.addr");
             Assert.AreEqual("{{\"(a,1,1)\"},{\"(b,2,2)\"}}", await ScalarTextAsync(connectionString, "SELECT past::text FROM public.h"), "rolled back");
         });
     }

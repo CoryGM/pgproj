@@ -4,7 +4,7 @@ using Hkmast.Engine;
 namespace Hkmast.Cli;
 
 /// <summary>
-/// Writes a <see cref="ChangeSet"/> for <c>pgproj diff</c> (G-107). The text form lists every added, removed, and modified object, with a
+/// Writes a <see cref="ChangeSet"/> for <c>hkmast diff</c> (G-107). The text form lists every added, removed, and modified object, with a
 /// modified object's changed properties, and ends with the <c>Added: n</c>/<c>Removed: n</c>/<c>Modified: n</c> lines <c>diff</c> has
 /// always printed, so a script reading those still works. The JSON form (<c>--format json</c>) is the engine's result document
 /// (<see cref="CompareResult.ToJson"/>, G-309b).

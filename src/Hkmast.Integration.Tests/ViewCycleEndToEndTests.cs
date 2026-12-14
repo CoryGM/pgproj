@@ -35,7 +35,7 @@ public sealed class ViewCycleEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g254");
         var projectDirectory = CreateProjectDirectory("g254");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g254-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g254-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g254b");
         try
         {
@@ -50,7 +50,7 @@ public sealed class ViewCycleEndToEndTests
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
             // The scaffold writes the placeholder, and publishes into another database.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

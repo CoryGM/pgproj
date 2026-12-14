@@ -10,7 +10,7 @@ public sealed record TenantTarget(string Identifier, string Schema, bool Exists)
 
 /// <summary>
 /// The tenants of one run (G-290): those the project lists (narrowed by <c>--tenants</c>), the schemas named as tenants' are that the query or file no
-/// longer lists (former tenants, which pgproj never drops), and, when the query could not run, why the tenants were not read.
+/// longer lists (former tenants, which hkmast never drops), and, when the query could not run, why the tenants were not read.
 /// </summary>
 public sealed record TenantList(IReadOnlyList<TenantTarget> Tenants, IReadOnlyList<string> FormerSchemas, string? Unavailable);
 

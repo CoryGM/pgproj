@@ -25,7 +25,7 @@ public enum EngineSeverity
 /// <param name="Column">The 1-based column it starts at, or null.</param>
 /// <param name="EndLine">The 1-based line it ends on, or null.</param>
 /// <param name="EndColumn">The 1-based column just past its last character, or null.</param>
-/// <param name="Source">The part of pgproj that raised it (<c>PgQueryParser</c>, <c>DeployScripts</c>, ...), or null.</param>
+/// <param name="Source">The part of hkmast that raised it (<c>PgQueryParser</c>, <c>DeployScripts</c>, ...), or null.</param>
 public sealed record EngineDiagnostic(
     EngineSeverity Severity,
     string Message,

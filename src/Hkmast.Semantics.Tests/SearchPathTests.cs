@@ -3,7 +3,7 @@ using Hkmast.Parser;
 namespace Hkmast.Semantics.Tests;
 
 /// <summary>
-/// G-93: an unqualified name is found along the project's search path (<c>public</c> unless <c>pgproj.json</c> sets <c>searchPath</c>), as
+/// G-93: an unqualified name is found along the project's search path (<c>public</c> unless <c>hkmast.json</c> sets <c>searchPath</c>), as
 /// PostgreSQL finds it. <c>build</c> reports, as an error, a reference that names a project object only outside the path, since PostgreSQL
 /// rejects it when the object is created. With a path, an unqualified declaration is in its first schema, a reference to an existing object
 /// is found along it, and a type or trigger function the path finds outside <c>public</c> takes that schema.

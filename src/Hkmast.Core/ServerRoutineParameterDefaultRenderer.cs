@@ -128,7 +128,7 @@ public sealed class ServerRoutineParameterDefaultRenderer
     /// </summary>
     internal bool IsArgumentList(string argumentsSql, int argumentCount)
     {
-        var tree = _parser.Parse(CreateSql("pgproj_defaults", argumentsSql));
+        var tree = _parser.Parse(CreateSql("hkmast_defaults", argumentsSql));
         if (tree.HasErrors || string.IsNullOrWhiteSpace(tree.RawJsonAst))
         {
             return false;
@@ -188,8 +188,8 @@ public sealed class ServerRoutineParameterDefaultRenderer
         string subject,
         CancellationToken cancellationToken)
     {
-        if (await TryRenderAsync(connection, transaction, live, $"pgproj_defaults_live_{position}", subject, cancellationToken) is { } liveDefaults
-            && await TryRenderAsync(connection, transaction, project, $"pgproj_defaults_{position}", subject, cancellationToken) is { } projectDefaults)
+        if (await TryRenderAsync(connection, transaction, live, $"hkmast_defaults_live_{position}", subject, cancellationToken) is { } liveDefaults
+            && await TryRenderAsync(connection, transaction, project, $"hkmast_defaults_{position}", subject, cancellationToken) is { } projectDefaults)
         {
             return (WithRenderings(project, projectDefaults), WithRenderings(live, liveDefaults));
         }

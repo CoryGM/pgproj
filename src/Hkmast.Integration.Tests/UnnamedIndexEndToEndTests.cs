@@ -3,7 +3,7 @@ using static Hkmast.Integration.Tests.EndToEndSupport;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-225 against a real server. An index written without a name was deployed under a name pgproj made up (<c>t_idx</c>), and a second one on the same table
+/// G-225 against a real server. An index written without a name was deployed under a name hkmast made up (<c>t_idx</c>), and a second one on the same table
 /// refused <c>build</c>. Both are now deployed without a name, get the names PostgreSQL gives them, which are the model's, and converge, as does a scaffold.
 /// </summary>
 [TestClass]
@@ -14,7 +14,7 @@ public sealed class UnnamedIndexEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g225");
         var projectDirectory = CreateProjectDirectory("g225");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g225-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g225-init-" + Guid.NewGuid().ToString("N"));
         try
         {
             var connectionString = ConnectionStringFor(databaseName);
@@ -34,7 +34,7 @@ public sealed class UnnamedIndexEndToEndTests
                 await ScalarTextAsync(connectionString, "SELECT string_agg(c.relname, ',' ORDER BY c.relname) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = 'public.t'::regclass;"));
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
 
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

@@ -7,7 +7,7 @@ using Hkmast.Semantics;
 namespace Hkmast.Cli.Tests;
 
 /// <summary>
-/// G-107: <c>pgproj diff</c> used to print only the three counts. The user chose to list each change by default, keeping the counts
+/// G-107: <c>hkmast diff</c> used to print only the three counts. The user chose to list each change by default, keeping the counts
 /// as the last lines (so a script reading them still works), and to add <c>--format json</c> for CI.
 /// </summary>
 [TestClass]
@@ -94,7 +94,7 @@ public sealed class DiffOutputWriterTests
     [DataRow("xml", false)]
     public void FormatAcceptsOnlyTextOrJson(string format, bool accepted)
     {
-        var root = new RootCommand("pgproj") { DiffCommand.Create(new CliContext()) };
+        var root = new RootCommand("hkmast") { DiffCommand.Create(new CliContext()) };
 
         var result = root.Parse(["diff", "--format", format]);
 

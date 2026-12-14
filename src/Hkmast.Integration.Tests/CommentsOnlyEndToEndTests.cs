@@ -35,7 +35,7 @@ public sealed class CommentsOnlyEndToEndTests
         await WithDatabaseAsync(async (connectionString, directory) =>
         {
             File.WriteAllText(Path.Combine(directory, "post.sql"), "CREATE TABLE app.from_postdeploy (id int);");
-            File.WriteAllText(Path.Combine(directory, "pgproj.json"), """{ "name": "g169", "version": "1.0", "source": "./sql", "postdeploy": "./post.sql" }""");
+            File.WriteAllText(Path.Combine(directory, "hkmast.json"), """{ "name": "g169", "version": "1.0", "source": "./sql", "postdeploy": "./post.sql" }""");
             var project = ProjectFile(directory);
 
             var run = await RunAsync("publish", "--project", project, "--target-connection", connectionString, "--comments-only", "--execute");
@@ -83,7 +83,7 @@ public sealed class CommentsOnlyEndToEndTests
             var printed = await RunAsync("publish", "--project", project, "--target-connection", connectionString, "--comments-only");
 
             Assert.AreEqual(0, printed.ExitCode, printed.Output);
-            StringAssert.Contains(printed.Output, "DO $pgproj_comments_only$");
+            StringAssert.Contains(printed.Output, "DO $hkmast_comments_only$");
             Assert.IsFalse(printed.Output.Contains("CREATE TABLE", StringComparison.Ordinal), printed.Output);
             Assert.AreEqual("Old name comment.", await CommentAsync(connectionString, "select col_description('app.customers'::regclass, 2)"), "Nothing ran.");
 

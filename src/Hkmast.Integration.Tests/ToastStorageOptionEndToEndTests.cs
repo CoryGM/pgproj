@@ -17,15 +17,15 @@ public sealed class ToastStorageOptionEndToEndTests
     public async Task ToastOptionsConverge_AreChangedAndScaffolded()
     {
         var databaseName = $"g178_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g178-" + Guid.NewGuid().ToString("N"));
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g178-init-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g178-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g178-init-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g178", "version": "1.0", "source": "./sql", "schemas": ["s"] }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -41,7 +41,7 @@ public sealed class ToastStorageOptionEndToEndTests
             Assert.DoesNotContain("SET (", secondScript, StringComparison.Ordinal);
 
             // init writes the toast. parameter back into the table's file, and that project converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var tableFile = Directory.EnumerateFiles(scaffoldDirectory, "t.sql", SearchOption.AllDirectories).Single();
@@ -91,7 +91,7 @@ public sealed class ToastStorageOptionEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

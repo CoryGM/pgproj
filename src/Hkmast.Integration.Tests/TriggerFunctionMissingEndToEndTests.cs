@@ -22,14 +22,14 @@ public sealed class TriggerFunctionMissingEndToEndTests
     public async Task AMissingTriggerFunctionFailsBuildAndPublishRefusesBeforeTheDatabaseIsTouched()
     {
         var databaseName = $"g385_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g385-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g385-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g385", "version": "1.0", "source": "./sql", "schemas": ["s"] }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), Sql);
 
@@ -53,11 +53,11 @@ public sealed class TriggerFunctionMissingEndToEndTests
     [TestMethod]
     public async Task AMissingTriggerFunctionIsOnlyAWarningWhenTheProjectListsNoSchemas()
     {
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g385-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g385-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
         try
         {
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g385", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(Path.Combine(projectDirectory, "sql", "schema.sql"), Sql);
 
@@ -90,7 +90,7 @@ public sealed class TriggerFunctionMissingEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             BuildCommand.Create(context),
             PublishCommand.Create(context),

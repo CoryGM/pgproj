@@ -46,7 +46,7 @@ public sealed class AttachedPartitionColumnOrderEndToEndTests
             Assert.IsFalse(second.Output.Contains("parted_1", StringComparison.Ordinal), "nothing is proposed for the partition:\n" + second.Output);
 
             var scaffoldDirectory = Path.Combine(projectDirectory, "scaffold");
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--source-connection", connectionString, "--output", scaffoldDirectory, "--project", scaffoldProject);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);

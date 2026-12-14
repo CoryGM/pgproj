@@ -28,7 +28,7 @@ public sealed class EnumSwapColumnSelectionDeployTests
         StringAssert.Contains(sql, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" DROP DEFAULT;\nALTER TABLE \"public\".\"t\" ALTER COLUMN \"c\" SET DEFAULT 'happy'::public.mood;", sql);
         StringAssert.Contains(sql, "ALTER COLUMN \"m\" TYPE \"public\".\"mood\" USING \"m\"::text::\"public\".\"mood\";", sql);
         StringAssert.Contains(sql, "ALTER COLUMN \"ms\" TYPE \"public\".\"mood\"[] USING \"ms\"::text[]::\"public\".\"mood\"[];", sql);
-        Assert.IsLessThan(sql.IndexOf("DROP TYPE \"public\".\"mood_pgproj_old\";", StringComparison.Ordinal), sql.IndexOf("ALTER COLUMN \"c\" SET DEFAULT", StringComparison.Ordinal), sql);
+        Assert.IsLessThan(sql.IndexOf("DROP TYPE \"public\".\"mood_hkmast_old\";", StringComparison.Ordinal), sql.IndexOf("ALTER COLUMN \"c\" SET DEFAULT", StringComparison.Ordinal), sql);
     }
 
     [TestMethod]
@@ -39,11 +39,11 @@ public sealed class EnumSwapColumnSelectionDeployTests
 
         Assert.IsEmpty(batch.GetUnsupportedOperations());
         var sql = string.Join("\n", batch.Operations.Select(static operation => operation.GenerateSql())).ReplaceLineEndings("\n");
-        var rename = sql.IndexOf("ALTER TYPE \"public\".\"mood\" RENAME TO \"mood_pgproj_old\";", StringComparison.Ordinal);
+        var rename = sql.IndexOf("ALTER TYPE \"public\".\"mood\" RENAME TO \"mood_hkmast_old\";", StringComparison.Ordinal);
         var create = sql.IndexOf("CREATE TYPE \"public\".\"mood\"", StringComparison.Ordinal);
         var drop = sql.IndexOf("ALTER COLUMN \"note\" DROP DEFAULT;", StringComparison.Ordinal);
         var set = sql.IndexOf("ALTER COLUMN \"note\" SET DEFAULT 'sad'::public.mood;", StringComparison.Ordinal);
-        var dropOld = sql.IndexOf("DROP TYPE \"public\".\"mood_pgproj_old\";", StringComparison.Ordinal);
+        var dropOld = sql.IndexOf("DROP TYPE \"public\".\"mood_hkmast_old\";", StringComparison.Ordinal);
         Assert.IsTrue(rename >= 0 && create > rename && drop > create && set > drop && dropOld > set, sql);
         Assert.DoesNotContain("ALTER COLUMN \"note\" TYPE", sql);
     }
@@ -86,8 +86,8 @@ public sealed class EnumSwapColumnSelectionDeployTests
         Assert.IsEmpty(batch.GetUnsupportedOperations());
         var sql = batch.Operations.OfType<CompositeSwapOperation>().Single().GenerateSql().ReplaceLineEndings("\n");
         Assert.DoesNotContain("ALTER COLUMN \"s\" TYPE", sql);
-        Assert.DoesNotContain("_pgproj_move", sql);
-        StringAssert.Contains(sql, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"s\" DROP DEFAULT;\nALTER TABLE \"public\".\"t\" ALTER COLUMN \"s\" SET DEFAULT (ROW('x', 'y')::public.addr)::text;\nDROP TYPE \"public\".\"addr_pgproj_old\";", sql);
+        Assert.DoesNotContain("_hkmast_move", sql);
+        StringAssert.Contains(sql, "ALTER TABLE \"public\".\"t\" ALTER COLUMN \"s\" DROP DEFAULT;\nALTER TABLE \"public\".\"t\" ALTER COLUMN \"s\" SET DEFAULT (ROW('x', 'y')::public.addr)::text;\nDROP TYPE \"public\".\"addr_hkmast_old\";", sql);
     }
 
     private static OperationBatch Generate(DatabaseModel oldModel, DatabaseModel newModel)

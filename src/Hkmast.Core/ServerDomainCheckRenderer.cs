@@ -61,13 +61,13 @@ public sealed class ServerDomainCheckRenderer
                     var liveList = new List<string?>();
                     foreach (var check in live.DomainCheckConstraints)
                     {
-                        liveList.Add(check.Name is null ? null : await RenderAsync(connection, transaction, $"pgproj_domain_live_{position++}", [], type, check.Name, $"check {SqlIdentifiers.Quote(check.Name)} of domain {DomainName(domain)}", LockWaits, cancellationToken));
+                        liveList.Add(check.Name is null ? null : await RenderAsync(connection, transaction, $"hkmast_domain_live_{position++}", [], type, check.Name, $"check {SqlIdentifiers.Quote(check.Name)} of domain {DomainName(domain)}", LockWaits, cancellationToken));
                     }
 
                     var projectList = new List<string?>();
                     foreach (var check in domain.DomainCheckConstraints)
                     {
-                        var name = $"pgproj_domain_check_{position++}";
+                        var name = $"hkmast_domain_check_{position++}";
                         projectList.Add(_checkRenderer.IsCheckExpression(check.RawExpression)
                             ? await RenderAsync(
                                 connection,

@@ -26,7 +26,7 @@ public sealed class DeployScriptTransactionEndToEndTests
             var built = await RunAsync("build", "--project", projectFile);
             Assert.AreNotEqual(0, built.ExitCode, built.Output);
             StringAssert.Contains(built.Output, "pre.sql:2:1");
-            StringAssert.Contains(built.Output, "COMMIT (or END) in a deploy script ends the transaction pgproj publishes in");
+            StringAssert.Contains(built.Output, "COMMIT (or END) in a deploy script ends the transaction hkmast publishes in");
 
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
 

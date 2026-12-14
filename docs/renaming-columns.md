@@ -1,6 +1,6 @@
 # Renaming Columns
 
-pgproj distinguishes a column rename from a drop-and-add pair only when the
+hkmast distinguishes a column rename from a drop-and-add pair only when the
 rename is stated explicitly. This document describes the annotation syntax,
 how it flows through the pipeline, and the SQL it produces.
 
@@ -10,7 +10,7 @@ Comparing the old and new schema definitions for a table cannot reliably
 detect renames on its own: a column removed in one place and a similarly
 typed column added elsewhere are structurally indistinguishable from an
 unrelated drop + add. Rather than guessing based on heuristics (matching
-column position, type, or name similarity), pgproj requires the column
+column position, type, or name similarity), hkmast requires the column
 rename to be declared directly in the SQL definition. This keeps rename
 detection deterministic and avoids accidentally destructive `DROP COLUMN` /
 `ADD COLUMN` pairs when the user's intent was actually to rename data in

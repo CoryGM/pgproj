@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds every Linux artifact of one runtime (G-81): pgproj-<version>-<rid>.tar.gz, pgproj_<version>_<arch>.deb, and
-# pgproj-<version>.<arch>.rpm, all in <output dir>.
+# Builds every Linux artifact of one runtime (G-81): hkmast-<version>-<rid>.tar.gz, hkmast_<version>_<arch>.deb, and
+# hkmast-<version>.<arch>.rpm, all in <output dir>.
 # Usage: packaging/linux/build-packages.sh <rid> <version> <output dir>   (rid: linux-x64 or linux-arm64)
 # nfpm is taken from the PATH, or else run from its container image (Docker).
 set -euo pipefail
@@ -20,11 +20,11 @@ esac
 "$root/packaging/publish-unix.sh" "$rid" "$version" "$out"
 out="$(cd "$out" && pwd)"
 
-# nfpm reads the application from ./pgproj-stage (see nfpm.yaml), so it is run from a directory holding that.
+# nfpm reads the application from ./hkmast-stage (see nfpm.yaml), so it is run from a directory holding that.
 work="$out/nfpm-$rid"
 rm -rf "$work"
 mkdir -p "$work"
-cp -a "$out/pgproj-$version-$rid" "$work/pgproj-stage"
+cp -a "$out/hkmast-$version-$rid" "$work/hkmast-stage"
 cp "$root/packaging/linux/nfpm.yaml" "$work/nfpm.yaml"
 
 nfpm_package() {

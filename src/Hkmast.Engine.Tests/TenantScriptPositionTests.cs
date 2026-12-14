@@ -12,7 +12,7 @@ public sealed class TenantScriptPositionTests
 {
     private const string Root = "/g381";
 
-    private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "pgproj.json"));
+    private static string ProjectFile => Path.GetFullPath(Path.Combine(Root, "hkmast.json"));
 
     private static string Script => Path.GetFullPath(Path.Combine(Root, "scripts", "tenant.sql"));
 
@@ -58,7 +58,7 @@ public sealed class TenantScriptPositionTests
     {
         var files = new InMemoryFileSource();
         void Put(string path, string text) => files.Set(Path.GetFullPath(Path.Combine(Root, path)), text);
-        Put("pgproj.json", """
+        Put("hkmast.json", """
             { "name": "g381", "version": "1", "source": "./sql", "tenants": { "template": "./sql/Tenant", "prefix": "t", "predeploy": "./scripts/tenant.sql" } }
             """);
         Put("sql/Schema/app.sql", "CREATE SCHEMA app;\n");

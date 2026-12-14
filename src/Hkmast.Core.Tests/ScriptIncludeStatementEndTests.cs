@@ -7,7 +7,7 @@ namespace Hkmast.Core.Tests;
 [TestClass]
 public sealed class ScriptIncludeStatementEndTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "pgproj-g379");
+    private static readonly string Root = Path.Combine(Path.GetTempPath(), "hkmast-g379");
 
     private static string At(params string[] parts) => Path.Combine([Root, .. parts]);
 

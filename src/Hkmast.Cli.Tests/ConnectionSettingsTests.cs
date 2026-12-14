@@ -4,7 +4,7 @@ namespace Hkmast.Cli.Tests;
 
 /// <summary>
 /// G-304a: a connection has a direction. <c>init</c> and <c>document</c> read a <b>source</b>, <c>diff</c> and <c>publish</c> compare with and change a <b>target</b>, and each is
-/// taken from the option, then an environment variable (so a CI job keeps a password off the command line), then <c>pgproj.json</c>. <c>--connection</c> is gone, with no alias.
+/// taken from the option, then an environment variable (so a CI job keeps a password off the command line), then <c>hkmast.json</c>. <c>--connection</c> is gone, with no alias.
 /// </summary>
 [TestClass]
 public sealed class ConnectionSettingsTests
@@ -60,33 +60,33 @@ public sealed class ConnectionSettingsTests
         var target = Assert.Throws<InvalidOperationException>(() => ConnectionSettings.ResolveTarget(null, null, Env()));
         StringAssert.Contains(target.Message, "target connection string is required");
         StringAssert.Contains(target.Message, "--target-connection");
-        StringAssert.Contains(target.Message, "PGPROJ_TARGET_CONNECTION");
+        StringAssert.Contains(target.Message, "HKMAST_TARGET_CONNECTION");
         StringAssert.Contains(target.Message, "targetConnectionString");
 
         var source = Assert.Throws<InvalidOperationException>(() => ConnectionSettings.ResolveSource(null, null, Env()));
         StringAssert.Contains(source.Message, "source connection string is required");
         StringAssert.Contains(source.Message, "--source-connection");
-        StringAssert.Contains(source.Message, "PGPROJ_SOURCE_CONNECTION");
+        StringAssert.Contains(source.Message, "HKMAST_SOURCE_CONNECTION");
         StringAssert.Contains(source.Message, "sourceConnectionString");
 
         var init = Assert.Throws<InvalidOperationException>(() => ConnectionSettings.ResolveInitSource(null, Env()));
         StringAssert.Contains(init.Message, "--source-connection");
-        StringAssert.Contains(init.Message, "PGPROJ_SOURCE_CONNECTION");
-        Assert.DoesNotContain("pgproj.json", init.Message, StringComparison.Ordinal, "init has no project file to read yet");
+        StringAssert.Contains(init.Message, "HKMAST_SOURCE_CONNECTION");
+        Assert.DoesNotContain("hkmast.json", init.Message, StringComparison.Ordinal, "init has no project file to read yet");
     }
 
     [TestMethod]
     public void TheVariablesHaveTheNamesTheDocumentsGive()
     {
-        Assert.AreEqual("PGPROJ_SOURCE_CONNECTION", ConnectionSettings.SourceVariable);
-        Assert.AreEqual("PGPROJ_TARGET_CONNECTION", ConnectionSettings.TargetVariable);
+        Assert.AreEqual("HKMAST_SOURCE_CONNECTION", ConnectionSettings.SourceVariable);
+        Assert.AreEqual("HKMAST_TARGET_CONNECTION", ConnectionSettings.TargetVariable);
     }
 
     [TestMethod]
     public void EachCommandTakesItsOwnDirectionAndNotTheRemovedOption()
     {
         var context = new CliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),
@@ -127,9 +127,9 @@ public sealed class ConnectionSettingsTests
         foreach (var command in targets)
         {
             var option = command.Options.Single(static option => option.Name == "--target-connection");
-            StringAssert.Contains(option.Description, "PGPROJ_TARGET_CONNECTION", command.Name);
+            StringAssert.Contains(option.Description, "HKMAST_TARGET_CONNECTION", command.Name);
             StringAssert.Contains(option.Description, "targetConnectionString", command.Name);
-            StringAssert.Contains(command.Description, "PGPROJ_TARGET_CONNECTION", command.Name);
+            StringAssert.Contains(command.Description, "HKMAST_TARGET_CONNECTION", command.Name);
             StringAssert.Contains(command.Description, "targetConnectionString", command.Name);
             Assert.IsFalse(command.Options.Any(static option => option.Name == "--connection"), command.Name);
             StringAssert.Contains(command.Description, "Source A -> Target B", command.Name);
@@ -139,14 +139,14 @@ public sealed class ConnectionSettingsTests
 
         var init = InitCommand.Create(new CliContext());
         var source = init.Options.Single(static option => option.Name == "--source-connection");
-        StringAssert.Contains(source.Description, "PGPROJ_SOURCE_CONNECTION");
+        StringAssert.Contains(source.Description, "HKMAST_SOURCE_CONNECTION");
         Assert.IsFalse(source.Required, "the variable can supply it");
         StringAssert.Contains(init.Description, "sourceConnectionString");
         StringAssert.Contains(init.Description, "--target-connection");
 
         var document = DocumentCommand.Create(new CliContext());
         var documentSource = document.Options.Single(static option => option.Name == "--source-connection");
-        StringAssert.Contains(documentSource.Description, "PGPROJ_SOURCE_CONNECTION");
+        StringAssert.Contains(documentSource.Description, "HKMAST_SOURCE_CONNECTION");
         StringAssert.Contains(documentSource.Description, "sourceConnectionString");
     }
 }

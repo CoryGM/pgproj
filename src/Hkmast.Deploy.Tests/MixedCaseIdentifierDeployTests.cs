@@ -7,7 +7,7 @@ namespace Hkmast.Deploy.Tests;
 
 /// <summary>
 /// G-70: PostgreSQL keeps the case of a quoted identifier, so <c>CREATE TABLE "MyTable" ("Mixed" integer)</c> makes a table named
-/// <c>MyTable</c>. pgproj folded every name to lower case, wrote <c>CHECK (Amount &gt; 0)</c> for <c>CHECK ("Amount" &gt; 0)</c>, left a
+/// <c>MyTable</c>. hkmast folded every name to lower case, wrote <c>CHECK (Amount &gt; 0)</c> for <c>CHECK ("Amount" &gt; 0)</c>, left a
 /// type unquoted, and did not escape a quote inside a name. Every statement below is written with the names exactly as the project
 /// wrote them, and a name that is plain is written exactly as it always was.
 /// </summary>

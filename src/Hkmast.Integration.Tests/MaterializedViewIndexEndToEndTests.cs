@@ -25,8 +25,8 @@ public sealed class MaterializedViewIndexEndToEndTests
     public async Task IndexesOnAMaterializedViewAreDeployedChangedRecreatedAndScaffolded()
     {
         var databaseName = $"g171_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g171-" + Guid.NewGuid().ToString("N"));
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g171s-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g171-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g171s-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
         Directory.CreateDirectory(scaffoldDirectory);
 
@@ -34,7 +34,7 @@ public sealed class MaterializedViewIndexEndToEndTests
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g171", "version": "1.0", "source": "./sql", "schemas": ["s"] }""");
             await File.WriteAllTextAsync(sqlFile, Sql);
@@ -80,7 +80,7 @@ public sealed class MaterializedViewIndexEndToEndTests
             await ExecuteAsync(connectionString, "REFRESH MATERIALIZED VIEW CONCURRENTLY s.mv;");
 
             // init writes the indexes into the view's own file; the scaffold builds clean and has nothing to deploy.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var viewFile = Directory.EnumerateFiles(scaffoldDirectory, "mv.sql", SearchOption.AllDirectories).Single();
@@ -131,7 +131,7 @@ public sealed class MaterializedViewIndexEndToEndTests
     private static async Task<(int ExitCode, string Output)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj")
+        var root = new RootCommand("hkmast")
         {
             InitCommand.Create(context),
             BuildCommand.Create(context),

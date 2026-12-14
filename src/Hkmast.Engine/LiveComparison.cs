@@ -242,7 +242,7 @@ internal sealed class LiveComparison
         => new ServerTriggerConditionRenderer(_parser) { LockTimeout = RenderingLockTimeout, LockWaits = LockWaits }.RenderAsync(connection, projectModel, liveModel, cancellationToken);
 
     /// <summary>
-    /// The schemas <c>diff</c>/<c>publish</c> scope their live database read to (G-85): empty when the project's <c>pgproj.json</c> never populates <c>schemas</c>,
+    /// The schemas <c>diff</c>/<c>publish</c> scope their live database read to (G-85): empty when the project's <c>hkmast.json</c> never populates <c>schemas</c>,
     /// meaning no restriction at all. When <c>schemas</c> is populated, it is widened to also include every schema <paramref name="sourceModel"/> (the project's own
     /// parsed SQL) declares an object in — even one the user forgot to list — so a project's own objects can never become invisible to its own diff by omission; only a
     /// schema genuinely outside both is excluded.

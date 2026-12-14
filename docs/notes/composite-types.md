@@ -24,12 +24,12 @@ PostgreSQL refuses to retype a field while a table column uses the type (`cannot
 `varchar(10)` to `varchar(20)`. So `publish` does this in its transaction:
 
 ```sql
-ALTER TYPE "app"."addr" RENAME TO "addr_pgproj_old";
+ALTER TYPE "app"."addr" RENAME TO "addr_hkmast_old";
 CREATE TYPE "app"."addr" AS (street text, zip varchar(10), n int);
 -- for each column that uses the type (its default dropped first and set again after):
 ALTER TABLE "app"."homes" ALTER COLUMN "a" TYPE "app"."addr"
     USING CASE WHEN "a"::text IS NULL THEN NULL ELSE ROW(("a")."street", ("a")."zip", ("a")."n")::text::"app"."addr" END;
-DROP TYPE "app"."addr_pgproj_old";
+DROP TYPE "app"."addr_hkmast_old";
 ```
 
 - Each value is built field by field, each field taken from the old field of its name (a field added in the same change is null), and read back through
@@ -44,7 +44,7 @@ DROP TYPE "app"."addr_pgproj_old";
   retyped from an array of one composite type to an array of another whose fields do not line up is refused, naming the field.
 - A column the project moves off the type in the same publish is moved straight to its new type, not into the rebuilt one first.
 - An array column moves the same way. When the old and new types have the same fields in the same order it moves through its text
-  (`USING col::text::app.addr[]`). When they do not, it moves through a function made for the change (`app.addr_pgproj_move`), dropped before the old
+  (`USING col::text::app.addr[]`). When they do not, it moves through a function made for the change (`app.addr_hkmast_move`), dropped before the old
   type, which keeps each element's order and nulls; a multi-dimensional array is refused by name there, and an array whose first index is not 1 comes back
   starting at 1.
 - A view on the column, a `CHECK` that names it, and an index with a predicate or an expression on it are dropped first and created again after. A plain
@@ -91,7 +91,7 @@ ALTER TABLE "app"."homes" ALTER COLUMN "home" TYPE app.address
 - Either side may be a domain over a composite type (`d_addr` to `address`, `addr` to `d_address`). A move between a type and a domain over it keeps its
   cast (`USING "home"::d_addr`).
 - An array column moves through its text (`USING "homes"::text::app.address[]`) when the two types have the same fields in the same order, and otherwise
-  through a function made for the move (`app.address_pgproj_move`), created just before and dropped just after, which keeps each element's order and nulls;
+  through a function made for the move (`app.address_hkmast_move`), created just before and dropped just after, which keeps each element's order and nulls;
   a multi-dimensional array is refused by name there.
 - A column moved off a type that the same publish rebuilds (above) goes straight to its new type, from the old type, so a field the rebuilt type loses or
   narrows does not stand in the way.

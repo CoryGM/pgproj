@@ -53,7 +53,7 @@ out of the way first and put back after:
 - a column default or a domain's `CHECK` is detached and reattached;
 - an operator or an aggregate built on it is dropped and recreated ([aggregates](aggregates.md)).
 
-The routine keeps its grants and owner. Something else that uses it and that pgproj cannot recreate, such as a cast, makes `publish` refuse, naming it.
+The routine keeps its grants and owner. Something else that uses it and that hkmast cannot recreate, such as a cast, makes `publish` refuse, naming it.
 
 ## A key that foreign keys reference
 
@@ -66,7 +66,7 @@ only when the project writes it so. A foreign key the project removes is dropped
   tables until the publish commits; on a large table that takes time.
 - **Disabled internal triggers stay disabled.** The foreign key comes back with new internal triggers, so a table whose internal triggers the project
   disables (`ALTER TABLE ... DISABLE TRIGGER ALL`) has them disabled again at the end of the script, which needs `--allow-superuser-statements`.
-- **A foreign key pgproj does not know is not handled:** one on a table outside `schemas`, or another project's, still makes PostgreSQL refuse the drop
+- **A foreign key hkmast does not know is not handled:** one on a table outside `schemas`, or another project's, still makes PostgreSQL refuse the drop
   (`2BP01`), and the publish is rolled back.
 
 ## A view whose columns change

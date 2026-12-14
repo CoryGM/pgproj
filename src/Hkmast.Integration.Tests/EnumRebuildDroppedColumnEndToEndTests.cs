@@ -58,7 +58,7 @@ public sealed class EnumRebuildDroppedColumnEndToEndTests
             Assert.AreEqual(0, published.ExitCode, "publish --execute failed.\n" + published.Output);
 
             Assert.AreEqual("happy", await ScalarTextAsync(connectionString, "SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum WHERE enumtypid = 'public.mood'::regtype"));
-            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_pgproj_old'"));
+            Assert.AreEqual("0", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_hkmast_old'"));
             Assert.AreEqual("keep mood, new_name mood", await ScalarTextAsync(connectionString, ColumnTypes));
             Assert.AreEqual("1:happy:happy|2", await ScalarTextAsync(connectionString, "SELECT string_agg(concat_ws(':', id, keep, new_name), '|' ORDER BY id) FROM public.t"));
             Assert.AreEqual("1:happy|2", await ScalarTextAsync(connectionString, "SELECT string_agg(concat_ws(':', id, keep), '|' ORDER BY id) FROM public.v"));

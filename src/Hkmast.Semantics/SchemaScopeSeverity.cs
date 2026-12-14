@@ -3,7 +3,7 @@ using Hkmast.Parser;
 namespace Hkmast.Semantics;
 
 /// <summary>
-/// The severity to report an otherwise-unresolvable table/type/function/column reference with (G-83): pgproj
+/// The severity to report an otherwise-unresolvable table/type/function/column reference with (G-83): hkmast
 /// cannot always tell "this is missing" apart from "this belongs to a schema another project owns." Downgrading
 /// the existing "references missing X" error to a warning is limited to exactly that ambiguous case, the same
 /// shape as <see cref="BuiltInFunctions.MissingFunctionSeverity"/> (there, keyed on whether the project declares
@@ -11,8 +11,8 @@ namespace Hkmast.Semantics;
 /// doesn't include).
 /// </summary>
 /// <remarks>
-/// A project's <c>pgproj.json</c> <c>schemas</c> list is optional. When it is empty or unset (<see
-/// cref="DatabaseModel.Schemas"/> has no entries), pgproj has no explicit boundary to check a reference against at
+/// A project's <c>hkmast.json</c> <c>schemas</c> list is optional. When it is empty or unset (<see
+/// cref="DatabaseModel.Schemas"/> has no entries), hkmast has no explicit boundary to check a reference against at
 /// all, so <em>every</em> otherwise-unresolvable reference is a warning, regardless of whether it is schema-qualified
 /// or not — this is the opposite polarity from <see cref="BuiltInFunctions.MissingFunctionSeverity"/>, where no
 /// extension declared stays strict. When <c>schemas</c> is populated, a reference qualified to a schema outside

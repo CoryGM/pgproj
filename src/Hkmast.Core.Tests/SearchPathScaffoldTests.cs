@@ -5,7 +5,7 @@ namespace Hkmast.Core.Tests;
 
 /// <summary>
 /// G-251: a function body or a type may name another function or type without a schema, because the session that created it had that schema on its <c>search_path</c>. A scaffold of such a
-/// database needs a <c>searchPath</c> in its <c>pgproj.json</c>, or it does not build; <c>init</c> chooses the smallest set of schemas that finds every such name.
+/// database needs a <c>searchPath</c> in its <c>hkmast.json</c>, or it does not build; <c>init</c> chooses the smallest set of schemas that finds every such name.
 /// </summary>
 [TestClass]
 public sealed class SearchPathScaffoldTests

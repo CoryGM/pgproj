@@ -44,7 +44,7 @@ public sealed class PgDumpAlterFormsEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g236");
         var projectDirectory = CreateProjectDirectory("g236");
-        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g236-init-" + Guid.NewGuid().ToString("N"));
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g236-init-" + Guid.NewGuid().ToString("N"));
         var secondDatabase = await CreateDatabaseAsync("g236b");
         try
         {
@@ -66,7 +66,7 @@ public sealed class PgDumpAlterFormsEndToEndTests
             Assert.AreEqual(0, again.ExitCode, again.Output);
 
             // init writes the same things, and what it writes publishes into an empty database and converges.
-            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "hkmast.json");
             var scaffolded = await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString);
             Assert.AreEqual(0, scaffolded.ExitCode, scaffolded.Output);
             var secondConnection = ConnectionStringFor(secondDatabase);

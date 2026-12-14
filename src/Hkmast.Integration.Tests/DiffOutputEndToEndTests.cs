@@ -6,7 +6,7 @@ using Hkmast.Cli;
 namespace Hkmast.Integration.Tests;
 
 /// <summary>
-/// G-107 against a real server: <c>pgproj diff</c> lists each change (text, the default) and ends with the counts it always printed,
+/// G-107 against a real server: <c>hkmast diff</c> lists each change (text, the default) and ends with the counts it always printed,
 /// and <c>--format json</c> writes only a JSON document on standard output (the project header and diagnostics go to standard error),
 /// so CI can parse it directly.
 /// </summary>
@@ -17,14 +17,14 @@ public sealed class DiffOutputEndToEndTests
     public async Task DiffListsTheChangeSetAsText_AndAsJsonOnStandardOutput()
     {
         var databaseName = $"g107_{Guid.NewGuid():N}";
-        var projectDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g107-" + Guid.NewGuid().ToString("N"));
+        var projectDirectory = Path.Combine(Path.GetTempPath(), "hkmast-g107-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(projectDirectory, "sql"));
 
         await ExecuteAsync(PostgresContainerFixture.ConnectionString, $"CREATE DATABASE {databaseName};");
         try
         {
             var connectionString = new NpgsqlConnectionStringBuilder(PostgresContainerFixture.ConnectionString) { Database = databaseName }.ConnectionString;
-            var projectFile = Path.Combine(projectDirectory, "pgproj.json");
+            var projectFile = Path.Combine(projectDirectory, "hkmast.json");
             var sqlFile = Path.Combine(projectDirectory, "sql", "schema.sql");
             await File.WriteAllTextAsync(projectFile, """{ "name": "g107", "version": "1.0", "source": "./sql" }""");
             await File.WriteAllTextAsync(sqlFile, "CREATE SCHEMA s; CREATE TABLE s.t (id int); CREATE INDEX t_id_idx ON s.t (id);");
@@ -78,7 +78,7 @@ public sealed class DiffOutputEndToEndTests
     private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunAsync(params string[] args)
     {
         var context = PostgresContainerFixture.CreateCliContext();
-        var root = new RootCommand("pgproj") { DiffCommand.Create(context), PublishCommand.Create(context) };
+        var root = new RootCommand("hkmast") { DiffCommand.Create(context), PublishCommand.Create(context) };
 
         var originalOut = Console.Out;
         var originalError = Console.Error;

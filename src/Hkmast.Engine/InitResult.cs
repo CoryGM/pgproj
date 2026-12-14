@@ -54,7 +54,7 @@ public sealed record InitResult
     /// <summary>The version of this document's shape; it changes only when a property is removed or changes meaning.</summary>
     public const int CurrentSchemaVersion = 1;
 
-    /// <summary>The tenant file's name, beside <c>pgproj.json</c>.</summary>
+    /// <summary>The tenant file's name, beside <c>hkmast.json</c>.</summary>
     public const string TenantFileName = "tenants.csv";
 
     /// <summary>The version of this result's shape, <see cref="CurrentSchemaVersion"/>; a reader checks it before relying on the members.</summary>
@@ -66,7 +66,7 @@ public sealed record InitResult
     /// <summary>Why the run was refused, or the connection failed; null otherwise.</summary>
     public string? Message { get; init; }
 
-    /// <summary>The full path the new <c>pgproj.json</c> goes to.</summary>
+    /// <summary>The full path the new <c>hkmast.json</c> goes to.</summary>
     public string ProjectFilePath { get; init; } = string.Empty;
 
     /// <summary>The full path of the folder the SQL files go to.</summary>
@@ -81,7 +81,7 @@ public sealed record InitResult
     /// <summary>The SQL files, each relative to <see cref="OutputDirectory"/> with <c>/</c> between folders: the shared schemas', then the tenant template's.</summary>
     public IReadOnlyList<ScaffoldedFile> Files { get; init; } = [];
 
-    /// <summary>The text of the new <c>pgproj.json</c>.</summary>
+    /// <summary>The text of the new <c>hkmast.json</c>.</summary>
     public string? ProjectFileText { get; init; }
 
     /// <summary>The text of <see cref="TenantFileName"/>, when the request asked for it; null otherwise.</summary>
@@ -96,7 +96,7 @@ public sealed record InitResult
     /// <summary>The Mermaid diagram of the new project's tables, when the request asked for one and the project has no errors.</summary>
     public string? DiagramText { get; init; }
 
-    /// <summary>The schemas <c>pgproj.json</c>'s <c>searchPath</c> lists before <c>public</c>, because objects in them use names the database found through its search path (G-251).</summary>
+    /// <summary>The schemas <c>hkmast.json</c>'s <c>searchPath</c> lists before <c>public</c>, because objects in them use names the database found through its search path (G-251).</summary>
     public IReadOnlyList<string> SearchPath { get; init; } = [];
 
     /// <summary>The schemas scaffolded (the shared ones, for a database with tenants).</summary>
@@ -105,7 +105,7 @@ public sealed record InitResult
     /// <summary>What was found and not scaffolded, or scaffolded with a caveat (an INVALID index, mixed internal trigger states).</summary>
     public IReadOnlyList<UnsupportedObject> UnsupportedObjects { get; init; } = [];
 
-    /// <summary>The kinds of object pgproj does not read at all, so absent from the project even if the database has them.</summary>
+    /// <summary>The kinds of object hkmast does not read at all, so absent from the project even if the database has them.</summary>
     public IReadOnlyList<string> UnreadObjectKinds { get; init; } = [];
 
     /// <summary>The tenants, for a database with a schema per tenant; null otherwise.</summary>

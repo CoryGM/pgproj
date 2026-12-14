@@ -72,7 +72,7 @@ def main(root):
     out = ['# Differential QA triage', '', f'Run: `{root}`. {len(names)} regression files.', '']
     out += ['## Per file', '', '| file | statements | written publish | written diff | init | init publish | init diff |', '|---|---|---|---|---|---|---|']
     out += ['| ' + ' | '.join(row) + ' |' for row in rows]
-    out += ['', '## Failures, grouped by message', '', 'Each is a build error or a failed `init` or `publish`. The init path is pgproj failing on its own output.', '']
+    out += ['', '## Failures, grouped by message', '', 'Each is a build error or a failed `init` or `publish`. The init path is hkmast failing on its own output.', '']
     for (label, message), hits in sorted(failures.items(), key=lambda item: (-len({h[0] for h in item[1]}), item[0])):
         files = sorted({hit[0] for hit in hits})
         out.append(f'- **{label}** ({len(files)} files: {", ".join(files[:8])}{"..." if len(files) > 8 else ""}): `{message}`')

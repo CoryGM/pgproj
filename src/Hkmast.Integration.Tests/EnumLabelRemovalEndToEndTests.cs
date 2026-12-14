@@ -27,7 +27,7 @@ public sealed class EnumLabelRemovalEndToEndTests
 
     private const string Labels = "SELECT string_agg(enumlabel, ',' ORDER BY enumsortorder) FROM pg_enum WHERE enumtypid = 'public.mood'::regtype";
 
-    private const string OldTypeLeft = "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_pgproj_old'";
+    private const string OldTypeLeft = "SELECT count(*)::text FROM pg_type WHERE typname = 'mood_hkmast_old'";
 
     [TestMethod]
     public async Task ARemovedLabelIsRebuiltUnderItsColumnsWithConsentAndConverges()
@@ -38,7 +38,7 @@ public sealed class EnumLabelRemovalEndToEndTests
             WriteSchema(projectDirectory, Edit(Sql, "('sad', 'ok', 'happy')", "('sad', 'happy')"));
 
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            StringAssert.Contains(dryRun.Output, "ALTER TYPE \"public\".\"mood\" RENAME TO \"mood_pgproj_old\";");
+            StringAssert.Contains(dryRun.Output, "ALTER TYPE \"public\".\"mood\" RENAME TO \"mood_hkmast_old\";");
             StringAssert.Contains(dryRun.Output, "CREATE TYPE \"public\".\"mood\" AS ENUM ('sad', 'happy');", "created under its own name, with no rename after");
             StringAssert.Contains(dryRun.Output, "ALTER COLUMN cur TYPE (enum public.mood rebuilt)", "the rewrite is warned about");
 
@@ -59,7 +59,7 @@ public sealed class EnumLabelRemovalEndToEndTests
 
             await AssertDiffIsEmptyAsync(projectFile, connectionString);
             var again = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
-            Assert.DoesNotContain("pgproj_old", again.Output, "a second publish has nothing to rebuild");
+            Assert.DoesNotContain("hkmast_old", again.Output, "a second publish has nothing to rebuild");
         });
     }
 
@@ -102,7 +102,7 @@ public sealed class EnumLabelRemovalEndToEndTests
     [TestMethod]
     public async Task AnIndexWithAnExpressionOnTheColumnIsRebuiltWithTheType()
     {
-        // G-345: PostgreSQL was left to rebuild the expression index during the swap and refused (42883: operator does not exist: mood = mood_pgproj_old).
+        // G-345: PostgreSQL was left to rebuild the expression index during the swap and refused (42883: operator does not exist: mood = mood_hkmast_old).
         const string Index = "\nCREATE INDEX m_cur_ok ON public.m ((cur = 'ok'::public.mood));\n";
         await WithProjectAsync("g345", async (connectionString, projectDirectory, projectFile) =>
         {
@@ -132,7 +132,7 @@ public sealed class EnumLabelRemovalEndToEndTests
 
             var dryRun = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--dry-run");
             StringAssert.Contains(dryRun.Output, "ALTER TYPE \"public\".\"mood\" RENAME VALUE 'ok' TO 'fine';");
-            Assert.DoesNotContain("pgproj_old", dryRun.Output, "no rebuild");
+            Assert.DoesNotContain("hkmast_old", dryRun.Output, "no rebuild");
 
             var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
             Assert.AreEqual(0, published.ExitCode, published.Output);

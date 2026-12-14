@@ -30,7 +30,7 @@ internal static class InitTenants
         var prefix = SqlIdentifiers.FoldName(prefixOption.Trim());
         if (prefix.Length == 0 || prefix.StartsWith("pg_", StringComparison.Ordinal))
         {
-            throw new RefusedException($"--tenant-prefix '{prefixOption}' is not a prefix pgproj can use: it is empty or starts with pg_, which PostgreSQL keeps for its own schemas.");
+            throw new RefusedException($"--tenant-prefix '{prefixOption}' is not a prefix hkmast can use: it is empty or starts with pg_, which PostgreSQL keeps for its own schemas.");
         }
 
         var schemas = await TenantDiscovery.FindTenantSchemasAsync(connection, prefix, cancellationToken);
