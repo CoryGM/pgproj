@@ -50,7 +50,10 @@ internal static class ScriptExecution
             return;
         }
 
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        // What was being done when the connection was lost (G-451): the statement, or the commit, whose outcome is then unknown.
+        string? running = null;
+        var committing = false;
+        await using var transaction = await BeginAsync(connection, cancellationToken);
         try
         {
             if (lockTimeout is not null)
@@ -66,6 +69,7 @@ internal static class ScriptExecution
                 // The values go only into what is sent (G-336); everything said about the statement uses it as written.
                 var sent = variables.Count == 0 ? statement : ScriptVariables.Substitute(statement, variables).Text;
                 await using var batch = new NpgsqlBatch(connection, transaction) { BatchCommands = { new NpgsqlBatchCommand(sent) } };
+                running = statement;
                 try
                 {
                     await batch.ExecuteNonQueryAsync(cancellationToken);
@@ -102,9 +106,11 @@ internal static class ScriptExecution
                 }
             }
 
+            running = null;
+            committing = true;
             await transaction.CommitAsync(cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
             // A rollback that fails too (the server ran out of shared memory, the connection broke) must not hide the error that caused it (G-279):
             // the server rolls the transaction back itself when the session ends.
@@ -116,14 +122,84 @@ internal static class ScriptExecution
             {
             }
 
-            throw;
+            if (exception is ScriptExecutionException or OperationCanceledException)
+            {
+                throw;
+            }
+
+            throw new ScriptExecutionException(MaskValues(DescribeFailedTransaction(exception, running, committing), variables), exception);
+        }
+    }
+
+    /// <summary>Opens the transaction; a connection that is already gone (it was lost after the part before this one, G-451) is reported as any other failure of it.</summary>
+    private static async Task<NpgsqlTransaction> BeginAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await connection.BeginTransactionAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new ScriptExecutionException(DescribeFailedTransaction(exception, statement: null, committing: false), exception);
         }
     }
 
     /// <summary>
+    /// A failure of the transaction that is not the server's answer to a statement (G-451): the connection was lost, the session was ended, or the commit failed. Nothing was
+    /// applied unless the commit had been sent and its answer never came: then the server may have done either, and only the database can say which.
+    /// </summary>
+    internal static PublishFailure DescribeFailedTransaction(Exception exception, string? statement, bool committing)
+    {
+        var server = exception as PostgresException;
+        var message = new System.Text.StringBuilder(DescribeError(exception));
+        if (server is not null && ShownDetail(server) is { } detail)
+        {
+            message.Append($"{Environment.NewLine}  Detail: {detail}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(server?.Hint))
+        {
+            message.Append($"{Environment.NewLine}  Hint: {server.Hint}");
+        }
+
+        if (statement is not null)
+        {
+            message.Append($"{Environment.NewLine}  The statement that was running: {UnmodeledStatementSnippet(statement)}");
+        }
+
+        // An ERROR is the server's answer: the commit was refused (a deferred constraint). FATAL and PANIC end the session, as a lost connection does.
+        message.Append(committing && server?.InvariantSeverity != "ERROR"
+            ? $"{Environment.NewLine}  This happened during the COMMIT, so the transaction may have been committed, whole, or rolled back."
+                + $"{Environment.NewLine}  Run pgproj diff to see which, or publish again: it does what is left."
+            : $"{Environment.NewLine}  Nothing was applied: the script was rolled back.");
+        return new PublishFailure(
+            message.ToString(),
+            server?.SqlState,
+            server is null ? null : ShownDetail(server),
+            string.IsNullOrWhiteSpace(server?.Hint) ? null : server.Hint,
+            statement is null ? null : UnmodeledStatementSnippet(statement),
+            AfterCommit: false,
+            []);
+    }
+
+    /// <summary>
+    /// The error in one line: the server's <c>SQLSTATE: message</c>, or what the driver says with its cause, which is where the reason is (<c>Exception while reading from
+    /// stream</c> is all it says itself).
+    /// </summary>
+    internal static string DescribeError(Exception exception) => exception switch
+    {
+        PostgresException server => $"{server.SqlState}: {server.MessageText}",
+        NpgsqlException { InnerException: TimeoutException } => "the server did not answer within the connection string's Command Timeout",
+        NpgsqlException { InnerException: { } cause } => $"the connection to the server was lost: {exception.Message.TrimEnd('.')} ({cause.Message.TrimEnd('.')})",
+        NpgsqlException => $"the connection to the server was lost: {exception.Message.TrimEnd('.')}",
+        _ => exception.Message,
+    };
+
+    /// <summary>
     /// Runs the statements <c>publish --concurrently</c> leaves for after the commit (G-271), one at a time, each in a transaction of its own (<c>CREATE INDEX CONCURRENTLY</c>
     /// cannot run in a transaction block), with <paramref name="lockTimeout"/> set for the session. When one fails, its <see cref="AfterCommitStep.CleanupSql"/> drops what it
-    /// was building, and the error names the step, PostgreSQL's error, and the steps not done; what was committed before stays.
+    /// was building, and the error names the step, PostgreSQL's error, and the steps not done; what was committed before stays. A lost connection is reported the same way
+    /// (G-451), and one lost after the last step, when only the session's settings are left to put back, is no failure.
     /// </summary>
     public static async Task ExecuteAfterCommitAsync(
         NpgsqlConnection connection, IReadOnlyList<AfterCommitStep> steps, string? lockTimeout, IReadOnlyList<string>? sessionSearchPath, Action<string> progress, CancellationToken cancellationToken)
@@ -137,11 +213,6 @@ internal static class ScriptExecution
             return;
         }
 
-        if (lockTimeout is not null)
-        {
-            await RunAsync(connection, $"SET lock_timeout = '{lockTimeout}'", cancellationToken);
-        }
-
         // A step for an object written in CREATE SCHEMA s runs with s first on the search path, and the session's path is put back after the run of them (G-416).
         string? elementSchema = null;
         try
@@ -150,8 +221,14 @@ internal static class ScriptExecution
             {
                 var step = steps[index];
                 progress($"[{index + 1}/{steps.Count}] {step.Description}");
+                var started = false;
                 try
                 {
+                    if (index == 0 && lockTimeout is not null)
+                    {
+                        await RunAsync(connection, $"SET lock_timeout = '{lockTimeout}'", cancellationToken);
+                    }
+
                     if (!string.Equals(step.SchemaElementOf, elementSchema, StringComparison.Ordinal))
                     {
                         if (elementSchema is not null)
@@ -167,38 +244,48 @@ internal static class ScriptExecution
                         }
                     }
 
+                    started = true;
                     await RunAsync(connection, step.Sql, cancellationToken);
                 }
-                catch (PostgresException exception)
+                catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    var server = exception as PostgresException;
+                    var lost = connection.State != System.Data.ConnectionState.Open;
                     var cleanup = string.Empty;
-                    if (step.CleanupSql is not null)
+                    if (lost)
+                    {
+                        cleanup = started
+                            ? $"{Environment.NewLine}  The connection is gone, so it is not known whether the statement finished"
+                                + (step.CleanupSql is null ? "." : ", and what it was building could not be dropped: the next publish deals with it.")
+                            : string.Empty;
+                    }
+                    else if (step.CleanupSql is not null)
                     {
                         try
                         {
                             await RunAsync(connection, step.CleanupSql, CancellationToken.None);
                             cleanup = $"{Environment.NewLine}  Dropped what it was building: {UnmodeledStatementSnippet(step.CleanupSql)}";
                         }
-                        catch (Exception cleanupException) when (cleanupException is PostgresException or NpgsqlException)
+                        catch (Exception cleanupException)
                         {
                             cleanup = $"{Environment.NewLine}  Could not drop what it was building ({cleanupException.Message}); drop it yourself: {UnmodeledStatementSnippet(step.CleanupSql)}";
                         }
                     }
 
-                    var error = exception.SqlState == PostgresErrorCodes.LockNotAvailable && lockTimeout is not null
+                    var error = server?.SqlState == PostgresErrorCodes.LockNotAvailable && lockTimeout is not null
                         ? $"a lock was not granted within --lock-timeout {lockTimeout}"
-                        : $"{exception.SqlState}: {exception.MessageText}";
-                    var detail = ShownDetail(exception) is { } shown ? $"{Environment.NewLine}  Detail: {shown}" : string.Empty;
+                        : DescribeError(exception);
+                    var detail = server is not null && ShownDetail(server) is { } shown ? $"{Environment.NewLine}  Detail: {shown}" : string.Empty;
                     var notDone = steps.Skip(index).Select(static remaining => remaining.Description).ToArray();
                     throw new ScriptExecutionException(
                         new PublishFailure(
                             $"step {index + 1} of {steps.Count} after the commit failed ({step.Description}): {error}{detail}"
-                            + $"{Environment.NewLine}  The statement that failed: {UnmodeledStatementSnippet(step.Sql)}{cleanup}"
+                            + $"{Environment.NewLine}  {(lost && started ? "The statement that was running" : "The statement that failed")}: {UnmodeledStatementSnippet(step.Sql)}{cleanup}"
                             + $"{Environment.NewLine}  The transaction and the steps before this one were committed. Not done:{string.Concat(notDone.Select(static description => $"{Environment.NewLine}    {description}"))}"
                             + $"{Environment.NewLine}  Run pgproj publish --execute --concurrently again to do the rest.",
-                            exception.SqlState,
-                            ShownDetail(exception),
-                            string.IsNullOrWhiteSpace(exception.Hint) ? null : exception.Hint,
+                            server?.SqlState,
+                            server is null ? null : ShownDetail(server),
+                            string.IsNullOrWhiteSpace(server?.Hint) ? null : server.Hint,
                             UnmodeledStatementSnippet(step.Sql),
                             AfterCommit: true,
                             notDone),
@@ -208,21 +295,16 @@ internal static class ScriptExecution
         }
         finally
         {
+            // The session's settings go back whether the steps ended or one failed. A connection that broke has none to put back, and must not hide the error, or make a
+            // failure of a publish that did everything (G-451).
             if (elementSchema is not null)
             {
-                // The session's path goes back whether the steps ended or one failed; a connection that broke has no path to put back, and its error is the one to report.
-                try
-                {
-                    await RunAsync(connection, SchemaElementSession.LeaveStatement(sessionSearchPath), CancellationToken.None);
-                }
-                catch (Exception exception) when (exception is PostgresException or NpgsqlException)
-                {
-                }
+                await TryRunAsync(connection, SchemaElementSession.LeaveStatement(sessionSearchPath));
             }
 
             if (lockTimeout is not null)
             {
-                await RunAsync(connection, "RESET lock_timeout", CancellationToken.None);
+                await TryRunAsync(connection, "RESET lock_timeout");
             }
         }
     }
@@ -259,6 +341,18 @@ internal static class ScriptExecution
     {
         await using var batch = new NpgsqlBatch(connection) { BatchCommands = { new NpgsqlBatchCommand(statement) } };
         await batch.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>As <see cref="RunAsync"/>, for a statement that only puts a session's setting back: its failure is not reported.</summary>
+    private static async Task TryRunAsync(NpgsqlConnection connection, string statement)
+    {
+        try
+        {
+            await RunAsync(connection, statement, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     /// <summary>The server's detail with any password masked, or null when it gave none or the connection string redacts it.</summary>

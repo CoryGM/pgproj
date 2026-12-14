@@ -18,7 +18,7 @@ TABLES = "app.customer, app.orders, app.tag, app.event"
 SMALL, LARGE = 2_000, 2_000_000
 SECONDS = 25  # how long the writers write
 # Open gaps these checks meet: counted and shown, not failures. A gap that is fixed is taken out, and its check then fails if it comes back.
-KNOWN = {"G-451", "G-452", "G-453"}
+KNOWN = {"G-452", "G-453"}
 failures = 0
 met = {}
 proxy = Proxy((HOST, 5432))
@@ -277,7 +277,7 @@ def faults():
                 check(state == before, f"{name}: nothing is applied", difference(before, state))
             else:
                 check(state != before, f"{name}: the transaction stays", "the database is as it was before the publish")
-                check("rolled back" not in said and "othing was applied" not in said, f"{name}: what publish says of the commit", said)
+                check("othing was applied" not in said, f"{name}: what publish says of the commit", said)
             if at >= commit:
                 fresh("plain", "broken")
                 converges("plain", f"{name}, rerun without --concurrently", after)

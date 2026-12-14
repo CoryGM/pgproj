@@ -6,6 +6,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+### Commands
+
+- **A `publish` that loses its connection says what was applied:** it said only `Exception while reading from stream` or `Connection is not open`. Now it names the statement and
+  says that nothing was applied, or, with `--concurrently`, which steps after the commit are left. When the connection is lost during the `COMMIT` itself, it says that the
+  outcome isn't known and how to find out. One lost after everything was done is no longer reported as a failure. See
+  [locks and large tables](docs/notes/locks.md#--concurrently).
+
 ### Documentation
 
 - **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

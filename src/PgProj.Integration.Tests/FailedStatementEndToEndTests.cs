@@ -91,4 +91,63 @@ public sealed class FailedStatementEndToEndTests
             TryDeleteDirectory(projectDirectory);
         }
     }
+
+    /// <summary>
+    /// G-451: a connection lost after the commit, with <c>--concurrently</c>, was reported as <c>Connection is not open</c> (the error of putting the session's lock timeout
+    /// back), without the step, what was committed, or what was left to do.
+    /// </summary>
+    [TestMethod]
+    public async Task AConnectionLostAfterTheCommitSaysWhatWasCommittedAndWhatIsLeft()
+    {
+        var databaseName = await CreateDatabaseAsync("g451");
+        var projectDirectory = CreateProjectDirectory("g451");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            await ExecuteAsync(connectionString, "CREATE TABLE public.t (id int PRIMARY KEY, a int); CREATE TABLE public.other (id int);");
+            WriteSchema(projectDirectory, "CREATE TABLE public.t (id int PRIMARY KEY, a int);\nCREATE INDEX t_a ON public.t (a);\nCREATE INDEX t_a2 ON public.t (a, id);\nCREATE TABLE public.other (id int, added int);\n");
+
+            // A concurrent build waits for the transactions that are writing to its table; this one is ended while it waits.
+            await using var holder = new NpgsqlConnection(connectionString);
+            await holder.OpenAsync();
+            await using var transaction = await holder.BeginTransactionAsync();
+            await using (var hold = new NpgsqlCommand("INSERT INTO public.t VALUES (1, 1);", holder, transaction))
+            {
+                await hold.ExecuteNonQueryAsync();
+            }
+
+            var publishing = RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--concurrently", "--lock-timeout", "5min");
+            var terminated = false;
+            for (var attempt = 0; attempt < 120 && !terminated; attempt++)
+            {
+                await Task.Delay(250);
+                terminated = await ScalarTextAsync(connectionString, $"""
+                    SELECT coalesce(bool_or(pg_terminate_backend(pid)), false)::text FROM pg_stat_activity
+                    WHERE datname = '{databaseName}' AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query ILIKE '%CREATE INDEX CONCURRENTLY%'
+                    """) == "true";
+            }
+
+            var failed = await publishing;
+            await transaction.RollbackAsync();
+
+            Assert.IsTrue(terminated, "publish never waited on the lock.\n" + failed.Output);
+            Assert.AreEqual(1, failed.ExitCode, failed.Output);
+            StringAssert.Contains(failed.Output, "Publish failed: step 1 of 2 after the commit failed (build index public.t_a concurrently): 57P01");
+            StringAssert.Contains(failed.Output, "The connection is gone, so it is not known whether the statement finished");
+            StringAssert.Contains(failed.Output, "The transaction and the steps before this one were committed. Not done:");
+            StringAssert.Contains(failed.Output, "    build index public.t_a2 concurrently");
+            Assert.DoesNotContain("Connection is not open", failed.Output);
+            Assert.AreEqual("1", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_attribute WHERE attrelid = 'public.other'::regclass AND attname = 'added'"), "the transaction was committed");
+
+            var finished = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", "--concurrently");
+            Assert.AreEqual(0, finished.ExitCode, finished.Output);
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
 }

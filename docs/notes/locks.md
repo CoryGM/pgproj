@@ -148,6 +148,10 @@ Publish failed: step 1 of 2 after the commit failed (build the index of unique c
 
 Fix the cause and run it again: the next `publish --concurrently` compares the database as it now is and does what is left.
 
+**When the connection is lost** (the network, a server restart, a session an administrator ended), `publish` says what it knows. During the transaction, nothing was applied.
+During the `COMMIT` itself the server's answer never came, so the transaction may have been committed, whole, or rolled back. After the commit, the message names the step that
+was running and what is left; that step may have finished, or have left an `INVALID` index. In each case, run the same publish again, or `pgproj diff` first to see what is left.
+
 **A printed or written script** (`--dry-run`, `--output`) has the transaction between `BEGIN;` and `COMMIT;`, then the statements for after the commit
 below this line:
 
