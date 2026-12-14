@@ -133,10 +133,10 @@ Moving an existing database over is one command: `hkmast init --source-connectio
 schema. If migrations created that database, their history table (`__EFMigrationsHistory`, `flyway_schema_history`) is scaffolded with the rest. Once you
 stop running migrations, delete its file and run `publish` with `--allow-destructive` to drop the table, or keep the file and the table as they are.
 
-## Not Azure Data Studio's `.hkmast` projects
+## Not Azure Data Studio's `.pgproj` projects
 
-hkmast is not related to the PostgreSQL database projects of Microsoft's PostgreSQL extension for Azure Data Studio, which also used the `.hkmast`
-file extension. That preview feature (the `Microsoft.DataTools.PostgreSql.Sdk` package, version 0.1.0, 2020) combined a project's `.sql` files into one
+hkmast, which was called pgproj before 0.6.0, is not related to the PostgreSQL database projects of Microsoft's PostgreSQL extension for Azure Data
+Studio, which used the `.pgproj` file extension. That preview feature (the `Microsoft.DataTools.PostgreSql.Sdk` package, version 0.1.0, 2020) combined a project's `.sql` files into one
 script and ran it against a database; it did not compare the project with the database. Azure Data Studio was retired on February 28, 2026.
 
 ## Sources
