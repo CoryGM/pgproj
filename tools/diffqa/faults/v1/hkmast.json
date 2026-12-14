@@ -1,0 +1,6 @@
+{
+  "name": "faults",
+  "version": "1.0",
+  "schemas": ["app"],
+  "source": "./sql"
+}
