@@ -35,6 +35,8 @@ Run it again later. The value is any duration PostgreSQL's `lock_timeout` takes:
 
 The timeout bounds the wait for a lock, not how long a statement runs once it has the lock: a rewrite named above still takes as long as it takes. For indexes and constraints, `--concurrently` (below) avoids the long lock.
 
+How long a statement may run is not limited, unless the connection string gives a limit: `Command Timeout=600` stops a statement after 600 seconds, and the error says so. Before 0.6.0 every statement stopped after 30 seconds, the default of the driver hkmast connects with. TCP keepalives are on unless the connection string turns them off (`Tcp Keepalive=false`), as `psql` has them, so a connection whose network goes silent is found dead by the operating system (after about two hours with its default settings) rather than waited on for ever.
+
 ### Locks `diff` takes
 
 `diff` changes nothing, but to compare what PostgreSQL rewrites when it stores it, `diff` and `publish` create the project's version of each object on the
