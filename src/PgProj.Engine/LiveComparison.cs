@@ -115,7 +115,8 @@ internal sealed class LiveComparison
 
     /// <summary>
     /// Opens a connection. A connection string Npgsql would refuse is said in words first (G-285): the exit code is the same, the message is better than
-    /// <c>Couldn't set port (Parameter 'port')</c>. Where GSSAPI cannot be used, the connection does not try it (<see cref="KerberosLibrary"/>, G-324).
+    /// <c>Couldn't set port (Parameter 'port')</c>. Where GSSAPI cannot be used, the connection does not try it (<see cref="KerberosLibrary"/>, G-324). A statement
+    /// runs as long as it takes, unless the connection string gives a <c>Command Timeout</c> (<see cref="WithoutCommandTimeout"/>, G-455).
     /// </summary>
     public static async Task<NpgsqlConnection> OpenConnectionAsync(string connectionString, CancellationToken cancellationToken)
     {
@@ -126,7 +127,7 @@ internal sealed class LiveComparison
             throw new RefusedException(invalid);
         }
 
-        var connection = new NpgsqlConnection(KerberosLibrary.ForThisMachine(connectionString));
+        var connection = new NpgsqlConnection(KerberosLibrary.ForThisMachine(WithoutCommandTimeout(connectionString)));
         try
         {
             await connection.OpenAsync(cancellationToken);
@@ -138,6 +139,31 @@ internal sealed class LiveComparison
         }
 
         return connection;
+    }
+
+    /// <summary>
+    /// <paramref name="connectionString"/> with no limit on how long a statement runs (<c>Command Timeout=0</c>) when it gives none (G-455). Npgsql's default of 30
+    /// seconds stopped an index build, a table rewrite, or a deploy script that moves data, partway; <c>--lock-timeout</c> bounds the waits for locks. Then TCP
+    /// keepalives are turned on too, unless it says otherwise, as libpq has them by default: a connection whose network went silent is found dead by the operating
+    /// system instead of being waited on for ever. What the connection string gives, under any spelling of the key, is kept.
+    /// </summary>
+    internal static string WithoutCommandTimeout(string connectionString)
+    {
+        var given = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString }.Keys.Cast<string>()
+            .Select(static key => key.Replace(" ", string.Empty, StringComparison.Ordinal))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (given.Contains("CommandTimeout"))
+        {
+            return connectionString;
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder(connectionString) { CommandTimeout = 0 };
+        if (!given.Contains("TcpKeepalive"))
+        {
+            builder.TcpKeepAlive = true;
+        }
+
+        return builder.ConnectionString;
     }
 
     public Task<DatabaseModel> BuildLiveDatabaseModelAsync(

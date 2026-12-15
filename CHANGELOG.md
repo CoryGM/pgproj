@@ -23,6 +23,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **`init` says that it doesn't read a column's statistics target and options** (`ALTER COLUMN ... SET STATISTICS`, `SET (n_distinct = ...)`), in its help, its output, and its
   report: they were left out without a word.
 
+- **A statement of `publish --execute` runs as long as it takes:** each stopped after 30 seconds, the database driver's default, with only `Exception while reading from
+  stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
+  error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
+
 ### Documentation
 
 - **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
