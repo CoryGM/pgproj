@@ -172,7 +172,7 @@ public sealed record PublishPart
 }
 
 /// <summary>A statement that failed during <see cref="PublishMode.Execute"/> (G-309c).</summary>
-/// <param name="Message">What <c>hkmast publish</c> prints: PostgreSQL's <c>SQLSTATE: message</c>, then its detail, its hint, the statement, and what became of the transaction.</param>
+/// <param name="Message">What <c>hkmast publish</c> prints: PostgreSQL's <c>SQLSTATE: message</c>, then its detail, its hint, the statement, and what became of the transaction (a connection lost during the commit leaves that unknown, and the message says so, G-451).</param>
 /// <param name="SqlState">PostgreSQL's SQLSTATE, or null when the failure was not the server's.</param>
 /// <param name="Detail">The server's detail, when it gave one and the connection string does not redact it.</param>
 /// <param name="Hint">The server's hint.</param>

@@ -112,6 +112,7 @@ Not read by hkmast, so absent from the scaffolded project even if the database h
   - access methods
   - security labels
   - database-level settings
+  - a column's statistics target and options (ALTER COLUMN ... SET STATISTICS, SET (n_distinct = ...))
   - comments on event triggers, rules, operators, aggregates, casts, publications, and a domain's constraints (the objects themselves are scaffolded)
   - indexes PostgreSQL marks INVALID, left by a failed CREATE INDEX CONCURRENTLY (each is named)
 Check for them before relying on the scaffold as complete.
@@ -324,7 +325,7 @@ Options:
 - `--concurrently` - after the transaction commits, build each new index on a table that already exists with `CREATE INDEX CONCURRENTLY`
   (a partitioned table's on each partition, then attached; an index the project writes `ON ONLY` a partitioned table stays in the transaction), swap in a changed index built under a temporary name, build a new unique key
   (or a primary key on columns already `NOT NULL`) as an index and add it `USING INDEX`, and validate each new foreign key and `CHECK`,
-  added `NOT VALID` in the transaction. One statement at a time; a failed one has what it built dropped, and running it again does the
+  added `NOT VALID` in the transaction or already so in the database. One statement at a time; a failed one has what it built dropped, and running it again does the
   rest. A printed or written script has these after a marked line (see [Locks and large tables](notes/locks.md#--concurrently)).
 - `--tenants <identifiers>` - for a project with tenants, publish only these tenants (`--tenants acme,globex`; identifiers, not schema names); the
   shared changes are published either way.

@@ -32,8 +32,8 @@ internal static class ScriptComposition
     }
 
     /// <summary>The batch with these pre- and post-deploy scripts (G-290e: the files that run for this part, a tenant's variables substituted).</summary>
-    public static OperationBatch Generate(ChangeSet changes, DependencyGraph graph, string? preDeployScript, string? postDeployScript)
-        => new ScriptGenerator().Generate(changes, graph, preDeployScript, postDeployScript);
+    public static OperationBatch Generate(ChangeSet changes, DependencyGraph graph, string? preDeployScript, string? postDeployScript, bool concurrently = false)
+        => new ScriptGenerator { FinishPartitionedIndexesAfterCommit = concurrently }.Generate(changes, graph, preDeployScript, postDeployScript);
 
     public static string GenerateSqlScript(OperationBatch batch)
         => new ScriptGenerator().GenerateSqlScript(batch);

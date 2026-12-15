@@ -64,7 +64,7 @@ internal sealed record PublishUnit(
         ArgumentNullException.ThrowIfNull(project);
 
         var dependencyGraph = ScriptComposition.BuildDependencyGraph(liveModel, projectModel);
-        var fullBatch = ScriptComposition.Generate(changes, dependencyGraph, deployScripts.Pre, deployScripts.Post);
+        var fullBatch = ScriptComposition.Generate(changes, dependencyGraph, deployScripts.Pre, deployScripts.Post, concurrently);
         if (applySecrets is not null)
         {
             // --apply-secrets (G-132): the secrets of user mappings that exist, sent again; a mapping this script creates is sent its secret anyway.
@@ -86,7 +86,7 @@ internal sealed record PublishUnit(
         var superuserStatements = commentsOnly ? [] : global::Hkmast.Engine.SuperuserStatements.Find(batch, untrustedLanguages);
 
         // With --concurrently (G-271), the slow part of new indexes and constraints on existing tables leaves the transaction; every check still covers all of it.
-        var plan = concurrently ? ConcurrentPublishPlan.Create(batch, liveModel, serverMajorVersion, relationNames!) : null;
+        var plan = concurrently ? ConcurrentPublishPlan.Create(batch, liveModel, serverMajorVersion, relationNames!, projectModel) : null;
         var transactional = plan?.Transactional ?? batch;
         var afterCommit = plan?.AfterCommit ?? [];
         var body = searchPath is null
@@ -94,6 +94,12 @@ internal sealed record PublishUnit(
             : WithSearchPath(ScriptComposition.GenerateSqlScript(transactional with { SessionSearchPath = searchPath }), searchPath);
         // The path the session has once the transaction is done (its SET is not LOCAL): a tenant's, or the project's searchPath when it sets one; null when neither.
         var sessionSearchPath = searchPath ?? (project.HasConfiguredSearchPath ? project.SearchPath : null);
+        if (afterCommit.Count > 0 && sessionSearchPath is not null && SqlStatementSplitter.Split(body).Count == 0)
+        {
+            // Everything runs after the commit, where an index's expression is bound by the path the transaction sets: it sets that alone (G-452).
+            body = "SET search_path TO " + string.Join(", ", sessionSearchPath.Select(Hkmast.Parser.SqlIdentifiers.QuoteName)) + ";" + Environment.NewLine;
+        }
+
         var header = global::Hkmast.Engine.SuperuserStatements.ScriptHeader(superuserStatements);
         var transactionalScript = header + body;
 

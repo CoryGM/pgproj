@@ -126,7 +126,7 @@ What it does not do:
 
 - **A new index:** `CREATE INDEX CONCURRENTLY`, which lets the table be written while the index is built (`SHARE UPDATE EXCLUSIVE`). On a partitioned table, where PostgreSQL refuses that, the index is created `ON ONLY` the parent in the transaction, then built concurrently on each partition and attached to the parent's, one partition at a time. A partition the same publish creates is empty; its index is made in the transaction. An index the project itself writes `ON ONLY` a partitioned table builds nothing (and PostgreSQL refuses `CONCURRENTLY` for it), so it is created in the transaction as written, and no partition gets an index from it. A partition's index the project declares and attaches (G-414) is built concurrently on a partition the database has, under its own name, and then attached; the parent's partition steps build no second index there. A sub-partitioned table's indexes stay in the transaction.
 - **A changed index:** the new definition is built concurrently under a temporary name (`<name>_hkmast_new`), the old index dropped with `DROP INDEX CONCURRENTLY`, and the new one renamed. Not when a column the index uses is dropped or changes type in the same publish, and not for the index the table's replica identity uses: those are rebuilt in the transaction. A partition's index attached to nothing that a whole index created in the same publish would take over (G-422) is dropped in the transaction, before that index, and built again concurrently after the commit: it is missing for that moment, and the drop takes its table's lock.
-- **A new foreign key or `CHECK`:** added `NOT VALID` in the transaction, which does not scan the table, then `VALIDATE CONSTRAINT` after it, which scans under a lock that lets the table be read and written. A foreign key on a partitioned table stays in the transaction before PostgreSQL 18, which is the first to accept `NOT VALID` for one.
+- **A new foreign key or `CHECK`:** added `NOT VALID` in the transaction, which does not scan the table, then `VALIDATE CONSTRAINT` after it, which scans under a lock that lets the table be read and written. A foreign key on a partitioned table stays in the transaction before PostgreSQL 18, which is the first to accept `NOT VALID` for one. One the database already has `NOT VALID` and the project wants valid, such as after a publish that stopped before validating it, is validated after the transaction too. A column's `NOT NULL` is not: setting or validating one stays in the transaction.
 - **A new unique constraint, or a primary key whose columns are already `NOT NULL`:** `CREATE UNIQUE INDEX CONCURRENTLY`, then `ADD CONSTRAINT ... USING INDEX`, which takes a brief lock. A primary key on a column that allows nulls stays in the transaction: `USING INDEX` would make the column `NOT NULL`, scanning the table under `ACCESS EXCLUSIVE`.
 - Each index's comment, `CLUSTER ON`, and `REPLICA IDENTITY USING INDEX` follow it.
 
@@ -148,6 +148,21 @@ Publish failed: step 1 of 2 after the commit failed (build the index of unique c
 
 Fix the cause and run it again: the next `publish --concurrently` compares the database as it now is and does what is left.
 
+An index that was finished is used, not built again, when it is what the project states:
+
+- a changed index under its temporary name is swapped in;
+- the index of a key not added yet is taken by its constraint;
+- a partitioned table's index gets only what it lacks: a partition's finished index is attached, and the missing ones are built. Not for a unique index on a table a foreign
+  key references, and not when a partition is itself partitioned or is a foreign table: that index is dropped and built again.
+
+An index that is not what the project states (the project changed since, or the index is `INVALID` or has a comment) is dropped and built again. When the statement that puts a
+finished index in place (the old one's `DROP INDEX`, or `ADD CONSTRAINT`) fails because a lock was not granted in time, because of a deadlock, or because it was canceled,
+`publish` keeps the index and says so: `Kept the finished index`. A publish without `--concurrently` uses none of these: it drops them and builds in its transaction.
+
+**When the connection is lost** (the network, a server restart, a session an administrator ended), `publish` says what it knows. During the transaction, nothing was applied.
+During the `COMMIT` itself the server's answer never came, so the transaction may have been committed, whole, or rolled back. After the commit, the message names the step that
+was running and what is left; that step may have finished, or have left an `INVALID` index. In each case, run the same publish again, or `hkmast diff` first to see what is left.
+
 **A printed or written script** (`--dry-run`, `--output`) has the transaction between `BEGIN;` and `COMMIT;`, then the statements for after the commit
 below this line:
 
@@ -167,7 +182,7 @@ A `CREATE INDEX CONCURRENTLY` that fails, whoever ran it, can leave an index Pos
 - `publish` rebuilds it: concurrently with `--concurrently`, in the transaction without it (with the warning above).
 - `init` leaves it out, as `pg_dump` does for an index of a plain table, and warns with its name; add it to the project if you want it.
 
-An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `hkmast` reads it as an index built `ON ONLY`, not as an unfinished one: `init` keeps it and writes it `ON ONLY`, and a project that states `CREATE INDEX ... ON ONLY p (a)` is deployed so and left alone, invalid, until an index of each partition is attached, which the project can state with `ALTER INDEX ... ATTACH PARTITION` (G-414). A project that states the index without `ONLY` gets it rebuilt on every partition ([partitioning](storage-partitioning-and-comments.md#partitioning)).
+An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `hkmast` reads it as an index built `ON ONLY`, not as an unfinished one: `init` keeps it and writes it `ON ONLY`, and a project that states `CREATE INDEX ... ON ONLY p (a)` is deployed so and left alone, invalid, until an index of each partition is attached, which the project can state with `ALTER INDEX ... ATTACH PARTITION` (G-414). A project that states the index without `ONLY` gets it rebuilt on every partition, or, with `--concurrently`, only the partitions' indexes it lacks ([partitioning](storage-partitioning-and-comments.md#partitioning)).
 
 ## The lock table and `--allow-lock-limit`
 

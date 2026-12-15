@@ -315,6 +315,18 @@ Publish failed: 42501: must be owner of table orders
 PostgreSQL refused one statement, so the whole script was rolled back. The message is the server's, with its code; here, the role that connected does
 not own the table. Connect as the owner, or as a member of the owning role. hkmast names the statement so you can see which object it was.
 
+### the connection to the server was lost
+
+```text
+Publish failed: the connection to the server was lost: Exception while reading from stream (Attempted to read past the end of the stream)
+  The statement that was running: ALTER TABLE "public"."orders" ADD COLUMN "note" text
+  Nothing was applied: the script was rolled back.
+```
+
+The network dropped, or the server stopped or restarted. The last lines say what was applied: nothing, during the transaction; not known, when it happened during the `COMMIT`;
+or, with `--concurrently`, the transaction and the steps before the one named. Once the server is reachable, run the same publish again: it compares the database as it now is
+and does what is left ([Locks and large tables](notes/locks.md#--concurrently)).
+
 ## `diff` keeps showing a change
 
 After a successful `publish --execute`, `hkmast diff` against the same database should report nothing. If it keeps reporting the same change:

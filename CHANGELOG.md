@@ -16,6 +16,23 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **The library `PgProj.Engine` is now `Hkmast.Engine`,** with `Hkmast` namespaces and `HkmastEngine` for `PgProjEngine`. Nothing else in its API changed. The build error
   `PGPROJ001` is `HKMAST001`.
 
+### Commands
+
+- **A `publish` that loses its connection says what was applied:** it said only `Exception while reading from stream` or `Connection is not open`. Now it names the statement and
+  says that nothing was applied, or, with `--concurrently`, which steps after the commit are left. When the connection is lost during the `COMMIT` itself, it says that the
+  outcome isn't known and how to find out. One lost after everything was done is no longer reported as a failure. See
+  [locks and large tables](docs/notes/locks.md#--concurrently).
+
+- **`publish --concurrently` validates every foreign key and `CHECK` after the commit:** one the database already had `NOT VALID`, such as after a publish that stopped partway,
+  was validated inside the transaction, which held its other locks for as long as the scan took.
+
+- **`publish --concurrently`, run again after it stopped partway, uses the indexes that were finished:** it dropped them, inside its transaction, and built them again. Now a
+  changed index waiting under its temporary name is swapped in, a key is added using its index, and a partitioned table's index gets only the partitions it lacks. A lock
+  not granted in time while one is put in place no longer drops it.
+
+- **`init` says that it doesn't read a column's statistics target and options** (`ALTER COLUMN ... SET STATISTICS`, `SET (n_distinct = ...)`), in its help, its output, and its
+  report: they were left out without a word.
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
