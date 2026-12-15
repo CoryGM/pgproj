@@ -285,14 +285,139 @@ public sealed class ConcurrentPublishPlanTests
         StringAssert.EndsWith(name, "_pgproj_new");
     }
 
+    /// <summary>G-452: an earlier run that stopped after the build left the new index under its temporary name.</summary>
+    [TestMethod]
+    public void AFinishedIndexUnderItsTemporaryNameIsSwappedInNotBuiltAgain()
+    {
+        var plan = Plan(
+            Table + "CREATE INDEX t_v ON public.t (v);\nCREATE INDEX t_v_pgproj_new ON public.t (v DESC);",
+            Table + "CREATE INDEX t_v ON public.t (v DESC);");
+
+        Assert.DoesNotContain("INDEX", TransactionalSql(plan));
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX CONCURRENTLY \"public\".\"t_v\";", "ALTER INDEX \"public\".\"t_v_pgproj_new\" RENAME TO \"t_v\";" },
+            plan.AfterCommit.Select(static step => step.Sql).ToArray());
+        Assert.IsTrue(plan.AfterCommit[0].CleanupDropsFinished);
+    }
+
+    [TestMethod]
+    public void AFinishedIndexWhoseOldOneIsGoneIsOnlyRenamed()
+    {
+        var plan = Plan(Table + "CREATE INDEX t_v_pgproj_new ON public.t (v DESC);", Table + "CREATE INDEX t_v ON public.t (v DESC);");
+
+        Assert.DoesNotContain("INDEX", TransactionalSql(plan));
+        CollectionAssert.AreEqual(
+            new[] { "ALTER INDEX \"public\".\"t_v_pgproj_new\" RENAME TO \"t_v\";" }, plan.AfterCommit.Select(static step => step.Sql).ToArray());
+    }
+
+    [TestMethod]
+    public void AnIndexUnderTheTemporaryNameThatIsNotTheProjectsIsBuiltAgain()
+    {
+        // The project changed again since the run that left it.
+        var plan = Plan(
+            Table + "CREATE INDEX t_v ON public.t (v);\nCREATE INDEX t_v_pgproj_new ON public.t (v DESC);",
+            Table + "CREATE INDEX t_v ON public.t (v, id);");
+
+        StringAssert.Contains(TransactionalSql(plan), "DROP INDEX \"public\".\"t_v_pgproj_new\";");
+        StringAssert.StartsWith(plan.AfterCommit[0].Sql, "CREATE INDEX CONCURRENTLY \"t_v_pgproj_new\"");
+        Assert.AreEqual(3, plan.AfterCommit.Count);
+    }
+
+    [TestMethod]
+    public void TheFinishedIndexOfAKeyIsUsedByTheConstraint()
+    {
+        var plan = Plan(Table + "CREATE UNIQUE INDEX t_email_key ON public.t (email);", Table + "ALTER TABLE public.t ADD CONSTRAINT t_email_key UNIQUE (email);");
+
+        Assert.DoesNotContain("INDEX", TransactionalSql(plan));
+        CollectionAssert.AreEqual(
+            new[] { "ALTER TABLE \"public\".\"t\" ADD CONSTRAINT \"t_email_key\" UNIQUE USING INDEX \"t_email_key\";" },
+            plan.AfterCommit.Select(static step => step.Sql).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("CREATE INDEX t_email_key ON public.t (email);", DisplayName = "not unique")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (v);", DisplayName = "another column")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email DESC);", DisplayName = "descending")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email) WHERE v > 0;", DisplayName = "partial")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email) INCLUDE (v);", DisplayName = "with another column included")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email) NULLS NOT DISTINCT;", DisplayName = "nulls not distinct")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email) WITH (fillfactor = 70);", DisplayName = "another fillfactor")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email text_pattern_ops);", DisplayName = "another operator class")]
+    [DataRow("CREATE UNIQUE INDEX t_email_key ON public.t (email COLLATE \"C\");", DisplayName = "another collation")]
+    public void AnIndexWithAKeysNameThatIsNotItsIndexIsBuiltAgain(string index)
+    {
+        var plan = Plan(Table + index, Table + "ALTER TABLE public.t ADD CONSTRAINT t_email_key UNIQUE (email);");
+
+        StringAssert.Contains(TransactionalSql(plan), "DROP INDEX \"public\".\"t_email_key\";");
+        StringAssert.StartsWith(plan.AfterCommit[0].Sql, "CREATE UNIQUE INDEX CONCURRENTLY \"t_email_key\"");
+    }
+
+    private const string PartitionedTable = """
+        CREATE TABLE public.p (id integer NOT NULL, v integer) PARTITION BY RANGE (id);
+        CREATE TABLE public.p1 PARTITION OF public.p FOR VALUES FROM (0) TO (100);
+        CREATE TABLE public.p2 PARTITION OF public.p FOR VALUES FROM (100) TO (200);
+        CREATE TABLE public.p3 PARTITION OF public.p FOR VALUES FROM (200) TO (300);
+
+        """;
+
+    [TestMethod]
+    public void APartitionedIndexIsFinishedNotBuiltAgain()
+    {
+        // Stopped after p1's index was attached and p2's built; p3's was not begun.
+        var plan = Plan(
+            PartitionedTable + """
+                CREATE INDEX p_v ON ONLY public.p (v);
+                CREATE INDEX p1_v_idx ON public.p1 (v);
+                ALTER INDEX public.p_v ATTACH PARTITION public.p1_v_idx;
+                CREATE INDEX p2_v_idx ON public.p2 (v);
+                """,
+            PartitionedTable + "CREATE INDEX p_v ON public.p (v);",
+            existing: [("public", "p_v"), ("public", "p1_v_idx"), ("public", "p2_v_idx")]);
+
+        Assert.DoesNotContain("INDEX", TransactionalSql(plan));
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "ALTER INDEX \"public\".\"p_v\" ATTACH PARTITION \"public\".\"p2_v_idx\";",
+                "CREATE INDEX CONCURRENTLY \"p3_v_idx\" ON \"public\".\"p3\" USING btree (\"v\");",
+                "ALTER INDEX \"public\".\"p_v\" ATTACH PARTITION \"public\".\"p3_v_idx\";",
+            },
+            plan.AfterCommit.Select(static step => step.Sql).ToArray());
+    }
+
+    [TestMethod]
+    public void APartitionedIndexThatChangedIsBuiltAgain()
+    {
+        var plan = Plan(
+            PartitionedTable + "CREATE INDEX p_v ON ONLY public.p (v);\nCREATE INDEX p1_v_idx ON public.p1 (v);\nALTER INDEX public.p_v ATTACH PARTITION public.p1_v_idx;",
+            PartitionedTable + "CREATE INDEX p_v ON public.p (v DESC);");
+
+        StringAssert.Contains(TransactionalSql(plan), "DROP INDEX \"public\".\"p_v\";");
+        StringAssert.Contains(TransactionalSql(plan), "CREATE INDEX \"p_v\" ON ONLY");
+        Assert.AreEqual(6, plan.AfterCommit.Count);
+    }
+
+    [TestMethod]
+    public void WithoutConcurrentlyAnUnfinishedPartitionedIndexIsRebuiltInTheTransaction()
+    {
+        var live = Build(PartitionedTable + "CREATE INDEX p_v ON ONLY public.p (v);");
+        var project = Build(PartitionedTable + "CREATE INDEX p_v ON public.p (v);");
+        var batch = new ScriptGenerator().Generate(new DiffEngine().Diff(live, project), new DependencyAnalyzer().Analyze(live, project));
+
+        Assert.AreEqual(0, batch.UnfinishedPartitionedIndexes.Count);
+        var sql = string.Join("\n", batch.Operations.Select(static operation => operation.GenerateSql()));
+        StringAssert.Contains(sql, "DROP INDEX \"public\".\"p_v\";");
+        StringAssert.Contains(sql, "CREATE INDEX \"p_v\" ON \"public\".\"p\"");
+    }
+
     private static ConcurrentPublishPlan Plan(string liveSql, string projectSql, int serverMajorVersion = 18, IEnumerable<(string, string)>? existing = null)
         => Plan(Build(liveSql), Build(projectSql), serverMajorVersion, existing);
 
     private static ConcurrentPublishPlan Plan(DatabaseModel live, DatabaseModel project, int serverMajorVersion = 18, IEnumerable<(string, string)>? existing = null)
-        => ConcurrentPublishPlan.Create(Generate(live, project), live, serverMajorVersion, new HashSet<(string, string)>(existing ?? []));
+        => ConcurrentPublishPlan.Create(Generate(live, project), live, serverMajorVersion, new HashSet<(string, string)>(existing ?? []), project);
 
     private static OperationBatch Generate(DatabaseModel live, DatabaseModel project)
-        => new ScriptGenerator().Generate(new DiffEngine().Diff(live, project), new DependencyAnalyzer().Analyze(live, project));
+        => new ScriptGenerator { FinishPartitionedIndexesAfterCommit = true }.Generate(new DiffEngine().Diff(live, project), new DependencyAnalyzer().Analyze(live, project));
 
     private static string TransactionalSql(ConcurrentPublishPlan plan)
         => string.Join("\n", plan.Transactional.Operations.Select(static operation => operation.GenerateSql().Replace("\r\n", "\n", StringComparison.Ordinal)));

@@ -259,6 +259,13 @@ internal static class ScriptExecution
                                 + (step.CleanupSql is null ? "." : ", and what it was building could not be dropped: the next publish deals with it.")
                             : string.Empty;
                     }
+                    else if (step is { CleanupSql: not null, CleanupDropsFinished: true }
+                        && (exception is NpgsqlException { InnerException: TimeoutException }
+                            || server?.SqlState is PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.QueryCanceled))
+                    {
+                        // The index is finished and nothing is wrong with it (G-452): building it again could take hours.
+                        cleanup = $"{Environment.NewLine}  Kept the finished index: the next publish --concurrently uses it.";
+                    }
                     else if (step.CleanupSql is not null)
                     {
                         try

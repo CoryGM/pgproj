@@ -641,6 +641,27 @@ public sealed class DiffEngine
     /// one written <c>ON ONLY</c>, unless an index of every partition is attached to it, each a whole one in turn. An index <c>ON ONLY</c> a table with no partitions, or one
     /// that is not partitioned, is kept as written.
     /// </summary>
+    /// <summary>
+    /// Whether the live index <paramref name="liveIndex"/> is <paramref name="projectIndex"/> in everything PostgreSQL builds it from (G-452), compared as <c>diff</c> compares
+    /// them: its name, comment, parent and the marks set on it afterwards aside. Never one that is <c>INVALID</c> or built <c>ON ONLY</c>. When in doubt it is false: an
+    /// expression PostgreSQL prints in its own way and that was not rendered for the project's index.
+    /// </summary>
+    public static bool IsSameIndex(DatabaseModel liveModel, DatabaseModel projectModel, IndexDefinition liveIndex, IndexDefinition projectIndex)
+    {
+        ArgumentNullException.ThrowIfNull(liveModel);
+        ArgumentNullException.ThrowIfNull(projectModel);
+        ArgumentNullException.ThrowIfNull(liveIndex);
+        ArgumentNullException.ThrowIfNull(projectIndex);
+        if (!liveIndex.IsValid || liveIndex.IsOnly)
+        {
+            return false;
+        }
+
+        var engine = new DiffEngine { _oldModel = liveModel, _newModel = projectModel };
+        return engine.BuildIndexModificationDetails(liveIndex, projectIndex).All(static detail => detail.PropertyName
+            is nameof(IndexDefinition.Name) or nameof(IndexDefinition.Comment) or nameof(IndexDefinition.AttachedTo) or nameof(IndexDefinition.IsClustered) or nameof(IndexDefinition.IsReplicaIdentity));
+    }
+
     private bool IsPartial(DatabaseModel model, IndexDefinition index)
     {
         if (!index.IsOnly)

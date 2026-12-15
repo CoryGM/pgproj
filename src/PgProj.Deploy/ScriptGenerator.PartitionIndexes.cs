@@ -74,9 +74,11 @@ public sealed partial class ScriptGenerator
     /// partition of its table has an index attached to it (Q11): one the project attaches, or a live attached one that stays. PostgreSQL marks it valid when the last
     /// partition's index is attached; when none is attached in this publish, an attached one is attached again, which the probe showed validates it on PostgreSQL 14 to
     /// 18. The change loses those details here (dropped from <paramref name="modifiedByNodeId"/> when nothing else changes), and the statements to run after the
-    /// creates are returned. One that cannot be covered is left to be dropped and created again (G-412).
+    /// creates are returned. One that cannot be covered is left to be dropped and created again (G-412), or, when <paramref name="unfinished"/> is given
+    /// (<see cref="FinishPartitionedIndexesAfterCommit"/>, G-452), kept and added to it when its missing indexes can be built after the commit.
     /// </summary>
-    private static List<SqlOperation> ValidatePartitionedIndexesInPlace(DependencyGraph graph, Dictionary<string, ModifiedChange> modifiedByNodeId, IReadOnlyDictionary<string, RemovedChange> removedByNodeId)
+    private static List<SqlOperation> ValidatePartitionedIndexesInPlace(
+        DependencyGraph graph, Dictionary<string, ModifiedChange> modifiedByNodeId, IReadOnlyDictionary<string, RemovedChange> removedByNodeId, List<(IndexDefinition Live, IndexDefinition Project)>? unfinished)
     {
         var revalidations = new List<SqlOperation>();
         var newIndexes = TargetIndexes(graph);
@@ -118,7 +120,8 @@ public sealed partial class ScriptGenerator
                 }
             }
 
-            if (!covered || partitions.Count == 0)
+            var finishedLater = !covered && unfinished is not null && CanFinishAfterCommit(oldIndex, newIndex, partitions, graph);
+            if ((!covered && !finishedLater) || partitions.Count == 0)
             {
                 continue;
             }
@@ -139,6 +142,12 @@ public sealed partial class ScriptGenerator
                 modifiedByNodeId[modified.NodeId] = modified with { Details = remaining };
             }
 
+            if (finishedLater)
+            {
+                unfinished!.Add((oldIndex, newIndex));
+                continue;
+            }
+
             if (!attachedInPublish && surviving is not null)
             {
                 revalidations.Add(new PreservedStatementOperation
@@ -152,6 +161,21 @@ public sealed partial class ScriptGenerator
         }
 
         return revalidations;
+    }
+
+    /// <summary>
+    /// Whether the partitions' indexes <paramref name="oldIndex"/> lacks can be built one by one after the commit (G-452): it is at the top of its tree, no partition is itself
+    /// partitioned or foreign, its partitions' indexes can be named, and no foreign key may need it, as a unique index, within the transaction.
+    /// </summary>
+    private static bool CanFinishAfterCommit(IndexDefinition oldIndex, IndexDefinition newIndex, IReadOnlyList<TableDefinition> partitions, DependencyGraph graph)
+    {
+        var tableKey = DatabaseModel.CreateKey(newIndex.SchemaName, newIndex.TableName ?? string.Empty);
+        return oldIndex is { IsOnly: true, AttachedTo: null } && newIndex is { IsOnly: false, AttachedTo: null, CopiedByLike: null }
+            && partitions.All(static partition => partition.PartitionStrategy is null && !partition.IsForeign)
+            && CloneKeys(newIndex) is not null
+            && !(newIndex.IsUnique && graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId)).Select(static node => node.SemanticNode).OfType<ConstraintDefinition>()
+                .Any(constraint => constraint.ForeignKeyReferencedTable is { } referenced
+                    && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, referenced), tableKey)));
     }
 
     /// <summary>
@@ -375,7 +399,7 @@ public sealed partial class ScriptGenerator
     }
 
     /// <summary>The key elements PostgreSQL names a clone of <paramref name="index"/> from: those it was declared with, or its columns; null for an expression read without its tree.</summary>
-    private static IReadOnlyList<IndexKeyElementNode>? CloneKeys(IndexDefinition index)
+    internal static IReadOnlyList<IndexKeyElementNode>? CloneKeys(IndexDefinition index)
         => index.DeclarationNode?.KeyElements is { Count: > 0 } declared && declared.Count == index.KeyElements.Count
             ? declared
             : index.KeyElements.All(static element => element.Name is not null)

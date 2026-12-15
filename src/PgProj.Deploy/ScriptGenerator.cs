@@ -8,6 +8,12 @@ public sealed partial class ScriptGenerator
 {
     private readonly ScriptWriter _scriptWriter = new();
 
+    /// <summary>
+    /// For <c>publish --concurrently</c> (G-452): an index on a partitioned table that some partition has no index attached to is kept, and listed in
+    /// <see cref="OperationBatch.UnfinishedPartitionedIndexes"/>, for <see cref="ConcurrentPublishPlan"/> to finish after the commit.
+    /// </summary>
+    public bool FinishPartitionedIndexesAfterCommit { get; init; }
+
     public OperationBatch Generate(ChangeSet changes, DependencyGraph graph)
     {
         ArgumentNullException.ThrowIfNull(changes);
@@ -276,12 +282,14 @@ public sealed partial class ScriptGenerator
         // Partition indexes attached to a parent index (G-414): a move to another parent refused, a parent made valid in place, and what PostgreSQL drops with a parent
         // or a table left out of the drops (it refuses DROP INDEX of an attached one) and created again when the project keeps it.
         RefuseReattachedPartitionIndexes(operations, modifiedByNodeId, removedByNodeId, graph, supportReasons);
-        var revalidations = ValidatePartitionedIndexesInPlace(graph, modifiedByNodeId, removedByNodeId);
+        var unfinished = new List<(IndexDefinition Live, IndexDefinition Project)>();
+        var revalidations = ValidatePartitionedIndexesInPlace(graph, modifiedByNodeId, removedByNodeId, FinishPartitionedIndexesAfterCommit ? unfinished : null);
         CascadePartitionIndexDrops(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, cascadedFunctions, supportReasons, Recreates);
         // A live partition's index the project keeps attached to nothing, which a whole parent index created here would adopt, is built again after it (G-422).
         RebuildAdoptablePartitionIndexes(graph, modifiedByNodeId, addedByNodeId, removedByNodeId, supportReasons, Recreates);
         // An attach again of a parent the cascade rebuilds after all would name an index its drop took with it.
         revalidations.RemoveAll(revalidation => modifiedByNodeId.TryGetValue(revalidation.NodeId, out var rebuilt) && Recreates(rebuilt));
+        unfinished.RemoveAll(index => modifiedByNodeId.TryGetValue(index.Project.Key, out var rebuilt) && Recreates(rebuilt));
         // A removed index that partitions' indexes are attached to is dropped with the other drops, not after: those of them the project keeps are created again after it.
         deferredRemovals.RemoveWhere(nodeId => removedByNodeId.TryGetValue(nodeId, out var removedIndex) && removedIndex.Node is IndexDefinition removedParent
             && graph.ReplacedIndexes.Values.Any(index => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(index.AttachedTo, removedParent.Key)));
@@ -479,6 +487,7 @@ public sealed partial class ScriptGenerator
         return new OperationBatch
         {
             Operations = MarkSchemaElements(AppendInternalTriggerStates(DeferSequenceOwnership(BreakViewCycles(operations, graph)), changes, graph), graph),
+            UnfinishedPartitionedIndexes = unfinished,
         };
     }
 

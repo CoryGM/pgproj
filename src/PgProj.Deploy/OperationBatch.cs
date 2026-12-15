@@ -29,6 +29,13 @@ public sealed record class OperationBatch
     /// </summary>
     public IReadOnlyList<string>? SessionSearchPath { get; init; }
 
+    /// <summary>
+    /// The partitioned tables' indexes the database has unfinished, some partition's index not attached, that are left as they are for <c>--concurrently</c> to finish after the
+    /// commit (G-452; <see cref="ScriptGenerator.FinishPartitionedIndexesAfterCommit"/>): each as the database has it and as the project states it. Empty otherwise: such an
+    /// index is dropped and created again.
+    /// </summary>
+    public IReadOnlyList<(IndexDefinition Live, IndexDefinition Project)> UnfinishedPartitionedIndexes { get; init; } = [];
+
     public OperationBatch MergePreDeploymentScript(string script)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(script);

@@ -19,6 +19,12 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
     /// written on its own.
     /// </summary>
     public string? SchemaElementOf { get; init; }
+
+    /// <summary>
+    /// True when <see cref="CleanupSql"/> drops an index an earlier step finished, not what this one was making (G-452): after a failure that says nothing against the index (a
+    /// lock not granted in time, a deadlock, a canceled statement) it is kept, and the next <c>publish --concurrently</c> uses it.
+    /// </summary>
+    public bool CleanupDropsFinished { get; init; }
 }
 
 /// <summary>
@@ -36,6 +42,8 @@ public sealed record AfterCommitStep(string Sql, string Description, string? Cle
 /// stopped before validating it, is only validated after the commit (G-453).</item>
 /// <item>A new unique constraint, and a primary key whose columns are already <c>NOT NULL</c>, are built as a unique index concurrently and then added
 /// <c>USING INDEX</c>.</item>
+/// <item>What an earlier run that stopped partway had finished is used, not built again (G-452): a changed index under its temporary name, the index of a key not added yet,
+/// and the partitions' indexes of a partitioned table's, of which only the missing ones are built.</item>
 /// </list>
 /// Everything else stays in the transaction: a table the same publish creates is empty, an exclusion constraint has no <c>USING INDEX</c> form, a constraint's own
 /// index cannot be dropped concurrently, and anything a foreign key in the transaction relies on must exist before it.
@@ -48,8 +56,10 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     /// <summary>
     /// Splits <paramref name="batch"/>. <paramref name="existingRelations"/> is every relation name the database has in the schemas involved (schema, name), which an index
     /// built on a partition must not take; <paramref name="serverMajorVersion"/> decides whether a foreign key on a partitioned table can be added <c>NOT VALID</c>.
+    /// With <paramref name="projectModel"/>, a finished index an earlier run left is used when it is the project's in everything but its name (G-452); without it, none is.
     /// </summary>
-    public static ConcurrentPublishPlan Create(OperationBatch batch, DatabaseModel liveModel, int serverMajorVersion, IReadOnlySet<(string Schema, string Name)> existingRelations)
+    public static ConcurrentPublishPlan Create(
+        OperationBatch batch, DatabaseModel liveModel, int serverMajorVersion, IReadOnlySet<(string Schema, string Name)> existingRelations, DatabaseModel? projectModel = null)
     {
         ArgumentNullException.ThrowIfNull(batch);
         ArgumentNullException.ThrowIfNull(liveModel);
@@ -129,6 +139,44 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                 && (liveTables.TryGetValue(TableId(index.SchemaName, index.TableName), out var table) ? table.PartitionStrategy is not null
                     : newTables.Any(newTable => TableId(newTable.SchemaName, newTable.Name) == TableId(index.SchemaName, index.TableName) && newTable.PartitionStrategy is not null)))
             .ToList();
+
+        // An index the script would drop, since the project does not have it, that is a finished one of the project's under another name (G-452): its drop is taken out. Not one
+        // on a column this publish drops or changes.
+        DropOperation? Leftover(string? leftSchema, string? leftTable, Func<IndexDefinition, bool> isIt)
+            => projectModel is null ? null : dropsById.Values.FirstOrDefault(drop => !moved.Contains(drop) && drop.Node is IndexDefinition { IsValid: true, IsOnly: false, AttachedTo: null, Comment: null } left
+                && TableId(left.SchemaName, left.TableName) == TableId(leftSchema, leftTable)
+                && !(changedColumns.TryGetValue(TableId(leftSchema, leftTable), out var columns) && UsesAny(left, columns))
+                && isIt(left));
+
+        foreach (var (liveParent, parentIndex) in batch.UnfinishedPartitionedIndexes)
+        {
+            var attachedHere = operations.OfType<AlterOperation>().Select(static alter => alter.Change)
+                .Where(change => change is { OldNode: IndexDefinition { AttachedTo: null }, NewNode: IndexDefinition { AttachedTo: { } to } } && SqlIdentifiers.NameComparer.Equals(to, parentIndex.Key))
+                .Select(static change => (IndexDefinition)change.NewNode);
+            var covered = liveModel.Indexes.Values.Where(index => SqlIdentifiers.NameComparer.Equals(index.AttachedTo, liveParent.Key)).Concat(attachedHere)
+                .Select(static index => TableId(index.SchemaName, index.TableName))
+                .Concat(declaredChildren.Where(child => SqlIdentifiers.NameComparer.Equals(child.Item1, parentIndex.Key)).Select(static child => child.Item2))
+                .ToHashSet();
+            var parentId = TableId(parentIndex.SchemaName, parentIndex.TableName);
+            var keysChange = changedColumns.TryGetValue(parentId, out var parentColumns) && UsesAny(parentIndex, parentColumns);
+            foreach (var partition in PartitionsOf(parentId, liveModel))
+            {
+                var partitionId = TableId(partition.SchemaName, partition.Name);
+                if (covered.Contains(partitionId) || droppedTables.Contains(partitionId))
+                {
+                    continue;
+                }
+
+                var wanted = parentIndex with { SchemaName = partition.SchemaName, TableName = partition.Name };
+                var finished = keysChange ? null : Leftover(partition.SchemaName, partition.Name, left => DiffEngine.IsSameIndex(liveModel, projectModel!, left, wanted));
+                if (finished is not null)
+                {
+                    moved.Add(finished);
+                }
+
+                indexSteps.AddRange(PartitionIndexSteps(parentIndex, partition, ScriptGenerator.CloneKeys(parentIndex)!, takenNames, (finished?.Node as IndexDefinition)?.Name));
+            }
+        }
 
         foreach (var operation in operations)
         {
@@ -221,10 +269,20 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         break;
                     }
 
+                    // Its new version, finished by an earlier run that stopped before the swap was done (G-452).
+                    var built = Leftover(index.SchemaName, index.TableName, left => string.Equals(left.Name, TemporaryName(index.Name), StringComparison.Ordinal)
+                        && DiffEngine.IsSameIndex(liveModel, projectModel!, left, index));
                     if (drop is null)
                     {
                         moved.Add(create);
                         movedNodes.Add((create.NodeId, create.NodeKind));
+                        if (built is not null)
+                        {
+                            moved.Add(built);
+                            indexSteps.AddRange(InElement(ChangedIndexSteps(null, index, isBuilt: true), create.SchemaElementOf));
+                            break;
+                        }
+
                         indexSteps.AddRange(InElement(NewIndexSteps(index), create.SchemaElementOf));
                         break;
                     }
@@ -250,7 +308,12 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     moved.Add(create);
                     moved.Add(drop);
                     movedNodes.Add((create.NodeId, create.NodeKind));
-                    indexSteps.AddRange(InElement(ChangedIndexSteps(oldIndex, index), create.SchemaElementOf));
+                    if (built is not null)
+                    {
+                        moved.Add(built);
+                    }
+
+                    indexSteps.AddRange(InElement(ChangedIndexSteps(oldIndex, index, isBuilt: built is not null), create.SchemaElementOf));
                     break;
                 }
 
@@ -274,7 +337,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     {
                         moved.Add(create);
                         movedNodes.Add((create.NodeId, create.NodeKind));
-                        indexSteps.AddRange(KeySteps(constraint));
+                        var keyIndex = Leftover(constraint.SchemaName, constraint.TableName, left => IsIndexOf(left, constraint));
+                        if (keyIndex is not null)
+                        {
+                            moved.Add(keyIndex);
+                        }
+
+                        indexSteps.AddRange(KeySteps(constraint, isBuilt: keyIndex is not null));
                     }
 
                     break;
@@ -282,7 +351,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             }
         }
 
-        if (moved.Count == 0 && replaced.Count == 0)
+        if (moved.Count == 0 && replaced.Count == 0 && indexSteps.Count == 0)
         {
             return new ConcurrentPublishPlan(batch, []);
         }
@@ -365,17 +434,29 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         }
     }
 
-    private static IEnumerable<AfterCommitStep> ChangedIndexSteps(IndexDefinition oldIndex, IndexDefinition index)
+    /// <summary>
+    /// The swap of a changed index. <paramref name="isBuilt"/> when an earlier run finished the new one under its temporary name (G-452), and <paramref name="oldIndex"/> null
+    /// when it had dropped the old one too: only what is left is done.
+    /// </summary>
+    private static IEnumerable<AfterCommitStep> ChangedIndexSteps(IndexDefinition? oldIndex, IndexDefinition index, bool isBuilt = false)
     {
         var temporaryName = TemporaryName(index.Name);
-        yield return new AfterCommitStep(
-            CreateOperation.CreateIndexStatement(index, name: temporaryName, concurrently: true),
-            $"build the new {Display(index.SchemaName, index.Name)} concurrently, as {temporaryName}",
-            DropIndexConcurrently(index.SchemaName, temporaryName));
-        yield return new AfterCommitStep(
-            $"DROP INDEX CONCURRENTLY {Qualify(oldIndex.SchemaName, oldIndex.Name)};",
-            $"drop the old {Display(oldIndex.SchemaName, oldIndex.Name)} concurrently",
-            DropIndexConcurrently(index.SchemaName, temporaryName));
+        if (!isBuilt)
+        {
+            yield return new AfterCommitStep(
+                CreateOperation.CreateIndexStatement(index, name: temporaryName, concurrently: true),
+                $"build the new {Display(index.SchemaName, index.Name)} concurrently, as {temporaryName}",
+                DropIndexConcurrently(index.SchemaName, temporaryName));
+        }
+
+        if (oldIndex is not null)
+        {
+            yield return new AfterCommitStep(
+                $"DROP INDEX CONCURRENTLY {Qualify(oldIndex.SchemaName, oldIndex.Name)};",
+                $"drop the old {Display(oldIndex.SchemaName, oldIndex.Name)} concurrently",
+                DropIndexConcurrently(index.SchemaName, temporaryName)) { CleanupDropsFinished = true };
+        }
+
         yield return new AfterCommitStep(
             $"ALTER INDEX {Qualify(index.SchemaName, temporaryName)} RENAME TO {Quote(index.Name)};",
             $"rename {temporaryName} to {index.Name}");
@@ -395,22 +476,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         IndexDefinition index, string nodeId, DatabaseModel liveModel, IReadOnlyList<TableDefinition> newTables, HashSet<(string, string)> takenNames,
         IReadOnlySet<(string Parent, (string, string) Table)> declaredChildren)
     {
-        var keyElements = index.DeclarationNode?.KeyElements is { Count: > 0 } declared && declared.Count == index.KeyElements.Count
-            ? declared
-            : index.KeyElements.All(static element => element.Name is not null)
-                ? index.KeyElements.Select(static element => new IndexKeyElementNode(element.Name, null, null, null, [], false, null)).ToList()
-                : null;
-        if (keyElements is null)
+        if (ScriptGenerator.CloneKeys(index) is not { } keyElements)
         {
             return null;
         }
 
         var parent = TableId(index.SchemaName, index.TableName);
-        var partitions = liveModel.Tables.Values
-            .Where(table => table.PartitionOfTableName is not null && TableId(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
-            .OrderBy(static table => table.SchemaName, StringComparer.Ordinal)
-            .ThenBy(static table => table.Name, StringComparer.Ordinal)
-            .ToList();
+        var partitions = PartitionsOf(parent, liveModel);
         var newPartitions = newTables
             .Where(table => table.PartitionOfTableName is not null && TableId(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
             .ToList();
@@ -443,21 +515,42 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var steps = new List<AfterCommitStep>();
         foreach (var partition in partitions)
         {
-            var schema = partition.SchemaName ?? "public";
-            var name = GeneratedIndexNames.Choose(partition.Name, keyElements, index.IncludeColumns, candidate => takenNames.Contains((schema, candidate)));
-            takenNames.Add((schema, name));
-            var partitionIndex = index with { SchemaName = partition.SchemaName, TableName = partition.Name };
-            steps.Add(new AfterCommitStep(
-                CreateOperation.CreateIndexStatement(partitionIndex, name: name, concurrently: true),
-                $"build index {Display(partition.SchemaName, name)} on partition {Display(partition.SchemaName, partition.Name)} concurrently",
-                DropIndexConcurrently(partition.SchemaName, name)));
-            steps.Add(new AfterCommitStep(
-                $"ALTER INDEX {Qualify(index.SchemaName, index.Name)} ATTACH PARTITION {Qualify(partition.SchemaName, name)};",
-                $"attach {Display(partition.SchemaName, name)} to {Display(index.SchemaName, index.Name)}"));
+            steps.AddRange(PartitionIndexSteps(index, partition, keyElements, takenNames, finished: null));
         }
 
         return (steps, inTransaction);
     }
+
+    /// <summary>
+    /// A partitioned table's index on one partition: built concurrently under the name PostgreSQL gives a clone, and attached; or only attached, when an earlier run finished it
+    /// as <paramref name="finished"/> (G-452).
+    /// </summary>
+    private static IEnumerable<AfterCommitStep> PartitionIndexSteps(
+        IndexDefinition index, TableDefinition partition, IReadOnlyList<IndexKeyElementNode> keyElements, HashSet<(string, string)> takenNames, string? finished)
+    {
+        var name = finished;
+        if (name is null)
+        {
+            var schema = partition.SchemaName ?? "public";
+            name = GeneratedIndexNames.Choose(partition.Name, keyElements, index.IncludeColumns, candidate => takenNames.Contains((schema, candidate)));
+            takenNames.Add((schema, name));
+            yield return new AfterCommitStep(
+                CreateOperation.CreateIndexStatement(index with { SchemaName = partition.SchemaName, TableName = partition.Name }, name: name, concurrently: true),
+                $"build index {Display(partition.SchemaName, name)} on partition {Display(partition.SchemaName, partition.Name)} concurrently",
+                DropIndexConcurrently(partition.SchemaName, name));
+        }
+
+        yield return new AfterCommitStep(
+            $"ALTER INDEX {Qualify(index.SchemaName, index.Name)} ATTACH PARTITION {Qualify(partition.SchemaName, name)};",
+            $"attach {Display(partition.SchemaName, name)} to {Display(index.SchemaName, index.Name)}");
+    }
+
+    private static List<TableDefinition> PartitionsOf((string, string) parent, DatabaseModel model)
+        => model.Tables.Values
+            .Where(table => table.PartitionOfTableName is not null && TableId(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
+            .OrderBy(static table => table.SchemaName, StringComparer.Ordinal)
+            .ThenBy(static table => table.Name, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>
     /// The <c>CREATE [UNIQUE] INDEX</c> statement with <c>IF NOT EXISTS</c> after its first words, and only there (G-380: a string in the index's predicate
@@ -540,22 +633,45 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             $"ALTER TABLE {Qualify(constraint.SchemaName, constraint.TableName!)} VALIDATE CONSTRAINT {Quote(constraint.Name)};",
             $"validate constraint {constraint.Name} on {Display(constraint.SchemaName, constraint.TableName!)}");
 
-    private static IEnumerable<AfterCommitStep> KeySteps(ConstraintDefinition constraint)
+    /// <summary>
+    /// Whether a live index is the one <see cref="KeySteps"/> builds for <paramref name="constraint"/> (G-452): its name, its columns in order with nothing else said about them
+    /// (<c>ADD CONSTRAINT ... USING INDEX</c> takes only the default order, class and collation), and its <c>INCLUDE</c>, <c>NULLS NOT DISTINCT</c> and storage parameters.
+    /// </summary>
+    private static bool IsIndexOf(IndexDefinition index, ConstraintDefinition constraint)
+    {
+        var columns = IsType(constraint, "PRIMARY KEY") ? constraint.PrimaryKeyColumns : constraint.UniqueColumns;
+        static IEnumerable<string> Options(IReadOnlyList<TableStorageOptionNode> options) => options.Select(static option => option.UnquotedComparisonText).Order(StringComparer.Ordinal);
+        return string.Equals(index.Name, constraint.Name, StringComparison.Ordinal)
+            && index.IsUnique
+            && index.NullsNotDistinct == constraint.NullsNotDistinct
+            && (string.IsNullOrWhiteSpace(index.AccessMethod) || string.Equals(index.AccessMethod.Trim(), "btree", StringComparison.OrdinalIgnoreCase))
+            && string.IsNullOrWhiteSpace(index.RawPredicateExpression)
+            && index.KeyElements.All(static key => key is { Name: not null, CollationName: null, OperatorClassName: null, IsDescending: false } && key.NullsFirst != true && key.OperatorClassOptions.Count == 0)
+            && index.KeyElements.Select(static key => key.Name!).SequenceEqual(columns, StringComparer.Ordinal)
+            && index.IncludeColumns.SequenceEqual(constraint.IncludeColumns, StringComparer.Ordinal)
+            && Options(index.StorageOptions).SequenceEqual(Options(constraint.IndexStorageOptions), StringComparer.Ordinal);
+    }
+
+    private static IEnumerable<AfterCommitStep> KeySteps(ConstraintDefinition constraint, bool isBuilt = false)
     {
         var table = constraint.TableName!;
         var isPrimaryKey = IsType(constraint, "PRIMARY KEY");
         var columns = isPrimaryKey ? constraint.PrimaryKeyColumns : constraint.UniqueColumns;
         var include = CreateOperation.BuildIncludeClause(constraint.IncludeColumns);
         var nulls = constraint.NullsNotDistinct ? " NULLS NOT DISTINCT" : string.Empty;
-        yield return new AfterCommitStep(
-            $"CREATE UNIQUE INDEX CONCURRENTLY {Quote(constraint.Name)} ON {Qualify(constraint.SchemaName, table)} ({string.Join(", ", columns.Select(Quote))}){include}{nulls}{CreateOperation.BuildIndexStorageClause(constraint.IndexStorageOptions)};",
-            $"build the index of {(isPrimaryKey ? "primary key" : "unique constraint")} {constraint.Name} on {Display(constraint.SchemaName, table)} concurrently",
-            DropIndexConcurrently(constraint.SchemaName, constraint.Name));
+        if (!isBuilt)
+        {
+            yield return new AfterCommitStep(
+                $"CREATE UNIQUE INDEX CONCURRENTLY {Quote(constraint.Name)} ON {Qualify(constraint.SchemaName, table)} ({string.Join(", ", columns.Select(Quote))}){include}{nulls}{CreateOperation.BuildIndexStorageClause(constraint.IndexStorageOptions)};",
+                $"build the index of {(isPrimaryKey ? "primary key" : "unique constraint")} {constraint.Name} on {Display(constraint.SchemaName, table)} concurrently",
+                DropIndexConcurrently(constraint.SchemaName, constraint.Name));
+        }
+
         var deferrable = constraint.IsDeferrable ? (constraint.IsInitiallyDeferred == true ? " DEFERRABLE INITIALLY DEFERRED" : " DEFERRABLE INITIALLY IMMEDIATE") : string.Empty;
         yield return new AfterCommitStep(
             $"ALTER TABLE {Qualify(constraint.SchemaName, table)} ADD CONSTRAINT {Quote(constraint.Name)} {(isPrimaryKey ? "PRIMARY KEY" : "UNIQUE")} USING INDEX {Quote(constraint.Name)}{deferrable};",
             $"add {(isPrimaryKey ? "primary key" : "unique constraint")} {constraint.Name} using its index",
-            DropIndexConcurrently(constraint.SchemaName, constraint.Name));
+            DropIndexConcurrently(constraint.SchemaName, constraint.Name)) { CleanupDropsFinished = true };
         foreach (var flag in Flags(constraint.SchemaName, table, constraint.Name, constraint.IsClustered, constraint.IsReplicaIdentity))
         {
             yield return flag;

@@ -16,6 +16,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **`publish --concurrently` validates every foreign key and `CHECK` after the commit:** one the database already had `NOT VALID`, such as after a publish that stopped partway,
   was validated inside the transaction, which held its other locks for as long as the scan took.
 
+- **`publish --concurrently`, run again after it stopped partway, uses the indexes that were finished:** it dropped them, inside its transaction, and built them again. Now a
+  changed index waiting under its temporary name is swapped in, a key is added using its index, and a partitioned table's index gets only the partitions it lacks. A lock
+  not granted in time while one is put in place no longer drops it.
+
 ### Documentation
 
 - **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

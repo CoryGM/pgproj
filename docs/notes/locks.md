@@ -148,6 +148,17 @@ Publish failed: step 1 of 2 after the commit failed (build the index of unique c
 
 Fix the cause and run it again: the next `publish --concurrently` compares the database as it now is and does what is left.
 
+An index that was finished is used, not built again, when it is what the project states:
+
+- a changed index under its temporary name is swapped in;
+- the index of a key not added yet is taken by its constraint;
+- a partitioned table's index gets only what it lacks: a partition's finished index is attached, and the missing ones are built. Not for a unique index on a table a foreign
+  key references, and not when a partition is itself partitioned or is a foreign table: that index is dropped and built again.
+
+An index that is not what the project states (the project changed since, or the index is `INVALID` or has a comment) is dropped and built again. When the statement that puts a
+finished index in place (the old one's `DROP INDEX`, or `ADD CONSTRAINT`) fails because a lock was not granted in time, because of a deadlock, or because it was canceled,
+`publish` keeps the index and says so: `Kept the finished index`. A publish without `--concurrently` uses none of these: it drops them and builds in its transaction.
+
 **When the connection is lost** (the network, a server restart, a session an administrator ended), `publish` says what it knows. During the transaction, nothing was applied.
 During the `COMMIT` itself the server's answer never came, so the transaction may have been committed, whole, or rolled back. After the commit, the message names the step that
 was running and what is left; that step may have finished, or have left an `INVALID` index. In each case, run the same publish again, or `pgproj diff` first to see what is left.
@@ -171,7 +182,7 @@ A `CREATE INDEX CONCURRENTLY` that fails, whoever ran it, can leave an index Pos
 - `publish` rebuilds it: concurrently with `--concurrently`, in the transaction without it (with the warning above).
 - `init` leaves it out, as `pg_dump` does for an index of a plain table, and warns with its name; add it to the project if you want it.
 
-An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `pgproj` reads it as an index built `ON ONLY`, not as an unfinished one: `init` keeps it and writes it `ON ONLY`, and a project that states `CREATE INDEX ... ON ONLY p (a)` is deployed so and left alone, invalid, until an index of each partition is attached, which the project can state with `ALTER INDEX ... ATTACH PARTITION` (G-414). A project that states the index without `ONLY` gets it rebuilt on every partition ([partitioning](storage-partitioning-and-comments.md#partitioning)).
+An index on a partitioned table is different: one created `ON ONLY` the parent is `INVALID` until every partition's index is attached, which is normal and not a failed build. `pgproj` reads it as an index built `ON ONLY`, not as an unfinished one: `init` keeps it and writes it `ON ONLY`, and a project that states `CREATE INDEX ... ON ONLY p (a)` is deployed so and left alone, invalid, until an index of each partition is attached, which the project can state with `ALTER INDEX ... ATTACH PARTITION` (G-414). A project that states the index without `ONLY` gets it rebuilt on every partition, or, with `--concurrently`, only the partitions' indexes it lacks ([partitioning](storage-partitioning-and-comments.md#partitioning)).
 
 ## The lock table and `--allow-lock-limit`
 
