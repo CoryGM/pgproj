@@ -112,6 +112,7 @@ Not read by pgproj, so absent from the scaffolded project even if the database h
   - access methods
   - security labels
   - database-level settings
+  - a column's statistics target and options (ALTER COLUMN ... SET STATISTICS, SET (n_distinct = ...))
   - comments on event triggers, rules, operators, aggregates, casts, publications, and a domain's constraints (the objects themselves are scaffolded)
   - indexes PostgreSQL marks INVALID, left by a failed CREATE INDEX CONCURRENTLY (each is named)
 Check for them before relying on the scaffold as complete.

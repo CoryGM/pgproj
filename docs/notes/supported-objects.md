@@ -38,6 +38,8 @@ These are reported by `build` when a project states them, and not read from a da
 - roles and their settings, tablespaces, databases and database-level settings, and subscriptions (cluster-wide: a grant, membership, or owner naming a
   role and a table's `TABLESPACE` are modeled, and `publish` checks they exist; [roles](roles.md), [tablespaces](tablespaces.md));
 - operator classes and families, access methods, transforms, languages, conversions, text search parsers and templates, and security labels;
+- a column's statistics target (`SET STATISTICS`) and options (`SET (n_distinct = ...)`): `diff` does not report them, and `publish` leaves them alone except on a column it
+  drops and adds again; set them in a post-deploy script;
 - a shell type the project never defines ([base types](base-types.md));
 - comments on event triggers, rules, operators, aggregates, casts, publications, and a domain's constraints;
 - the `ALTER` forms the [statements page](unmodeled-statements.md) lists: a project states each object's final form in its `CREATE`.

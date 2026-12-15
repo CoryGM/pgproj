@@ -20,6 +20,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   changed index waiting under its temporary name is swapped in, a key is added using its index, and a partitioned table's index gets only the partitions it lacks. A lock
   not granted in time while one is put in place no longer drops it.
 
+- **`init` says that it doesn't read a column's statistics target and options** (`ALTER COLUMN ... SET STATISTICS`, `SET (n_distinct = ...)`), in its help, its output, and its
+  report: they were left out without a word.
+
 ### Documentation
 
 - **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
