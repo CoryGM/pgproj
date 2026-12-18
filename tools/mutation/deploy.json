@@ -1,0 +1,12 @@
+{
+  "stryker-config": {
+    "project": "PgProj.Deploy.csproj",
+    "test-projects": [
+      "../PgProj.Deploy.Tests/PgProj.Deploy.Tests.csproj",
+      "../PgProj.Engine.Tests/PgProj.Engine.Tests.csproj",
+      "../PgProj.Cli.Tests/PgProj.Cli.Tests.csproj"
+    ],
+    "reporters": ["html", "json", "progress"],
+    "thresholds": { "high": 90, "low": 75, "break": 0 }
+  }
+}

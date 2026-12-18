@@ -16,6 +16,7 @@ internal static class RenamedColumnReferences
     public static DatabaseModel Apply(DatabaseModel oldModel, DatabaseModel newModel)
     {
         var renames = FindRenames(oldModel, newModel);
+        // Stryker disable once block : with no rename nothing below changes the model; only the instance returned would differ
         if (renames.Count == 0)
         {
             return oldModel;
@@ -28,8 +29,10 @@ internal static class RenamedColumnReferences
             var referenced = constraint.ForeignKeyReferencedTable is null
                 ? null
                 : renames.GetValueOrDefault(TableKey(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, constraint.ForeignKeyReferencedTable));
+            // Stryker disable once block : without it the constraint is stored again unchanged
             if (own is null && referenced is null)
             {
+                // Stryker disable once statement : without it the constraint is stored again unchanged
                 continue;
             }
 
@@ -71,7 +74,9 @@ internal static class RenamedColumnReferences
         var indexes = new Dictionary<string, IndexDefinition>(oldModel.Indexes, SqlIdentifiers.NameComparer);
         foreach (var (key, index) in oldModel.Indexes)
         {
-            if (renames.GetValueOrDefault(TableKey(index.SchemaName, index.TableName)) is not { } own)
+            // Assigned before the test (not `is not { } own`) so that Stryker.NET can mutate this method (G-421).
+            var own = renames.GetValueOrDefault(TableKey(index.SchemaName, index.TableName));
+            if (own is null)
             {
                 continue;
             }
@@ -105,10 +110,12 @@ internal static class RenamedColumnReferences
             static (schema, _, name, model) => model.TryGetValue(DatabaseModel.CreateKey(schema, name), out var found) && found.IsNameGenerated ? found.Key : null);
 
         // A table finds its constraints by key, so a moved constraint is moved in its table's list too; left out, it would vanish from the comparison and never be dropped.
+        // Stryker disable once conditional : copying the tables when no constraint moved gives the same tables
         var tables = movedConstraints.Count == 0
             ? oldModel.Tables
             : oldModel.Tables.ToDictionary(
                 static pair => pair.Key,
+                // Stryker disable once conditional : a table none of whose constraints moved keeps the same keys either way
                 pair => pair.Value.ConstraintKeys.Any(movedConstraints.ContainsKey)
                     ? pair.Value with { ConstraintKeys = pair.Value.ConstraintKeys.Select(key => movedConstraints.GetValueOrDefault(key, key)).ToArray() }
                     : pair.Value,
@@ -135,16 +142,26 @@ internal static class RenamedColumnReferences
         foreach (var (key, item) in oldObjects.ToArray())
         {
             var (schema, table, name) = describe(item);
-            if (table is null || newObjects.ContainsKey(key) || renames.GetValueOrDefault(TableKey(schema, table)) is not { } own)
+            if (table is null || newObjects.ContainsKey(key))
+            {
+                continue;
+            }
+
+            // Assigned before the test (not `is not { } own`) so that Stryker.NET can mutate this method (G-421).
+            var own = renames.GetValueOrDefault(TableKey(schema, table));
+            if (own is null)
             {
                 continue;
             }
 
             foreach (var (oldColumn, newColumn) in own)
             {
+                // Stryker disable once string : a generated name starts with the table's name and an underscore, so without it no other candidate matches one
                 var prefix = table + "_";
                 var segment = "_" + oldColumn + "_";
+                // Stryker disable once conditional : a name not starting with the table's gives a candidate no generated name equals, so it is not paired either way
                 var index = name.StartsWith(prefix, StringComparison.Ordinal) ? name.IndexOf(segment, prefix.Length - 1, StringComparison.Ordinal) : -1;
+                // Stryker disable once equality : the old column's segment starts with an underscore, so it is never found at position 0
                 if (index < 0)
                 {
                     continue;
@@ -156,6 +173,7 @@ internal static class RenamedColumnReferences
                     oldObjects.Remove(key);
                     oldObjects[newKey] = withKey(item, newKey);
                     moved[key] = newKey;
+                    // Stryker disable once statement : a later rename's candidate from the same old name would name a column the project no longer has, so none matches
                     break;
                 }
             }
@@ -184,6 +202,7 @@ internal static class RenamedColumnReferences
             var tableRenames = new Dictionary<string, string>(SqlIdentifiers.NameComparer);
             foreach (var column in newTable.Columns)
             {
+                // Stryker disable once logical : a missing @renamed-from names no live column, so it fails the next test too (the other two are killed)
                 if (!string.IsNullOrWhiteSpace(column.RenamedFrom)
                     && oldNames.Contains(column.RenamedFrom)
                     && !newNames.Contains(column.RenamedFrom)
@@ -193,6 +212,7 @@ internal static class RenamedColumnReferences
                 }
             }
 
+            // Stryker disable once equality : a table with no renames recorded rewrites nothing in Apply
             if (tableRenames.Count > 0)
             {
                 renames[TableKey(newTable.SchemaName, newTable.Name)] = tableRenames;
@@ -202,6 +222,7 @@ internal static class RenamedColumnReferences
         return renames;
     }
 
+    // Stryker disable once string : every table, constraint, and index the model holds here names its schema and table, so neither fallback is used
     private static string TableKey(string? schemaName, string? tableName)
         => DatabaseModel.CreateKey(schemaName ?? "public", tableName ?? string.Empty);
 
@@ -224,6 +245,7 @@ internal static class RenamedColumnReferences
     private static string Name(string name, IReadOnlyDictionary<string, string> renames)
         => renames.TryGetValue(name, out var renamed) ? renamed : name;
 
+    // Stryker disable once conditional : the expression node is compared only when a side has no canonical tree, which a parsed check or predicate always has
     private static ExpressionNode? Tree(ExpressionNode? node, IReadOnlyDictionary<string, string> renames)
         => node is null ? null : node with { Text = Text(node.Text, renames)!, Children = node.Children.Select(child => Tree(child, renames)!).ToArray() };
 
@@ -286,9 +308,11 @@ internal static class RenamedColumnReferences
                 var end = index + 1;
                 while (end < text.Length)
                 {
+                    // Stryker disable once equality : end + 1 < text.Length cannot be mutated alone; a literal split at a doubled quote is two literals, copied the same (the other two are killed)
                     if (text[end] == '\'' && end + 1 < text.Length && text[end + 1] == '\'')
                     {
                         end += 2;
+                        // Stryker disable once statement : the next character is checked the same way without it
                         continue;
                     }
 
@@ -312,7 +336,9 @@ internal static class RenamedColumnReferences
             {
                 var end = index + 1;
                 var name = new StringBuilder();
-                while (end < text.Length)
+                while (
+                    // Stryker disable once equality : a quoted name in parsed SQL is always closed before the end of the text
+                    end < text.Length)
                 {
                     if (text[end] == '"' && end + 1 < text.Length && text[end + 1] == '"')
                     {

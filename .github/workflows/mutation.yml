@@ -1,0 +1,48 @@
+name: Mutation testing
+
+# Mutation testing with Stryker.NET (G-421): changes the code of one project in small ways and reports each change no unit test notices.
+# Run by hand only (Actions, "Mutation testing", "Run workflow"): a run takes from about an hour (Diff) to several (Deploy, Semantics) on a
+# hosted runner, so it is never part of a pull request. The report is uploaded as an artifact. See DEVELOPING.md, "Mutation testing".
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Project to mutate
+        type: choice
+        options: [diff, deploy, semantics]
+        default: diff
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  mutation:
+    name: Mutation testing (${{ inputs.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # MinVer reads the tags
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Run Stryker.NET
+        env:
+          CONCURRENCY: 4
+        run: tools/mutation/run.sh "${{ inputs.project }}"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-${{ inputs.project }}
+          path: artifacts/mutation/
+          if-no-files-found: warn

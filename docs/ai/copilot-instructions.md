@@ -37,7 +37,7 @@ Code, through `CLAUDE.local.md`), they bind too, and say what else to read at th
 
 - **Layout:** `src/PgProj.*` (Parser, Semantics, Dependencies, Diff, Deploy, Core, Engine, Cli, each with its `.Tests`, and
   `PgProj.Integration.Tests`, the Docker suite); the rules in `docs/ai/`; user documents in the root and `docs/`; `samples/`; `tools/`
-  (`test-all-versions`, `diffqa`, `engine-parity`).
+  (`test-all-versions`, `diffqa`, `engine-parity`, `mutation`).
 - **Gaps** are GitHub issues labelled `gap`, titled `G-nn — <title>` (`gh issue list --label gap`). Refer to a gap by its `G-nn`. Before saying an
   item is still open, check GitHub.
 - **Ask first:** before changing what `publish` generates or what `diff` counts as a change; before crossing an invariant of §1;

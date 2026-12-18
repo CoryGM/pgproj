@@ -52,6 +52,22 @@ public sealed class RoutineRevokeDiffTests
     }
 
     [TestMethod]
+    [DataRow("CREATE FUNCTION app.f() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$; REVOKE ALL ON FUNCTION app.f() FROM PUBLIC;", "CREATE SCHEMA other; CREATE FUNCTION other.f() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;")]
+    [DataRow("CREATE FUNCTION app.f() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$; REVOKE ALL ON FUNCTION app.f() FROM PUBLIC;", "CREATE FUNCTION app.g() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;")]
+    [DataRow("CREATE FUNCTION app.f() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$; REVOKE ALL ON FUNCTION app.f() FROM PUBLIC;", "CREATE AGGREGATE app.total(integer) (SFUNC = int4pl, STYPE = integer);")]
+    [DataRow("CREATE PROCEDURE app.p() LANGUAGE sql AS $$ SELECT 1 $$; REVOKE ALL ON PROCEDURE app.p() FROM PUBLIC;", "")]
+    [DataRow("CREATE PROCEDURE app.p() LANGUAGE sql AS $$ SELECT 1 $$; REVOKE ALL ON PROCEDURE app.p() FROM PUBLIC;", "CREATE SCHEMA other; CREATE PROCEDURE other.p() LANGUAGE sql AS $$ SELECT 1 $$;")]
+    [DataRow("CREATE PROCEDURE app.p() LANGUAGE sql AS $$ SELECT 1 $$; REVOKE ALL ON PROCEDURE app.p() FROM PUBLIC;", "CREATE PROCEDURE app.q() LANGUAGE sql AS $$ SELECT 1 $$;")]
+    public void ARoutineIsTheProjectsOnlyByItsSchemaAndSignature(string live, string project)
+    {
+        // G-421: a routine of the same name in another schema, another routine in the same schema, or an aggregate there is not the one dropped, so its
+        // revoke still goes with it.
+        var changes = new DiffEngine().Diff(Build("CREATE SCHEMA app; " + live), Build("CREATE SCHEMA app; " + project));
+
+        Assert.AreEqual(0, changes.Removed.Count(static change => change.NodeKind == ChangeNodeKind.Grant));
+    }
+
+    [TestMethod]
     public void ARuleForTheRoleThatDeploysIsTheSameAsOneWithoutForRole()
     {
         var live = Build(Objects + FunctionsRule);

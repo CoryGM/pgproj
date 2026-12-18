@@ -38,7 +38,7 @@ The repository is organized into clearly separated subsystems:
 - docs/library.md — using `PgProj.Engine` as a library (its examples are compiled and run by `LibraryExamplesTests`)  
 - docs/shells.md — adding a front end (a shell) over the engine; the CLI is the reference one  
 - samples/ — example projects: `MultiSchema` (several schemas, pre/post-deploy scripts) and `SchemaPerTenant` (a schema per tenant)  
-- tools/ — `test-all-versions` (the Docker suite on every supported PostgreSQL version), `diffqa` (the differential QA harness), `engine-parity` (compares the CLI's output with a baseline build, G-309), `CleanDirectories.ps1` (deletes every `bin` and `obj` folder)  
+- tools/ — `test-all-versions` (the Docker suite on every supported PostgreSQL version), `diffqa` (the differential QA harness), `engine-parity` (compares the CLI's output with a baseline build, G-309), `mutation` (mutation testing with Stryker.NET, G-421), `CleanDirectories.ps1` (deletes every `bin` and `obj` folder)  
 - packaging/ — the release packaging scripts (section 13)  
 - docs/ai/copilot-*.md — the governance rules for AI-assisted work (binding for Copilot, and for Claude Code via CLAUDE.md)
 - CLAUDE.md — entry point that makes the governance files binding for Claude Code sessions (it holds no rules of its own)
@@ -197,6 +197,26 @@ A failing case is shrunk to the fewest of its edits that still fail the same way
 `PGPROJ_FUZZ_REPORT`): each case's seed, edits, and output, with its edited project and the script of the publish over the original. Each failure is a candidate
 gap; a change pgproj refuses as unsupported, a limit it states, is reported under a category of its own. `--filter "TestCategory!=Fuzz"` leaves the fuzzer out.
 
+**Mutation testing** (G-421) measures what the unit tests would notice breaking. [Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/), a local
+dotnet tool (`dotnet tool restore` installs it from `dotnet-tools.json`), changes a project's code in small ways, one at a time (a flipped condition, a removed
+statement, an emptied string), runs the unit tests that cover each change, and reports each one no test fails on: a *survivor*. It runs one project at a time,
+with every unit test project that reaches it (`tools/mutation/<project>.json`); the Docker suite is left out, since it is far too slow to run once per change:
+
+    tools/mutation/run.sh diff                                  # PgProj.Diff: about 25 minutes on 12 cores
+    tools/mutation/run.sh deploy                                # or semantics
+    CONCURRENCY=4 tools/mutation/run.sh diff                    # fewer parallel test runs (default: half the cores)
+    tools/mutation/run.sh diff -m '**/DiffEngine.cs{1000..9000}'  # only part of a file (character positions, not lines)
+
+The report is `artifacts/mutation/<project>-<UTC time>/reports/mutation-report.html` (and `.json`). Each survivor is triaged: one that hides untested behaviour
+gets a test (a survivor in a `Build...ModificationDetails` method is usually a change `diff` would miss, since a modification with no detail is not reported);
+one that shows wrong behaviour becomes a gap; one that no test could ever notice (an *equivalent* mutant, such as a label used only in a message for an
+impossible state) is marked where it is, with its reason:
+
+    // Stryker disable once string : the label only names the step in a diagnostic
+
+PgProj.Diff's survivors were triaged in G-421; Deploy and Semantics have not been yet. The run is slow, so it is never part of a pull request: the workflow
+`Mutation testing` (`.github/workflows/mutation.yml`) runs it by hand on a hosted runner, for the project chosen, and uploads the report as an artifact.
+
 ---
 
 ## 8. Debugging Tips
@@ -325,6 +345,8 @@ reports `Unable to load libpg_query` (`docs/troubleshooting.md`). Every public m
 
 `CI` (`.github/workflows/ci.yml`) builds and runs the unit tests on Linux, Windows, and macOS, and the Docker integration suite on
 PostgreSQL 14, 15, 16, 17, and 18, for every push to `main` and every pull request.
+
+`Mutation testing` (`.github/workflows/mutation.yml`) runs Stryker.NET over one project, chosen when it is started by hand; never on a pull request (§7).
 
 `Prune workflow runs` (`.github/workflows/prune-runs.yml`) runs every Monday, and by hand, and keeps the 10 most recent completed runs of each workflow, deleting
 the older ones with their logs and artifacts (including the files a `Release` dry run keeps). A run that is still going is not touched.

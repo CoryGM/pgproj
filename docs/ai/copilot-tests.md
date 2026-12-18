@@ -137,6 +137,9 @@ the G-106 example statements were swapped as each kind was modeled). The change 
   `AssertDiffIsEmptyAsync`, `ScalarTextAsync`, `ExecuteAsync`): publish, read back the catalog, re-diff `0/0/0`, a second publish changes nothing, the same object
   written another way is no change, a round trip through `init` into a second database, a change, a destructive removal refused until `--allow-destructive`,
   `schemas` scoping, and what PostgreSQL makes on its own (a shell operator, a range type's cast) not read as the project's.
+- **A survivor of mutation testing** (`tools/mutation`, `DEVELOPING.md` §7; G-421) gets a test of the behaviour it hides, written like any other test here, not
+  one aimed at the mutant's text. A `// Stryker disable once <mutator> : <reason>` comment is only for a change no test could ever notice, and its reason says
+  why; it never stands in for a missing test or hides wrong behaviour, which becomes a gap.
 - **The unit suites cannot detect loader-SQL regressions:** a change to `LiveDatabaseModelLoader` is not verified until the Docker suite has run.
   `ServerVersionTests` fails if the server is not the major version the image names.
 
