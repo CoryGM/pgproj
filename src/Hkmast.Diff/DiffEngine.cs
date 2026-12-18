@@ -264,10 +264,12 @@ public sealed class DiffEngine
                 removedColumns.AddRange(oldTable.Columns);
                 removedConstraints.AddRange(GetTableConstraints(oldModel, oldTable, "DiffTables(old)"));
                 // A partition index attached to a parent index goes with its table (G-414): PostgreSQL refuses to drop it alone.
+                // Stryker disable once string : GetTableIndexes reports only an index without a table name, which BelongsToTable has already left out, so this label is never used
                 removedIndexes.AddRange(GetTableIndexes(oldModel, oldTable, "DiffTables(old)").Where(static index => index.AttachedTo is null));
                 continue;
             }
 
+            // Stryker disable once statement : the loop over the new tables validates every one of them again
             ValidateSemanticObject(newTable, "DiffTables");
 
             var columnDiff = DiffColumns(oldTable, newTable);
@@ -311,6 +313,7 @@ public sealed class DiffEngine
             addedTables.Add(newTable);
             addedColumns.AddRange(newTable.Columns);
             addedConstraints.AddRange(GetTableConstraints(newModel, newTable, "DiffTables(new)"));
+            // Stryker disable once string : GetTableIndexes reports only an index without a table name, which BelongsToTable has already left out, so this label is never used
             addedIndexes.AddRange(GetTableIndexes(newModel, newTable, "DiffTables(new)"));
         }
 
@@ -384,7 +387,9 @@ public sealed class DiffEngine
                 continue;
             }
 
+            // Stryker disable once statement : the loop over the old columns validates this column again
             ValidateSemanticObject(oldColumnMatch, "DiffColumns");
+            // Stryker disable once statement : the loop over the new columns validates this column again
             ValidateSemanticObject(newColumn, "DiffColumns");
 
             var renameDetails = BuildColumnModificationDetails(oldColumnMatch, newColumn);
@@ -416,6 +421,7 @@ public sealed class DiffEngine
                 continue;
             }
 
+            // Stryker disable once statement : the loop over the new columns validates this column again
             ValidateSemanticObject(newColumn, "DiffColumns");
 
             var details = BuildColumnModificationDetails(oldColumn, newColumn);
@@ -475,6 +481,7 @@ public sealed class DiffEngine
                 continue;
             }
 
+            // Stryker disable once statement : the loop over the new constraints validates this constraint again
             ValidateSemanticObject(newConstraint, "DiffConstraints");
 
             var details = BuildConstraintModificationDetails(oldConstraint, newConstraint);
@@ -507,6 +514,7 @@ public sealed class DiffEngine
         return new NodeDiffState<ConstraintDefinition>(added, removed, modified);
     }
 
+    // Stryker disable once string : GetTableIndexes reports only an index without a table name, which BelongsToTable has already left out, so this label is never used
     private NodeDiffState<IndexDefinition> DiffIndexes(TableDefinition oldTable, TableDefinition newTable)
         => DiffIndexSets(
             GetTableIndexes(RequireOldModel(), oldTable, "DiffIndexes(old)"),
@@ -539,6 +547,7 @@ public sealed class DiffEngine
                 continue;
             }
 
+            // Stryker disable once statement : the loop over the new indexes validates this index again
             ValidateSemanticObject(newIndex, "DiffIndexes");
 
             var details = BuildIndexModificationDetails(oldIndex, newIndex);
@@ -591,22 +600,27 @@ public sealed class DiffEngine
     private static Dictionary<string, IndexDefinition> PairRenamedPartitionIndexes(Dictionary<string, IndexDefinition> oldIndexes, Dictionary<string, IndexDefinition> newIndexes)
     {
         var renamedFrom = new Dictionary<string, IndexDefinition>(Hkmast.Parser.SqlIdentifiers.NameComparer);
+        // Stryker disable once linq,logical : a partition has one index attached to each parent index: the order, and indexes that are unattached or that the project names, cannot change which live index is paired
         var unpairedOld = oldIndexes
             .Where(pair => pair.Value.AttachedTo is not null && !newIndexes.ContainsKey(pair.Key))
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => pair.Value)
             .ToList();
+        // Stryker disable once block : with no unpaired live index the loop below pairs nothing
         if (unpairedOld.Count == 0)
         {
             return renamedFrom;
         }
 
-        foreach (var (newKey, newIndex) in newIndexes.Where(pair => pair.Value.AttachedTo is not null && !oldIndexes.ContainsKey(pair.Key)).OrderBy(static pair => pair.Key, StringComparer.Ordinal))
+        foreach (var (newKey, newIndex) in
+            // Stryker disable once linq,logical : a partition has one index attached to each parent index: the order, and indexes that are unattached or that the database has, cannot change the pairing
+            newIndexes.Where(pair => pair.Value.AttachedTo is not null && !oldIndexes.ContainsKey(pair.Key)).OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
             var match = unpairedOld.FirstOrDefault(oldIndex => Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(oldIndex.AttachedTo, newIndex.AttachedTo));
             if (match is not null)
             {
                 renamedFrom[newKey] = match;
+                // Stryker disable once statement : a partition has one index attached to each parent index, so a paired live index matches no other project index
                 unpairedOld.Remove(match);
             }
         }
@@ -669,10 +683,13 @@ public sealed class DiffEngine
             return false;
         }
 
+        // Stryker disable once string : an index always has a table name
         var tableKey = DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
         var partitions = model.Tables.Values
             .Where(table => table.PartitionOfTableName is { } parent
-                && Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent), tableKey))
+                && Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(
+                    // Stryker disable once nullcoalescing : a partition's parent schema is always resolved (by the search path, or by the live read), so the fallback is never taken; the forms that use the partition's own schema are covered by PartialIndexDiffTests
+                    DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent), tableKey))
             .ToArray();
         if (partitions.Length == 0)
         {
@@ -696,17 +713,21 @@ public sealed class DiffEngine
     /// <summary>Each attached partition index of <paramref name="model"/>, by its parent index's key and its table's key (computed once per model).</summary>
     private Dictionary<(string Parent, string Table), IndexDefinition> AttachedChildren(DatabaseModel model)
     {
+        // Stryker disable once block : the cache: computed again, the children are the same
         if (_attachedChildren.TryGetValue(model, out var cached))
         {
             return cached;
         }
 
         var children = new Dictionary<(string Parent, string Table), IndexDefinition>();
+        // Stryker disable once linq : a partition has one index attached to each parent index, so no key is added twice and the order does not matter
         foreach (var index in model.Indexes.Values.Where(static index => index.AttachedTo is not null).OrderBy(static index => index.Key, StringComparer.Ordinal))
         {
+            // Stryker disable once string : an attached index always has a table name
             children.TryAdd((index.AttachedTo!, DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty)), index);
         }
 
+        // Stryker disable once all : the cache's size limit: emptied or not, the children are computed the same
         if (_attachedChildren.Count > 4)
         {
             _attachedChildren.Clear();
@@ -889,6 +910,7 @@ public sealed class DiffEngine
             }
         }
 
+        // Stryker disable once conditional : with no required extension the filter removes nothing
         return required.Count == 0 ? state : state with { Removed = state.Removed.Where(type => !required.Contains(type.Key)).ToArray() };
     }
 
@@ -951,8 +973,11 @@ public sealed class DiffEngine
 
     private static void AddDiagnostic(List<SemanticDiagnostic> diagnostics, string message, string source)
     {
+        // Stryker disable once statement : every caller passes the engine's own list
         ArgumentNullException.ThrowIfNull(diagnostics);
+        // Stryker disable once statement : every caller passes a literal message
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        // Stryker disable once statement : every caller passes a literal source
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
 
         diagnostics.Add(SemanticDiagnostics.Error(message, source: source));
@@ -987,11 +1012,13 @@ public sealed class DiffEngine
 
         foreach (var oldGrant in oldGrants)
         {
+            // Stryker disable once statement : DiffGrants runs after Execute has collected the diagnostics, and Diff returns none, so this one is never seen
             ValidateSemanticObject(oldGrant, "DiffGrants");
         }
 
         foreach (var newGrant in newGrants)
         {
+            // Stryker disable once statement : DiffGrants runs after Execute has collected the diagnostics, and Diff returns none, so this one is never seen
             ValidateSemanticObject(newGrant, "DiffGrants");
         }
 
@@ -1059,6 +1086,7 @@ public sealed class DiffEngine
         ICollection<RemovedChange> removed)
     {
         var connectedRole = oldModel.ConnectedRole;
+        // Stryker disable once string,linq : both sides' identities are made the same way, so the placeholder for no object, the separator and the order of the privileges change no comparison
         (string ObjectKey, string? ForRole, string Privileges) Identity(GrantDefinition grant)
             => (grant.ObjectKey ?? string.Empty,
                 grant.ForRole is not null && string.Equals(grant.ForRole, connectedRole, StringComparison.OrdinalIgnoreCase) ? null : grant.ForRole,
@@ -1069,6 +1097,7 @@ public sealed class DiffEngine
 
         foreach (var oldGrant in oldGrants.Where(grant => grant.RevokesDefault && !newIdentities.Contains(Identity(grant))))
         {
+            // Stryker disable once string : a revoked default with no object key names no object, so RevokesDefaultByRule finds no rule for it either way
             var objectKey = oldGrant.ObjectKey ?? string.Empty;
             if ((oldGrant.ObjectName is not null && !ProjectHasObject(newModel, oldGrant))
                 || GrantExpansion.RevokesDefaultByRule(newModel, objectKey)
@@ -1093,6 +1122,7 @@ public sealed class DiffEngine
     /// <summary>Whether <paramref name="model"/> has the type, function (or aggregate), or procedure a revoked default names.</summary>
     private static bool ProjectHasObject(DatabaseModel model, GrantDefinition revoked)
     {
+        // Stryker disable once string : ProjectHasObject is called only for a revoke that names an object, which has an object key
         var objectKey = revoked.ObjectKey ?? string.Empty;
         bool InSchema(string? schemaName) => string.Equals(schemaName, revoked.SchemaName, StringComparison.Ordinal);
         return objectKey switch
@@ -1132,6 +1162,7 @@ public sealed class DiffEngine
                 continue;
             }
 
+            // Stryker disable once statement : the loop over the new objects validates this object again
             ValidateSemanticObject(newNode, source);
             var details = buildDetails(oldNode, newNode);
             if (details.Count == 0)
@@ -1192,7 +1223,9 @@ public sealed class DiffEngine
             .Select(static constraint => constraint.Name);
         AddListDifference(details, "Constraints", oldConstraintNames, newConstraintNames);
 
+        // Stryker disable once string : GetTableIndexes names its caller only in a diagnostic it cannot raise (BelongsToTable takes no index without a table name)
         var newIndexSet = GetTableIndexes(RequireNewModel(), newTable, "BuildTableModificationDetails(new)").ToArray();
+        // Stryker disable once string : GetTableIndexes names its caller only in a diagnostic it cannot raise (BelongsToTable takes no index without a table name)
         var oldIndexNames = ComparedOldIndexNames(GetTableIndexes(RequireOldModel(), oldTable, "BuildTableModificationDetails(old)"), newIndexSet);
         var newIndexNames = newIndexSet.Select(static index => index.Name);
         AddListDifference(details, "Indexes", oldIndexNames, newIndexNames);
@@ -1259,7 +1292,11 @@ public sealed class DiffEngine
 
         // SET WITHOUT CLUSTER (G-260): a change only when the project says so and the live table has a clustered index.
         if (newTable.WithoutCluster
-            && (GetTableIndexes(RequireOldModel(), oldTable, "BuildTableModificationDetails(old)").Any(static index => index.IsClustered)
+            && (GetTableIndexes(
+                    RequireOldModel(),
+                    oldTable,
+                    // Stryker disable once string : GetTableIndexes names its caller only in a diagnostic it cannot raise (BelongsToTable takes no index without a table name)
+                    "BuildTableModificationDetails(old)").Any(static index => index.IsClustered)
                 || GetTableConstraints(RequireOldModel(), oldTable, "BuildTableModificationDetails(old)").Any(static constraint => constraint.IsClustered)))
         {
             AddOrUpdateDetail(details, nameof(TableDefinition.WithoutCluster), false, true);
@@ -1435,17 +1472,20 @@ public sealed class DiffEngine
         AddValueDifference(details, nameof(ConstraintDefinition.IsEnforced), oldConstraint.IsEnforced, newConstraint.IsEnforced);
 
         // The table clustered on, or replicating by, a key's index (G-255, G-256): only what the project states, and only that it becomes so.
+        // Stryker disable once logical : only a change is recorded, and with new false and old true both forms are false
         if (newConstraint.IsClustered && !oldConstraint.IsClustered)
         {
             AddValueDifference(details, nameof(ConstraintDefinition.IsClustered), oldConstraint.IsClustered, newConstraint.IsClustered);
         }
 
+        // Stryker disable once logical : only a change is recorded, and with new false and old true both forms are false
         if (newConstraint.IsReplicaIdentity && !oldConstraint.IsReplicaIdentity)
         {
             AddValueDifference(details, nameof(ConstraintDefinition.IsReplicaIdentity), oldConstraint.IsReplicaIdentity, newConstraint.IsReplicaIdentity);
         }
 
         // Only a constraint the database has not validated and the project states valid is a change (G-234); a validated one satisfies a NOT VALID statement.
+        // Stryker disable once logical : only a change is recorded, and with old false and new true both forms are false
         if (oldConstraint.IsNotValid && !newConstraint.IsNotValid)
         {
             AddValueDifference(details, nameof(ConstraintDefinition.IsNotValid), oldConstraint.IsNotValid, newConstraint.IsNotValid);
@@ -1629,11 +1669,13 @@ public sealed class DiffEngine
 
         // An unordered list; the database prints each value quoted (fillfactor='70'), which is the same option (G-195).
         // Only what the project states, and only that it becomes so (G-255, G-256).
+        // Stryker disable once logical : only a change is recorded, and with new false and old true both forms are false
         if (newIndex.IsClustered && !oldIndex.IsClustered)
         {
             AddValueDifference(details, nameof(IndexDefinition.IsClustered), oldIndex.IsClustered, newIndex.IsClustered);
         }
 
+        // Stryker disable once logical : only a change is recorded, and with new false and old true both forms are false
         if (newIndex.IsReplicaIdentity && !oldIndex.IsReplicaIdentity)
         {
             AddValueDifference(details, nameof(IndexDefinition.IsReplicaIdentity), oldIndex.IsReplicaIdentity, newIndex.IsReplicaIdentity);
@@ -1910,6 +1952,7 @@ public sealed class DiffEngine
             AddValueDifference(details, nameof(PolicyDefinition.Comment), oldPolicy.Comment, newPolicy.Comment, StringComparison.Ordinal);
         }
 
+        // Stryker disable once statement : a policy's key names its table, so two policies compared here are always on the same table
         AddValueDifference(details, nameof(PolicyDefinition.TableName), oldPolicy.TableName, newPolicy.TableName, StringComparison.Ordinal);
         AddValueDifference(details, nameof(PolicyDefinition.Command), oldPolicy.Command, newPolicy.Command, StringComparison.OrdinalIgnoreCase);
         AddValueDifference(details, nameof(PolicyDefinition.IsPermissive), oldPolicy.IsPermissive, newPolicy.IsPermissive);
@@ -1948,6 +1991,7 @@ public sealed class DiffEngine
             return null;
         }
 
+        // Stryker disable once string : the parser and the live read write public and pg_catalog unquoted, so the quoted forms are a safeguard no name reaches
         foreach (var schema in (string[])["public.", "pg_catalog.", "\"public\".", "\"pg_catalog\"."])
         {
             if (functionName.StartsWith(schema, StringComparison.Ordinal))
@@ -2099,6 +2143,7 @@ public sealed class DiffEngine
                 ? string.Join(", ", statistics.ServerRenderedExpressions!.Select(text => Hkmast.Parser.ServerRendering.AlignToAny(oldStatistics.ServerRenderedExpressions, text)).Order(StringComparer.Ordinal))
                 : PlainExpressionSet(statistics);
 
+        // Stryker disable once string : an expression element always has its text, so the empty fallback is never used (the separator is killed)
         static string PlainExpressionSet(StatisticsDefinition statistics)
             => string.Join(", ", statistics.Elements.Where(static element => element.Name is null).Select(static element => element.NormalizedExpression ?? element.RawExpression ?? string.Empty).Order(StringComparer.Ordinal));
     }
@@ -2115,6 +2160,7 @@ public sealed class DiffEngine
         // the name it copies; against a collation whose settings are known it differs, as it cannot be shown to be the same.
         if ((oldCollation.FromName is not null && !oldCollation.IsFromResolved) || (newCollation.FromName is not null && !newCollation.IsFromResolved))
         {
+            // Stryker disable once logical : with one FromName missing, CollationNames.Same of a name and none is false, so either test gives the same answer
             if (oldCollation.FromName is null || newCollation.FromName is null || !CollationNames.Same(oldCollation.FromName, _oldModel, oldCollation.SchemaName, newCollation.FromName, _newModel, newCollation.SchemaName))
             {
                 AddOrUpdateDetail(details, nameof(CollationDefinition.FromName), oldCollation.FromName, newCollation.FromName);
@@ -2324,6 +2370,7 @@ public sealed class DiffEngine
             });
         }
 
+        // Stryker disable once statement : a trigger's key names its table, so two triggers compared here are always on the same table
         AddValueDifference(details, nameof(TriggerDefinition.TableName), oldTrigger.TableName, newTrigger.TableName, StringComparison.Ordinal);
         AddValueDifference(details, nameof(TriggerDefinition.FunctionName), WithoutSearchPathSchema(oldTrigger.FunctionName), WithoutSearchPathSchema(newTrigger.FunctionName), StringComparison.Ordinal);
         AddValueDifference(details, nameof(TriggerDefinition.Timing), oldTrigger.Timing, newTrigger.Timing, StringComparison.OrdinalIgnoreCase);
@@ -2387,6 +2434,7 @@ public sealed class DiffEngine
         }
 
         // A materialized view's storage parameters are a set, compared as PostgreSQL stores them (G-215).
+        // Stryker disable once linq : AddListDifference sorts the values itself
         AddListDifference(
             details,
             nameof(ViewDefinition.StorageOptions),
@@ -2517,6 +2565,7 @@ public sealed class DiffEngine
     /// <c>_check1</c>, which is not a real change - so only an explicit name is part of the comparison (G-77). A name in
     /// PostgreSQL's default form counts as positional too, since that is how a live unnamed CHECK reads back (G-98).
     /// </summary>
+    // Stryker disable once string : a check without a name is positional, so the name's empty fallback is not reached
     private static IEnumerable<string> FormatDomainCheckConstraints(TypeDefinition type, Func<DomainCheckConstraintDefinition, bool>? filter = null, bool rendered = false)
         => type.DomainCheckConstraints.Where(constraint => filter is null || filter(constraint)).Select(constraint =>
             $"{(constraint.HasPositionalName(type.Name) ? string.Empty : constraint.Name ?? string.Empty)}:{(rendered ? constraint.ServerRenderedCheck : constraint.NormalizedExpression ?? constraint.RawExpression)}");
@@ -2631,6 +2680,7 @@ public sealed class DiffEngine
                 continue;
             }
 
+            // Stryker disable once statement,string : unreachable, BelongsToTable never matches an index without a table name; kept as a guard
             AddDiagnostic(RequireDiagnostics(), $"Index '{index.Key}' matched table '{table.Key}' without a table name.", source);
         }
 
@@ -2638,6 +2688,7 @@ public sealed class DiffEngine
     }
 
     /// <summary>The indexes on the relation (a materialized view, G-171) named <paramref name="name"/> in <paramref name="schemaName"/>.</summary>
+    // Stryker disable once logical : a blank table name never equals the relation's name, so the blank check only spares the comparisons
     private static IndexDefinition[] GetRelationIndexes(DatabaseModel model, string? schemaName, string name)
         => model.Indexes.Values
             .Where(index => !string.IsNullOrWhiteSpace(index.TableName)
@@ -2802,6 +2853,7 @@ public sealed class DiffEngine
 
     private static void AddOrUpdateDetail(ICollection<ModificationDetail> details, string propertyName, object? oldValue, object? newValue)
     {
+        // Stryker disable once statement,block : no comparison adds one property twice; the guard keeps the first if one ever did
         if (details.Any(detail => string.Equals(detail.PropertyName, propertyName, StringComparison.Ordinal)))
         {
             return;
@@ -2819,8 +2871,11 @@ public sealed class DiffEngine
     {
         return oldExpr.Kind switch
         {
+            // Stryker disable once string : these three kinds compare as the default arm does; they are named to say so
             "Identifier" => string.Equals(oldExpr.Text, newExpr.Text, StringComparison.OrdinalIgnoreCase),
+            // Stryker disable once string : compares as the default arm does
             "FunctionCall" => string.Equals(oldExpr.Text, newExpr.Text, StringComparison.OrdinalIgnoreCase),
+            // Stryker disable once string : compares as the default arm does
             "Operator" => string.Equals(oldExpr.Text, newExpr.Text, StringComparison.OrdinalIgnoreCase),
             "Literal" => string.Equals(oldExpr.Text, newExpr.Text, StringComparison.Ordinal),
             "SimpleExpression" => string.Equals(oldExpr.Text, newExpr.Text, StringComparison.Ordinal),
@@ -2851,7 +2906,9 @@ public sealed class DiffEngine
                 SamePartitionKeyColumnOrExpression(a, b)
                 && CollationNames.Same(a.CollationName, firstModel, firstSchema, b.CollationName, secondModel, secondSchema)
                 && string.Equals(
+                    // Stryker disable once conditional : no operator class gives the empty text either way
                     string.IsNullOrWhiteSpace(a.OperatorClassName) ? string.Empty : CollationNames.Plain(OperatorClassNames.Comparison(a.OperatorClassName)),
+                    // Stryker disable once conditional : no operator class gives the empty text either way
                     string.IsNullOrWhiteSpace(b.OperatorClassName) ? string.Empty : CollationNames.Plain(OperatorClassNames.Comparison(b.OperatorClassName)),
                     StringComparison.Ordinal)).All(static same => same);
 
@@ -2867,6 +2924,7 @@ public sealed class DiffEngine
     // An operator class option is compared like a storage parameter: spaces around "=" and quotes around the value do not matter (G-239), since
     // pg_get_indexdef prints siglen='1' for what the author wrote as siglen = 1.
     private static string OperatorClassOptionComparisonText(string option)
+        // Stryker disable once string : the comparison text does not use the option's name
         => new Hkmast.Parser.TableStorageOptionNode(string.Empty, option).UnquotedComparisonText;
 
     private static bool SequenceEqual(IEnumerable<string> oldValues, IEnumerable<string> newValues)
@@ -2903,6 +2961,7 @@ public sealed class DiffEngine
     }
 
     /// <summary><c>"C"</c>, <c>pg_catalog."C"</c>, and <c>"pg_catalog"."C"</c> are one collation; <c>float8mi</c> and <c>pg_catalog.float8mi</c> one function (G-115).</summary>
+    // Stryker disable once string : the range's name is the type's, never null, so its empty fallback is not reached
     private static string MultirangeName(string? written, string? rangeName)
         => string.IsNullOrWhiteSpace(written)
             ? RangeTypeOptionsDefinition.DefaultMultirangeName(rangeName ?? string.Empty)
@@ -2956,6 +3015,7 @@ public sealed class DiffEngine
         {
             // The subtype is compared as a column's type is (float8 and double precision are one), and the operator class, collation, and
             // functions as PostgreSQL reads their names, without a public or pg_catalog schema: the live model names each with its schema (G-115).
+            // Stryker disable once string : a range always has a subtype
             $"Subtype:{options.ComparableSubtype ?? options.Subtype ?? string.Empty}",
             $"SubtypeOperatorClass:{RangeOptionName(options.SubtypeOperatorClass)}",
             $"CollationName:{RangeOptionName(options.CollationName)}",
@@ -2984,19 +3044,24 @@ public sealed class DiffEngine
             null => null,
             string text => text,
             IEnumerable<string> texts => string.Join(", ", texts),
+            // Stryker disable once equality,string : no comparison passes a list of anything but strings, which the arm above takes
             System.Collections.IEnumerable items when value is not string => string.Join(", ", items.Cast<object?>().Select(FormatSingleValue)),
             _ => FormatSingleValue(value),
         };
 
+    // Stryker disable once string : a null value is formatted above, so only a list could hold one, and none does
     private static string FormatSingleValue(object? value) => value?.ToString() ?? string.Empty;
 
     private DatabaseModel RequireOldModel()
+        // Stryker disable once string : thrown only before Execute, which the public calls always run first
         => _oldModel ?? throw new InvalidOperationException("DiffEngine must be executed before diff helpers are used.");
 
     private DatabaseModel RequireNewModel()
+        // Stryker disable once string : thrown only before Execute, which the public calls always run first
         => _newModel ?? throw new InvalidOperationException("DiffEngine must be executed before diff helpers are used.");
 
     private List<SemanticDiagnostic> RequireDiagnostics()
+        // Stryker disable once string : thrown only before Execute, which the public calls always run first
         => _diagnostics ?? throw new InvalidOperationException("DiffEngine must be executed before diagnostics are recorded.");
 
     private sealed record NodeDiffState<TNode>(

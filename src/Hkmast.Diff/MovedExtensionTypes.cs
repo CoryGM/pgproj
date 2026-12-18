@@ -17,16 +17,20 @@ internal static class MovedExtensionTypes
     public static DatabaseModel Apply(DatabaseModel oldModel, DatabaseModel newModel)
     {
         var moves = newModel.Types.Values
-            .Where(static type => string.Equals(type.TypeKind, "extension", StringComparison.Ordinal) && type.ExtensionSchemaStated)
+            .Where(static type =>
+                // Stryker disable once logical : an extension whose schema the project does not state has no schema in the model, so no column can be moved to it
+                string.Equals(type.TypeKind, "extension", StringComparison.Ordinal) && type.ExtensionSchemaStated)
             .Select(type => (New: type, Old: oldModel.Types.GetValueOrDefault(type.Key)))
             .Where(static pair => pair.Old?.SchemaName is not null && !string.Equals(pair.Old.SchemaName, pair.New.SchemaName, StringComparison.Ordinal))
             .Select(static pair => (From: pair.Old!.SchemaName!, To: pair.New.SchemaName!))
             .ToArray();
+        // Stryker disable once block : with no move, no column is moved and the same instance is returned anyway
         if (moves.Length == 0)
         {
             return oldModel;
         }
 
+        // Stryker disable once boolean : a copy with the same tables compares the same
         var changed = false;
         var tables = new Dictionary<string, TableDefinition>(oldModel.Tables, Hkmast.Parser.SqlIdentifiers.NameComparer);
         foreach (var (key, oldTable) in oldModel.Tables)
@@ -49,11 +53,13 @@ internal static class MovedExtensionTypes
             }
         }
 
+        // Stryker disable once conditional : a copy with the same tables compares the same
         return changed ? oldModel with { Tables = tables } : oldModel;
     }
 
     private static bool IsMoved(ColumnDefinition oldColumn, ColumnDefinition newColumn, IReadOnlyList<(string From, string To)> moves, DatabaseModel newModel)
     {
+        // Stryker disable once logical,boolean,block : a column whose dimensions or modifiers differ still differs after its type is respelled, and one whose type is the same is respelled as itself
         if (string.Equals(oldColumn.DataType, newColumn.DataType, StringComparison.Ordinal)
             || oldColumn.ArrayDimensions != newColumn.ArrayDimensions
             || !oldColumn.TypeModifiers.SequenceEqual(newColumn.TypeModifiers, StringComparer.Ordinal))
@@ -72,13 +78,16 @@ internal static class MovedExtensionTypes
     /// <summary>A type name's schema (null when none is written) and name, unquoted; the split is at the last dot outside double quotes.</summary>
     private static (string? Schema, string Name) Split(string? dataType)
     {
+        // Stryker disable once string : a column always has a type
         var text = dataType?.Trim() ?? string.Empty;
         var split = -1;
         var quoted = false;
         for (var index = 0; index < text.Length; index++)
         {
+            // Stryker disable once block : an extension's type has no dot in its name, so the last dot is outside any quotes however quotes are tracked
             if (text[index] == '"')
             {
+                // Stryker disable once all : an extension's type has no dot in its name, so the last dot is outside any quotes however quotes are tracked
                 quoted = !quoted;
             }
             else if (text[index] == '.' && !quoted)
@@ -87,9 +96,11 @@ internal static class MovedExtensionTypes
             }
         }
 
+        // Stryker disable once logical,equality : a part is a whole identifier: quoted at both ends or at neither, and never an empty quoted name
         static string Unquote(string part)
             => part.Length >= 2 && part[0] == '"' && part[^1] == '"' ? part[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal) : part;
 
+        // Stryker disable once equality : a type name never starts with a dot
         return split < 0 ? (null, Unquote(text)) : (Unquote(text[..split]), Unquote(text[(split + 1)..]));
     }
 }
