@@ -35,6 +35,18 @@ public sealed class CheckAndIndexExpressionDeployTests
     }
 
     [TestMethod]
+    public void AColumnNamedWithItsTableIsDeployedAsWrittenAndIsNoChangeWrittenWithout()
+    {
+        // G-457: the comparison reads t.a as a, as PostgreSQL stores it; what is deployed is as written.
+        const string Qualified = "CREATE TABLE public.t (a integer, CONSTRAINT c CHECK (t.a > 0 AND public.t.a < 9));\nCREATE INDEX i ON public.t ((t.a + 1)) WHERE t.a > 0;";
+        var statements = Statements(DatabaseModel.Empty, Build(Qualified));
+
+        Assert.IsTrue(statements.Any(static statement => statement.Contains("CHECK (t.a > 0 AND public.t.a < 9)", StringComparison.Ordinal)), string.Join("\n", statements));
+        Assert.IsTrue(statements.Any(static statement => statement.Contains("((t.a + 1)) WHERE t.a > 0", StringComparison.Ordinal)), string.Join("\n", statements));
+        Assert.IsEmpty(Statements(Build("CREATE TABLE public.t (a integer, CONSTRAINT c CHECK (a > 0 AND a < 9));\nCREATE INDEX i ON public.t ((a + 1)) WHERE a > 0;"), Build(Qualified)));
+    }
+
+    [TestMethod]
     public void AChangedCheckIsReplacedByTheNewCondition()
     {
         var statements = Statements(

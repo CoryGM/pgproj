@@ -31,6 +31,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `float8` changed after every `publish`, and missed a change between `char` and `int4`. An `ALIGNMENT` or `STORAGE` written in quotes (`'char'`, `'main'`) was read
   as the default too. What `publish` deploys was always the statement as written. See [base types](docs/notes/base-types.md#how-it-is-compared).
 
+- **A column named with its own table is compared as PostgreSQL stores it:** `CHECK (t.qty > 0)` or `CREATE INDEX ON t (lower(public.t.email))` is stored without the
+  table, so `diff` reported it changed after every `publish`, and `publish` dropped and made it again: a constraint, an index, or extended statistics, and a generated
+  column was dropped and added. This held in a `CHECK`, an exclusion constraint's `WHERE`, an index's key and predicate, a generated column, a partition key,
+  extended statistics, and a publication's row filter. A `CHECK` naming a quoted table (`"Orders".status`) failed the build. What `publish` deploys is the expression as written. See
+  [what is deployed](docs/notes/deployed-as-written.md).
+
 ### Documentation
 
 - **[Why pgproj?](docs/why-pgproj.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

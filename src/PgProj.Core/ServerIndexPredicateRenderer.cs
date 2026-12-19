@@ -78,7 +78,7 @@ public sealed class ServerIndexPredicateRenderer
                     {
                         if (index.KeyElements[key].RawExpression is { } expression)
                         {
-                            keys[key] = await TryRenderKeyAsync(connection, transaction, index, expression, position, key, LockWaits, cancellationToken);
+                            keys[key] = await TryRenderKeyAsync(connection, transaction, index, OwnTableQualifiers.StripText(expression, index.SchemaName, index.TableName), position, key, LockWaits, cancellationToken);
                             rendered = keys[key] is not null;
                         }
                     }
@@ -282,7 +282,7 @@ public sealed class ServerIndexPredicateRenderer
             tableCopy,
             [
                 $"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveTable});",
-                $"CREATE INDEX {indexCopy} ON {tableCopy} ((1)) WHERE {index.RawPredicateExpression};",
+                $"CREATE INDEX {indexCopy} ON {tableCopy} ((1)) WHERE {OwnTableQualifiers.StripText(index.RawPredicateExpression!, index.SchemaName, index.TableName)};",
             ],
             $"SELECT pg_catalog.pg_get_expr(ind.indpred, ind.indrelid) FROM pg_catalog.pg_index ind WHERE ind.indexrelid = 'pg_temp.{indexCopy}'::regclass;",
             cancellationToken,
