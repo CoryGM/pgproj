@@ -38,7 +38,8 @@ Every option is compared, with PostgreSQL's default for one the definition does 
 `CATEGORY = 'U'`, `DELIMITER = ','`, not `PASSEDBYVALUE`, `PREFERRED`, or `COLLATABLE`, and `SUBSCRIPT = raw_array_subscript_handler` with an `ELEMENT` and no
 `SUBSCRIPT`). So a type written with its defaults, or without them, is the same type. A function is compared with its schema: an unqualified one is the
 project's in the type's schema, then on the project's `searchPath`, else PostgreSQL's. A type (`ELEMENT`, `LIKE`) is compared as a column's type is, so `int4` and
-`integer` are one.
+`integer` are one. `ALIGNMENT` and `STORAGE` are compared as PostgreSQL stores them, however they are written: `char` and `pg_catalog.bpchar`; `double`, `float8`, and
+`double precision`; `int2` and `smallint`; `int4` and `integer`; in quotes or not.
 
 `LIKE = t` copies `t`'s `INTERNALLENGTH`, `PASSEDBYVALUE`, `ALIGNMENT`, and `STORAGE`, and a database stores those values, not the `LIKE`. Against a database the
 server says what they are; between two projects `LIKE` is compared as written. An option written beside `LIKE` stands.

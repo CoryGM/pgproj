@@ -40,6 +40,29 @@ public sealed class LiveBaseTypeSnapshotTests
     }
 
     [TestMethod]
+    [DataRow("char", "c", "pg_catalog.bpchar")]
+    [DataRow("int2", "s", "smallint")]
+    [DataRow("double", "d", "float8")]
+    [DataRow("int4", "i", "integer")]
+    public void EachAlignmentTheLoaderWritesReadsBackAsTheDatabaseStoresIt(string loaderWord, string stored, string projectSpelling)
+    {
+        // G-456: the loader writes typalign c, s, d, i as these words; char was read back as int4, so a database's char alignment matched a project's int4.
+        var statement = $"CREATE TYPE public.xint4 (INPUT = public.xint4in, OUTPUT = public.xint4out, INTERNALLENGTH = 8, ALIGNMENT = {loaderWord}, STORAGE = plain, CATEGORY = 'U', PREFERRED = false, DELIMITER = ',', COLLATABLE = false)";
+        var loader = new LiveDatabaseModelLoader(new PgQueryParser(), new SemanticBuilder());
+        var live = loader.BuildModelFromSnapshotSql(LiveDatabaseModelLoader.GenerateSnapshotSql([new LiveSchemaSnapshot("public")], [], [], [], functions: [Input, Output], types: [Type with { Statement = statement }]));
+        var project = new SemanticPipeline().Execute([new PgQueryParser().Parse($"""
+            CREATE TYPE public.xint4;
+            CREATE FUNCTION public.xint4in(cstring) RETURNS public.xint4 LANGUAGE internal IMMUTABLE STRICT AS $$int4in$$;
+            CREATE FUNCTION public.xint4out(public.xint4) RETURNS cstring LANGUAGE internal IMMUTABLE STRICT AS $$int4out$$;
+            CREATE TYPE public.xint4 (INTERNALLENGTH = 8, INPUT = xint4in, OUTPUT = xint4out, ALIGNMENT = {projectSpelling});
+            """)]);
+
+        var liveOptions = live.Types.Values.Single().BaseTypeOptions!;
+        Assert.AreEqual(stored, liveOptions.Alignment);
+        Assert.IsEmpty(liveOptions.DifferencesFrom(project.Types.Values.Single().BaseTypeOptions!));
+    }
+
+    [TestMethod]
     public void InitWritesTheShellTheFunctionsAndTheDefinitionInTheTypesFile()
     {
         var files = LiveDatabaseModelLoader.BuildScaffoldFiles([new LiveSchemaSnapshot("public")], [], [], [], [], [Input, Output, Plain], [Type], [], [], [], []);
