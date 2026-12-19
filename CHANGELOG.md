@@ -41,6 +41,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `float8` changed after every `publish`, and missed a change between `char` and `int4`. An `ALIGNMENT` or `STORAGE` written in quotes (`'char'`, `'main'`) was read
   as the default too. What `publish` deploys was always the statement as written. See [base types](docs/notes/base-types.md#how-it-is-compared).
 
+- **`diff` shows a rename only when `publish` makes it:** a column marked `-- @renamed-from: a` in a table that still has a column `a` was shown by `diff` as a
+  rename of `a`, while `publish` added the column and kept `a`. `diff` now shows the added column, and `build`, `diff`, and `publish` warn at the column that it is not
+  renamed. See [renaming columns](docs/renaming-columns.md).
 - **A column named with its own table is compared as PostgreSQL stores it:** `CHECK (t.qty > 0)` or `CREATE INDEX ON t (lower(public.t.email))` is stored without the
   table, so `diff` reported it changed after every `publish`, and `publish` dropped and made it again: a constraint, an index, or extended statistics, and a generated
   column was dropped and added. This held in a `CHECK`, an exclusion constraint's `WHERE`, an index's key and predicate, a generated column, a partition key,
