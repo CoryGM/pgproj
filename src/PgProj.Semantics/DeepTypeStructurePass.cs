@@ -151,10 +151,10 @@ internal sealed class DeepTypeStructurePass
                     options = options with { PassedByValue = ReadBoolean(option.Value) };
                     break;
                 case "ALIGNMENT":
-                    options = options with { Alignment = last?.ToLowerInvariant() switch { "char" => "c", "int2" => "s", "double" => "d", _ => "i" } };
+                    options = options with { Alignment = OptionWord(option) switch { "char" or "pg_catalog.bpchar" => "c", "int2" or "pg_catalog.int2" => "s", "double" or "float8" or "pg_catalog.float8" => "d", _ => "i" } };
                     break;
                 case "STORAGE":
-                    options = options with { Storage = last?.ToLowerInvariant() switch { "external" => "e", "main" => "m", "extended" => "x", _ => "p" } };
+                    options = options with { Storage = OptionWord(option) switch { "external" => "e", "main" => "m", "extended" => "x", _ => "p" } };
                     break;
                 case "LIKE" when parts.Count > 0:
                     options = options with { Like = ComparableBaseTypeReference(parts), WrittenLike = string.Join('.', parts.Select(PgProj.Parser.SqlIdentifiers.QuotePlain)) };
@@ -232,6 +232,14 @@ internal sealed class DeepTypeStructurePass
         => ColumnTypeNormalizer.BuildComparableTypeSignature(string.Join('.', parts), [], 0, intervalFields: null);
 
     /// <summary>A boolean option as PostgreSQL reads it: written without a value is true.</summary>
+    /// <summary>
+    /// The word an <c>ALIGNMENT</c> or <c>STORAGE</c> option is written with, lower case, as PostgreSQL's <c>CREATE TYPE</c> compares it (G-456): a name's parts joined
+    /// (<c>char</c> is <c>pg_catalog.bpchar</c> in the tree, <c>smallint</c> <c>pg_catalog.int2</c>, <c>double precision</c> <c>pg_catalog.float8</c>), or the string
+    /// written in quotes (<c>'char'</c>). PostgreSQL accepts only the spellings the callers list, and refuses any other.
+    /// </summary>
+    private static string? OptionWord(PgProj.Parser.BaseTypeOptionNode option)
+        => (option.NameParts.Count > 0 ? string.Join('.', option.NameParts) : option.Value)?.ToLowerInvariant();
+
     private static bool ReadBoolean(string? value)
         => value is null || value.ToLowerInvariant() is "true" or "t" or "on" or "yes" or "y" or "1";
 

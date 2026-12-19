@@ -180,6 +180,68 @@ public sealed class BaseTypeEndToEndTests
         }
     }
 
+    /// <summary>A type with uuid's shape (16 bytes, not passed by value), so it may take any alignment.</summary>
+    private const string UuidLikeSql = """
+        CREATE TYPE public.xuuid;
+        CREATE FUNCTION public.xuuid_in(cstring) RETURNS public.xuuid LANGUAGE internal IMMUTABLE STRICT AS $$uuid_in$$;
+        CREATE FUNCTION public.xuuid_out(public.xuuid) RETURNS cstring LANGUAGE internal IMMUTABLE STRICT AS $$uuid_out$$;
+        CREATE TYPE public.xuuid (INPUT = public.xuuid_in, OUTPUT = public.xuuid_out, INTERNALLENGTH = 16, ALIGNMENT = char, STORAGE = plain);
+
+        """;
+
+    [TestMethod]
+    public async Task ACharOrDoubleAlignmentConvergesAndAChangeToItIsSeen()
+    {
+        // G-456: char and float8 were read as int4, so a database's char alignment matched a project's int4, and float8 differed from the database after every publish.
+        var databaseName = await CreateDatabaseAsync("g456");
+        var secondDatabase = await CreateDatabaseAsync("g456b");
+        var projectDirectory = CreateProjectDirectory("g456");
+        var scaffoldDirectory = Path.Combine(Path.GetTempPath(), "pgproj-g456-init-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            WriteSchema(projectDirectory, UuidLikeSql);
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", Superuser);
+            Assert.AreEqual(0, published.ExitCode, published.Output);
+            Assert.AreEqual("16 c p", await ScalarTextAsync(connectionString, "SELECT concat_ws(' ', typlen, typalign, typstorage) FROM pg_type WHERE oid = 'public.xuuid'::regtype"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+
+            WriteSchema(projectDirectory, Edit(UuidLikeSql, "ALIGNMENT = char, STORAGE = plain", "ALIGNMENT = 'pg_catalog.bpchar', STORAGE = 'plain'"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+
+            // int4 against the database's char: a change, where it was none.
+            WriteSchema(projectDirectory, Edit(UuidLikeSql, "ALIGNMENT = char", "ALIGNMENT = int4"));
+            var toInt4 = await RunAsync("diff", "--project", projectFile, "--target-connection", connectionString);
+            StringAssert.Contains(toInt4.Output, "Modified: 1", toInt4.Output);
+            StringAssert.Contains(toInt4.Output, "ALIGNMENT = int4", toInt4.Output);
+
+            WriteSchema(projectDirectory, Edit(UuidLikeSql, "ALIGNMENT = char", "ALIGNMENT = float8"));
+            var rebuilt = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute", Superuser);
+            Assert.AreEqual(0, rebuilt.ExitCode, rebuilt.Output);
+            Assert.AreEqual("d", await ScalarTextAsync(connectionString, "SELECT typalign::text FROM pg_type WHERE oid = 'public.xuuid'::regtype"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+            WriteSchema(projectDirectory, Edit(UuidLikeSql, "ALIGNMENT = char", "ALIGNMENT = double precision"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+
+            // init writes the alignment the database has, and the scaffold builds the same type elsewhere.
+            await ExecuteAsync(connectionString, "CREATE TABLE public.t (id integer PRIMARY KEY);");
+            var scaffoldProject = Path.Combine(scaffoldDirectory, "pgproj.json");
+            Assert.AreEqual(0, (await RunAsync("init", "--project", scaffoldProject, "--source-connection", connectionString)).ExitCode);
+            await AssertDiffIsEmptyAsync(scaffoldProject, connectionString);
+            var secondConnection = ConnectionStringFor(secondDatabase);
+            Assert.AreEqual(0, (await RunAsync("publish", "--project", scaffoldProject, "--target-connection", secondConnection, "--execute", Superuser)).ExitCode);
+            Assert.AreEqual("16 d p", await ScalarTextAsync(secondConnection, "SELECT concat_ws(' ', typlen, typalign, typstorage) FROM pg_type WHERE oid = 'public.xuuid'::regtype"));
+        }
+        finally
+        {
+            await DropDatabaseAsync(secondDatabase);
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+            TryDeleteDirectory(scaffoldDirectory);
+        }
+    }
+
     [TestMethod]
     public async Task InitWritesTheShellTheFunctionsAndTheTypeInItsFileAndTheScaffoldConverges()
     {

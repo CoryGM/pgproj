@@ -54,6 +54,38 @@ public sealed class BaseTypeDiffTests
     }
 
     [TestMethod]
+    [DataRow("ALIGNMENT = char", "ALIGNMENT = pg_catalog.bpchar")]
+    [DataRow("ALIGNMENT = char", "ALIGNMENT = 'char'")]
+    [DataRow("ALIGNMENT = double", "ALIGNMENT = float8")]
+    [DataRow("ALIGNMENT = double", "ALIGNMENT = double precision")]
+    [DataRow("ALIGNMENT = int2", "ALIGNMENT = smallint")]
+    [DataRow("STORAGE = main", "STORAGE = 'main'")]
+    public void AnAlignmentOrStorageSpelledAnotherWayIsNoChange(string written, string other)
+    {
+        // G-456: PostgreSQL stores each pair as one value (checked on 14 and 18).
+        const string Type = "CREATE TYPE public.t (INPUT = public.t_in, OUTPUT = public.t_out, INTERNALLENGTH = 8, {0});";
+
+        Assert.IsEmpty(new DiffEngine().Diff(Build(string.Format(Type, written)), Build(string.Format(Type, other))).Modified);
+    }
+
+    [TestMethod]
+    [DataRow("ALIGNMENT = char", "ALIGNMENT = int4", "ALIGNMENT = int4")]
+    [DataRow("ALIGNMENT = int4", "ALIGNMENT = char", "ALIGNMENT = char")]
+    [DataRow("ALIGNMENT = float8", "ALIGNMENT = int4", "ALIGNMENT = int4")]
+    [DataRow("ALIGNMENT = int4", "ALIGNMENT = float8", "ALIGNMENT = double")]
+    [DataRow("ALIGNMENT = char", "ALIGNMENT = float8", "ALIGNMENT = double")]
+    [DataRow("STORAGE = plain", "STORAGE = 'main'", "STORAGE = main")]
+    public void AChangedAlignmentOrStorageIsReportedHoweverItIsSpelled(string before, string after, string reported)
+    {
+        // G-456: char and float8 were both read as int4, so a change between them and int4 went unseen.
+        const string Type = "CREATE TYPE public.t (INPUT = public.t_in, OUTPUT = public.t_out, INTERNALLENGTH = 8, {0});";
+        var detail = new DiffEngine().Diff(Build(string.Format(Type, before)), Build(string.Format(Type, after))).Modified.Single().Details.Single();
+
+        Assert.AreEqual(nameof(TypeDefinition.BaseTypeOptions), detail.PropertyName);
+        StringAssert.Contains(detail.NewValue, reported);
+    }
+
+    [TestMethod]
     public void LikeAndTheValuesItCopiesDifferBetweenTwoProjects()
     {
         // Against a database, ServerBaseTypeLikeResolver turns LIKE into the values; between two projects it is compared as written.

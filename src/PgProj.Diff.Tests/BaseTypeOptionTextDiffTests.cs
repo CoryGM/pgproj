@@ -39,14 +39,14 @@ public sealed class BaseTypeOptionTextDiffTests
     {
         var detail = Detail(
             "CREATE TYPE public.t (INPUT = public.t_in, OUTPUT = public.t_out, LIKE = integer);",
-            "CREATE TYPE public.t (INPUT = public.t_in, OUTPUT = public.t_out, ALIGNMENT = char, STORAGE = plain);");
+            "CREATE TYPE public.t (INPUT = public.t_in, OUTPUT = public.t_out, INTERNALLENGTH = 8, ALIGNMENT = char, STORAGE = plain);");
 
         Assert.AreEqual(
             "ALIGNMENT = from LIKE, ANALYZE = NONE, CATEGORY = 'U', COLLATABLE = false, DEFAULT = NONE, DELIMITER = ',', ELEMENT = NONE, INPUT = public.t_in, INTERNALLENGTH = from LIKE, "
             + "LIKE = int4, OUTPUT = public.t_out, PASSEDBYVALUE = from LIKE, PREFERRED = false, RECEIVE = NONE, SEND = NONE, STORAGE = from LIKE, SUBSCRIPT = NONE, TYPMOD_IN = NONE, "
             + "TYPMOD_OUT = NONE",
             detail.OldValue);
-        StringAssert.Contains(detail.NewValue, "ALIGNMENT = int4, ");
+        StringAssert.Contains(detail.NewValue, "ALIGNMENT = char, ", "As PostgreSQL stores it (G-456).");
         StringAssert.Contains(detail.NewValue, "STORAGE = plain, ");
     }
 

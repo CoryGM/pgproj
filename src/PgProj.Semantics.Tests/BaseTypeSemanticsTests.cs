@@ -54,6 +54,51 @@ public sealed class BaseTypeSemanticsTests
     }
 
     [TestMethod]
+    [DataRow("char", "c")]
+    [DataRow("CHAR", "c")]
+    [DataRow("\"char\"", "c")]
+    [DataRow("pg_catalog.bpchar", "c")]
+    [DataRow("'char'", "c")]
+    [DataRow("'pg_catalog.bpchar'", "c")]
+    [DataRow("int2", "s")]
+    [DataRow("smallint", "s")]
+    [DataRow("pg_catalog.int2", "s")]
+    [DataRow("'int2'", "s")]
+    [DataRow("double", "d")]
+    [DataRow("float8", "d")]
+    [DataRow("double precision", "d")]
+    [DataRow("pg_catalog.float8", "d")]
+    [DataRow("'float8'", "d")]
+    [DataRow("'pg_catalog.float8'", "d")]
+    [DataRow("int4", "i")]
+    [DataRow("integer", "i")]
+    [DataRow("'int4'", "i")]
+    public void EachAlignmentPostgreSqlAcceptsIsReadAsItStoresIt(string written, string stored)
+    {
+        // G-456: what pg_type.typalign holds for each spelling, checked on PostgreSQL 14 and 18 (an 8-byte type, not passed by value).
+        var options = Options($"CREATE TYPE app.t (INPUT = app.t_in, OUTPUT = app.t_out, INTERNALLENGTH = 8, ALIGNMENT = {written});");
+
+        Assert.AreEqual(stored, options.Alignment);
+    }
+
+    [TestMethod]
+    [DataRow("plain", "p")]
+    [DataRow("main", "m")]
+    [DataRow("MAIN", "m")]
+    [DataRow("'main'", "m")]
+    [DataRow("external", "e")]
+    [DataRow("'external'", "e")]
+    [DataRow("extended", "x")]
+    [DataRow("'extended'", "x")]
+    public void EachStoragePostgreSqlAcceptsIsReadAsItStoresIt(string written, string stored)
+    {
+        // G-456: a storage written as a string is read too (checked on PostgreSQL 14 and 18).
+        var options = Options($"CREATE TYPE app.t (INPUT = app.t_in, OUTPUT = app.t_out, STORAGE = {written});");
+
+        Assert.AreEqual(stored, options.Storage);
+    }
+
+    [TestMethod]
     public void AnUnqualifiedFunctionIsTheProjectsInTheTypesSchemaOrPostgreSqls()
     {
         var options = Options("CREATE TYPE app.t (INPUT = t_in, OUTPUT = t_out, ANALYZE = some_builtin);");
