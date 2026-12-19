@@ -17,6 +17,8 @@ What hkmast generates itself is the statement structure around your text. This i
 
 Because the comparison is between normalized forms, a change of spelling alone is not a difference. Changing `interval '1 day'` to `'1 day'::interval`, or `INT` to `integer`, in the project gives no `diff`, and the database keeps what it already has. A live database's text is PostgreSQL's own rendering, so a project scaffolded by `init` uses PostgreSQL's spelling until you edit it.
 
+A column named with its own table, or with its schema and table (`CHECK (t.qty > 0)`, `CREATE INDEX ON public.t (lower(public.t.email))`), is the same column written alone: PostgreSQL stores it without the table. This holds in a `CHECK`, an exclusion constraint's `WHERE`, an index's key and predicate, a policy, a generated column, a partition key, extended statistics, and a publication's row filter.
+
 **How the text is found:** hkmast takes an expression's text from the file at the position PostgreSQL's parser reports for it. It finds the end with PostgreSQL's own lexer, and keeps the slice only when parsing the slice gives exactly the same tree. A type is found the same way, confirmed by parsing `NULL::<type>`. If that ever fails, hkmast rebuilds the expression from the parse tree, or writes the type in its own spelling, and reports a warning in `build`, `diff`, and `publish`, naming the file, line, and column, from where the expression starts to the end of its statement:
 
 ```

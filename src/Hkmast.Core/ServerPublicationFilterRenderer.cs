@@ -147,7 +147,7 @@ public sealed class ServerPublicationFilterRenderer
             scratch,
             [
                 $"CREATE TABLE {tableCopy} (LIKE {liveTable});",
-                $"CREATE PUBLICATION {scratch} FOR TABLE {tableCopy} WHERE ({table.RawFilter});",
+                $"CREATE PUBLICATION {scratch} FOR TABLE {tableCopy} WHERE ({OwnTableQualifiers.StripText(table.RawFilter!, table.SchemaName, table.TableName)});",
             ],
             FilterQuery(scratch, tableCopy),
             lockWaits,

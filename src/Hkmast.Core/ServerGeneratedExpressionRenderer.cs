@@ -165,7 +165,7 @@ public sealed class ServerGeneratedExpressionRenderer
             tableCopy,
             [
                 $"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveName});",
-                $"ALTER TABLE {tableCopy} ADD COLUMN {RenderedColumn} {columnType} GENERATED ALWAYS AS ({column.GeneratedExpression}) STORED;",
+                $"ALTER TABLE {tableCopy} ADD COLUMN {RenderedColumn} {columnType} GENERATED ALWAYS AS ({OwnTableQualifiers.StripText(column.GeneratedExpression!, liveTable.SchemaName, liveTable.Name)}) STORED;",
             ],
             $"""
             SELECT pg_catalog.pg_get_expr(def.adbin, def.adrelid)

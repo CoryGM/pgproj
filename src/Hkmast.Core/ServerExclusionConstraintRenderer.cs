@@ -94,9 +94,9 @@ public sealed class ServerExclusionConstraintRenderer
     internal static string ConstraintSql(ConstraintDefinition constraint)
     {
         var method = string.IsNullOrWhiteSpace(constraint.ExclusionAccessMethod) ? string.Empty : $" USING {constraint.ExclusionAccessMethod}";
-        var elements = string.Join(", ", constraint.ExclusionElements.Select(static element =>
+        var elements = string.Join(", ", constraint.ExclusionElements.Select(element =>
         {
-            var key = element.Name is not null ? SqlIdentifiers.Quote(element.Name) : $"({element.RawExpression})";
+            var key = element.Name is not null ? SqlIdentifiers.Quote(element.Name) : $"({OwnTableQualifiers.StripText(element.RawExpression!, constraint.SchemaName, constraint.TableName)})";
             var collation = string.IsNullOrWhiteSpace(element.CollationName) ? string.Empty : $" COLLATE {QuoteDottedName(element.CollationName)}";
             var operatorClass = string.IsNullOrWhiteSpace(element.OperatorClassName) ? string.Empty : $" {QuoteDottedName(element.OperatorClassName)}";
             var options = element.OperatorClassOptions.Count == 0 ? string.Empty : $" ({string.Join(", ", element.OperatorClassOptions)})";
@@ -104,7 +104,7 @@ public sealed class ServerExclusionConstraintRenderer
             var nulls = element.NullsFirst is null ? string.Empty : element.NullsFirst.Value ? " NULLS FIRST" : " NULLS LAST";
             return $"{key}{collation}{operatorClass}{options}{direction}{nulls} WITH {element.OperatorName}";
         }));
-        var where = string.IsNullOrWhiteSpace(constraint.RawExclusionPredicateExpression) ? string.Empty : $" WHERE ({constraint.RawExclusionPredicateExpression})";
+        var where = string.IsNullOrWhiteSpace(constraint.RawExclusionPredicateExpression) ? string.Empty : $" WHERE ({OwnTableQualifiers.StripText(constraint.RawExclusionPredicateExpression, constraint.SchemaName, constraint.TableName)})";
         return $"EXCLUDE{method} ({elements}){where}";
     }
 

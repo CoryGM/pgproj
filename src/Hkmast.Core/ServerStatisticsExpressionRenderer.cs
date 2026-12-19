@@ -84,7 +84,7 @@ public sealed class ServerStatisticsExpressionRenderer
 
     /// <summary>The object's columns (quoted) and expressions (in parentheses, as written), as <c>CREATE STATISTICS ... ON</c> lists them.</summary>
     internal static string ElementsSql(StatisticsDefinition statistics)
-        => string.Join(", ", statistics.Elements.Select(static element => element.Name is not null ? SqlIdentifiers.Quote(element.Name) : $"({element.RawExpression})"));
+        => string.Join(", ", statistics.Elements.Select(element => element.Name is not null ? SqlIdentifiers.Quote(element.Name) : $"({OwnTableQualifiers.StripText(element.RawExpression!, statistics.TableSchemaName, statistics.TableName)})"));
 
     /// <summary>
     /// The element list is project SQL placed after <c>ON</c> in a temporary <c>CREATE STATISTICS</c>, so it must be that object's columns and expressions and nothing

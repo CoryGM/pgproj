@@ -136,7 +136,7 @@ public sealed class ServerCheckConstraintRenderer
             tableCopy,
             [
                 $"CREATE TEMPORARY TABLE {tableCopy} (LIKE {liveTable});",
-                $"ALTER TABLE {tableCopy} ADD CONSTRAINT hkmast_check CHECK ({constraint.RawCheckExpression});",
+                $"ALTER TABLE {tableCopy} ADD CONSTRAINT hkmast_check CHECK ({OwnTableQualifiers.StripText(constraint.RawCheckExpression!, constraint.SchemaName, constraint.TableName)});",
             ],
             $"SELECT pg_catalog.pg_get_expr(con.conbin, con.conrelid) FROM pg_catalog.pg_constraint con WHERE con.conrelid = 'pg_temp.{tableCopy}'::regclass AND con.conname = 'hkmast_check';",
             cancellationToken,

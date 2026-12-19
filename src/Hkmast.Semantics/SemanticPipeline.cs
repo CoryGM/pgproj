@@ -87,7 +87,8 @@ public sealed class SemanticPipeline
         // is read from likeSourceTrees, which diff and publish read from the database.
         var (likeTrees, externalLikeSources) = TableLikeExpander.Apply(expandedTrees, likeSourceTrees);
         model.ExternalLikeSources = externalLikeSources;
-        var trees = ConstraintNameAssigner.Assign(AlterPublicationApplier.Apply(AlterDomainCheckApplier.Apply(AlterTableColumnApplier.Apply(likeTrees))));
+        // A column named with its own table (CHECK (t.a > 0)) is read without it, as PostgreSQL stores it (G-457), once every expression is on its table.
+        var trees = OwnTableQualifiers.Apply(ConstraintNameAssigner.Assign(AlterPublicationApplier.Apply(AlterDomainCheckApplier.Apply(AlterTableColumnApplier.Apply(likeTrees)))));
 
         _declarationPass.Execute(model, trees, excludeGrants, excludeRoleMemberships, excludeOwners);
         if (typedTableProblems.Count > 0)
