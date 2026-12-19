@@ -87,6 +87,7 @@ internal sealed class ValidationPass
         foreach (var table in model.Tables.Values)
         {
             ValidateTable(table, diagnostics);
+            WarnRenameOfAKeptColumn(table, diagnostics);
 
             foreach (var column in table.Columns)
             {
@@ -161,6 +162,38 @@ internal sealed class ValidationPass
         }
 
         // TODO: Leave type correctness and expression validation to later passes.
+    }
+
+    /// <summary>
+    /// A column whose <c>-- @renamed-from</c> names a column the table still has is not renamed (G-458, approved 2026-12-19): <c>diff</c> and <c>publish</c> add it and keep
+    /// the other, as they would without the annotation, so it is a warning at the column rather than ignored without a word. A partition's columns and a child
+    /// table's inherited ones are its parent's, which is warned about where they are written.
+    /// </summary>
+    private static void WarnRenameOfAKeptColumn(TableDefinition table, List<SemanticDiagnostic> diagnostics)
+    {
+        if (table.PartitionOfTableName is not null)
+        {
+            return;
+        }
+
+        foreach (var column in table.Columns)
+        {
+            if (column.InheritedFromTable is not null
+                || string.IsNullOrWhiteSpace(column.RenamedFrom)
+                || PgProj.Parser.SqlIdentifiers.NameComparer.Equals(column.RenamedFrom, column.Name)
+                || !table.Columns.Any(other => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(other.Name, column.RenamedFrom)))
+            {
+                continue;
+            }
+
+            AddDiagnostic(
+                diagnostics,
+                $"The column {DatabaseModel.ShownKey(column.Key)} is marked -- @renamed-from: {column.RenamedFrom}, but the table still has a column {column.RenamedFrom}, so it is not "
+                    + $"renamed: diff and publish add {column.Name} and keep {column.RenamedFrom}. Remove the annotation, or the column {column.RenamedFrom}.",
+                nameof(ValidationPass),
+                SemanticDiagnosticSeverity.Warning,
+                column.TypeLocation ?? table.Location);
+        }
     }
 
     private static void ValidateColumn(ColumnDefinition column, List<SemanticDiagnostic> diagnostics)

@@ -45,6 +45,10 @@ Rules:
 - If no column with `<old_name>` exists in the old schema, or that column
   has already been claimed by another rename in the same diff, the
   annotation is ignored and the column is treated as newly added.
+- If the project still has a column named `<old_name>`, nothing is renamed:
+  the annotated column is added and `<old_name>` is kept, and `diff` shows
+  that. `build`, `diff`, and `publish` warn at the column, so an annotation
+  left behind after a rename, or written on the wrong column, is seen.
 - A comment that starts like the annotation but is not one (`-- @renamed-from email`, without the colon; `-- @renamed_from: email`;
   `-- @renamed-from:` with no name) is not read as a rename, and `build`, `diff`, and `publish` warn about it at the comment, so a
   typo does not quietly turn a rename into a dropped and an added column.

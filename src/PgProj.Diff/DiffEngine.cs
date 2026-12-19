@@ -382,7 +382,10 @@ public sealed class DiffEngine
             var oldColumnMatch = oldColumns.Values.FirstOrDefault(oldColumn =>
                 newColumn.RenamedFrom is not null && string.Equals(oldColumn.Name, newColumn.RenamedFrom, StringComparison.Ordinal));
 
-            if (oldColumnMatch is null || renamedOldColumnKeys.Contains(GetNodeIdentity(oldColumnMatch)))
+            // A rename only when the project no longer has the old column, as publish (AlterOperation) decides it (G-458); otherwise it is added and the old one kept.
+            if (oldColumnMatch is null
+                || renamedOldColumnKeys.Contains(GetNodeIdentity(oldColumnMatch))
+                || newTable.Columns.Any(kept => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(kept.Name, oldColumnMatch.Name)))
             {
                 continue;
             }
