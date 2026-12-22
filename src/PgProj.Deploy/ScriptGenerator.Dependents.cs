@@ -260,12 +260,12 @@ public sealed partial class ScriptGenerator
     /// <summary>The script\'s refusal for a dependent the project doesn\'t have, which publish reports and will not run (G-103).</summary>
     /// <summary>
     /// The modified objects that PostgreSQL cannot change in place and that other objects of the project use, with those objects: a collation (G-148), and a text search
-    /// dictionary or configuration whose template or parser changed (G-149), an enum type that loses or reorders a label (G-190), and a domain whose collation changed (G-196). Each would have to be dropped and created again, which PostgreSQL refuses while anything uses it.
+    /// dictionary or configuration whose template or parser changed (G-149), an enum type that loses or reorders a label (G-190), a domain whose collation changed (G-196), and a range type (G-465). Each would have to be dropped and created again, which PostgreSQL refuses while anything uses it.
     /// </summary>
     private static Dictionary<string, IReadOnlyList<string>> FindChangedObjectsInUse(IEnumerable<ModifiedChange> modifiedChanges, DependencyGraph graph)
     {
         var inUse = new Dictionary<string, IReadOnlyList<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
-        foreach (var change in modifiedChanges.Where(static change => (change.NewNode is CollationDefinition or TextSearchDictionaryDefinition or TextSearchConfigurationDefinition or TypeDefinition { EnumLabels.Count: > 0 } or TypeDefinition { IsBaseType: true } or TableDefinition or ForeignServerDefinition || IsDomainCollationChange(change))
+        foreach (var change in modifiedChanges.Where(static change => (change.NewNode is CollationDefinition or TextSearchDictionaryDefinition or TextSearchConfigurationDefinition or TypeDefinition { EnumLabels.Count: > 0 } or TypeDefinition { IsBaseType: true } or TypeDefinition { RangeOptions: not null } or TableDefinition or ForeignServerDefinition || IsDomainCollationChange(change))
                      && IsDropAndRecreateObject(change)))
         {
             // A routine, view, or other object that uses an enum is dropped and created again around it; what cannot be is a table (its columns) or another type.
@@ -377,6 +377,18 @@ public sealed partial class ScriptGenerator
                 Message = $"The base type {change.NodeId} changes an option that PostgreSQL cannot change in place (ALTER TYPE ... SET changes only RECEIVE, SEND, TYPMOD_IN, TYPMOD_OUT, ANALYZE, SUBSCRIPT, and STORAGE), "
                     + $"so it would have to be dropped and created again with its functions, and {userList} use{(users.Count == 1 ? "s" : string.Empty)} it. "
                     + "pgproj does not rebuild what uses a base type: change those objects first, or make the change by hand.",
+            };
+        }
+
+        if (change.NewNode is TypeDefinition { RangeOptions: not null })
+        {
+            // PostgreSQL has no ALTER TYPE that changes a range's subtype or its other options (G-465).
+            return new BlockedOperation
+            {
+                NodeId = change.NodeId,
+                NodeKind = change.NodeKind,
+                Message = $"The range type {change.NodeId} changes its subtype or another option, which PostgreSQL cannot do in place, so it would have to be dropped and created again, with its multirange type, and {userList} use{(users.Count == 1 ? "s" : string.Empty)} it. "
+                    + "pgproj does not rebuild what uses a range type: change those objects first, or make the change by hand: create the new range under another name (and another MULTIRANGE_TYPE_NAME), change the columns to it, drop the old type, and rename the new one.",
             };
         }
 

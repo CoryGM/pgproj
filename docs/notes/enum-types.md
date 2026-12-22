@@ -71,8 +71,8 @@ ALTER TABLE "app"."visits" ALTER COLUMN "mood" TYPE app.feeling USING "mood"::te
 ALTER TABLE "app"."visits" ALTER COLUMN "mood" SET DEFAULT 'happy';
 ```
 
-- The same holds when either side is a domain over an enum (`mood` to `d_feeling`, `d_mood` to `feeling`), and for an array of either
-  (`USING "moods"::text[]::app.feeling[]`).
+- The same holds when either side is a domain over an enum (`mood` to `d_feeling`, `d_mood` to `feeling`), through any number of domains, and for an array of
+  either (`USING "moods"::text[]::app.feeling[]`).
 - The column's default has no cast either: it is dropped before the move and the project's is set after it.
 - It is a type change, so it waits for `--allow-destructive`. A row that holds a label the new type does not have stops the publish
   (`invalid input value for enum app.feeling: "ok"`), and nothing is applied. Change or delete those rows first (a pre-deploy script can), or add the label.
