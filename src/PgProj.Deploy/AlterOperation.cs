@@ -1224,6 +1224,13 @@ public sealed record class AlterOperation : SqlOperation
 
             if (oldIdentity is null && newIdentity is not null)
             {
+                // PostgreSQL refuses ADD GENERATED on a column that has a default (55000), so the default goes first, unless it was set aside for a type
+                // change above (G-462). On an inheritance parent this clears the children's inherited default too, which the project's identity replaces.
+                if (!defaultSetAside && !string.IsNullOrWhiteSpace(oldColumn.RawDefaultExpression))
+                {
+                    statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} DROP DEFAULT;");
+                }
+
                 AddIdentity(statements, qualifiedName, newColumn);
             }
             else if (oldIdentity is not null && newIdentity is not null && !string.Equals(oldIdentity, newIdentity, StringComparison.OrdinalIgnoreCase))
@@ -1244,8 +1251,16 @@ public sealed record class AlterOperation : SqlOperation
                     statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} SET DEFAULT {newDefault};");
                 }
             }
-            else if (string.IsNullOrWhiteSpace(newColumn.IdentityGeneration)
-                && string.IsNullOrWhiteSpace(oldColumn.IdentityGeneration)
+            else if (newIdentity is null && oldIdentity is not null)
+            {
+                // The identity dropped above was the column's only default, so the project's default is set (G-462).
+                if (!string.IsNullOrWhiteSpace(newDefault))
+                {
+                    statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {QuoteIdentifier(newColumn.Name)} SET DEFAULT {newDefault};");
+                }
+            }
+            else if (newIdentity is null
+                && oldIdentity is null
                 && !string.Equals(oldComparableDefault, newComparableDefault, StringComparison.Ordinal))
             {
                 statements.Add(string.IsNullOrWhiteSpace(newDefault)
