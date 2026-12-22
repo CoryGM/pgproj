@@ -190,7 +190,7 @@ internal sealed class ColumnTextCasts
             OldTypeName = DisplayName(oldComposite),
             NewTypeName = DisplayName(newComposite),
             OldColumnType = oldColumnType ?? CreateOperation.BuildColumnTypeSql(oldColumn),
-            ElementType = newColumn.ArrayDimensions > 0 ? StripArray(newColumnType) : EnumSwapSql.Qualify(newComposite.SchemaName, newComposite.Name),
+            ElementType = newColumn.ArrayDimensions > 0 ? StripArray(newColumnType, newColumn.ArrayDimensions) : EnumSwapSql.Qualify(newComposite.SchemaName, newComposite.Name),
             Function = EnumSwapSql.Qualify(newComposite.SchemaName, CompositeSwapOperation.MoveFunctionName(newComposite.Name)),
             Problem = problems.Count == 0 ? null : string.Join("; ", problems),
         };
@@ -223,10 +223,20 @@ internal sealed class ColumnTextCasts
             var (oldKind, oldKey, oldIsArray, oldNested) = Underlying(FieldTypeName(oldField), IsArrayField(oldField), oldType.ReferencedTypes, _oldTypes);
             var (newKind, newKey, newIsArray, newNested) = Underlying(FieldTypeName(newField), IsArrayField(newField), newType.ReferencedTypes, _newTypes);
             // Stryker disable once logical : joining any of the first four tests with && changes nothing: a kind is composite exactly when its type comes with it, so the kind tests and the null tests say the same
-            if (oldKind != Composite || newKind != Composite || oldNested is null || newNested is null || string.Equals(oldKey, newKey, StringComparison.Ordinal)
-                || depth >= MaxDomainDepth)
+            if (oldKind != Composite || newKind != Composite || oldNested is null || newNested is null || string.Equals(oldKey, newKey, StringComparison.Ordinal))
             {
                 // The same type on both sides (its text reads the same), or not two composite types: read through text, as every field was before G-395.
+                fields.Add(new CompositeFieldSource(newField.Name, oldField.Name));
+                continue;
+            }
+
+            // Each level is rebuilt by name however deep it is (G-461). PostgreSQL does not let a composite type contain itself, so a path deeper than the new
+            // model has types must go round a cycle. The dependency graph refuses one before this is reached; if one ever got here, it is refused rather than
+            // read by position or followed without end.
+            // Stryker disable once equality,block,statement,string : unreachable through the pipeline: DependencyAnalyzer throws GraphCycleException for such types first
+            if (depth >= _newTypes.Count)
+            {
+                problems.Add($"its field \"{newField.Name}\" is of the composite type {DisplayName(newNested)}, which contains itself, and PostgreSQL does not allow that");
                 fields.Add(new CompositeFieldSource(newField.Name, oldField.Name));
                 continue;
             }
@@ -254,23 +264,28 @@ internal sealed class ColumnTextCasts
     // Stryker disable once conditional : always taking the qualified form changes nothing: every type the model holds names its schema (one written without it is in public)
     private static string DisplayName(TypeDefinition type) => type.SchemaName is null ? type.Name : $"{type.SchemaName}.{type.Name}";
 
-    /// <summary>A field's type without its array brackets, as the types it references name it.</summary>
+    /// <summary>
+    /// A field's type without its array brackets, as the types it references name it: as many as the parse found (G-461), since a type's own name can end
+    /// in brackets (<c>"p[1]"</c>); every bracket at the end when there was no parse.
+    /// </summary>
     private static string? FieldTypeName(CompositeTypeFieldDefinition field)
     {
         // Stryker disable once nullcoalescing : dropping the RawType fallback changes nothing: a field is kept only when its type text is not blank, and its DataType is that text normalized, never null
         var name = field.DataType ?? field.RawType;
         // Stryker disable once conditional : never taking the null branch changes nothing: a field's DataType is never null (above)
-        return name is null ? null : StripArray(name);
+        return name is null ? null : StripArray(name, field.ArrayDimensions ?? int.MaxValue);
     }
 
-    // Stryker disable once nullcoalescing,string : a field's DataType is never null, and its raw text ends in a bracket exactly when the normalized one does
-    private static bool IsArrayField(CompositeTypeFieldDefinition field) => (field.DataType ?? field.RawType ?? string.Empty).TrimEnd().EndsWith(']');
+    /// <summary>Whether a field is an array: from its parse (G-461), else from brackets at the end of its type's text.</summary>
+    private static bool IsArrayField(CompositeTypeFieldDefinition field)
+        // Stryker disable once nullcoalescing,string : a field's DataType is never null, and its raw text ends in a bracket exactly when the normalized one does
+        => field.ArrayDimensions is { } dimensions ? dimensions > 0 : (field.DataType ?? field.RawType ?? string.Empty).TrimEnd().EndsWith(']');
 
-    /// <summary>A type's name without the array brackets after it (<c>c1[]</c>, <c>c1[3][]</c>).</summary>
-    private static string StripArray(string type)
+    /// <summary>A type's name without the array brackets after it (<c>c1[]</c>, <c>c1[3][]</c>), at most <paramref name="dimensions"/> of them.</summary>
+    private static string StripArray(string type, int dimensions = int.MaxValue)
     {
         var text = type.TrimEnd();
-        while (text.EndsWith(']'))
+        for (var stripped = 0; stripped < dimensions && text.EndsWith(']'); stripped++)
         {
             var open = text.LastIndexOf('[');
             // Stryker disable once equality : open <= 0 differs only for a bracket at position 0, and a type's name never starts with one

@@ -341,7 +341,7 @@ internal sealed class DeepTypeStructurePass
             }
 
             var normalizedType = NormalizeTypeReference(field.RawType);
-            fields.Add(new CompositeTypeFieldDefinition(field.Name, normalizedType, field.RawType.Trim()) { CollationName = field.CollationName });
+            fields.Add(new CompositeTypeFieldDefinition(field.Name, normalizedType, field.RawType.Trim()) { CollationName = field.CollationName, ArrayDimensions = field.ArrayDimensions });
 
             if (!string.IsNullOrWhiteSpace(normalizedType))
             {
