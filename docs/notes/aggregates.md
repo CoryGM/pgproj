@@ -1,6 +1,6 @@
 # Aggregates
 
-Aggregates are modeled: ordinary, `(*)`, ordered-set `(direct ORDER BY ordered)`, and hypothetical-set, in the current and the old `BASETYPE` syntax.
+Aggregates are modeled: ordinary, `(*)`, ordered-set `(direct ORDER BY ordered)`, with no direct arguments too (`(ORDER BY ordered)`), and hypothetical-set, in the current and the old `BASETYPE` syntax.
 
 ```sql
 CREATE AGGREGATE name (arguments) (SFUNC = ..., STYPE = ..., ...);

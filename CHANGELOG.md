@@ -27,6 +27,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **An empty libc locale, an ordered-set aggregate with no direct arguments, and `"x"END` are deployed as written:** a libc collation with
+  `LOCALE = ''` was written without it, which PostgreSQL refuses (`42P17`); an ordered-set aggregate with only `ORDER BY` arguments was deployed, and read from
+  the database, as a plain one, so `diff` never saw the difference; and `END` right after a quoted identifier (`"x"END`) in a routine body or a deploy script
+  was missed by the statement splitter, which joined the next statement to it (`42601`). See [collations](docs/notes/collations.md) and
+  [aggregates](docs/notes/aggregates.md).
+
 - **Three changes the server refused are deployed or refused up front:** a range type whose subtype or another option changes was dropped under the
   columns that use it (`2BP01`); it is now refused before anything runs, naming them. A column over sixteen or more domains moved to an enum was cast
   directly (`42846`); the whole chain of domains is now followed, and the value goes through text. A trigger the project drops from a table that states

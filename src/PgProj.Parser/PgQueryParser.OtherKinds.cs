@@ -153,9 +153,10 @@ public sealed partial class PgQueryParser
                         }
                     }
                 }
-                else if (position == 1 && TryGetDirectProperty(item, "Integer", out var integer) && TryGetDirectInt32Property(integer, "ival", out var value))
+                else if (position == 1 && TryGetDirectProperty(item, "Integer", out var integer))
                 {
-                    directCount = value;
+                    // pg_query leaves out an ival of 0: an ordered-set aggregate with no direct arguments (G-466).
+                    directCount = TryGetDirectInt32Property(integer, "ival", out var value) ? value : 0;
                 }
 
                 position++;
