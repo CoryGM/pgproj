@@ -426,6 +426,17 @@ public sealed partial class ScriptGenerator
                     }
 
                     only |= live.InheritedFromTable is null;
+
+                    // A child that takes the column from this table and that the project gives an expression of its own, other than the parent's new one, keeps
+                    // its column as it is (PostgreSQL 16 and later let a child's differ): the parent's goes alone and, added again, merges with it (G-464).
+                    if (live.InheritedFromTable is not null && target is not null && ColumnOf(target, name) is { InheritedFromTable: null, IsGenerated: true } own
+                        && graph.Nodes.TryGetValue(table.Key, out var parentNode) && parentNode.SemanticNode is TableDefinition parentProject
+                        && ColumnOf(parentProject, name) is { } parentAfter
+                        && !AlterOperation.SameGeneration(own, parentAfter))
+                    {
+                        only = true;
+                        continue;
+                    }
                 }
                 else if (live.InheritedFromTable is null)
                 {

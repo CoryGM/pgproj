@@ -54,11 +54,17 @@ public sealed record class AlterOperation : SqlOperation
     /// </summary>
     public IReadOnlySet<string> GeneratedColumnsMadeWay { get; init; } = ColumnCollationChanges.Empty;
 
+    /// <summary>
+    /// The columns a statement before this alter has already added, for a generated column made way with to use (G-464): what <c>ADD COLUMN</c> cannot say
+    /// (a comment) remains.
+    /// </summary>
+    public IReadOnlySet<string> ColumnsAddedToMakeWay { get; init; } = ColumnCollationChanges.Empty;
+
     public override string GenerateSql()
         => Change.NewNode switch
         {
             SequenceDefinition sequence => GenerateAlterSequence(sequence, Change.Details),
-            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns, Parents, ColumnDrops, ColumnAddsInChildren, NotNullNamesBelow, GeneratedInPlace, GeneratedColumnsMadeWay),
+            TableDefinition newTable when Change.OldNode is TableDefinition oldTable => GenerateAlterTable(oldTable, newTable, Change.Details, RecollatedColumns, TextCastColumns, SwappedColumns, CompositeMoveColumns, Parents, ColumnDrops, ColumnAddsInChildren, NotNullNamesBelow, GeneratedInPlace, GeneratedColumnsMadeWay, ColumnsAddedToMakeWay),
             TypeDefinition newType when Change.OldNode is TypeDefinition oldType => GenerateAlterType(oldType, newType),
             IndexDefinition newIndex when Change.OldNode is IndexDefinition oldIndex => GenerateAlterIndex(oldIndex, newIndex, Change.Details),
             ViewDefinition newView => GenerateAlterView(Change.OldNode as ViewDefinition, newView),
@@ -845,7 +851,8 @@ public sealed record class AlterOperation : SqlOperation
         IReadOnlyDictionary<string, IReadOnlyList<string>> columnAddsInChildren,
         IReadOnlyDictionary<string, IReadOnlyList<(string Table, string Name)>> notNullNamesBelow,
         IReadOnlyDictionary<string, IReadOnlyList<string>> generatedInPlace,
-        IReadOnlySet<string>? generatedColumnsMadeWay = null)
+        IReadOnlySet<string>? generatedColumnsMadeWay = null,
+        IReadOnlySet<string>? columnsAddedToMakeWay = null)
     {
         var qualifiedName = FormatQualifiedName(newTable.SchemaName, newTable.Name);
 
@@ -1039,6 +1046,11 @@ public sealed record class AlterOperation : SqlOperation
                 else if (!partitionOfKeptParent && newColumn.InheritedFromTable is null && FromParent(newColumn.Name) is not null)
                 {
                     // The parent's alter added it here first, as this table lists it; what ADD COLUMN cannot say remains.
+                    oldColumn = newColumn with { Comment = null, NotNullComment = null, Storage = newColumn.IsStorageSetByAlter ? null : newColumn.Storage };
+                }
+                else if (columnsAddedToMakeWay?.Contains(newColumn.Name) == true)
+                {
+                    // Added before a table above this one changed, for a generated column here to use (G-464); what ADD COLUMN cannot say remains.
                     oldColumn = newColumn with { Comment = null, NotNullComment = null, Storage = newColumn.IsStorageSetByAlter ? null : newColumn.Storage };
                 }
                 else if (FromParent(newColumn.Name) is { } addedWithParent)
