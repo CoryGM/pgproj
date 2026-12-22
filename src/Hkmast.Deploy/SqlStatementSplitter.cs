@@ -74,7 +74,9 @@ public static class SqlStatementSplitter
                     i++;
                     if (qc == '"')
                     {
-                        if (i < len && sql[i] == '"')
+                        if (
+                            // Stryker disable once equality : an escaped quote read as the end of one quoted name and the start of the next keeps the same characters inside quotes
+                            i < len && sql[i] == '"')
                         {
                             current.Append(sql[i]);
                             i++;
@@ -104,6 +106,7 @@ public static class SqlStatementSplitter
                     {
                         current.Append(sql[i]);
                         i++;
+                        // Stryker disable once statement : the check below is for a quote, and the character just read is a backslash
                         continue;
                     }
 
@@ -130,7 +133,9 @@ public static class SqlStatementSplitter
             if (ch == '$')
             {
                 var tagEnd = TryReadDollarQuoteTag(sql, i);
-                if (tagEnd >= 0)
+                if (
+                    // Stryker disable once equality : a tag's closing $ is never at 0, since its opening $ comes before it
+                    tagEnd >= 0)
                 {
                     var tag = sql.Substring(i, tagEnd - i + 1); // includes both $ delimiters
                     current.Append(tag);
@@ -236,12 +241,18 @@ public static class SqlStatementSplitter
         statementSoFar = string.Join('\n', lines);
         var words = statementSoFar.Split((char[]?)null, 5, StringSplitOptions.RemoveEmptyEntries);
         var index = words.Length > 0 && string.Equals(words[0], "CREATE", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
-        if (index > 0 && index + 1 < words.Length && string.Equals(words[index], "OR", StringComparison.OrdinalIgnoreCase))
+        if (
+            // Stryker disable once equality : index is 1 or -1 here, never 0
+            index > 0 &&
+            // Stryker disable once equality,arithmetic : with OR the last word, index moves past the words and the check below is false, as it is for OR itself
+            index + 1 < words.Length && string.Equals(words[index], "OR", StringComparison.OrdinalIgnoreCase))
         {
             index += 2;
         }
 
-        return index > 0 && index < words.Length
+        return
+            // Stryker disable once equality : index is 1, 3 or -1 here, never 0
+            index > 0 && index < words.Length
             && (words[index].Equals("FUNCTION", StringComparison.OrdinalIgnoreCase) || words[index].Equals("PROCEDURE", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -286,6 +297,7 @@ public static class SqlStatementSplitter
     /// </summary>
     private static int TryReadDollarQuoteTag(string sql, int start)
     {
+        // Stryker disable once block,unary : Split calls this only at a $
         if (sql[start] != '$')
         {
             return -1;

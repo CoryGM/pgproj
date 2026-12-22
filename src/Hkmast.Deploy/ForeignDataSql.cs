@@ -72,6 +72,7 @@ public static class ForeignDataSql
     {
         var statements = new List<string>();
         AddOptionChanges(statements, $"ALTER USER MAPPING FOR {Role(desired.Role)} SERVER {Quote(desired.Server)}", current.Options, desired.Options);
+        // Stryker disable once string : AddOptionChanges adds at most one statement, so the separator is never written
         return string.Join("\n", statements);
     }
 

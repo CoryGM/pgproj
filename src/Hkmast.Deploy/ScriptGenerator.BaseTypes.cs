@@ -43,7 +43,9 @@ public sealed partial class ScriptGenerator
         var shells = new List<(int Index, BaseTypeShellOperation Shell)>();
         for (var typeIndex = 0; typeIndex < operations.Count; typeIndex++)
         {
-            if (operations[typeIndex] is not CreateOperation { Node: TypeDefinition { IsBaseType: true } type } create)
+            var create = operations[typeIndex] as CreateOperation;
+            var type = create?.Node as TypeDefinition;
+            if (create is null || type is not { IsBaseType: true })
             {
                 continue;
             }

@@ -71,9 +71,11 @@ internal static class TextSearchSqlBuilder
         var verb = configuration.IsCopy ? "ALTER" : "ADD";
         foreach (var group in configuration.Mappings.Where(static pair => pair.Value.Count > 0).GroupBy(static pair => string.Join(",", pair.Value), StringComparer.Ordinal).OrderBy(static group => group.Key, StringComparer.Ordinal))
         {
+            // Stryker disable once linq : a group is never empty, so FirstOrDefault finds the same first entry
             statements.Add(MappingStatement(name, verb, group.Select(static pair => pair.Key), group.First().Value));
         }
 
+        // Stryker disable once conditional : only a copy holds a token with no dictionaries; the pipeline removes a parsed configuration's dropped mapping instead
         var dropped = configuration.IsCopy ? configuration.Mappings.Where(static pair => pair.Value.Count == 0).Select(static pair => pair.Key).Order(StringComparer.Ordinal).ToArray() : [];
         if (dropped.Length > 0)
         {
@@ -125,6 +127,7 @@ internal static class TextSearchSqlBuilder
 
         if (!newConfiguration.IsCopy)
         {
+            // Stryker disable once equality : only a copy holds a token with no dictionaries; a parsed configuration's mappings, as the pipeline or the database gives them, each have one
             dropped.AddRange(oldConfiguration.NormalizedMappings.Where(pair => pair.Value.Count > 0 && !newConfiguration.Mappings.ContainsKey(pair.Key)).Select(static pair => pair.Key).Order(StringComparer.Ordinal));
         }
 

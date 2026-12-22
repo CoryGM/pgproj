@@ -171,6 +171,7 @@ internal static class CommentSqlHelper
         => $"ALTER INDEX {FormatQualifiedName(parentSchemaName, parentName)} ATTACH PARTITION {FormatQualifiedName(childSchemaName, childName)};";
 
     /// <summary><c>ALTER INDEX index RENAME TO name</c> (G-289, G-414).</summary>
+    // Stryker disable once string : no code calls this method
     public static string GenerateIndexRename(string? schemaName, string oldName, string newName)
         => $"ALTER INDEX {FormatQualifiedName(schemaName, oldName)} RENAME TO {QuoteIdentifier(newName)};";
 

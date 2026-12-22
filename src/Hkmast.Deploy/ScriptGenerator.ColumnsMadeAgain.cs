@@ -29,12 +29,16 @@ public sealed partial class ScriptGenerator
     {
         if (columnsMadeAgain.Count == 0 && retypedColumns.Count == 0)
         {
+            // Stryker disable once boolean : true only has the graph sorted again, which, with no edge added, gives the same order
             return false;
         }
 
         var checks = new List<ConstraintDefinition>();
 
-        foreach (var node in graph.Nodes.Values.OrderBy(static node => node.NodeId, StringComparer.OrdinalIgnoreCase))
+        foreach (var node in
+            // Stryker disable once linq : each node is handled on its own; the order only changes the order entries are added to maps the operations are sorted from
+            // later
+            graph.Nodes.Values.OrderBy(static node => node.NodeId, StringComparer.OrdinalIgnoreCase))
         {
             if (!graph.IsTargetNode(node.NodeId) || addedByNodeId.ContainsKey(node.NodeId) || removedByNodeId.ContainsKey(node.NodeId))
             {
@@ -46,7 +50,10 @@ public sealed partial class ScriptGenerator
                 ConstraintDefinition constraint => (TableKey(constraint.SchemaName, constraint.TableName), IsForeignKey(constraint)
                     ? constraint.ForeignKeyColumns
                     : constraint.ReferencedColumns.Concat(constraint.PrimaryKeyColumns).Concat(constraint.UniqueColumns).Concat(constraint.IncludeColumns).Concat(ExclusionColumns(constraint))),
+                // Stryker disable once linq : the referenced columns hold every column the index uses, qualified, and the key columns the same unqualified, so taking those
+                // out of them removes nothing; the other forms are covered
                 IndexDefinition index => (TableKey(index.SchemaName, index.TableName), index.ReferencedColumns.Concat(index.KeyColumns).Concat(index.IncludeColumns)),
+                // Stryker disable once nullcoalescing : the statistics object's table schema is always filled in (the default schema is given where the SQL names none)
                 StatisticsDefinition statistics => (TableKey(statistics.TableSchemaName ?? statistics.SchemaName, statistics.TableName), StatisticsColumns(statistics)),
                 _ => (null, []),
             };
@@ -65,13 +72,17 @@ public sealed partial class ScriptGenerator
 
             var madeAgain = columnsMadeAgain.TryGetValue(used.Table, out var columns) ? Used(columns.Values) : null;
             var retyped = madeAgain is null && HasExpression(node.SemanticNode) && retypedColumns.TryGetValue(used.Table, out var types) ? Used(types) : null;
+            // Stryker disable once nullcoalescing : retyped is looked for only when madeAgain is null, so at most one of them is not null
             if ((madeAgain ?? retyped) is null)
             {
                 continue;
             }
 
             if (node.SemanticNode is ConstraintDefinition { IsNoInherit: false } checkOnIt && IsCheck(checkOnIt))
+            // Stryker disable once block : as below
             {
+                // Stryker disable once statement : dead code: DependencyAnalyzer.AddInheritedMergeDependencies (G-234) already makes a parent's constraint depend on its descendants' constraints of the
+                // same name, so Reaches finds that path and no edge is ever added here (G-459 found that removing it changes no script)
                 checks.Add(checkOnIt);
             }
 
@@ -98,7 +109,10 @@ public sealed partial class ScriptGenerator
 
         // A child (INHERITS) that states its parent's CHECK too has the two merged: PostgreSQL refuses to drop the child's while the parent has its own, and merges
         // them again when the parent's is added after. So the parent's counts as depending on the child's.
+        // Stryker disable once boolean : true only has the graph sorted again, which, with no edge added, gives the same order
         var edgeAdded = false;
+        // Stryker disable once all : dead code: DependencyAnalyzer.AddInheritedMergeDependencies (G-234) already makes a parent's constraint depend on its descendants' constraints of the
+        // same name, so Reaches finds that path and no edge is ever added here (G-459 found that removing it changes no script)
         foreach (var child in checks)
         {
             foreach (var parent in checks.Where(parent => Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(parent.Name, child.Name) && !ReferenceEquals(parent, child)
@@ -123,10 +137,13 @@ public sealed partial class ScriptGenerator
             || constraint.ExclusionElements.Any(static element => element.RawExpression is not null),
         IndexDefinition index => index.RawPredicateExpression is not null || index.KeyElements.Any(static key => key.RawExpression is not null),
         StatisticsDefinition statistics => statistics.Elements.Any(static element => element.RawExpression is not null),
+        // Stryker disable once boolean : a node of another kind has no table, so it is left out before this is asked
         _ => false,
     };
 
     /// <summary>Whether the project's table <paramref name="child"/> inherits from <paramref name="ancestor"/>, through any number of tables.</summary>
+    // Stryker disable once all : used only by the loop above, which is dead code: DependencyAnalyzer.AddInheritedMergeDependencies (G-234) already makes a parent's constraint depend on its descendants' constraints of the
+    // same name, so Reaches finds that path and no edge is ever added here (G-459 found that removing it changes no script)
     private static bool InheritsFrom(DependencyGraph graph, string child, string ancestor)
     {
         var seen = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
@@ -182,11 +199,13 @@ public sealed partial class ScriptGenerator
                         NodeId = grant.Key,
                         NodeKind = ChangeNodeKind.Grant,
                         Node = grant,
+                        // Stryker disable once boolean : a restored grant is told apart only where it revokes a default privilege, and one on columns never does
                         IsRestored = true,
                     };
                 }
             }
 
+            // Stryker disable once statement,block : a table whose columns are made again is the project's, so it is in the graph
             if (!graph.Nodes.TryGetValue(table, out var tableNode))
             {
                 continue;
@@ -224,5 +243,7 @@ public sealed partial class ScriptGenerator
         => statistics.Elements.SelectMany(static element => element.RawExpression is { } expression ? Words(expression) : element.Name is { } name ? [name] : []);
 
     private static string? TableKey(string? schema, string? table)
+        // Stryker disable once conditional : every constraint, index and statistics object names its table, and its schema (the default schema is given where the
+        // SQL names none)
         => string.IsNullOrEmpty(table) ? null : schema is null ? Hkmast.Parser.SqlIdentifiers.KeyPart(table) : DatabaseModel.CreateKey(schema, table);
 }

@@ -18,6 +18,7 @@ public sealed record class InternalTriggerStateOperation : SqlOperation
     public override string GenerateSql()
     {
         var statements = new List<string> { CommentSqlHelper.GenerateTriggerAllState(Table.SchemaName, Table.Name, Table.InternalTriggerState) };
+        // Stryker disable once nullcoalescing : the triggers listed are those whose table name is this table's (ScriptGenerator.AppendInternalTriggerStates), so either name is the same
         statements.AddRange(Triggers.Select(trigger => CommentSqlHelper.GenerateTriggerState(trigger.SchemaName, trigger.TableName ?? Table.Name, trigger.Name, trigger.EnabledState)));
         return string.Join("\n", statements);
     }

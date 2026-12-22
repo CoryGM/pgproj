@@ -214,7 +214,13 @@ impossible state) is marked where it is, with its reason:
 
     // Stryker disable once string : the label only names the step in a diagnostic
 
-Hkmast.Diff's survivors were triaged in G-421; Deploy and Semantics have not been yet. The run is slow, so it is never part of a pull request: the workflow
+Stryker builds the mutated project into the test projects' `bin` folders and can leave a mutated assembly there (when a run is stopped, or a file is in use), so
+after a run rebuild each test project before running the tests yourself: `dotnet build --no-incremental src/Hkmast.Deploy.Tests`, one project per call (a
+single call refuses several, MSB1008). A method where Stryker reports a compile error for every mutant (CS0165 on a pattern variable, `if (x is not T y)`) is
+dropped whole ("safe mode"), and its survivors go unseen: assign such a variable on its own line (`var y = x as T; if (y is null) ...`).
+
+Hkmast.Diff's survivors were triaged in G-421, and Hkmast.Deploy's in G-459 (98.9%; each remaining survivor is a known gap or cannot be marked without hiding
+a killed mutant next to it); Semantics has not been yet. The run is slow, so it is never part of a pull request: the workflow
 `Mutation testing` (`.github/workflows/mutation.yml`) runs it by hand on a hosted runner, for the project chosen, and uploads the report as an artifact.
 
 ---

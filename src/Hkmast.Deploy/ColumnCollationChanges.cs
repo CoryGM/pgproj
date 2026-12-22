@@ -13,6 +13,7 @@ internal static class ColumnCollationChanges
     /// <summary>The changed columns' names (as the project has them), keyed by their table's key.</summary>
     public static IReadOnlyDictionary<string, IReadOnlySet<string>> ByTable(IEnumerable<ModifiedChange> changes)
     {
+        // Stryker disable once statement : ScriptGenerator, the only caller, passes the change set's modifications, never null
         ArgumentNullException.ThrowIfNull(changes);
 
         var byTable = new Dictionary<string, HashSet<string>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
@@ -38,7 +39,9 @@ internal static class ColumnCollationChanges
     /// <summary>The changed columns of <paramref name="table"/>, or none.</summary>
     public static IReadOnlySet<string> Of(IReadOnlyDictionary<string, IReadOnlySet<string>> byTable, TableDefinition table)
     {
+        // Stryker disable once statement : every caller passes the map ByTable built, never null
         ArgumentNullException.ThrowIfNull(byTable);
+        // Stryker disable once statement : every caller passes a modified table's own definition, never null
         ArgumentNullException.ThrowIfNull(table);
 
         return byTable.TryGetValue(DatabaseModel.CreateKey(table.SchemaName, table.Name), out var columns) ? columns : Empty;

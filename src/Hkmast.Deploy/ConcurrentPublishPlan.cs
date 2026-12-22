@@ -81,12 +81,20 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
         // A table whose rows a foreign key in this publish refers to: its key or unique index must exist before that foreign key is added, so it stays in the transaction.
         var referencedByNewForeignKeys = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<ConstraintDefinition>()
-            .Where(static constraint => IsType(constraint, "FOREIGN KEY") && constraint.ForeignKeyReferencedTable is not null)
-            .Select(static constraint => TableId(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, constraint.ForeignKeyReferencedTable!))
+            .Where(static constraint =>
+                // Stryker disable once logical : only a foreign key has a referenced table, and every one has one
+                IsType(constraint, "FOREIGN KEY") && constraint.ForeignKeyReferencedTable is not null)
+            .Select(static constraint => TableId(
+                // Stryker disable once nullcoalescing : the semantic model always resolves a foreign key's referenced schema, from the search path when it is not written
+                constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, constraint.ForeignKeyReferencedTable!))
             .ToHashSet();
         var referencedByLiveForeignKeys = liveModel.Constraints.Values
-            .Where(static constraint => IsType(constraint, "FOREIGN KEY") && constraint.ForeignKeyReferencedTable is not null)
-            .Select(static constraint => TableId(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, constraint.ForeignKeyReferencedTable!))
+            .Where(static constraint =>
+                // Stryker disable once logical : only a foreign key has a referenced table, and every one has one
+                IsType(constraint, "FOREIGN KEY") && constraint.ForeignKeyReferencedTable is not null)
+            .Select(static constraint => TableId(
+                // Stryker disable once nullcoalescing : the semantic model always resolves a foreign key's referenced schema, from the search path when it is not written
+                constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, constraint.ForeignKeyReferencedTable!))
             .ToHashSet();
 
         bool IsExistingTable(string? schema, string? table)
@@ -114,7 +122,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var onlyParents = new Dictionary<string, (List<AfterCommitStep> AfterCommit, List<SqlOperation> InTransaction)>(StringComparer.Ordinal);
         foreach (var create in operations.OfType<CreateOperation>())
         {
-            if (create.Node is IndexDefinition { CopiedByLike: null, IsOnly: false } parentIndex && parentIndex.KeyElements.Count > 0 && IsExistingTable(parentIndex.SchemaName, parentIndex.TableName)
+            if (create.Node is IndexDefinition { CopiedByLike: null, IsOnly: false } parentIndex &&
+                // Stryker disable once equality : every index has at least one key element (PostgreSQL's grammar requires one)
+                parentIndex.KeyElements.Count > 0 && IsExistingTable(parentIndex.SchemaName, parentIndex.TableName)
                 && liveTables.TryGetValue(TableId(parentIndex.SchemaName, parentIndex.TableName), out var partitioned) && partitioned.PartitionStrategy is not null)
             {
                 dropsById.TryGetValue((create.NodeId, create.NodeKind), out var parentDrop);
@@ -137,7 +147,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var wholeParentsInTransaction = operations.OfType<CreateOperation>().Where(static create => create.PartitionSites is null).Select(static create => create.Node).OfType<IndexDefinition>()
             .Where(index => index is { CopiedByLike: null, IsOnly: false } && !onlyParents.ContainsKey(index.Key)
                 && (liveTables.TryGetValue(TableId(index.SchemaName, index.TableName), out var table) ? table.PartitionStrategy is not null
-                    : newTables.Any(newTable => TableId(newTable.SchemaName, newTable.Name) == TableId(index.SchemaName, index.TableName) && newTable.PartitionStrategy is not null)))
+                    :
+                    // Stryker disable once linq,logical,equality : the whole parents are matched against the ancestors of a live table, which are live tables, never new ones
+                    newTables.Any(newTable => TableId(newTable.SchemaName, newTable.Name) == TableId(index.SchemaName, index.TableName) && newTable.PartitionStrategy is not null)))
             .ToList();
 
         // An index the script would drop, since the project does not have it, that is a finished one of the project's under another name (G-452): its drop is taken out. Not one
@@ -168,7 +180,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                 }
 
                 var wanted = parentIndex with { SchemaName = partition.SchemaName, TableName = partition.Name };
-                var finished = keysChange ? null : Leftover(partition.SchemaName, partition.Name, left => DiffEngine.IsSameIndex(liveModel, projectModel!, left, wanted));
+                var finished =
+                    // Stryker disable once conditional : a partition's columns change with its parent's, so Leftover refuses an index on a changed key column too
+                    keysChange ? null : Leftover(partition.SchemaName, partition.Name, left => DiffEngine.IsSameIndex(liveModel, projectModel!, left, wanted));
                 if (finished is not null)
                 {
                     moved.Add(finished);
@@ -195,10 +209,12 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                 }
 
                 validationSteps.Add(ValidateStep(validated));
+                // Stryker disable once statement : an AlterOperation is not a CreateOperation, so the check below skips it too
                 continue;
             }
 
-            if (operation is not CreateOperation create)
+            var create = operation as CreateOperation;
+            if (create is null)
             {
                 continue;
             }
@@ -208,7 +224,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                 // A partition's index the project attaches (G-414): on a leaf the database has, under a parent at the top of its tree, built concurrently after the commit
                 // and then attached. One the parent's CREATE INDEX would adopt goes with the parent: built so when that is made ON ONLY, otherwise left where it is.
                 // One on a partition this publish creates is attached at the end of the transaction, after its parent made ON ONLY. A sub-partitioned tree stays as written.
-                case IndexDefinition { AttachedTo: { } parentKey } child when child.CopiedByLike is null && create.CloneOf is null:
+                case IndexDefinition { AttachedTo: { } parentKey } child when
+                    // Stryker disable once logical : a clone (on a table this publish creates) has no AttachParent and its parent, a live index or another clone, is never made ON ONLY here, so the case would break for it; a LIKE copy is attached to nothing
+                    child.CopiedByLike is null && create.CloneOf is null:
                 {
                     var adoptedBy = create.AttachParent is null && onlyParents.ContainsKey(parentKey) ? parentKey : null;
                     if (create.AttachParent is null && adoptedBy is null)
@@ -216,15 +234,20 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         break;
                     }
 
+                    // Stryker disable once nullcoalescing : the parent's key splits into the same schema and name as the AttachParent it names
                     var parentSchemaName = create.AttachParent?.SchemaName ?? SqlIdentifiers.SplitKey(parentKey)[0];
+                    // Stryker disable once nullcoalescing : the parent's key splits into the same schema and name as the AttachParent it names
                     var parentName = create.AttachParent?.Name ?? SqlIdentifiers.SplitKey(parentKey)[^1];
                     var attach = CommentSqlHelper.GenerateAttachPartitionIndex(parentSchemaName, parentName, child.SchemaName, child.Name);
                     var parentTableId = create.AttachParent is { } attachParent ? TableId(attachParent.SchemaName, attachParent.TableName) : TableId(SqlIdentifiers.SplitKey(parentKey)[0], null);
                     var parentIsTop = create.AttachParent is null || !(liveTables.TryGetValue(parentTableId, out var parentTable) && parentTable.PartitionOfTableName is not null);
                     var onLeaf = IsExistingTable(child.SchemaName, child.TableName) && liveTables.TryGetValue(TableId(child.SchemaName, child.TableName), out var childTable) && childTable.PartitionStrategy is null;
-                    if (onLeaf && parentIsTop && !dropsById.ContainsKey((create.NodeId, create.NodeKind)) && child.KeyElements.Count > 0)
+                    if (onLeaf && parentIsTop && !dropsById.ContainsKey((create.NodeId, create.NodeKind)) &&
+                        // Stryker disable once equality : every index has at least one key element (PostgreSQL's grammar requires one)
+                        child.KeyElements.Count > 0)
                     {
                         moved.Add(create);
+                        // Stryker disable once statement : no statement follows an index create (its comment and cluster are steps of their own), so the set is not read for it
                         movedNodes.Add((create.NodeId, create.NodeKind));
                         indexSteps.AddRange(NewIndexSteps(child, attach, parentName));
                     }
@@ -237,7 +260,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     break;
                 }
 
-                case IndexDefinition index when index.CopiedByLike is null && index.KeyElements.Count > 0 && IsExistingTable(index.SchemaName, index.TableName):
+                case IndexDefinition index when index.CopiedByLike is null &&
+                    // Stryker disable once equality : every index has at least one key element (PostgreSQL's grammar requires one)
+                    index.KeyElements.Count > 0 && IsExistingTable(index.SchemaName, index.TableName):
                 {
                     dropsById.TryGetValue((create.NodeId, create.NodeKind), out var drop);
                     var table = TableId(index.SchemaName, index.TableName);
@@ -265,7 +290,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                         // Its partition steps build what a parent with a rival (G-423) would give its partitions in the transaction.
                         replaced[create] = create with { OnlyParent = true, PartitionSites = null };
                         indexSteps.AddRange(InElement(partitionSteps.AfterCommit, create.SchemaElementOf));
-                        transactionalTail.AddRange(partitionSteps.InTransaction.Select(operation => create.SchemaElementOf is null ? operation : operation with { SchemaElementOf = create.SchemaElementOf }));
+                        transactionalTail.AddRange(partitionSteps.InTransaction.Select(operation =>
+                            // Stryker disable once conditional : the partition steps carry no schema element, so setting a null one gives an equal record
+                            create.SchemaElementOf is null ? operation : operation with { SchemaElementOf = create.SchemaElementOf }));
                         break;
                     }
 
@@ -275,6 +302,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
                     if (drop is null)
                     {
                         moved.Add(create);
+                        // Stryker disable once statement : no statement follows an index create (its comment and cluster are steps of their own), so the set is not read for it
                         movedNodes.Add((create.NodeId, create.NodeKind));
                         if (built is not null)
                         {
@@ -297,9 +325,12 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
                     // One a whole index created in the transaction on a table it is a partition of would adopt (G-422): the old one must be gone before that index is
                     // created, so its drop stays in the transaction and only the new one is built after the commit.
-                    if (oldIndex.AttachedTo is null && index.AttachedTo is null && AdoptedInTransaction(index, liveTables, wholeParentsInTransaction))
+                    if (
+                        // Stryker disable once logical : an attached index is dropped with its parent, never by a drop of its own, and an index the project attaches is handled by the case above, so both are null here
+                        oldIndex.AttachedTo is null && index.AttachedTo is null && AdoptedInTransaction(index, liveTables, wholeParentsInTransaction))
                     {
                         moved.Add(create);
+                        // Stryker disable once statement : no statement follows an index create (its comment and cluster are steps of their own), so the set is not read for it
                         movedNodes.Add((create.NodeId, create.NodeKind));
                         indexSteps.AddRange(InElement(NewIndexSteps(index), create.SchemaElementOf));
                         break;
@@ -307,6 +338,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
                     moved.Add(create);
                     moved.Add(drop);
+                    // Stryker disable once statement : no statement follows an index create (its comment and cluster are steps of their own), so the set is not read for it
                     movedNodes.Add((create.NodeId, create.NodeKind));
                     if (built is not null)
                     {
@@ -415,7 +447,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
     /// <summary>The steps marked as built for an object written in <c>CREATE SCHEMA <paramref name="schema"/></c>; unchanged when it is null.</summary>
     private static IEnumerable<AfterCommitStep> InElement(IEnumerable<AfterCommitStep> steps, string? schema)
-        => schema is null ? steps : steps.Select(step => step with { SchemaElementOf = schema });
+        =>
+            // Stryker disable once conditional : a step carries no schema element until here, so setting a null one gives equal records
+            schema is null ? steps : steps.Select(step => step with { SchemaElementOf = schema });
 
     private static IEnumerable<AfterCommitStep> NewIndexSteps(IndexDefinition index, string? attach = null, string? parentName = null)
     {
@@ -425,7 +459,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
             DropIndexConcurrently(index.SchemaName, index.Name));
         if (attach is not null)
         {
-            yield return new AfterCommitStep(attach, $"attach {Display(index.SchemaName, index.Name)} to {Display(index.SchemaName, parentName ?? string.Empty)}");
+            yield return new AfterCommitStep(attach, $"attach {Display(index.SchemaName, index.Name)} to {Display(index.SchemaName,
+                // Stryker disable once string : a parent's name is always given with the attach statement
+                parentName ?? string.Empty)}");
         }
 
         foreach (var step in IndexFollowUps(index, index.Name))
@@ -484,7 +520,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var parent = TableId(index.SchemaName, index.TableName);
         var partitions = PartitionsOf(parent, liveModel);
         var newPartitions = newTables
-            .Where(table => table.PartitionOfTableName is not null && TableId(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
+            .Where(table => table.PartitionOfTableName is not null && TableId(
+                // Stryker disable once nullcoalescing : the semantic model always resolves the parent's schema, from the search path when it is not written
+                table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
             .ToList();
         if (partitions.Concat(newPartitions).Any(static partition => partition.PartitionStrategy is not null))
         {
@@ -498,6 +536,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var inTransaction = new List<SqlOperation>();
         foreach (var partition in newPartitions)
         {
+            // Stryker disable once string : the semantic model always gives a table its schema
             var schema = partition.SchemaName ?? "public";
             var name = GeneratedIndexNames.Choose(partition.Name, keyElements, index.IncludeColumns, candidate => takenNames.Contains((schema, candidate)));
             takenNames.Add((schema, name));
@@ -531,6 +570,7 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var name = finished;
         if (name is null)
         {
+            // Stryker disable once string : the semantic model always gives a table its schema
             var schema = partition.SchemaName ?? "public";
             name = GeneratedIndexNames.Choose(partition.Name, keyElements, index.IncludeColumns, candidate => takenNames.Contains((schema, candidate)));
             takenNames.Add((schema, name));
@@ -547,7 +587,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
 
     private static List<TableDefinition> PartitionsOf((string, string) parent, DatabaseModel model)
         => model.Tables.Values
-            .Where(table => table.PartitionOfTableName is not null && TableId(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
+            .Where(table => table.PartitionOfTableName is not null && TableId(
+                // Stryker disable once nullcoalescing : the semantic model always resolves the parent's schema, from the search path when it is not written
+                table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName) == parent)
             .OrderBy(static table => table.SchemaName, StringComparer.Ordinal)
             .ThenBy(static table => table.Name, StringComparer.Ordinal)
             .ToList();
@@ -583,9 +625,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         var ancestors = new HashSet<(string, string)>();
         for (var tableId = TableId(index.SchemaName, index.TableName);
             liveTables.TryGetValue(tableId, out var table) && table.PartitionOfTableName is { } parentName
-                && ancestors.Add(TableId(table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
+                && ancestors.Add(TableId(
+                    // Stryker disable once nullcoalescing : the semantic model always resolves the parent's schema, from the search path when it is not written
+                    table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
         {
-            tableId = TableId(table.PartitionOfSchemaName ?? table.SchemaName, parentName);
+            tableId = TableId(
+                // Stryker disable once nullcoalescing : the semantic model always resolves the parent's schema, from the search path when it is not written
+                table.PartitionOfSchemaName ?? table.SchemaName, parentName);
         }
 
         return wholeParents.Any(parent => ancestors.Contains(TableId(parent.SchemaName, parent.TableName)) && PartitionIndexEquivalence.AreEquivalent(parent, index));
@@ -640,11 +686,15 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     private static bool IsIndexOf(IndexDefinition index, ConstraintDefinition constraint)
     {
         var columns = IsType(constraint, "PRIMARY KEY") ? constraint.PrimaryKeyColumns : constraint.UniqueColumns;
-        static IEnumerable<string> Options(IReadOnlyList<TableStorageOptionNode> options) => options.Select(static option => option.UnquotedComparisonText).Order(StringComparer.Ordinal);
+        static IEnumerable<string> Options(IReadOnlyList<TableStorageOptionNode> options) =>
+            // Stryker disable once linq : both sides are put in the same order, and only their equality is read
+            options.Select(static option => option.UnquotedComparisonText).Order(StringComparer.Ordinal);
         return string.Equals(index.Name, constraint.Name, StringComparison.Ordinal)
             && index.IsUnique
             && index.NullsNotDistinct == constraint.NullsNotDistinct
-            && (string.IsNullOrWhiteSpace(index.AccessMethod) || string.Equals(index.AccessMethod.Trim(), "btree", StringComparison.OrdinalIgnoreCase))
+            && (
+                // Stryker disable once string : a unique index is always a B-tree in PostgreSQL, so only "btree" or no method written reaches here
+                string.IsNullOrWhiteSpace(index.AccessMethod) || string.Equals(index.AccessMethod.Trim(), "btree", StringComparison.OrdinalIgnoreCase))
             && string.IsNullOrWhiteSpace(index.RawPredicateExpression)
             && index.KeyElements.All(static key => key is { Name: not null, CollationName: null, OperatorClassName: null, IsDescending: false } && key.NullsFirst != true && key.OperatorClassOptions.Count == 0)
             && index.KeyElements.Select(static key => key.Name!).SequenceEqual(columns, StringComparer.Ordinal)
@@ -717,7 +767,9 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
     private static bool IsType(ConstraintDefinition constraint, string type)
         => string.Equals(constraint.ConstraintType?.Trim(), type, StringComparison.OrdinalIgnoreCase);
 
-    private static (string, string) TableId(string? schema, string? name) => (schema ?? "public", name ?? string.Empty);
+    private static (string, string) TableId(string? schema, string? name) =>
+        // Stryker disable once string : the semantic model always gives an object its schema, and a null name comes only where the id is not read (and no table has an empty name)
+        (schema ?? "public", name ?? string.Empty);
 
     private static string FirstLine(string sql)
     {
@@ -725,9 +777,13 @@ public sealed record ConcurrentPublishPlan(OperationBatch Transactional, IReadOn
         return Hkmast.Parser.TextClipping.Shorten(line, 80);
     }
 
-    private static string Display(string? schema, string name) => $"{schema ?? "public"}.{name}";
+    private static string Display(string? schema, string name) =>
+        // Stryker disable once string : the semantic model always gives an object its schema
+        $"{schema ?? "public"}.{name}";
 
-    private static string Qualify(string? schema, string name) => schema is null ? Quote(name) : $"{Quote(schema)}.{Quote(name)}";
+    private static string Qualify(string? schema, string name) =>
+        // Stryker disable once conditional : the semantic model always gives an object its schema
+        schema is null ? Quote(name) : $"{Quote(schema)}.{Quote(name)}";
 
     private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 }

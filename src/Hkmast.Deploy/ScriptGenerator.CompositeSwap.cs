@@ -18,9 +18,12 @@ public sealed partial class ScriptGenerator
         var swaps = new Dictionary<string, TypeSwap>(Hkmast.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
+            var oldType = change.OldNode as TypeDefinition;
+            var newType = change.NewNode as TypeDefinition;
+            // Stryker disable once logical : the forms that join oldType is null to its neighbours by && change nothing: IsAlterSafeCompositeChange holds only when both nodes are types, and two composite types with fields of one name differ only in what it allows
             if (!IsAlterSafeCompositeChange(change)
-                || change.OldNode is not TypeDefinition oldType
-                || change.NewNode is not TypeDefinition newType
+                || oldType is null
+                || newType is null
                 || !RetypesAField(oldType, newType))
             {
                 continue;
@@ -72,6 +75,7 @@ public sealed partial class ScriptGenerator
             && (!string.Equals(ComparableField(oldField), ComparableField(field), StringComparison.Ordinal) || !string.Equals(CollationNames.FieldComparable(oldField), CollationNames.FieldComparable(field), StringComparison.Ordinal)));
     }
 
+    // Stryker disable once nullcoalescing,string : the fallbacks after DataType are never reached: a field's DataType is its type text normalized, never null
     private static string ComparableField(CompositeTypeFieldDefinition field) => field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty;
 
     private static BlockedOperation BlockedCompositeRetype(ModifiedChange change, string reason)

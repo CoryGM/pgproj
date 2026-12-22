@@ -22,6 +22,7 @@ public sealed partial class ScriptGenerator
                 return change;
             }
 
+            // Stryker disable once boolean : a change made again with the same columns is the same change
             var changed = false;
             var columns = newTable.Columns.Select(column =>
             {
@@ -34,6 +35,7 @@ public sealed partial class ScriptGenerator
                 changed |= !string.Equals(renamedFrom, column.RenamedFrom, StringComparison.Ordinal);
                 return column with { RenamedFrom = renamedFrom };
             }).ToArray();
+            // Stryker disable once conditional : a change made again with the same columns is the same change
             return changed ? change with { NewNode = newTable with { Columns = columns } } : change;
         }).ToArray();
 
@@ -63,7 +65,12 @@ public sealed partial class ScriptGenerator
         var children = LiveChildren(graph);
         foreach (var change in modifiedChanges)
         {
-            if (change is not { OldNode: TableDefinition oldTable, NewNode: TableDefinition newTable } || !children.ContainsKey(oldTable.Key) || oldTable.PartitionKeyElements.Count > 0)
+            var oldTable = change.OldNode as TableDefinition;
+            var newTable = change.NewNode as TableDefinition;
+            // Stryker disable once logical,equality : a modified change pairs two tables or two nodes of another kind, never one of each, so the first || cannot be told
+            // from &&; and a partitioned table's children are partitions, which never list a column of their own to add (Add skips a table that does not inherit), so the
+            // last test only saves the work
+            if (oldTable is null || newTable is null || !children.ContainsKey(oldTable.Key) || oldTable.PartitionKeyElements.Count > 0)
             {
                 continue;
             }
@@ -71,16 +78,21 @@ public sealed partial class ScriptGenerator
             var madeAgain = ColumnsMadeAgain(oldTable, newTable).Values.ToHashSet(SqlIdentifiers.NameComparer);
             var parents = KeptParents(oldTable, newTable, graph);
             var adds = new Dictionary<string, IReadOnlyList<string>>(SqlIdentifiers.NameComparer);
-            foreach (var column in newTable.Columns.Where(column => ColumnOf(parents, column.Name) is null && (madeAgain.Contains(column.Name) || LiveColumn(oldTable, column) is null)))
+            foreach (var column in newTable.Columns.Where(column =>
+                // Stryker disable once logical : a column a kept parent has is added by that parent's alter, not this one's, and an alter reads these statements only
+                // for a column it adds; the other forms are covered
+                ColumnOf(parents, column.Name) is null && (madeAgain.Contains(column.Name) || LiveColumn(oldTable, column) is null)))
             {
                 var statements = new List<string>();
                 Add(oldTable.Key, column.Name, statements);
+                // Stryker disable once equality : an empty list of statements adds nothing
                 if (statements.Count > 0)
                 {
                     adds[column.Name] = statements;
                 }
             }
 
+            // Stryker disable once equality : an empty map adds nothing (an alter's own is empty)
             if (adds.Count > 0)
             {
                 result[change.NodeId] = adds;
@@ -93,8 +105,10 @@ public sealed partial class ScriptGenerator
         {
             foreach (var child in (children.GetValueOrDefault(table) ?? []).OrderBy(static child => child.Key, StringComparer.Ordinal))
             {
-                if (!graph.IsTargetNode(child.Key) || !graph.Nodes.TryGetValue(child.Key, out var node) || node.SemanticNode is not TableDefinition target
-                    || !target.InheritsFrom.Contains(table, SqlIdentifiers.NameComparer) || ColumnOf(target, name) is not { } column)
+                // Stryker disable once conditional : a table the project leaves out has no node in the graph, so the test only saves the look-up
+                var target = graph.IsTargetNode(child.Key) ? graph.Nodes.GetValueOrDefault(child.Key)?.SemanticNode as TableDefinition : null;
+                var column = target is not null && target.InheritsFrom.Contains(table, SqlIdentifiers.NameComparer) ? ColumnOf(target, name) : null;
+                if (target is null || column is null)
                 {
                     continue;
                 }
@@ -134,7 +148,11 @@ public sealed partial class ScriptGenerator
         var children = LiveChildren(graph);
         foreach (var change in modifiedChanges)
         {
-            if (change is not { OldNode: TableDefinition { InheritsFrom.Count: > 0 } oldTable, NewNode: TableDefinition newTable })
+            var oldTable = change.OldNode as TableDefinition;
+            var newTable = change.NewNode as TableDefinition;
+            // Stryker disable once logical,equality : a table without parents has no kept parent, so none of its columns is found; and a modified change pairs two
+            // tables or two nodes of another kind, never one of each
+            if (oldTable is not { InheritsFrom.Count: > 0 } || newTable is null)
             {
                 continue;
             }
@@ -143,7 +161,8 @@ public sealed partial class ScriptGenerator
             var columns = new Dictionary<string, IReadOnlyList<string>>(SqlIdentifiers.NameComparer);
             foreach (var column in newTable.Columns)
             {
-                if (!Changes(oldTable, column) || ColumnOf(parents, column.Name) is not { } above)
+                var above = Changes(oldTable, column) ? ColumnOf(parents, column.Name) : null;
+                if (above is null)
                 {
                     continue;
                 }
@@ -166,6 +185,7 @@ public sealed partial class ScriptGenerator
                 columns[column.Name] = statements;
             }
 
+            // Stryker disable once equality : an empty map adds nothing (an alter's own is empty, and a table's missing one is read as empty)
             if (columns.Count > 0)
             {
                 result[change.NodeId] = columns;
@@ -202,7 +222,11 @@ public sealed partial class ScriptGenerator
         var children = LiveChildren(graph);
         foreach (var change in modifiedChanges)
         {
-            if (change is not { OldNode: TableDefinition oldTable, NewNode: TableDefinition newTable } || !children.ContainsKey(oldTable.Key))
+            var oldTable = change.OldNode as TableDefinition;
+            var newTable = change.NewNode as TableDefinition;
+            // Stryker disable once logical : a modified change pairs two tables or two nodes of another kind, never one of each, so the first || cannot be told from &&;
+            // the rest is covered
+            if (oldTable is null || newTable is null || !children.ContainsKey(oldTable.Key))
             {
                 continue;
             }
@@ -235,6 +259,8 @@ public sealed partial class ScriptGenerator
                         }
                     }
 
+                    // Stryker disable once statement : a table below a NOT NULL column has it NOT NULL too, and AddNames names only one that is not, so going on to it
+                    // adds nothing
                     continue;
                 }
 
@@ -245,6 +271,7 @@ public sealed partial class ScriptGenerator
                 }
             }
 
+            // Stryker disable once equality : an empty map adds nothing (an alter's own is empty)
             if (names.Count > 0)
             {
                 result[change.NodeId] = names;
@@ -257,8 +284,10 @@ public sealed partial class ScriptGenerator
         {
             foreach (var child in (children.GetValueOrDefault(table) ?? []).OrderBy(static child => child.Key, StringComparer.Ordinal))
             {
-                if (!graph.IsTargetNode(child.Key) || !graph.Nodes.TryGetValue(child.Key, out var node) || node.SemanticNode is not TableDefinition target
-                    || !LiveParents(target).Contains(table, SqlIdentifiers.NameComparer) || ColumnOf(target, name) is not { } column)
+                // Stryker disable once conditional : a table the project leaves out has no node in the graph, so the test only saves the look-up
+                var target = graph.IsTargetNode(child.Key) ? graph.Nodes.GetValueOrDefault(child.Key)?.SemanticNode as TableDefinition : null;
+                var column = target is not null && LiveParents(target).Contains(table, SqlIdentifiers.NameComparer) ? ColumnOf(target, name) : null;
+                if (target is null || column is null)
                 {
                     continue;
                 }
@@ -292,7 +321,11 @@ public sealed partial class ScriptGenerator
         var leftBehind = new Dictionary<string, HashSet<string>>(SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
-            if (change is not { OldNode: TableDefinition { PartitionOfTableName: null } oldTable, NewNode: TableDefinition newTable } || !children.ContainsKey(oldTable.Key)
+            var oldTable = change.OldNode as TableDefinition;
+            var newTable = change.NewNode as TableDefinition;
+            // Stryker disable once logical : a modified change pairs two tables or two nodes of another kind, never one of each, so the first || cannot be told from
+            // &&; the rest is covered
+            if (oldTable is not { PartitionOfTableName: null } || newTable is null || !children.ContainsKey(oldTable.Key)
                 || oldTable.PartitionKeyElements.Count > 0)
             {
                 continue;
@@ -310,9 +343,15 @@ public sealed partial class ScriptGenerator
                     continue;
                 }
 
+                // Stryker disable once linq : the alter reads a drop only for a column it drops (or makes again), so one written for a column that stays is never read
                 var stays = newTable.Columns.Any(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name) || (after.RenamedFrom is { } before && SqlIdentifiers.NameComparer.Equals(before, column.Name)));
-                if (!again && (stays || !gone.Contains(column.Name)))
+                if (!again &&
+                    // Stryker disable once logical : the alter reads a drop only for a column it drops (or makes again); one that stays, or is only made ordinary, is
+                    // never read, so writing it changes nothing
+                    (stays || !gone.Contains(column.Name)))
+                // Stryker disable once block : as above
                 {
+                    // Stryker disable once statement : as above
                     continue;
                 }
 
@@ -324,6 +363,7 @@ public sealed partial class ScriptGenerator
                 }
             }
 
+            // Stryker disable once equality : an empty map adds nothing (an alter's own is empty)
             if (drops.Count > 0)
             {
                 result[change.NodeId] = drops;
@@ -355,7 +395,8 @@ public sealed partial class ScriptGenerator
             foreach (var child in (children.GetValueOrDefault(table.Key) ?? []).OrderBy(static child => child.Key, StringComparer.Ordinal))
             {
                 // A removed table is dropped by now.
-                if (removedByNodeId.ContainsKey(child.Key) || ColumnOf(child, liveName) is not { } live)
+                var live = removedByNodeId.ContainsKey(child.Key) ? null : ColumnOf(child, liveName);
+                if (live is null)
                 {
                     continue;
                 }
@@ -401,7 +442,10 @@ public sealed partial class ScriptGenerator
                 else if (others.Length > 0)
                 {
                     // PostgreSQL drops it from the child with the last of its parents' that goes.
-                    if (target is not null && ColumnOf(target, liveName) is null)
+                    if (
+                        // Stryker disable once logical : a child that keeps the column through another parent never drops it, so the drop its alter would be given is
+                        // never read
+                        target is not null && ColumnOf(target, liveName) is null)
                     {
                         shared.Add((child.Key, others.Any(other => !target.InheritsFrom.Contains(other, SqlIdentifiers.NameComparer))));
                     }

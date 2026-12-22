@@ -41,6 +41,7 @@ public static class ColumnTypeWidening
     // base, base(m), or base(m1,m2), with [] after it for an array.
     private static bool TrySignature(string? signature, out string baseType, out IReadOnlyList<string> modifiers, out bool isArray)
     {
+        // Stryker disable once string : a missing signature and any other text that names no type Keeps lists are alike not known to keep every value
         var text = (signature ?? string.Empty).Trim();
         isArray = text.EndsWith("[]", StringComparison.Ordinal);
         if (isArray)
@@ -50,11 +51,14 @@ public static class ColumnTypeWidening
 
         modifiers = [];
         var open = text.IndexOf('(', StringComparison.Ordinal);
+        // Stryker disable once equality : with "(" first the base type is empty or "(...", and Keeps lists neither
         if (open >= 0)
         {
             if (!text.EndsWith(')'))
             {
+                // Stryker disable once string : the result is false, so the base type is never read
                 baseType = string.Empty;
+                // Stryker disable once boolean : an empty base type is no type Keeps lists, so the answer is false either way
                 return false;
             }
 
@@ -63,6 +67,7 @@ public static class ColumnTypeWidening
         }
 
         baseType = text;
+        // Stryker disable once equality : an empty base type is no type Keeps lists, so the answer is false either way
         return text.Length > 0;
     }
 
@@ -129,6 +134,7 @@ public static class ColumnTypeWidening
     private static string BaseType(string? dataType)
     {
         // Case kept (G-362): the parser has folded an unquoted name, so "Int4" is a type of that name, not the built-in.
+        // Stryker disable once string : a missing type and any other text that names no type Keeps lists are alike not known to keep every value
         var name = (dataType ?? string.Empty).Trim();
         if (name.StartsWith("pg_catalog.", StringComparison.Ordinal))
         {

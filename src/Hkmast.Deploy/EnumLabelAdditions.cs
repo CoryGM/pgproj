@@ -50,6 +50,7 @@ internal static class EnumLabelAdditions
     internal static IReadOnlyList<(string Label, string? Position, string? Neighbour)>? Plan(IReadOnlyList<string> oldLabels, IReadOnlyList<string> newLabels)
     {
         // An enum with no labels yet takes its first ones in place too (G-249).
+        // Stryker disable once equality,block : the order test below gives null as well for a list no longer than the old one, unless the two are equal, when it gives an empty plan: IsInPlace never asks for equal lists, and the alter reads null as an empty plan
         if (newLabels.Count <= oldLabels.Count)
         {
             return null;
@@ -94,6 +95,7 @@ internal static class EnumLabelAdditions
                 plan.Add((label, "AFTER", newLabels[index - 1]));
             }
 
+            // Stryker disable once statement : a label is looked for only among the labels after it, which this one is not, so adding it changes nothing
             existing.Add(label);
         }
 

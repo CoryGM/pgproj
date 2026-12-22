@@ -54,6 +54,7 @@ public sealed partial class ScriptGenerator
         {
             if (!typeSwaps.ContainsKey(key))
             {
+                // Stryker disable once linq : every key FindChangedObjectsInUse returns is the node id of one of these modified changes, so First always finds it
                 operations.Add(BlockedChangedObject(modifiedChanges.First(change => string.Equals(change.NodeId, key, StringComparison.Ordinal)), users, swapRefusals.GetValueOrDefault(key)));
             }
         }
@@ -216,6 +217,7 @@ public sealed partial class ScriptGenerator
             .Select(static change => (change.NodeId, Columns: RetypedColumns((TableDefinition)change.OldNode, (TableDefinition)change.NewNode)))
             .Where(static table => table.Columns.Count > 0)
             .ToDictionary(static table => table.NodeId, static table => table.Columns, Hkmast.Parser.SqlIdentifiers.NameComparer);
+        // Stryker disable once assignment : the edges AddRebuiltViewDependents adds never change the order (see there), so whether its result is kept changes nothing
         viewDependentEdges |= AddDependentsOfColumnsMadeAgain(graph, columnsMadeAgain, retypedColumns, modifiedByNodeId, addedByNodeId, removedByNodeId, forcedRebuilds, indexReasons);
 
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
@@ -369,6 +371,7 @@ public sealed partial class ScriptGenerator
                     NodeKind = added.NodeKind,
                     Node = added.Node,
                 });
+                // Stryker disable once boolean : an object this publish adds has no comment in the database to put back
                 operations.AddRange(CommentAfterCreate(added.Node, added.NodeId, added.NodeKind, graph, replaced: false));
             }
 
@@ -538,6 +541,7 @@ public sealed partial class ScriptGenerator
             })
             {
                 if (string.IsNullOrWhiteSpace(tableName))
+                // Stryker disable once block,statement : a foreign key names its own table and the table it references, so neither name is ever empty
                 {
                     continue;
                 }
@@ -561,6 +565,7 @@ public sealed partial class ScriptGenerator
         var triggers = graph.Nodes.Values.Select(static node => node.SemanticNode).OfType<TriggerDefinition>().ToArray();
         foreach (var (nodeId, nodeKind, table) in tables)
         {
+            // Stryker disable once string : every table listed has a state: DISABLE on an added one or one a foreign key reaches, and the state the project states on a changed one (the diff compares it only when stated)
             var state = table.InternalTriggerState ?? "ENABLE";
             operations.Add(new InternalTriggerStateOperation
             {
@@ -569,7 +574,12 @@ public sealed partial class ScriptGenerator
                 Table = table,
                 Triggers = [.. triggers
                     .Where(trigger => string.Equals(trigger.TableName, table.Name, StringComparison.Ordinal) && string.Equals(trigger.SchemaName, table.SchemaName, StringComparison.Ordinal)
-                        && !string.Equals(trigger.EnabledState ?? "ENABLE", state, StringComparison.Ordinal))
+                        && !string.Equals(
+                            trigger.EnabledState ??
+                            // Stryker disable once string : a trigger with no state of its own is never on a table stated ENABLE (TRIGGER ALL states every trigger the project declares on the table, and the database's triggers on a table it keeps disabled are stated by ENABLE TRIGGER USER), and on one stated DISABLE "ENABLE" and "" both differ from it
+                            "ENABLE",
+                            state,
+                            StringComparison.Ordinal))
                     .OrderBy(static trigger => trigger.Name, StringComparer.Ordinal)],
                 Reason = "the table's internal (foreign-key) triggers are enabled or disabled after every foreign key exists",
             });
@@ -593,6 +603,7 @@ public sealed partial class ScriptGenerator
         var kind = node switch
         {
             TableDefinition or ViewDefinition => "table",
+            // Stryker disable once string : no sequence is dropped and created again (every change to one has an ALTER SEQUENCE form), so none is asked about here
             SequenceDefinition => "sequence",
             // An aggregate is granted as a function (G-400).
             FunctionDefinition or AggregateDefinition => "function",
@@ -612,6 +623,7 @@ public sealed partial class ScriptGenerator
     {
         // A type rebuilt under its columns (G-191) is renamed out of the way rather than dropped, and the new one is just as new: it is owned by the role
         // that deploys.
+        // Stryker disable once logical : a create carries the node id of an object, never of a grant or an owner, so dropped grants and owners in the set match no create
         var dropped = operations
             .OfType<DropOperation>()
             .Where(static operation => operation.NodeKind is not (ChangeNodeKind.Grant or ChangeNodeKind.Owner))
@@ -628,7 +640,8 @@ public sealed partial class ScriptGenerator
         foreach (var operation in operations)
         {
             result.Add(operation);
-            if (operation is not CreateOperation create || !dropped.Contains(create.NodeId))
+            var create = operation as CreateOperation;
+            if (create is null || !dropped.Contains(create.NodeId))
             {
                 continue;
             }
@@ -677,8 +690,11 @@ public sealed partial class ScriptGenerator
             {
                 var (keyword, signature) = create.Node switch
                 {
-                    FunctionDefinition function => ("FUNCTION", function.Signature?.RenderArgumentTypeSignatureSql() ?? string.Empty),
+                    FunctionDefinition function => ("FUNCTION",
+                        // Stryker disable once string : every function the pipeline builds has a signature, so the fallback is never taken
+                        function.Signature?.RenderArgumentTypeSignatureSql() ?? string.Empty),
                     ProcedureDefinition procedure => ("PROCEDURE", procedure.ArgumentIdentitySql),
+                    // Stryker disable once string : the object is a function or a procedure (the test above), so this arm is never taken
                     _ => (string.Empty, string.Empty),
                 };
                 result.Add(new PreservedStatementOperation
@@ -797,7 +813,10 @@ public sealed partial class ScriptGenerator
         foreach (var (viewId, partners) in graph.SplitViews)
         {
             var index = result.FindIndex(operation => operation is CreateOperation { Node: ViewDefinition view } && string.Equals(view.Key, viewId, StringComparison.Ordinal));
-            if (index < 0 || ((CreateOperation)result[index]).Node is not ViewDefinition { InitialDefinition: { } initial } real)
+            var real = index < 0 ? null : ((CreateOperation)result[index]).Node as ViewDefinition;
+            var initial = real?.InitialDefinition;
+            // Stryker disable once logical : a view is split only when its graph node, the project's definition this create carries, has an initial definition (DependencyAnalyzer.TryBreakViewCycle), so initial is null only when real is
+            if (real is null || initial is null)
             {
                 continue;
             }
@@ -888,6 +907,7 @@ public sealed partial class ScriptGenerator
 
     public string GenerateSqlScript(OperationBatch batch)
     {
+        // Stryker disable once statement : ScriptWriter.Write throws the same ArgumentNullException for a null batch
         ArgumentNullException.ThrowIfNull(batch);
         return _scriptWriter.Write(batch);
     }
@@ -1088,12 +1108,14 @@ public sealed partial class ScriptGenerator
             return modified.NewNode is ViewDefinition;
         }
 
+        // Stryker disable once nullcoalescing : the pipeline keeps a view's body as text and leaves its OutputColumnNames empty on both sides, so RequiresViewDropAndCreate decides nothing from the renames when it compares them
         return RequiresViewDropAndCreate(modified, ViewColumnRenames.Plan(oldView.ServerOutputColumns, newView.ServerOutputColumns) ?? []);
     }
 
     /// <summary>A view's column comments under the names its columns are renamed to (G-276), since a rename keeps the comment.</summary>
     private static IReadOnlyDictionary<string, string>? RenamedColumnComments(IReadOnlyDictionary<string, string>? comments, IReadOnlyList<(string From, string To)> renames)
     {
+        // Stryker disable once logical,block : a view's comments and defaults are never null, and with no renames the copy holds the same entries under the same names
         if (comments is null || renames.Count == 0)
         {
             return comments;
@@ -1137,6 +1159,7 @@ public sealed partial class ScriptGenerator
         // A constraint written in a partition's element list is made the same way, by the CREATE TABLE that deploys the list (G-266).
         if (node is ConstraintDefinition { IsInPartitionOfList: true })
         {
+            // Stryker disable once string : only whether copiedBy is null is read
             copiedBy = string.Empty;
         }
 
@@ -1149,6 +1172,7 @@ public sealed partial class ScriptGenerator
         => node switch
         {
             IndexDefinition { Comment: { } comment } index => [new PreservedStatementOperation { NodeId = nodeId, NodeKind = kind, Statement = CommentSqlHelper.GenerateIndexComment(index.SchemaName, index.Name, comment)! }],
+            // Stryker disable once boolean : the table of a LIKE copy is added by this publish, so the database has no comment of its copy to put back
             ConstraintDefinition => CommentAfterCreate(node, nodeId, kind, graph, replaced: false),
             _ => [],
         };
@@ -1291,8 +1315,9 @@ public sealed partial class ScriptGenerator
     /// </summary>
     internal static bool IsAlterSafeBaseTypeChange(ModifiedChange modified)
         => modified.OldNode is TypeDefinition { IsBaseType: true, BaseTypeOptions: { } oldOptions }
-            && modified.NewNode is TypeDefinition { IsBaseType: true, BaseTypeOptions: { } newOptions }
-            && modified.Details.All(static detail => detail.PropertyName is nameof(TypeDefinition.BaseTypeOptions) or nameof(TypeDefinition.Comment))
+            && modified.NewNode is TypeDefinition { IsBaseType: true, BaseTypeOptions: { } newOptions } &&
+            // Stryker disable once linq : two base types differ only in their options and their comment: every other property of a type is empty on both
+            modified.Details.All(static detail => detail.PropertyName is nameof(TypeDefinition.BaseTypeOptions) or nameof(TypeDefinition.Comment))
             && oldOptions.DifferencesFrom(newOptions).All(BaseTypeOptionsDefinition.AlterableOptions.Contains);
 
     /// <summary>
@@ -1327,8 +1352,9 @@ public sealed partial class ScriptGenerator
     private static bool IsAlterSafeCompositeChange(ModifiedChange modified)
         => modified.OldNode is TypeDefinition oldType && modified.NewNode is TypeDefinition newType
             && SqlOperation.IsCompositeChange(oldType, newType)
-            && modified.Details.Any(static detail => detail.PropertyName == nameof(TypeDefinition.CompositeFields))
-            && modified.Details.All(static detail => detail.PropertyName is nameof(TypeDefinition.CompositeFields) or nameof(TypeDefinition.Comment) or nameof(TypeDefinition.ColumnComments));
+            && modified.Details.Any(static detail => detail.PropertyName == nameof(TypeDefinition.CompositeFields)) &&
+            // Stryker disable once linq : two composite types IsCompositeChange accepts differ only in their fields, their comment, and their field comments: the diff compares nothing else of them
+            modified.Details.All(static detail => detail.PropertyName is nameof(TypeDefinition.CompositeFields) or nameof(TypeDefinition.Comment) or nameof(TypeDefinition.ColumnComments));
 
     /// <summary>
     /// True when the diff reports a modified definition of type <typeparamref name="TDefinition"/> whose only difference is its
@@ -1371,17 +1397,21 @@ public sealed partial class ScriptGenerator
     {
         if (modified.OldNode is not TypeDefinition oldType || modified.NewNode is not TypeDefinition newType)
         {
+            // Stryker disable once boolean : this is asked only for a change of kind Type, whose two sides are types
             return false;
         }
 
         // Labels may be inserted anywhere (ADD VALUE ... BEFORE | AFTER), but none removed, renamed, or moved (G-183).
         // Both sides must be enums: an empty enum that becomes an empty composite has no labels to add either (G-268).
         // A label the project says was renamed (G-191: -- @renamed-label) is renamed in place first.
-        if (!EnumLabelAdditions.IsInPlace(oldType.EnumLabels, newType.EnumLabels, newType.EnumLabelRenames) || (oldType.EnumLabels.Count == 0 && !oldType.IsEnum) || (newType.EnumLabels.Count == 0 && !newType.IsEnum))
+        if (!EnumLabelAdditions.IsInPlace(oldType.EnumLabels, newType.EnumLabels, newType.EnumLabelRenames) || (oldType.EnumLabels.Count == 0 && !oldType.IsEnum) || (newType.EnumLabels.Count == 0 &&
+            // Stryker disable once boolean : IsInPlace holds only when the project's enum has every label of the database's and at least one more (or a label renamed), so it has a label and this is never reached
+            !newType.IsEnum))
         {
             return false;
         }
 
+        // Stryker disable once logical : a change reaches here only with both sides enums (or with labels), which have no fields and no range options
         return oldType.CompositeFields.Count == 0 && newType.CompositeFields.Count == 0
             && oldType.RangeOptions is null && newType.RangeOptions is null;
     }

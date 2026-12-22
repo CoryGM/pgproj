@@ -10,6 +10,7 @@ internal static class OwnerSqlBuilder
 {
     public static string Alter(OwnerDefinition owner)
     {
+        // Stryker disable once statement : the class is internal and both callers pass the owner node they matched, never null
         ArgumentNullException.ThrowIfNull(owner);
 
         var name = QualifiedName(owner);

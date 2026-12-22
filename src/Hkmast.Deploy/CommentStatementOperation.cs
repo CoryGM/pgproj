@@ -85,6 +85,7 @@ public sealed record class CommentStatementOperation : SqlOperation
             if (text.StartsWith("--", StringComparison.Ordinal))
             {
                 var end = text.IndexOf('\n', StringComparison.Ordinal);
+                // Stryker disable once equality : the text starts with "--", so a line break in it is never at 0
                 text = end < 0 ? string.Empty : text[(end + 1)..].TrimStart();
             }
             else if (text.StartsWith("/*", StringComparison.Ordinal))

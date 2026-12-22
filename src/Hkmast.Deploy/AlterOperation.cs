@@ -81,17 +81,40 @@ public sealed record class AlterOperation : SqlOperation
                 new[]
                 {
                     Change.Details.Any(static detail => detail.PropertyName == nameof(TriggerDefinition.EnabledState))
-                        ? CommentSqlHelper.GenerateTriggerState(newTrigger.SchemaName, newTrigger.TableName ?? "<table>", newTrigger.Name, newTrigger.EnabledState)
+                        ? CommentSqlHelper.GenerateTriggerState(
+                            newTrigger.SchemaName,
+                            // Stryker disable once string : a trigger always has a table (the parser and the live read both set it), so the fallback is never written
+                            newTrigger.TableName ?? "<table>",
+                            newTrigger.Name,
+                            newTrigger.EnabledState)
                         : null,
                     Change.Details.Any(static detail => detail.PropertyName == nameof(TriggerDefinition.Comment))
-                        ? CommentSqlHelper.GenerateTriggerComment(newTrigger.SchemaName, newTrigger.TableName ?? "<table>", newTrigger.Name, newTrigger.Comment)
+                        ? CommentSqlHelper.GenerateTriggerComment(
+                            newTrigger.SchemaName,
+                            // Stryker disable once string : a trigger always has a table (the parser and the live read both set it), so the fallback is never written
+                            newTrigger.TableName ?? "<table>",
+                            newTrigger.Name,
+                            newTrigger.Comment)
                         : null,
-                }.OfType<string>().Concat(Change.Details.Any(static detail => detail.PropertyName == nameof(TriggerDefinition.PartitionStates))
+                }.OfType<string>().Concat(
+                    // Stryker disable once conditional : GeneratePartitionTriggerStates writes only the states that differ, so with none changed it writes nothing either
+                    Change.Details.Any(static detail => detail.PropertyName == nameof(TriggerDefinition.PartitionStates))
                     ? CommentSqlHelper.GeneratePartitionTriggerStates(newTrigger.Name, newTrigger.PartitionStates, ((TriggerDefinition)Change.OldNode!).PartitionStates)
                     : [])),
-            RuleDefinition newRule when Change.OldNode is RuleDefinition => CommentSqlHelper.GenerateRuleState(newRule.SchemaName, newRule.TableName ?? "<table>", newRule.Name, newRule.EnabledState),
-            PolicyDefinition newPolicy when Change.OldNode is PolicyDefinition => CommentSqlHelper.GeneratePolicyComment(newPolicy.SchemaName, newPolicy.TableName ?? "<table>", newPolicy.Name, newPolicy.Comment),
+            RuleDefinition newRule when Change.OldNode is RuleDefinition => CommentSqlHelper.GenerateRuleState(
+                newRule.SchemaName,
+                // Stryker disable once string : a rule always has a table (the parser and the live read both set it), so the fallback is never written
+                newRule.TableName ?? "<table>",
+                newRule.Name,
+                newRule.EnabledState),
+            PolicyDefinition newPolicy when Change.OldNode is PolicyDefinition => CommentSqlHelper.GeneratePolicyComment(
+                newPolicy.SchemaName,
+                // Stryker disable once string : a policy always has a table (the parser and the live read both set it), so the fallback is never written
+                newPolicy.TableName ?? "<table>",
+                newPolicy.Name,
+                newPolicy.Comment),
             SchemaDefinition newSchema => CommentSqlHelper.GenerateSchemaComment(newSchema.Name, newSchema.Comment),
+            // Stryker disable once string : every kind the diff alters in place has an arm above; the others are dropped and created again (IsDropAndRecreateObject), so this is never written
             _ => $"-- TODO: Generate ALTER SQL for {NodeKind} '{NodeId}'.\n-- Old Node: {Change.OldNode.Key}\n-- New Node: {Change.NewNode.Key}",
         };
 
@@ -252,6 +275,7 @@ public sealed record class AlterOperation : SqlOperation
     /// </summary>
     internal static IReadOnlyList<string> GetDestructiveCompositeFieldReasons(TypeDefinition oldType, TypeDefinition newType)
     {
+        // Stryker disable once block : a type that is not composite on both sides has no composite fields the new one lacks, so the query below finds none either
         if (!IsCompositeChange(oldType, newType))
         {
             return [];
@@ -266,6 +290,7 @@ public sealed record class AlterOperation : SqlOperation
 
     /// <summary>A field's type in the form the diff compares it in (G-99).</summary>
     private static string ComparableFieldType(CompositeTypeFieldDefinition field)
+        // Stryker disable once nullcoalescing,string : the parser sets every field's ComparableType, so the fallbacks are never taken
         => field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty;
 
     /// <summary>A field's type as <c>CREATE TYPE</c> writes it (<see cref="CreateOperation"/>).</summary>
@@ -401,16 +426,19 @@ public sealed record class AlterOperation : SqlOperation
         if (oldIndex.AttachedTo is null && newIndex.AttachedTo is { } parent && details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.AttachedTo)))
         {
             var parentName = Hkmast.Parser.SqlIdentifiers.SplitKey(parent);
+            // Stryker disable once conditional,equality : an index's AttachedTo key is always schema-qualified (the parser resolves it on the search path), so it always has two parts
             statements.Add(CommentSqlHelper.GenerateAttachPartitionIndex(parentName.Count > 1 ? parentName[0] : null, parentName[^1], newIndex.SchemaName, newIndex.Name));
         }
 
         if (details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.IsClustered)))
         {
+            // Stryker disable once string : an index always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add(CommentSqlHelper.GenerateClusterOn(newIndex.SchemaName, newIndex.TableName ?? "<table>", newIndex.Name));
         }
 
         if (details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.IsReplicaIdentity)))
         {
+            // Stryker disable once string : an index always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add(CommentSqlHelper.GenerateReplicaIdentityUsingIndex(newIndex.SchemaName, newIndex.TableName ?? "<table>", newIndex.Name));
         }
 
@@ -440,16 +468,19 @@ public sealed record class AlterOperation : SqlOperation
         // First, so what follows names the constraint as the project does; a key's index is renamed with it (G-289).
         if (details.Any(static detail => detail.PropertyName == nameof(ConstraintDefinition.Name)))
         {
+            // Stryker disable once string : a constraint always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add($"ALTER TABLE {FormatQualifiedName(newConstraint.SchemaName, newConstraint.TableName ?? "<table>")} RENAME CONSTRAINT {QuoteIdentifier(oldConstraint.Name)} TO {QuoteIdentifier(newConstraint.Name)};");
         }
 
         if (details.Any(static detail => detail.PropertyName == nameof(ConstraintDefinition.IsClustered)))
         {
+            // Stryker disable once string : a constraint always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add(CommentSqlHelper.GenerateClusterOn(newConstraint.SchemaName, newConstraint.TableName ?? "<table>", newConstraint.Name));
         }
 
         if (details.Any(static detail => detail.PropertyName == nameof(ConstraintDefinition.IsReplicaIdentity)))
         {
+            // Stryker disable once string : a constraint always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add(CommentSqlHelper.GenerateReplicaIdentityUsingIndex(newConstraint.SchemaName, newConstraint.TableName ?? "<table>", newConstraint.Name));
         }
 
@@ -460,11 +491,13 @@ public sealed record class AlterOperation : SqlOperation
 
         if (details.Any(static detail => detail.PropertyName == nameof(ConstraintDefinition.IsNotValid)))
         {
+            // Stryker disable once string : a constraint always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add($"ALTER TABLE {FormatQualifiedName(newConstraint.SchemaName, newConstraint.TableName ?? "<table>")} VALIDATE CONSTRAINT {QuoteIdentifier(newConstraint.Name)};");
         }
 
         if (details.Any(static detail => detail.PropertyName == nameof(ConstraintDefinition.Comment)))
         {
+            // Stryker disable once string : a constraint always has a table (the parser and the live read both set it), so the fallback is never written
             statements.Add(CommentSqlHelper.GenerateConstraintComment(newConstraint.SchemaName, newConstraint.TableName ?? "<table>", newConstraint.Name, newConstraint.Comment));
         }
 
@@ -484,6 +517,7 @@ public sealed record class AlterOperation : SqlOperation
     {
         static string Name(Hkmast.Parser.TableStorageOptionNode option) => option.Name.Trim().ToLowerInvariant();
 
+        // Stryker disable once linq : PostgreSQL refuses a storage option stated twice, and the project's duplicates are refused before the diff, so each group has one option
         var oldByName = oldOptions.GroupBy(Name).ToDictionary(static group => group.Key, static group => group.Last(), StringComparer.Ordinal);
         var newNames = newOptions.Select(Name).ToHashSet(StringComparer.Ordinal);
 
@@ -521,6 +555,7 @@ public sealed record class AlterOperation : SqlOperation
         if (newView.IsMaterialized)
         {
             var target = "MATERIALIZED VIEW " + FormatQualifiedName(newView.SchemaName, newView.Name);
+            // Stryker disable once nullcoalescing : an altered view always has its live view, so oldView is never null here
             statements.AddRange(GenerateStorageChanges(target, oldView?.StorageOptions ?? [], newView.StorageOptions));
 
             // In place, as a table's (G-219); there is no RESET TABLESPACE, so a tablespace no longer stated is left to the user, as a table's is.
@@ -824,6 +859,7 @@ public sealed record class AlterOperation : SqlOperation
         var statements = new List<string>();
 
         // A foreign table's own options, in place (G-133); a changed server drops and creates it instead.
+        // Stryker disable once logical : a table that becomes foreign, or stops being one, is dropped and created again (DiffEngine), so both sides are foreign or neither is
         if (newTable.IsForeign && oldTable.IsForeign)
         {
             ForeignDataSql.AddOptionChanges(statements, $"ALTER FOREIGN TABLE {qualifiedName}", oldTable.ForeignOptions, newTable.ForeignOptions);
@@ -865,12 +901,14 @@ public sealed record class AlterOperation : SqlOperation
         var keptParents = oldParents.Intersect(newParents, Hkmast.Parser.SqlIdentifiers.NameComparer).ToHashSet(Hkmast.Parser.SqlIdentifiers.NameComparer);
         bool ThroughKeptParent(ColumnDefinition? column) => column?.InheritedFromTable is { } parent && keptParents.Contains(parent);
         var partitionOfKeptParent = newTable.PartitionOfTableName is not null
-            && Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfTableName, oldTable.PartitionOfTableName)
-            && Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfSchemaName ?? "public", oldTable.PartitionOfSchemaName ?? "public");
+            && Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfTableName, oldTable.PartitionOfTableName) &&
+            // Stryker disable once string : a partition's parent schema is always resolved (the search path, or the live read), so the fallback is never taken
+            Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(newTable.PartitionOfSchemaName ?? "public", oldTable.PartitionOfSchemaName ?? "public");
         // A partition's columns are added, dropped, and renamed on its parent, and PostgreSQL carries the change down and refuses it on the partition (G-436). So it does
         // for an INHERITS child's column that the parent has too, whether or not the child lists it (G-441). The parent's alter has run by now, so a column it added,
         // or dropped and added again, is on this table as the parent has it. A parent's identity is not this table's, nor is its NOT NULL ... NO INHERIT an
         // INHERITS child's.
+        // Stryker disable once conditional,equality,boolean : with no parent kept, an empty map answers every lookup below as null does (a kept parent of a partition is in parents); a copy with no NOT NULL never has its NO INHERIT read
         var parentColumns = parents.Count > 0
             ? parents.SelectMany(static parent => parent.Columns).DistinctBy(static column => column.Name, Hkmast.Parser.SqlIdentifiers.NameComparer)
                 .Select(column => column.NotNullNoInherit && !partitionOfKeptParent ? column with { IdentityGeneration = null, IsNullable = null, NotNullName = null, NotNullNoInherit = false }
@@ -934,13 +972,15 @@ public sealed record class AlterOperation : SqlOperation
                 continue;
             }
 
+            // Stryker disable once all : a column ThroughKeptParent accepts is its parent's, which the check below (FromParent, SameGeneration) skips too, so the continue, and what the rest of the condition says, change nothing (dropping the ThroughKeptParent test is caught by InheritedSharedColumnScriptDeployTests)
             if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
             {
                 continue;
             }
 
             var renamed = renamePairs.TryGetValue(newColumn.Name, out var renamedFrom);
-            if ((renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name)) is not { IsGenerated: true } before)
+            var before = renamed ? renamedFrom : oldColumns.GetValueOrDefault(newColumn.Name);
+            if (before is not { IsGenerated: true })
             {
                 continue;
             }
@@ -1119,8 +1159,10 @@ public sealed record class AlterOperation : SqlOperation
             // A column a type's rebuild has already moved to its new type is left alone (G-389).
             var altersType = !typed && !partitionOfKeptParent && !ThroughKeptParent(newColumn) && FromParent(newColumn.Name) is null && (retyped || recollatedColumns.Contains(newColumn.Name)) && !swappedColumns.Contains(newColumn.Name);
             // A move PostgreSQL has no cast for (one enum to another, one range to another) goes through text (G-389).
+            // Stryker disable once conditional,logical : ColumnTextCasts.Of holds only columns whose type changes, so without retyped && altersType there is no cast to find, or it is never read
             var textCast = retyped && altersType ? textCastColumns.GetValueOrDefault(newColumn.Name) : null;
             // A move from one composite type to another is rebuilt by field name (G-395).
+            // Stryker disable once conditional,logical : CompositeMovesOf holds only columns whose type changes, so without retyped && altersType there is no move to find, or it is never read
             var compositeMove = retyped && altersType ? compositeMoveColumns.GetValueOrDefault(newColumn.Name) : null;
             var defaultSetAside = false;
             if (altersType && newTable.PartitionKeyElements.Any(key => Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(key.Name, newColumn.Name)))
@@ -1145,6 +1187,7 @@ public sealed record class AlterOperation : SqlOperation
 
                 if (compositeMove is not null)
                 {
+                    // Stryker disable once conditional,string : a table's schema is always set (the parser resolves it on the search path), so the label always has it
                     var columnLabel = $"{(newTable.SchemaName is null ? string.Empty : newTable.SchemaName + ".")}{newTable.Name}.{newColumn.Name}";
                     statements.AddRange(compositeMove.Before(newType));
                     statements.Add($"ALTER TABLE {qualifiedName} ALTER COLUMN {quotedColumn} TYPE {newType}{collate} USING {compositeMove.Using(quotedColumn, columnLabel, newType)};");
@@ -1159,7 +1202,9 @@ public sealed record class AlterOperation : SqlOperation
             }
 
             // An identity is dropped before its column may allow nulls, since PostgreSQL refuses DROP NOT NULL on an identity column (G-214). Its sequence goes with it.
+            // Stryker disable once conditional : IdentityGeneration is null or ALWAYS or BY DEFAULT, never blank, so the value is the same either way
             var oldIdentity = string.IsNullOrWhiteSpace(oldColumn.IdentityGeneration) ? null : oldColumn.IdentityGeneration;
+            // Stryker disable once conditional : IdentityGeneration is null or ALWAYS or BY DEFAULT, never blank, so the value is the same either way
             var newIdentity = string.IsNullOrWhiteSpace(newColumn.IdentityGeneration) ? null : newColumn.IdentityGeneration;
             if (oldIdentity is not null && newIdentity is null)
             {
@@ -1189,6 +1234,7 @@ public sealed record class AlterOperation : SqlOperation
             // The default is emitted as written, but whether it changed is decided on the comparison form, so
             // PostgreSQL's rendering ('x'::text) of an unchanged default does not become a SET DEFAULT (G-56, G-102). A default dropped around a type change is
             // set again from the project, changed or not (G-391).
+            // Stryker disable once conditional : PostgreSQL refuses a default on a generated column, and the model keeps the expression apart, so its RawDefaultExpression is null
             var newDefault = newColumn.IsGenerated ? null : newColumn.RawDefaultExpression;
             var (oldComparableDefault, newComparableDefault) = ColumnDefinition.GetComparableDefaultExpressions(oldColumn, newColumn);
             if (defaultSetAside)
@@ -1470,6 +1516,7 @@ public sealed record class AlterOperation : SqlOperation
         }
 
         var table = Hkmast.Parser.SqlIdentifiers.SplitKey(sequence.OwnedByTable);
+        // Stryker disable once conditional,equality : an identity sequence's OwnedByTable is always schema.table (the parser and the live read both qualify it)
         var qualifiedTable = table.Count == 2 ? FormatQualifiedName(table[0], table[1]) : FormatQualifiedName(sequence.SchemaName, table.Count == 1 ? table[0] : sequence.OwnedByTable!);
         var alterColumn = $"ALTER TABLE {qualifiedTable} ALTER COLUMN {QuoteIdentifier(sequence.OwnedByColumn!)} {string.Join(" ", clauses)};";
         return persistence is null ? alterColumn : alterColumn + "\n" + persistence;
@@ -1544,6 +1591,7 @@ public sealed record class AlterOperation : SqlOperation
         if (changedProperties.Contains(nameof(SequenceDefinition.OwnedByTable)) || changedProperties.Contains(nameof(SequenceDefinition.OwnedByColumn)))
         {
             builder.Append(" OWNED BY ").Append(
+                // Stryker disable once logical : OWNED BY sets the table and the column together, or neither, so one without the other never occurs
                 !string.IsNullOrWhiteSpace(sequence.OwnedByTable) && !string.IsNullOrWhiteSpace(sequence.OwnedByColumn)
                     ? $"{sequence.OwnedByTable}.{QuoteIdentifier(sequence.OwnedByColumn)}"
                     : "NONE");
@@ -1572,6 +1620,7 @@ public sealed record class AlterOperation : SqlOperation
     }
 
     private static string FormatQualifiedName(string? schemaName, string name)
+        // Stryker disable once conditional : every caller passes a resolved schema, so the unqualified form is never written
         => string.IsNullOrWhiteSpace(schemaName)
             ? QuoteIdentifier(name)
             : $"{QuoteIdentifier(schemaName)}.{QuoteIdentifier(name)}";
