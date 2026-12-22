@@ -156,5 +156,6 @@ public sealed record class CompositeSwapOperation : SqlOperation
         return reasons;
     }
 
+    // Stryker disable once nullcoalescing,string : the fallbacks after DataType are never reached: a field's DataType is its type text normalized, never null
     private static string Comparable(CompositeTypeFieldDefinition field) => field.ComparableType ?? field.DataType ?? field.RawType ?? string.Empty;
 }

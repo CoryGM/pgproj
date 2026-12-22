@@ -41,7 +41,9 @@ internal sealed class ColumnTextCasts
     /// </summary>
     public static ColumnTextCasts From(ChangeSet changes, DependencyGraph graph)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(changes);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(graph);
 
         var oldTypes = new Dictionary<string, TypeDefinition>(PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -65,6 +67,7 @@ internal sealed class ColumnTextCasts
                 oldTypes[oldType.Key] = oldType;
             }
 
+            // Stryker disable once block : every graph Generate is given holds the project's objects as its targets (DependencyAnalyzer's of both models, or of the project alone), so the loop above has put the project's version in already
             if (change.NewNode is TypeDefinition newType)
             {
                 newTypes[newType.Key] = newType;
@@ -79,6 +82,7 @@ internal sealed class ColumnTextCasts
             }
         }
 
+        // Stryker disable once block : every graph Generate is given holds the project's objects as its targets (DependencyAnalyzer's of both models, or of the project alone), so the loop over the graph has put an added type in already
         foreach (var change in changes.Added)
         {
             if (change.Node is TypeDefinition added)
@@ -93,7 +97,9 @@ internal sealed class ColumnTextCasts
     /// <summary>The columns of the table whose retype goes through text, each with the type it goes through (<c>text</c>, or <c>text[]</c> for an array).</summary>
     public IReadOnlyDictionary<string, string> Of(TableDefinition oldTable, TableDefinition newTable)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(oldTable);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(newTable);
 
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -116,12 +122,16 @@ internal sealed class ColumnTextCasts
     /// </summary>
     public string? For(ColumnDefinition oldColumn, ColumnDefinition newColumn)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(oldColumn);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(newColumn);
 
         var (oldKind, oldType, oldIsArray, _) = Underlying(oldColumn.DataType, oldColumn.ArrayDimensions > 0, oldColumn.ReferencedTypes, _oldTypes);
+        // Stryker disable once equality : the project's side is read only for its kind and type, not whether it is an array
         var (newKind, newType, _, _) = Underlying(newColumn.DataType, newColumn.ArrayDimensions > 0, newColumn.ReferencedTypes, _newTypes);
         // A composite type is not bridged through text, where its fields would be matched by position: it is rebuilt by name (CompositeMove, G-395).
+        // Stryker disable once logical : a null kind always comes with a null type, so the comparison of the types below rejects it either way
         return oldKind is not null && oldKind != Composite && oldKind == newKind && !string.Equals(oldType, newType, StringComparison.Ordinal)
             ? oldIsArray ? "text[]" : "text"
             : null;
@@ -130,7 +140,9 @@ internal sealed class ColumnTextCasts
     /// <summary>The columns of the table that move from one composite type to another (G-395), each with how its value is rebuilt.</summary>
     public IReadOnlyDictionary<string, CompositeColumnMove> CompositeMovesOf(TableDefinition oldTable, TableDefinition newTable)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(oldTable);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(newTable);
 
         var oldColumns = oldTable.Columns.ToDictionary(static column => column.Name, PgProj.Parser.SqlIdentifiers.NameComparer);
@@ -154,11 +166,14 @@ internal sealed class ColumnTextCasts
     /// </summary>
     public CompositeColumnMove? CompositeMove(ColumnDefinition oldColumn, ColumnDefinition newColumn, string? oldColumnType = null)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(oldColumn);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(newColumn);
 
         var (oldKind, oldKey, oldIsArray, oldComposite) = Underlying(oldColumn.DataType, oldColumn.ArrayDimensions > 0, oldColumn.ReferencedTypes, _oldTypes);
         var (newKind, newKey, newIsArray, newComposite) = Underlying(newColumn.DataType, newColumn.ArrayDimensions > 0, newColumn.ReferencedTypes, _newTypes);
+        // Stryker disable once logical : joining the two kind tests with && changes nothing: a kind that is not composite comes with no composite type, which the null tests after them catch
         if (oldKind != Composite || newKind != Composite || oldIsArray != newIsArray || oldComposite is null || newComposite is null
             || string.Equals(oldKey, newKey, StringComparison.Ordinal))
         {
@@ -188,8 +203,11 @@ internal sealed class ColumnTextCasts
     /// </summary>
     public CompositeRow Row(TypeDefinition oldType, TypeDefinition newType, int depth, List<string> problems)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(oldType);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(newType);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(problems);
 
         var oldFields = oldType.CompositeFields.ToDictionary(static field => field.Name, StringComparer.Ordinal);
@@ -204,6 +222,7 @@ internal sealed class ColumnTextCasts
 
             var (oldKind, oldKey, oldIsArray, oldNested) = Underlying(FieldTypeName(oldField), IsArrayField(oldField), oldType.ReferencedTypes, _oldTypes);
             var (newKind, newKey, newIsArray, newNested) = Underlying(FieldTypeName(newField), IsArrayField(newField), newType.ReferencedTypes, _newTypes);
+            // Stryker disable once logical : joining any of the first four tests with && changes nothing: a kind is composite exactly when its type comes with it, so the kind tests and the null tests say the same
             if (oldKind != Composite || newKind != Composite || oldNested is null || newNested is null || string.Equals(oldKey, newKey, StringComparison.Ordinal)
                 || depth >= MaxDomainDepth)
             {
@@ -232,15 +251,19 @@ internal sealed class ColumnTextCasts
         return new CompositeRow([.. oldType.CompositeFields.Select(static field => field.Name)], fields);
     }
 
+    // Stryker disable once conditional : always taking the qualified form changes nothing: every type the model holds names its schema (one written without it is in public)
     private static string DisplayName(TypeDefinition type) => type.SchemaName is null ? type.Name : $"{type.SchemaName}.{type.Name}";
 
     /// <summary>A field's type without its array brackets, as the types it references name it.</summary>
     private static string? FieldTypeName(CompositeTypeFieldDefinition field)
     {
+        // Stryker disable once nullcoalescing : dropping the RawType fallback changes nothing: a field is kept only when its type text is not blank, and its DataType is that text normalized, never null
         var name = field.DataType ?? field.RawType;
+        // Stryker disable once conditional : never taking the null branch changes nothing: a field's DataType is never null (above)
         return name is null ? null : StripArray(name);
     }
 
+    // Stryker disable once nullcoalescing,string : a field's DataType is never null, and its raw text ends in a bracket exactly when the normalized one does
     private static bool IsArrayField(CompositeTypeFieldDefinition field) => (field.DataType ?? field.RawType ?? string.Empty).TrimEnd().EndsWith(']');
 
     /// <summary>A type's name without the array brackets after it (<c>c1[]</c>, <c>c1[3][]</c>).</summary>
@@ -250,6 +273,7 @@ internal sealed class ColumnTextCasts
         while (text.EndsWith(']'))
         {
             var open = text.LastIndexOf('[');
+            // Stryker disable once equality : open <= 0 differs only for a bracket at position 0, and a type's name never starts with one
             if (open < 0)
             {
                 break;
@@ -267,7 +291,9 @@ internal sealed class ColumnTextCasts
     /// </summary>
     public bool IsOfType(ColumnDefinition liveColumn, string typeKey)
     {
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(liveColumn);
+        // Stryker disable once statement : the class is internal and every caller passes a value it holds, never null
         ArgumentNullException.ThrowIfNull(typeKey);
 
         return !string.IsNullOrWhiteSpace(liveColumn.DataType)
@@ -288,6 +314,7 @@ internal sealed class ColumnTextCasts
         for (var depth = 0; depth < MaxDomainDepth && !string.IsNullOrWhiteSpace(name); depth++)
         {
             var type = Resolve(name, references, types);
+            // Stryker disable once conditional : reading the built-in name of a resolved type too changes nothing: a bare name resolves among the column's types only to a type that is not a built-in range (the model reads an unqualified int4range as pg_catalog's), and a qualified one is no built-in name
             var builtIn = type is null ? BuiltInName(name) : null;
             if (builtIn is not null && BuiltInRanges.Contains(builtIn))
             {
@@ -296,12 +323,14 @@ internal sealed class ColumnTextCasts
 
             if (builtIn is not null && BuiltInMultiranges.Contains(builtIn))
             {
+                // Stryker disable once string : the kind is only compared with another kind, and no other kind is empty
                 return ("multirange", builtIn, isArray, null);
             }
 
             switch (type)
             {
                 case { IsEnum: true }:
+                    // Stryker disable once string : the kind is only compared with another kind, and no other kind is empty
                     return ("enum", type.Key, isArray, null);
                 case { RangeOptions: not null }:
                     return ("range", type.Key, isArray, null);
@@ -310,13 +339,16 @@ internal sealed class ColumnTextCasts
                     name = type.DomainBaseType;
                     references = type.ReferencedTypes;
                     continue;
+                // Stryker disable once equality : the count < 0 form changes nothing: every composite type the model holds is marked IsComposite (the parse and the live read both make it so)
                 case { IsComposite: true } or { CompositeFields.Count: > 0 }:
                     return (Composite, type.Key, isArray, type);
                 default:
+                    // Stryker disable once boolean : the array flag is read only with a kind, and this has none
                     return (null, null, false, null);
             }
         }
 
+        // Stryker disable once boolean : the array flag is read only with a kind, and this has none
         return (null, null, false, null);
     }
 
@@ -324,6 +356,7 @@ internal sealed class ColumnTextCasts
     private static string? BuiltInName(string name)
     {
         const string catalog = "pg_catalog.";
+        // Stryker disable once conditional : returning a qualified name instead of null changes nothing: the names it is compared with are bare, so it matches none either way
         return name.StartsWith(catalog, StringComparison.Ordinal) ? name[catalog.Length..] : name.Contains('.', StringComparison.Ordinal) ? null : name;
     }
 
@@ -334,7 +367,9 @@ internal sealed class ColumnTextCasts
     private static TypeDefinition? Resolve(string name, IReadOnlyList<string> references, IReadOnlyDictionary<string, TypeDefinition> types)
     {
         var dot = name.LastIndexOf('.');
+        // Stryker disable once equality : dot <= 0 differs only for a dot at position 0, and a type's name never starts with one
         var schema = dot < 0 ? null : name[..dot];
+        // Stryker disable once equality,conditional : dot <= 0 differs only for a dot at position 0, which a type's name never has; and with no dot, the name from position dot + 1 is the whole name
         var typeName = dot < 0 ? name : name[(dot + 1)..];
         foreach (var reference in references)
         {

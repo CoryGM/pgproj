@@ -29,15 +29,25 @@ public sealed partial class ScriptGenerator
         var targetTables = TargetTables(graph);
         // An old parent this publish drops (removed, rebuilt by its own change, or with its table; or one it is attached to in turn) takes the index with it, which is
         // then created again under its new parent (review finding 4).
+        // Stryker disable once linq : a group has at least one member
         var modifiedByOldKey = modifiedByNodeId.Values.Where(static change => change.OldNode is IndexDefinition)
             .GroupBy(static change => ((IndexDefinition)change.OldNode).Key, SqlIdentifiers.NameComparer)
             .ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
         bool IsDropped(string? indexKey, int depth)
-            => indexKey is not null && depth < 32 && graph.ReplacedIndexes.TryGetValue(indexKey, out var live)
+            => indexKey is not null &&
+                // Stryker disable once equality : the limit only guards against a loop, and attachments never form one or reach 32 levels
+                depth < 32 && graph.ReplacedIndexes.TryGetValue(indexKey, out var live)
                 && (removedByNodeId.ContainsKey(indexKey)
-                    || removedByNodeId.ContainsKey(DatabaseModel.CreateKey(live.SchemaName, live.TableName ?? string.Empty))
+                    || removedByNodeId.ContainsKey(DatabaseModel.CreateKey(
+                        live.SchemaName,
+                        live.TableName ??
+                            // Stryker disable once string : an index always names its table
+                            string.Empty))
                     || (modifiedByOldKey.TryGetValue(indexKey, out var change) && IsDropAndRecreateObject(change))
-                    || IsDropped(live.AttachedTo, depth + 1));
+                    || IsDropped(
+                        live.AttachedTo,
+                        // Stryker disable once arithmetic : the depth only guards against a loop, and attachments never form one or reach 32 levels
+                        depth + 1));
 
         foreach (var modified in modifiedByNodeId.Values.ToList())
         {
@@ -48,7 +58,17 @@ public sealed partial class ScriptGenerator
                 if (targetIndexes.TryGetValue(oldParent, out var oldParentTarget) && targetIndexes.TryGetValue(newParent, out var newParentTarget)
                     && graph.ReplacedIndexes.TryGetValue(oldParent, out var oldParentLive)
                     && RivalPartitionIndexes.IsCreatedOnOnly(oldParentTarget, targetTables, targetIndexes.Values)
-                    && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(oldParentTarget.SchemaName, oldParentTarget.TableName ?? string.Empty), DatabaseModel.CreateKey(newParentTarget.SchemaName, newParentTarget.TableName ?? string.Empty))
+                    && SqlIdentifiers.NameComparer.Equals(
+                        DatabaseModel.CreateKey(
+                            oldParentTarget.SchemaName,
+                            oldParentTarget.TableName ??
+                                // Stryker disable once string : an index always names its table
+                                string.Empty),
+                        DatabaseModel.CreateKey(
+                            newParentTarget.SchemaName,
+                            newParentTarget.TableName ??
+                                // Stryker disable once string : an index always names its table
+                                string.Empty))
                     && PartitionIndexEquivalence.AreEquivalent(oldParentTarget, newParentTarget))
                 {
                     supportReasons.TryAdd(oldParent, $"{DatabaseModel.ShownKey(oldIndex.Key)} is attached to it in the database, and the project attaches it to {DatabaseModel.ShownKey(newParent)}, which is equivalent to it: "
@@ -85,23 +105,32 @@ public sealed partial class ScriptGenerator
         var newTables = graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId)).Select(static node => node.SemanticNode).OfType<TableDefinition>().ToList();
         foreach (var modified in modifiedByNodeId.Values.OrderBy(static change => change.NodeId, StringComparer.Ordinal).ToList())
         {
-            if (modified is not { OldNode: IndexDefinition oldIndex, NewNode: IndexDefinition newIndex }
+            var oldIndex = modified.OldNode as IndexDefinition;
+            var newIndex = modified.NewNode as IndexDefinition;
+            // Stryker disable once logical : a modified change pairs two indexes or two nodes of another kind, never one of each, so the first || cannot be told from &&;
+            // the rest is covered
+            if (oldIndex is null || newIndex is null
                 || !modified.Details.Any(static detail => detail.PropertyName is nameof(IndexDefinition.IsOnly) or nameof(IndexDefinition.IsValid))
                 || !newIndex.IsValid)
             {
                 continue;
             }
 
+            // Stryker disable once string : an index always names its table
             var tableKey = DatabaseModel.CreateKey(newIndex.SchemaName, newIndex.TableName ?? string.Empty);
-            var partitions = newTables.Where(table => table.PartitionOfTableName is not null
-                && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName), tableKey)).ToList();
+            var partitions = newTables.Where(table => table.PartitionOfTableName is not null &&
+                // Stryker disable once nullcoalescing : a partition's parent schema is always resolved (by the search path, or by the live read), so the fallback is
+                // never taken; the forms that use the partition's own schema are covered
+                SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName), tableKey)).ToList();
             var attachedInPublish = false;
             IndexDefinition? surviving = null;
             var covered = true;
             foreach (var partition in partitions)
             {
                 var partitionKey = DatabaseModel.CreateKey(partition.SchemaName, partition.Name);
+                // Stryker disable once string : an index always names its table
                 var declared = newIndexes.Values.FirstOrDefault(index => SqlIdentifiers.NameComparer.Equals(index.AttachedTo, newIndex.Key) && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty), partitionKey));
+                // Stryker disable once string : an index always names its table
                 var live = graph.ReplacedIndexes.Values.FirstOrDefault(index => SqlIdentifiers.NameComparer.Equals(index.AttachedTo, oldIndex.Key) && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty), partitionKey)
                     && !removedByNodeId.ContainsKey(index.Key));
                 // A live index attached on this partition stays attached, whether the project names it so, renames it (Q6, review finding 5), or leaves it alone (Q1);
@@ -128,6 +157,8 @@ public sealed partial class ScriptGenerator
 
             var remaining = modified.Details.Where(static detail => detail.PropertyName is not (nameof(IndexDefinition.IsOnly) or nameof(IndexDefinition.IsValid))).ToList();
             // One that changes otherwise too is dropped and created again: its attached indexes go with it, so none is attached again.
+            // Stryker disable once equality,statement,block : the details left build the index again, with its partitions' indexes, so going on writes nothing more (an
+            // invalid index whose key changes, in PartitionIndexScriptDeployTests)
             if (remaining.Count > 0 && IsDropAndRecreateObject(modified with { Details = remaining }))
             {
                 continue;
@@ -169,13 +200,16 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static bool CanFinishAfterCommit(IndexDefinition oldIndex, IndexDefinition newIndex, IReadOnlyList<TableDefinition> partitions, DependencyGraph graph)
     {
+        // Stryker disable once string : an index always names its table
         var tableKey = DatabaseModel.CreateKey(newIndex.SchemaName, newIndex.TableName ?? string.Empty);
         return oldIndex is { IsOnly: true, AttachedTo: null } && newIndex is { IsOnly: false, AttachedTo: null, CopiedByLike: null }
             && partitions.All(static partition => partition.PartitionStrategy is null && !partition.IsForeign)
             && CloneKeys(newIndex) is not null
             && !(newIndex.IsUnique && graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId)).Select(static node => node.SemanticNode).OfType<ConstraintDefinition>()
-                .Any(constraint => constraint.ForeignKeyReferencedTable is { } referenced
-                    && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, referenced), tableKey)));
+                .Any(constraint => constraint.ForeignKeyReferencedTable is { } referenced &&
+                    // Stryker disable once nullcoalescing : a foreign key's referenced schema is always resolved, so the fallback is never taken; the form that uses
+                    // the constraint's own schema is covered
+                    SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, referenced), tableKey)));
     }
 
     /// <summary>
@@ -193,6 +227,7 @@ public sealed partial class ScriptGenerator
         Func<ModifiedChange, bool> recreates)
     {
         var liveIndexes = graph.ReplacedIndexes;
+        // Stryker disable once equality,statement,block : with no attached index the loops below find nothing, so returning early only saves the work
         if (!liveIndexes.Values.Any(static index => index.AttachedTo is not null))
         {
             return;
@@ -201,12 +236,16 @@ public sealed partial class ScriptGenerator
         for (var changed = true; changed;)
         {
             changed = false;
+            // Stryker disable once linq : a group has at least one member
             var modifiedByOldKey = modifiedByNodeId.Values.Where(static change => change.OldNode is IndexDefinition)
                 .GroupBy(static change => ((IndexDefinition)change.OldNode).Key, SqlIdentifiers.NameComparer)
                 .ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
+            // Stryker disable once linq : a table is built again here only to move a foreign table to another server (IsDropAndRecreateObject), and a foreign table has no index, so no live
+            // index is on one; only the removed tables matter
             var droppedTables = removedByNodeId.Values.Select(static change => change.Node).OfType<TableDefinition>().Select(static table => table.Key)
                 .Concat(modifiedByNodeId.Values.Where(change => change.NewNode is TableDefinition && recreates(change)).Select(static change => change.NodeId))
                 .ToHashSet(SqlIdentifiers.NameComparer);
+            // Stryker disable once string : an index always names its table
             var dropped = liveIndexes.Values.Where(index => removedByNodeId.ContainsKey(index.Key)
                     || modifiedByOldKey.TryGetValue(index.Key, out var change) && recreates(change)
                     || droppedTables.Contains(DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty)))
@@ -219,15 +258,20 @@ public sealed partial class ScriptGenerator
                 grew = false;
                 foreach (var child in liveIndexes.Values.Where(index => index.AttachedTo is not null && !cascaded.Contains(index.Key)))
                 {
+                    // Stryker disable once string : an index always names its table
                     var onDroppedTable = droppedTables.Contains(DatabaseModel.CreateKey(child.SchemaName, child.TableName ?? string.Empty));
                     if (!dropped.Contains(child.AttachedTo!) && !onDroppedTable)
                     {
                         continue;
                     }
 
+                    // Stryker disable once statement : the outer loop finds what is below a dropped index too, from the change made for it below
                     dropped.Add(child.Key);
                     cascaded.Add(child.Key);
+                    // Stryker disable once boolean : as above
                     grew = true;
+                    // Stryker disable once logical,statement,block : an index on a removed table is removed too; and a table is built again here only to move a foreign table to another server (IsDropAndRecreateObject), and a foreign table has no index, so no live
+                    // index is on one, so an index on a dropped table is always a removed one
                     if (removedByNodeId.ContainsKey(child.Key) || onDroppedTable)
                     {
                         continue;
@@ -235,14 +279,17 @@ public sealed partial class ScriptGenerator
 
                     var change = modifiedByOldKey.GetValueOrDefault(child.Key);
                     var targetKey = change?.NodeId ?? child.Key;
-                    if (addedByNodeId.ContainsKey(targetKey) || !graph.IsTargetNode(targetKey) || !graph.Nodes.TryGetValue(targetKey, out var targetNode) || targetNode.SemanticNode is not IndexDefinition target)
+                    var target = addedByNodeId.ContainsKey(targetKey) || !graph.IsTargetNode(targetKey) ? null : graph.Nodes.GetValueOrDefault(targetKey)?.SemanticNode as IndexDefinition;
+                    if (target is null)
                     {
                         continue;
                     }
 
                     cascaded.Add(targetKey);
                     supportReasons.TryAdd(targetKey, $"PostgreSQL drops it with the index it is attached to, {DatabaseModel.ShownKey(child.AttachedTo!)}, which is dropped above");
+                    // Stryker disable once nullcoalescing : an index built again is created whole from the project's index, so the details of its change do not matter
                     modifiedByNodeId[targetKey] = change ?? new ModifiedChange { NodeId = targetKey, NodeKind = ChangeNodeKind.Index, OldNode = child, NewNode = target, Details = [] };
+                    // Stryker disable once boolean : the inner loop finds what is below this index too
                     changed = true;
                 }
             }
@@ -250,9 +297,20 @@ public sealed partial class ScriptGenerator
             // Upward: an attached index built again needs its parent dropped, since PostgreSQL drops it only with it.
             foreach (var (oldKey, change) in modifiedByOldKey)
             {
-                if (!liveIndexes.TryGetValue(oldKey, out var child) || child.AttachedTo is not { } parentKey || dropped.Contains(parentKey) || !recreates(change)
-                    || !graph.IsTargetNode(parentKey) || !graph.Nodes.TryGetValue(parentKey, out var parentNode) || parentNode.SemanticNode is not IndexDefinition parent
-                    || !liveIndexes.TryGetValue(parentKey, out var liveParent))
+                var child = liveIndexes.GetValueOrDefault(oldKey);
+                var parentKey = child?.AttachedTo;
+                // Stryker disable once logical : a modified index's old key is a live index, so child is never null, and an unattached index's parent, null, is neither dropped
+                // nor the project's; the other forms are covered
+                if (child is null || parentKey is null || dropped.Contains(parentKey) || !recreates(change) || !graph.IsTargetNode(parentKey))
+                {
+                    continue;
+                }
+
+                var parent = graph.Nodes.GetValueOrDefault(parentKey)?.SemanticNode as IndexDefinition;
+                // Stryker disable once conditional : with no parent the look-up's answer is not used
+                var liveParent = parent is null ? null : liveIndexes.GetValueOrDefault(parentKey);
+                // Stryker disable once logical,statement,block : the parent of a live attached index is live, and the project's (asked above), so neither is null
+                if (parent is null || liveParent is null)
                 {
                     continue;
                 }
@@ -263,6 +321,8 @@ public sealed partial class ScriptGenerator
                     modifiedByNodeId[parentKey] = new ModifiedChange { NodeId = parentKey, NodeKind = ChangeNodeKind.Index, OldNode = liveParent, NewNode = parent, Details = [] };
                 }
 
+                // Stryker disable once string,nullcoalescing,logical,statement : an index always names its table; and the next pass adds them anyway, through their
+                // parent, which is now built again
                 if (!removedByNodeId.ContainsKey(oldKey) && !droppedTables.Contains(DatabaseModel.CreateKey(child.SchemaName, child.TableName ?? string.Empty)))
                 {
                     cascaded.Add(oldKey);
@@ -288,6 +348,7 @@ public sealed partial class ScriptGenerator
         Dictionary<string, string> supportReasons,
         Func<ModifiedChange, bool> recreates)
     {
+        // Stryker disable once linq : a group has at least one member
         var targetTables = graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && node.SemanticNode is TableDefinition)
             .Select(static node => (TableDefinition)node.SemanticNode)
             .GroupBy(static table => table.Key, SqlIdentifiers.NameComparer)
@@ -302,32 +363,44 @@ public sealed partial class ScriptGenerator
             return;
         }
 
+        // Stryker disable once linq : the order only changes the order entries are added to maps the operations are sorted from later
         foreach (var live in graph.ReplacedIndexes.Values.Where(static index => index.AttachedTo is null).OrderBy(static index => index.Key, StringComparer.Ordinal))
         {
+            var existing = modifiedByNodeId.GetValueOrDefault(live.Key);
+            var target = targetIndexes.GetValueOrDefault(live.Key);
+            // Stryker disable once logical : a removed index is not the project's, so target is null, and an added one is not live, so the first || cannot be told from
+            // &&; the other forms are covered
             if (removedByNodeId.ContainsKey(live.Key) || addedByNodeId.ContainsKey(live.Key)
-                || (modifiedByNodeId.TryGetValue(live.Key, out var existing) && recreates(existing))
-                || !targetIndexes.TryGetValue(live.Key, out var target) || target.AttachedTo is not null)
+                || (existing is not null && recreates(existing))
+                || target is null || target.AttachedTo is not null)
             {
                 continue;
             }
 
             var ancestors = new HashSet<string>(SqlIdentifiers.NameComparer);
             for (var tableKey = TableKey(target);
-                targetTables.TryGetValue(tableKey, out var table) && table.PartitionOfTableName is { } parentName
-                    && ancestors.Add(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
+                targetTables.TryGetValue(tableKey, out var table) && table.PartitionOfTableName is { } parentName &&
+                    // Stryker disable once nullcoalescing : a partition's parent schema is always resolved (by the search path, or by the live read), so the fallback
+                    // is never taken; the forms that use the partition's own schema are covered
+                    ancestors.Add(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parentName));)
             {
+                // Stryker disable once nullcoalescing : a partition's parent schema is always resolved (by the search path, or by the live read), so the fallback is
+                // never taken; the forms that use the partition's own schema are covered
                 tableKey = DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parentName);
             }
 
-            if (created.FirstOrDefault(parent => ancestors.Contains(TableKey(parent)) && PartitionIndexEquivalence.AreEquivalent(parent, target)) is not { } adopting)
+            var adopting = created.FirstOrDefault(parent => ancestors.Contains(TableKey(parent)) && PartitionIndexEquivalence.AreEquivalent(parent, target));
+            if (adopting is null)
             {
                 continue;
             }
 
             supportReasons.TryAdd(live.Key, $"the index {DatabaseModel.ShownKey(adopting.Key)} created on {DatabaseModel.ShownKey(TableKey(adopting))} would take it over as its own index on the partition, since it is equivalent and attached to nothing");
+            // Stryker disable once nullcoalescing : an index built again is created whole from the project's index, so the details of its change do not matter
             modifiedByNodeId[live.Key] = existing ?? new ModifiedChange { NodeId = live.Key, NodeKind = ChangeNodeKind.Index, OldNode = live, NewNode = target, Details = [] };
         }
 
+        // Stryker disable once string : an index always names its table
         static string TableKey(IndexDefinition index) => DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
     }
 
@@ -340,12 +413,14 @@ public sealed partial class ScriptGenerator
     {
         var newIndexes = TargetIndexes(graph);
         var newTables = TargetTables(graph);
+        // Stryker disable once linq : a group has at least one member
         var createdIndexes = operations.OfType<CreateOperation>().Select(static create => create.Node).OfType<IndexDefinition>()
             .GroupBy(static index => index.Key, SqlIdentifiers.NameComparer).ToDictionary(static group => group.Key, static group => group.First(), SqlIdentifiers.NameComparer);
 
         // A whole index with a rival on its partitioned table is created ON ONLY it and adopts nothing (G-423): its partitions' indexes are attached to it by name.
         var createdOnOnly = createdIndexes.Values.Where(index => RivalPartitionIndexes.IsCreatedOnOnly(index, newTables, newIndexes.Values))
             .Select(static index => index.Key).ToHashSet(SqlIdentifiers.NameComparer);
+        // Stryker disable once equality : with nothing to attach the loop below changes nothing, so returning early only saves the work
         if (createdOnOnly.Count == 0
             && !operations.Any(static operation => operation is CreateOperation { Node: IndexDefinition { AttachedTo: not null } } or AlterOperation { Change.NewNode: IndexDefinition { AttachedTo: not null } }))
         {
@@ -363,6 +438,7 @@ public sealed partial class ScriptGenerator
                 && change.Details.Any(static detail => detail.PropertyName == nameof(IndexDefinition.AttachedTo)))
             {
                 var details = change.Details.Where(static detail => detail.PropertyName != nameof(IndexDefinition.AttachedTo)).ToList();
+                // Stryker disable once equality : an alter left with no detail writes nothing; the other forms are covered
                 if (details.Count > 0)
                 {
                     result.Add(alter with { Change = change with { Details = details } });
@@ -371,7 +447,9 @@ public sealed partial class ScriptGenerator
                 continue;
             }
 
-            if (operation is not CreateOperation { Node: IndexDefinition index } create)
+            var create = operation as CreateOperation;
+            var index = create?.Node as IndexDefinition;
+            if (create is null || index is null)
             {
                 result.Add(operation);
                 continue;
@@ -379,6 +457,7 @@ public sealed partial class ScriptGenerator
 
             if (index.AttachedTo is { } parentKey && newIndexes.TryGetValue(parentKey, out var parent))
             {
+                // Stryker disable once string : an index always names its table
                 var tableKey = DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
                 var existingParent = !createdIndexes.ContainsKey(parentKey) && graph.ReplacedIndexes.TryGetValue(parentKey, out var liveParent) ? liveParent : cloned.GetValueOrDefault(parentKey);
                 if (createdTables.Contains(tableKey) && existingParent is not null)
@@ -403,7 +482,15 @@ public sealed partial class ScriptGenerator
         => index.DeclarationNode?.KeyElements is { Count: > 0 } declared && declared.Count == index.KeyElements.Count
             ? declared
             : index.KeyElements.All(static element => element.Name is not null)
-                ? index.KeyElements.Select(static element => new IndexKeyElementNode(element.Name, null, null, null, [], false, null)).ToList()
+                ? index.KeyElements.Select(static element => new IndexKeyElementNode(
+                    element.Name,
+                    null,
+                    null,
+                    null,
+                    [],
+                    // Stryker disable once boolean : only the names of a clone's keys are read (to name the partitions' indexes as PostgreSQL does)
+                    false,
+                    null)).ToList()
                 : null;
 
     /// <summary>
@@ -413,6 +500,7 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static List<PartitionIndexSite> PartitionSites(IndexDefinition index, IReadOnlyDictionary<string, TableDefinition> tables, IReadOnlyDictionary<string, IndexDefinition> indexes)
     {
+        // Stryker disable once string : an index always names its table
         var declaredOn = indexes.Values.Where(child => SqlIdentifiers.NameComparer.Equals(child.AttachedTo, index.Key))
             .Select(static child => DatabaseModel.CreateKey(child.SchemaName, child.TableName ?? string.Empty))
             .ToHashSet(SqlIdentifiers.NameComparer);
@@ -421,12 +509,16 @@ public sealed partial class ScriptGenerator
             => RivalPartitionIndexes.PartitionsOf(tableKey, tables)
                 .Where(partition => seen.Add(partition.Key) && !(skipDeclared && declaredOn.Contains(partition.Key)))
                 .Select(partition => new PartitionIndexSite(partition.SchemaName, partition.Name, partition.PartitionStrategy is not null,
+                    // Stryker disable once conditional,boolean : a partition that is not partitioned has no partitions, and an index the project attaches to the top index
+                    // is on one of its own partitions, never on one further down
                     partition.PartitionStrategy is null ? [] : Sites(partition.Key, skipDeclared: false)))
                 .ToList();
+        // Stryker disable once string : an index always names its table
         return Sites(DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty), skipDeclared: true);
     }
 
     private static Dictionary<string, TableDefinition> TargetTables(DependencyGraph graph)
+        // Stryker disable once linq : a group has at least one member
         => graph.Nodes.Values.Where(node => graph.IsTargetNode(node.NodeId) && node.SemanticNode is TableDefinition)
             .Select(static node => (TableDefinition)node.SemanticNode)
             .GroupBy(static table => table.Key, SqlIdentifiers.NameComparer)

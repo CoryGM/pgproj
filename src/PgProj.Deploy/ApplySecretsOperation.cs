@@ -30,7 +30,12 @@ public sealed record class ApplySecretsOperation : SqlOperation
         foreach (var mapping in project.UserMappings.Values.OrderBy(static mapping => mapping.Key, StringComparer.Ordinal))
         {
             var role = mapping.Role == PgProj.Parser.UserMappingNode.CurrentUser && live.ConnectedRole is { } connected ? connected : mapping.Role;
-            if (created.Contains(mapping.Key) || !live.UserMappings.TryGetValue(ForeignDataKeys.UserMapping(role, mapping.Server), out var existing))
+            if (created.Contains(mapping.Key))
+            {
+                continue;
+            }
+
+            if (!live.UserMappings.TryGetValue(ForeignDataKeys.UserMapping(role, mapping.Server), out var existing))
             {
                 continue;
             }

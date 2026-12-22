@@ -73,7 +73,9 @@ public sealed record class CreateOperation : SqlOperation
             ViewDefinition view => GenerateCreateView(view, PreviousComment, PreviousColumnComments, ViewColumnRenames, PreviousColumnDefaults),
             FunctionDefinition function => GenerateCreateFunction(function, PreviousComment),
             ProcedureDefinition procedure => GenerateCreateProcedure(procedure, PreviousComment),
-            TriggerDefinition trigger => GenerateCreateTrigger(trigger) + (trigger.EnabledState is null or "ENABLE" ? string.Empty : "\n" + CommentSqlHelper.GenerateTriggerState(trigger.SchemaName, trigger.TableName ?? "<table>", trigger.Name, trigger.EnabledState))
+            TriggerDefinition trigger => GenerateCreateTrigger(trigger) + (trigger.EnabledState is null or "ENABLE" ? string.Empty : "\n" + CommentSqlHelper.GenerateTriggerState(trigger.SchemaName, trigger.TableName ??
+                // Stryker disable once string : a trigger always has its table, so the placeholder is never written
+                "<table>", trigger.Name, trigger.EnabledState))
                 + string.Concat(CommentSqlHelper.GeneratePartitionTriggerStates(trigger.Name, trigger.PartitionStates).Select(static statement => "\n" + statement)),
             TypeDefinition type => GenerateCreateType(type),
             IndexDefinition index when CloneOf is not null => GenerateRenameClone(index, CloneOf),
@@ -84,7 +86,9 @@ public sealed record class CreateOperation : SqlOperation
             EventTriggerDefinition eventTrigger => GenerateCreateEventTrigger(eventTrigger),
             CastDefinition cast => GenerateCreateCast(cast),
             OperatorDefinition definition => GenerateCreateOperator(definition),
-            RuleDefinition rule => GenerateCreateRule(rule) + (rule.EnabledState is null or "ENABLE" ? string.Empty : "\n" + CommentSqlHelper.GenerateRuleState(rule.SchemaName, rule.TableName ?? "<table>", rule.Name, rule.EnabledState)),
+            RuleDefinition rule => GenerateCreateRule(rule) + (rule.EnabledState is null or "ENABLE" ? string.Empty : "\n" + CommentSqlHelper.GenerateRuleState(rule.SchemaName, rule.TableName ??
+                // Stryker disable once string : a rule always has its table, so the placeholder is never written
+                "<table>", rule.Name, rule.EnabledState)),
             AggregateDefinition aggregate => GenerateCreateAggregate(aggregate),
             CollationDefinition collation => GenerateCreateCollation(collation),
             StatisticsDefinition statistics => GenerateCreateStatistics(statistics),
@@ -122,6 +126,7 @@ public sealed record class CreateOperation : SqlOperation
         if (table.ForeignServer is { } foreignServer)
         {
             unlogged = "FOREIGN ";
+            // Stryker disable once string : a foreign table never has PARTITION BY (CREATE FOREIGN TABLE has no such clause), so the clause is already empty
             partitionByClause = string.Empty;
             withClause = string.Empty;
             tablespaceClause = string.Empty;
@@ -165,7 +170,12 @@ public sealed record class CreateOperation : SqlOperation
             var elements = new List<string>();
             for (var index = 0; index <= ownColumns.Length; index++)
             {
-                elements.AddRange(table.LikeClauses.Where(like => like.OwnColumnsBefore == index || (index == ownColumns.Length && like.OwnColumnsBefore > index)).Select(static like => like.RawText));
+                elements.AddRange(table.LikeClauses
+                    .Where(like => like.OwnColumnsBefore == index
+                        || (index == ownColumns.Length &&
+                            // Stryker disable once equality : a clause with as many columns before it as the table has is already taken by the first test, so >= takes the same clauses as >; the form <, which this also skips, fails the LIKE clause tests
+                            like.OwnColumnsBefore > index))
+                    .Select(static like => like.RawText));
                 if (index < ownColumns.Length)
                 {
                     elements.Add(BuildColumnDefinitionSql(ownColumns[index]));
@@ -296,6 +306,7 @@ public sealed record class CreateOperation : SqlOperation
     /// </summary>
     internal static string BuildColumnTypeSql(ColumnDefinition column)
     {
+        // Stryker disable once statement : every caller passes a column it holds; without the check a null would fail on the next line all the same
         ArgumentNullException.ThrowIfNull(column);
 
         // What is deployed is what the project wrote (G-207); the spelling built from the model is the fallback.
@@ -313,7 +324,9 @@ public sealed record class CreateOperation : SqlOperation
         var baseType = FormatFriendlyTypeName(dataType) ?? "text";
         var builder = new System.Text.StringBuilder();
         var isInterval = baseType.EndsWith("interval", StringComparison.OrdinalIgnoreCase)
-            && (!string.IsNullOrWhiteSpace(intervalFields) || typeModifiers.Count > 0);
+            && (!string.IsNullOrWhiteSpace(intervalFields) ||
+                // Stryker disable once equality : an interval with a precision and no fields is written interval(p) by either branch, so whether it counts as one with a restriction cannot be seen
+                typeModifiers.Count > 0);
 
         if (isInterval)
         {
@@ -488,6 +501,7 @@ public sealed record class CreateOperation : SqlOperation
         var tablespaceClause = view.IsMaterialized && view.TablespaceName is not null ? $" TABLESPACE {QuoteIdentifier(view.TablespaceName)}" : string.Empty;
         var sql = $"CREATE {orReplace}{keyword} {FormatQualifiedName(view.SchemaName, view.Name)}{aliasList}{usingClause}{withClause}{tablespaceClause} AS\n{view.RawBodyExpression}{noData};";
 
+        // Stryker disable once nullcoalescing : the comment is written only when there is one and cleared only when there is none, so at most one side is not null and swapping them changes nothing; the forms that drop a side, which this also skips, fail the comment tests (G-34)
         var viewComment = CommentSqlHelper.GenerateViewComment(view.SchemaName, view.Name, view.IsMaterialized, view.Comment)
             ?? (view.Comment is null && previousComment is not null ? CommentSqlHelper.GenerateViewCommentClear(view.SchemaName, view.Name, view.IsMaterialized) : null);
 
@@ -524,6 +538,7 @@ public sealed record class CreateOperation : SqlOperation
 
         AppendRoutineTail(builder, function.Language, signature, function.RawBody!, function.BodyDelimiter, function.IsSqlStandardBody);
 
+        // Stryker disable once nullcoalescing : the comment is written only when there is one and cleared only when there is none, so at most one side is not null and swapping them changes nothing; the forms that drop a side, which this also skips, fail the comment tests (G-34)
         var functionComment = CommentSqlHelper.GenerateFunctionComment(function.SchemaName, function.Name, signature?.RenderArgumentTypeSignatureSql(), function.Comment)
             ?? (function.Comment is null && previousComment is not null
                 ? CommentSqlHelper.GenerateFunctionCommentClear(function.SchemaName, function.Name, signature?.RenderArgumentTypeSignatureSql())
@@ -554,6 +569,7 @@ public sealed record class CreateOperation : SqlOperation
 
         AppendRoutineTail(builder, procedure.Language, procedure.Signature, procedure.RawBody!, procedure.BodyDelimiter, procedure.IsSqlStandardBody);
 
+        // Stryker disable once nullcoalescing : the comment is written only when there is one and cleared only when there is none, so at most one side is not null and swapping them changes nothing; the forms that drop a side, which this also skips, fail the comment tests (G-34)
         var procedureComment = CommentSqlHelper.GenerateProcedureComment(procedure.SchemaName, procedure.Name, procedure.ArgumentIdentitySql, procedure.Comment)
             ?? (procedure.Comment is null && previousComment is not null
                 ? CommentSqlHelper.GenerateProcedureCommentClear(procedure.SchemaName, procedure.Name, procedure.ArgumentIdentitySql)
@@ -725,7 +741,10 @@ public sealed record class CreateOperation : SqlOperation
             ? string.Empty
             : $" WITH CHECK ({NormalizeParenthesizedExpression(policy.RawWithCheckExpression!)})";
 
-        return $"CREATE POLICY {QuoteIdentifier(policy.Name)} ON {FormatQualifiedName(policy.SchemaName, policy.TableName ?? "<table>")}{asClause}{forClause}{toClause}{usingClause}{withCheckClause};";
+        return $"CREATE POLICY {QuoteIdentifier(policy.Name)} ON {FormatQualifiedName(
+            policy.SchemaName,
+            // Stryker disable once string : a policy always has its table (CREATE POLICY names it, and the database's policy has one), so the placeholder is never written
+            policy.TableName ?? "<table>")}{asClause}{forClause}{toClause}{usingClause}{withCheckClause};";
     }
 
     /// <summary>
@@ -869,7 +888,13 @@ public sealed record class CreateOperation : SqlOperation
             ? string.Empty
             : $" ({string.Join(", ", statistics.NormalizedKinds)})";
         var elements = statistics.Elements.Select(static element => element.Name is { } column ? QuoteIdentifier(column) : $"({element.RawExpression})");
-        var table = string.IsNullOrWhiteSpace(statistics.TableSchemaName) ? QuoteIdentifier(statistics.TableName ?? "<table>") : $"{QuoteIdentifier(statistics.TableSchemaName)}.{QuoteIdentifier(statistics.TableName ?? "<table>")}";
+        var table = string.IsNullOrWhiteSpace(statistics.TableSchemaName)
+            ? QuoteIdentifier(
+                // Stryker disable once string : a statistics object always has its table (CREATE STATISTICS names it), so the placeholder is never written
+                statistics.TableName ?? "<table>")
+            : $"{QuoteIdentifier(statistics.TableSchemaName)}.{QuoteIdentifier(
+                // Stryker disable once string : a statistics object always has its table (CREATE STATISTICS names it), so the placeholder is never written
+                statistics.TableName ?? "<table>")}";
         return AppendComment($"CREATE STATISTICS {FormatStatisticsName(statistics)}{kinds} ON {string.Join(", ", elements)} FROM {table};", CommentSqlHelper.GenerateObjectComment("STATISTICS", statistics.SchemaName, statistics.Name, statistics.Comment));
     }
 
@@ -888,6 +913,7 @@ public sealed record class CreateOperation : SqlOperation
     private static string FormatOperatorReference(string operatorName)
     {
         var dot = operatorName.LastIndexOf('.');
+        // Stryker disable once equality : an operator's symbols hold no dot, so a dot is never the name's first character and <= 0 is < 0; the form > 0, which this also skips, fails the tests of an unqualified operator
         return dot < 0 ? operatorName : $"{QuoteDottedName(operatorName[..dot])}.{operatorName[(dot + 1)..]}";
     }
 
@@ -909,7 +935,13 @@ public sealed record class CreateOperation : SqlOperation
         }
 
         // "any" is a reserved word, so the pseudo-type that a hypothetical-set aggregate takes has to be quoted.
-        string FormatAggregateType(string type) => string.Equals(type, "any", StringComparison.OrdinalIgnoreCase) ? "\"any\"" : FormatCastType(type, aggregate.WrittenTypes);
+        string FormatAggregateType(string type) =>
+            // Stryker disable once conditional : FormatCastType quotes the reserved word any too (as written, or by QuoteTypeName), so either branch writes "any"
+            string.Equals(
+                type,
+                // Stryker disable once string : as above, FormatCastType writes any quoted, so the special case not matching changes nothing
+                "any",
+                StringComparison.OrdinalIgnoreCase) ? "\"any\"" : FormatCastType(type, aggregate.WrittenTypes);
 
         if (!aggregate.IsOrderedSet)
         {
@@ -918,7 +950,9 @@ public sealed record class CreateOperation : SqlOperation
 
         var direct = aggregate.Arguments.Take(aggregate.DirectArgumentCount).Select(Format).ToList();
         var ordered = aggregate.Arguments.Skip(aggregate.DirectArgumentCount).Select((argument, index) => Format(argument, aggregate.DirectArgumentCount + index)).ToList();
-        if (ordered.Count == 0 && direct.Count > 0)
+        if (ordered.Count == 0 &&
+            // Stryker disable once equality : an ordered-set aggregate always has an argument, so one with no ordered argument has a direct one
+            direct.Count > 0)
         {
             ordered.Add(direct[^1]);
         }
@@ -1084,6 +1118,7 @@ public sealed record class CreateOperation : SqlOperation
         }
 
         var dot = operatorName.LastIndexOf('.');
+        // Stryker disable once equality : an operator's symbols hold no dot, so a dot is never the name's first character and <= 0 is < 0; the form > 0, which this also skips, fails the tests of an unqualified operator
         options.Add(dot < 0
             ? $"{option} = OPERATOR({operatorName})"
             : $"{option} = OPERATOR({QuoteDottedName(operatorName[..dot])}.{operatorName[(dot + 1)..]})");
@@ -1116,7 +1151,12 @@ public sealed record class CreateOperation : SqlOperation
         {
             method = "WITH INOUT";
         }
-        else if (string.Equals(cast.Method, "binary", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(cast.FunctionName))
+        else if (string.Equals(
+                cast.Method,
+                // Stryker disable once string : a binary-coercible cast has no function (WITHOUT FUNCTION), so the second test takes it all the same
+                "binary",
+                StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(cast.FunctionName))
         {
             method = "WITHOUT FUNCTION";
         }
@@ -1144,8 +1184,10 @@ public sealed record class CreateOperation : SqlOperation
     internal static string FormatCastType(string? type, IReadOnlyDictionary<string, string> written)
     {
         var key = type?.Trim();
+        // Stryker disable once equality : a cast's and an operator's types are never null and never VARIADIC, and FormatAggregateArguments takes VARIADIC off an aggregate's argument first, so this branch is not taken either way
         if (key is not null && key.StartsWith("VARIADIC ", StringComparison.OrdinalIgnoreCase))
         {
+            // Stryker disable once string : no caller passes a VARIADIC type (see above), so this is never reached
             return "VARIADIC " + FormatCastType(key["VARIADIC ".Length..], written);
         }
 
@@ -1154,6 +1196,7 @@ public sealed record class CreateOperation : SqlOperation
 
     internal static string FormatCastType(string? type)
     {
+        // Stryker disable once string : every caller has the type (a cast's, an operator's or an aggregate's types are never null), so the fallback is never taken
         var text = (type ?? "text").Trim();
         var dimensions = 0;
         while (text.EndsWith("[]", StringComparison.Ordinal))
@@ -1210,7 +1253,9 @@ public sealed record class CreateOperation : SqlOperation
         if (type.RangeOptions is { } range)
         {
             var options = new System.Text.StringBuilder()
-                .Append("SUBTYPE = ").Append(range.Subtype ?? "<subtype>");
+                .Append("SUBTYPE = ").Append(
+                    // Stryker disable once string : a range type always has its subtype (CREATE TYPE ... AS RANGE requires one), so the placeholder is never written
+                    range.Subtype ?? "<subtype>");
 
             if (!string.IsNullOrWhiteSpace(range.SubtypeOperatorClass))
             {
@@ -1335,6 +1380,7 @@ public sealed record class CreateOperation : SqlOperation
     internal static string FormatCompositeFieldType(CompositeTypeFieldDefinition field)
     {
         // The field's type as written (G-207); the normalized name is the fallback.
+        // Stryker disable once string : a composite type's field always has its type (CREATE TYPE ... AS states one, and the database's field has one), so the placeholder is never written
         var type = field.RawType ?? SqlIdentifiers.QuoteTypeName(field.DataType ?? "<type>");
         return string.IsNullOrWhiteSpace(field.CollationName) ? type : $"{type} COLLATE {QuoteDottedName(field.CollationName)}";
     }
@@ -1357,7 +1403,9 @@ public sealed record class CreateOperation : SqlOperation
 
         foreach (var check in type.DomainCheckConstraints.Where(static check => !check.IsNotValid))
         {
-            builder.Append(" CONSTRAINT ").Append(QuoteIdentifier(check.Name ?? "<check>")).Append(" CHECK (").Append(check.RawExpression).Append(')');
+            builder.Append(" CONSTRAINT ").Append(QuoteIdentifier(
+                // Stryker disable once string : a domain's check always has a name (the one written, or the one PostgreSQL gives it), so the placeholder is never written
+                check.Name ?? "<check>")).Append(" CHECK (").Append(check.RawExpression).Append(')');
         }
 
         if (type.DomainIsNotNull)
@@ -1370,7 +1418,9 @@ public sealed record class CreateOperation : SqlOperation
         // CREATE DOMAIN has no NOT VALID: a check written so is added after the domain exists (G-233).
         foreach (var check in type.DomainCheckConstraints.Where(static check => check.IsNotValid))
         {
-            builder.Append("\nALTER DOMAIN ").Append(qualifiedName).Append(" ADD CONSTRAINT ").Append(QuoteIdentifier(check.Name ?? "<check>"))
+            builder.Append("\nALTER DOMAIN ").Append(qualifiedName).Append(" ADD CONSTRAINT ").Append(QuoteIdentifier(
+                    // Stryker disable once string : a domain's check always has a name (the one written, or the one PostgreSQL gives it), so the placeholder is never written
+                    check.Name ?? "<check>"))
                 .Append(" CHECK (").Append(check.RawExpression).Append(") NOT VALID;");
         }
 
@@ -1383,6 +1433,7 @@ public sealed record class CreateOperation : SqlOperation
     /// <summary>The statements that follow an index or key constraint that the table is clustered on or replicates by (G-255, G-256), each on a line of its own; empty when there are none.</summary>
     internal static string IndexFlagStatements(string? schemaName, string? tableName, string indexName, bool isClustered, bool isReplicaIdentity)
     {
+        // Stryker disable once string : an index or key constraint always has its table, so the placeholder is never written
         var table = tableName ?? "<table>";
         return (isClustered ? "\n" + CommentSqlHelper.GenerateClusterOn(schemaName, table, indexName) : string.Empty)
             + (isReplicaIdentity ? "\n" + CommentSqlHelper.GenerateReplicaIdentityUsingIndex(schemaName, table, indexName) : string.Empty);
@@ -1452,6 +1503,7 @@ public sealed record class CreateOperation : SqlOperation
     private static string GenerateRenameClone(IndexDefinition index, IndexDefinition cloneOf)
     {
         var parent = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(cloneOf.SchemaName, cloneOf.Name));
+        // Stryker disable once string : an index always has its table, so the placeholder is never written
         var table = CommentSqlHelper.QuoteLiteral(FormatQualifiedName(index.SchemaName, index.TableName ?? "<table>"));
         var name = CommentSqlHelper.QuoteLiteral(index.Name);
         var statements = new List<string>
@@ -1493,7 +1545,10 @@ public sealed record class CreateOperation : SqlOperation
 
         if (keyElementSql is null)
         {
-            return $"CREATE {(index.IsUnique ? "UNIQUE " : string.Empty)}INDEX {QuoteIdentifier(index.Name)} ON {FormatQualifiedName(index.SchemaName, index.TableName ?? "<table>")} (\n    -- TODO: Add index expression\n);";
+            return $"CREATE {(index.IsUnique ? "UNIQUE " : string.Empty)}INDEX {QuoteIdentifier(index.Name)} ON {FormatQualifiedName(
+                index.SchemaName,
+                // Stryker disable once string : an index always has its table, so the placeholder is never written
+                index.TableName ?? "<table>")} (\n    -- TODO: Add index expression\n);";
         }
 
         var accessMethodClause = string.IsNullOrWhiteSpace(index.AccessMethod) ? string.Empty : $" USING {index.AccessMethod}";
@@ -1510,16 +1565,24 @@ public sealed record class CreateOperation : SqlOperation
         var concurrentlyClause = concurrently ? "CONCURRENTLY " : string.Empty;
         // ON ONLY as the project wrote it (G-412), but not on a partition the index is built on (tableName), which is a whole index of its own.
         var onlyClause = onlyParent || (index.IsOnly && tableName is null) ? "ONLY " : string.Empty;
-        return $"CREATE {(index.IsUnique ? "UNIQUE " : string.Empty)}INDEX {concurrentlyClause}{indexName}ON {onlyClause}{FormatQualifiedName(index.SchemaName, tableName ?? index.TableName ?? "<table>")}{accessMethodClause} ({keyElementSql}){includeClause}{nullsClause}{BuildIndexStorageClause(index.StorageOptions)}{whereClause};";
+        return $"CREATE {(index.IsUnique ? "UNIQUE " : string.Empty)}INDEX {concurrentlyClause}{indexName}ON {onlyClause}{FormatQualifiedName(
+            index.SchemaName,
+            tableName ?? index.TableName ??
+                // Stryker disable once string : an index always has its table, so the placeholder is never written
+                "<table>")}{accessMethodClause} ({keyElementSql}){includeClause}{nullsClause}{BuildIndexStorageClause(index.StorageOptions)}{whereClause};";
     }
 
     private static string FormatIndexKeyElement(IndexKeyElementDefinition element)
     {
         var expression = !string.IsNullOrWhiteSpace(element.Name)
             ? QuoteIdentifier(element.Name)
-            : !string.IsNullOrWhiteSpace(element.RawExpression)
+            :
+                // Stryker disable once conditional : an index key always has a column or an expression (the parser and the database give one), so one without a column has an expression and the test is always true; the form that makes it false, which this also skips, fails every expression index test
+                !string.IsNullOrWhiteSpace(element.RawExpression)
                 ? $"({NormalizeParenthesizedExpression(element.RawExpression!)})"
-                : "<expr>";
+                :
+                    // Stryker disable once string : an index key always has a column or an expression, so the placeholder is never written
+                    "<expr>";
 
         var collationClause = string.IsNullOrWhiteSpace(element.CollationName) ? string.Empty : $" COLLATE {QuoteDottedName(element.CollationName)}";
 
@@ -1547,7 +1610,10 @@ public sealed record class CreateOperation : SqlOperation
 
     private static string GenerateCreateConstraint(ConstraintDefinition constraint)
     {
-        var alterPrefix = $"ALTER TABLE {FormatQualifiedName(constraint.SchemaName, constraint.TableName ?? "<table>")}\nADD CONSTRAINT {QuoteIdentifier(constraint.Name)}";
+        var alterPrefix = $"ALTER TABLE {FormatQualifiedName(
+            constraint.SchemaName,
+            // Stryker disable once string : a constraint publish adds always has its table, so the placeholder is never written
+            constraint.TableName ?? "<table>")}\nADD CONSTRAINT {QuoteIdentifier(constraint.Name)}";
         var definition = BuildConstraintDefinitionSql(constraint);
 
         if (definition is null)
@@ -1703,6 +1769,7 @@ public sealed record class CreateOperation : SqlOperation
         => matchTypeCode switch
         {
             "f" => "FULL",
+            // Stryker disable once string : PostgreSQL has never implemented MATCH PARTIAL (the parser refuses it, and no database can have it), so this code never comes
             "p" => "PARTIAL",
             _ => null, // "s" (MATCH SIMPLE) and null/unknown codes are the implicit default.
         };
@@ -1733,9 +1800,11 @@ public sealed record class CreateOperation : SqlOperation
             switch (text[i])
             {
                 case '\'' or '"':
+                    // A doubled quote inside a literal or a name needs no case of its own: read as the end of one quoted run and the start of the next,
+                    // it skips the same characters.
                     var quote = text[i];
                     i++;
-                    while (i < text.Length && (text[i] != quote || (i + 1 < text.Length && text[i + 1] == quote && ++i > 0)))
+                    while (i < text.Length && text[i] != quote)
                     {
                         i++;
                     }

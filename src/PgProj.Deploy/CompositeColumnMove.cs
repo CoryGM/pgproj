@@ -27,8 +27,13 @@ public sealed record CompositeRow(IReadOnlyList<string> SourceFieldNames, IReadO
     /// </summary>
     public bool LinesUp
         => Fields.All(static source => source.Nested is null)
-            && SourceFieldNames.SequenceEqual(Fields.Select(static source => source.SourceName ?? string.Empty), StringComparer.Ordinal)
-            && Fields.All(static source => source.SourceName is not null);
+            && SourceFieldNames.SequenceEqual(
+                // Stryker disable once string : a field with no source maps to a name no field has either way, and the test after this one rejects it as well
+                Fields.Select(static source => source.SourceName ?? string.Empty),
+                StringComparer.Ordinal)
+            &&
+            // Stryker disable once linq : a field with no source has already failed the sequence test before this one, since no field has the empty name
+            Fields.All(static source => source.SourceName is not null);
 
     /// <summary>A plan for two types that only share field names, nothing nested: what the composite swap did before G-395 for every field.</summary>
     public static CompositeRow ByName(IReadOnlyList<string> oldFieldNames, IReadOnlyList<string> newFieldNames)

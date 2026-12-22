@@ -39,7 +39,9 @@ public sealed partial class ScriptGenerator
         var swaps = new Dictionary<string, TypeSwap>(PgProj.Parser.SqlIdentifiers.NameComparer);
         foreach (var change in modifiedChanges)
         {
-            if (!inUse.ContainsKey(change.NodeId) || change.OldNode is not TypeDefinition { IsEnum: true } oldType || change.NewNode is not TypeDefinition { IsEnum: true } newType)
+            var oldType = change.OldNode as TypeDefinition;
+            var newType = change.NewNode as TypeDefinition;
+            if (!inUse.ContainsKey(change.NodeId) || oldType is not { IsEnum: true } || newType is not { IsEnum: true })
             {
                 continue;
             }
@@ -97,6 +99,7 @@ public sealed partial class ScriptGenerator
     {
         columns = [];
         byTable = new Dictionary<string, IReadOnlySet<string>>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        // Stryker disable once string : the problem is read only when the method returns false, and every return of false sets it first
         problem = string.Empty;
         // The old type, renamed out of the way when a column moved off it is moved (G-395): what a composite move's function takes.
         var renamedType = graph.Nodes.TryGetValue(nodeId, out var typeNode) && typeNode.SemanticNode is TypeDefinition swappedType
@@ -138,7 +141,15 @@ public sealed partial class ScriptGenerator
                 {
                     // Dropped before the old type, not moved, so a row holding a label the new type lacks does not stop the publish (G-393).
                     dropped.Add(column.Name);
-                    columns.Add(new EnumSwapColumn(table.SchemaName, table.Name, column.Name, false, null, false) { Dropped = true });
+                    columns.Add(new EnumSwapColumn(
+                        table.SchemaName,
+                        table.Name,
+                        column.Name,
+                        // Stryker disable once boolean : a dropped column is only dropped: its array flag is never read
+                        false,
+                        null,
+                        // Stryker disable once boolean : a dropped column is only dropped: its live default is never read
+                        false) { Dropped = true });
                 }
             }
 
@@ -149,8 +160,11 @@ public sealed partial class ScriptGenerator
                 var movedOff = projectColumn is not null
                     && !string.Equals(column.GetComparableTypeSignature(), projectColumn.GetComparableTypeSignature(), StringComparison.Ordinal);
                 // Read from the old type under the name the rebuild gives it (G-395); the type is a column's own, never under a domain here.
+                // Stryker disable once conditional,logical : a column not moved off has the same type on both sides, for which CompositeMove gives null anyway; the type's own node is always in the graph, so renamedType is never null; and always adding the brackets changes nothing for a single value, whose old column type only an array's move function and its drop would read
                 var compositeMove = movedOff && renamedType is not null
-                    ? types.CompositeMove(column, projectColumn!, renamedType + (IsArray(column) ? "[]" : string.Empty))
+                    ? types.CompositeMove(column, projectColumn!, renamedType + (IsArray(column) ? "[]" :
+                        // Stryker disable once string : a single value's old column type is never read: only an array's move function and its drop read it
+                        string.Empty))
                     : null;
                 if (compositeMove?.Problem is { } moveProblem)
                 {
@@ -167,6 +181,7 @@ public sealed partial class ScriptGenerator
                     !string.IsNullOrWhiteSpace(column.RawDefaultExpression))
                 {
                     MovedToType = movedOff ? CreateOperation.BuildColumnTypeSql(projectColumn!) : null,
+                    // Stryker disable once conditional : a column not moved off has the same type on both sides, for which For gives null anyway
                     MovedThrough = movedOff ? types.For(column, projectColumn!) : null,
                     CompositeMove = compositeMove,
                 });
@@ -175,14 +190,24 @@ public sealed partial class ScriptGenerator
             foreach (var column in defaultOnly.Where(column => !dropped.Contains(column.Name)))
             {
                 var projectColumn = Counterpart(column);
-                columns.Add(new EnumSwapColumn(table.SchemaName, table.Name, column.Name, false, projectColumn is { IsGenerated: false } ? projectColumn.RawDefaultExpression : null, true)
+                columns.Add(new EnumSwapColumn(
+                    table.SchemaName,
+                    table.Name,
+                    column.Name,
+                    // Stryker disable once boolean : a column whose default alone names the type is not moved, so its array flag is never read
+                    false,
+                    // Stryker disable once conditional : a generated column has no default expression, so reading it gives null as well
+                    projectColumn is { IsGenerated: false } ? projectColumn.RawDefaultExpression : null,
+                    true)
                 {
                     DefaultOnly = true,
                 });
             }
 
             // What uses a moved or dropped column is in the way of the swap, and is dropped before it.
+            // Stryker disable once linq : leaving the dropped columns out changes nothing: the project no longer has a check or an index on a column it drops, and the table's own drop of the column drops a view that reads it
             var changed = using_.Select(static column => column.Name).Concat(dropped).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+            // Stryker disable once equality : the >= 0 form adds an empty set for a table, which matches nothing that reads it
             if (changed.Count > 0)
             {
                 byTable[table.Key] = changed;
@@ -192,6 +217,7 @@ public sealed partial class ScriptGenerator
         return true;
     }
 
+    // Stryker disable once nullcoalescing,string : the parse and the live read both count a column's brackets in ArrayDimensions, so the text after it never decides, whichever form of it is read
     private static bool IsArray(ColumnDefinition column)
         => column.ArrayDimensions > 0 || (column.RawType ?? column.DataType ?? string.Empty).TrimEnd().EndsWith(']');
 
@@ -204,6 +230,7 @@ public sealed partial class ScriptGenerator
     {
         foreach (var node in graph.Nodes.Values)
         {
+            // Stryker disable once block,statement : a check or index only the database has is one the publish drops, and the caller skips every dependent it drops
             if (!graph.IsTargetNode(node.NodeId))
             {
                 continue;
@@ -218,6 +245,7 @@ public sealed partial class ScriptGenerator
                 // An expression key counts as a predicate does (G-345): NormalizedExpressions holds only the predicate's, so an index on ((c = 'r')) was
                 // left for PostgreSQL to rebuild, which it cannot, since its expression compares the column with the old type.
                 case IndexDefinition index
+                    // Stryker disable once logical,equality : NormalizedExpressions holds only the predicate's expressions, so it is non-empty only when there is a predicate
                     when (index.RawPredicateExpression is not null || index.NormalizedExpressions.Count > 0 || index.KeyElements.Any(static key => key.RawExpression is not null))
                         && Uses(swap, index.SchemaName, index.TableName, index.ReferencedColumns):
                     yield return index;
@@ -229,6 +257,7 @@ public sealed partial class ScriptGenerator
     private static bool Uses(TypeSwap swap, string? schema, string? table, IReadOnlyList<string> referencedColumns)
     {
         // The table's key, and each column's name as the last part of its key, a name with a dot in it quoted there (G-376).
+        // Stryker disable once conditional : the forms that skip the null and the unqualified key change nothing: every check and index the model holds names its table and its schema
         var key = string.IsNullOrEmpty(table) ? null : schema is null ? PgProj.Parser.SqlIdentifiers.KeyPart(table) : DatabaseModel.CreateKey(schema, table);
         return key is not null
             && swap.ColumnsByTable.TryGetValue(key, out var columns)

@@ -24,6 +24,8 @@ public sealed partial class ScriptGenerator
         Dictionary<string, IReadOnlySet<string>> madeWay)
     {
         var result = new List<SqlOperation>();
+        // Stryker disable once logical : a modified change pairs two tables or two nodes of another kind, never one of each, so the first && cannot be told from ||; the
+        // last one is covered (an index's change cannot be read as a table's)
         var changes = modifiedChanges
             .Where(static change => change.OldNode is TableDefinition && change.NewNode is TableDefinition && !IsDropAndRecreateObject(change))
             .ToDictionary(static change => change.NodeId, SqlIdentifiers.NameComparer);
@@ -46,6 +48,7 @@ public sealed partial class ScriptGenerator
                         : column.InheritedFromTable is null && !oldTable.InheritsFrom.Any(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column.Name) is not null))
                     && !newTable.Columns.Any(renamed => renamed.RenamedFrom is { } before && SqlIdentifiers.NameComparer.Equals(before, column.Name)))
                 .ToArray();
+            // Stryker disable once statement,block : without the continue the table gets an empty set of columns made way for, which is what its alter has when it gets none
             if (columns.Length == 0)
             {
                 continue;

@@ -92,6 +92,7 @@ public sealed partial class ScriptGenerator
         foreach (var view in reshapedViews)
         {
             reasons[view] = "its output columns change in a way CREATE OR REPLACE VIEW can't make (one is removed, reordered, renamed, or retyped)";
+            // Stryker disable once string : a reshaped view is a modified change, so the kind is read only to tell a materialized view, which this is not
             kinds[view] = "view";
             pending.Enqueue((view, "view"));
         }
@@ -107,6 +108,7 @@ public sealed partial class ScriptGenerator
                         : $"it uses {dependency.ReferencedKey}, which this publish drops and creates again (a change CREATE OR REPLACE can't make), and PostgreSQL won't drop it while the {dependency.DependentKind} exists");
                 }
 
+                // Stryker disable once statement : a routine's or operator's key is never a table's, so the column lookup below finds nothing for it
                 continue;
             }
 
@@ -115,8 +117,9 @@ public sealed partial class ScriptGenerator
             {
                 // A generated column the same alter drops, regenerates or makes ordinary (G-430) is out of the way already. One it only retypes is not (G-401): it
                 // is still there when its column changes, and PostgreSQL refuses that change (0A000) as it does when the generated column keeps its type.
-                if (dependency.DependentKind == "generated column"
-                    && dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.Ordinal)
+                if (dependency.DependentKind == "generated column" &&
+                    // Stryker disable once string : a generated column is on the table whose column it uses, so its key always starts with that table's key and a dot
+                    dependency.DependentKey.StartsWith(dependency.ReferencedKey + ".", StringComparison.Ordinal)
                     && removedColumns.TryGetValue(dependency.ReferencedKey, out var removed)
                     && removed.Contains(dependency.DependentKey[(dependency.ReferencedKey.Length + 1)..]))
                 {
@@ -140,6 +143,7 @@ public sealed partial class ScriptGenerator
                 _ => null,
             };
             if (referencedKind is null)
+            // Stryker disable once block,statement : every live dependency names a referenced kind, so none matches a null one
             {
                 continue;
             }
@@ -298,13 +302,16 @@ public sealed partial class ScriptGenerator
         => node switch
         {
             ColumnDefinition or GrantDefinition or OwnerDefinition => true,
+            // Stryker disable once string : the pipeline gives every constraint its table, so the fallback is never taken
             ConstraintDefinition constraint => string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName ?? string.Empty), table.Key, StringComparison.Ordinal),
+            // Stryker disable once string : the pipeline gives every trigger its table, so the fallback is never taken
             TriggerDefinition trigger => string.Equals(DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName ?? string.Empty), table.Key, StringComparison.Ordinal),
             StatisticsDefinition => true,
             _ => false,
         };
 
     /// <summary>True when <paramref name="node"/> is one of the functions <paramref name="baseType"/> names (G-267): its input, output, or another support function.</summary>
+    // Stryker disable once string : the pipeline gives every function its schema, so the fallback is never taken
     internal static bool IsOwnSupportFunction(ISemanticNode node, TypeDefinition baseType)
         => node is FunctionDefinition function
             && baseType.BaseTypeOptions?.Functions.Values.Contains(PgProj.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name), StringComparer.Ordinal) == true;
@@ -476,7 +483,11 @@ public sealed partial class ScriptGenerator
         return
         [
             Statement(create.NodeId, create.NodeKind, create.GenerateSql().TrimEnd().TrimEnd(';') + " NOT VALID", create.Reason),
-            Statement(create.NodeId, create.NodeKind, $"ALTER TABLE {QuoteQualified(check.SchemaName, check.TableName ?? string.Empty)} VALIDATE CONSTRAINT {Quote(check.Name)}", null),
+            Statement(create.NodeId, create.NodeKind, $"ALTER TABLE {QuoteQualified(
+                check.SchemaName,
+                check.TableName ??
+                // Stryker disable once string : a table's CHECK always has its table (the constraint is written on it), so the fallback is never taken
+                string.Empty)} VALIDATE CONSTRAINT {Quote(check.Name)}", null),
         ];
     }
 
@@ -495,6 +506,7 @@ public sealed partial class ScriptGenerator
         Dictionary<string, string> reasons,
         Func<ModifiedChange, bool> isDropped)
     {
+        // Stryker disable once boolean : the order is computed again from a graph with no new edge, which gives the same order
         var edgeAdded = false;
         foreach (var key in modifiedByNodeId.Values.Where(change => IsReferenceableKey(change.OldNode) && isDropped(change)).ToArray())
         {
@@ -512,6 +524,7 @@ public sealed partial class ScriptGenerator
                     continue;
                 }
 
+                // Stryker disable once logical,linq : a key depends only on its table and that table's types, never on a foreign key, so Reaches is false; and a second edge from a foreign key to its key changes no order
                 if (!graph.GetDependencies(foreignKeyId).Any(node => string.Equals(node.NodeId, key.NodeId, StringComparison.Ordinal))
                     && !Reaches(graph, key.NodeId, foreignKeyId))
                 {
@@ -567,14 +580,17 @@ public sealed partial class ScriptGenerator
             .ToArray();
         if (views.Length == 0)
         {
+            // Stryker disable once boolean : the order is computed again from a graph with no new edge, which gives the same order
             return false;
         }
 
+        // Stryker disable once boolean : the order is computed again from a graph with no new edge, which gives the same order
         var edgeAdded = false;
         foreach (var viewKey in views)
         {
             var materialized = graph.Nodes.TryGetValue(viewKey, out var viewNode) && viewNode.SemanticNode is ViewDefinition { IsMaterialized: true };
             var what = materialized ? "materialized view" : "view";
+            // Stryker disable once linq : the sort visits the nodes in the order the models list them, every view before every index, trigger, rule, and statistics object, and none of those is used by anything, so the view already comes before them; the edge only guards that, so the order they are taken in changes nothing
             foreach (var dependent in graph.Nodes.Values
                 .Where(node => !string.Equals(node.NodeId, viewKey, StringComparison.Ordinal) && IsCarriedWithView(node.SemanticNode, viewKey))
                 .OrderBy(static node => node.NodeId, StringComparer.OrdinalIgnoreCase)
@@ -585,6 +601,7 @@ public sealed partial class ScriptGenerator
                     continue;
                 }
 
+                // Stryker disable once all : the sort visits the nodes in the order the models list them, every view before every index, trigger, rule, and statistics object, and none of those is used by anything, so the view already comes before them; the edge only guards that
                 if (!graph.GetDependencies(dependent.NodeId).Any(node => string.Equals(node.NodeId, viewKey, StringComparison.Ordinal))
                     && !Reaches(graph, viewKey, dependent.NodeId))
                 {
@@ -636,6 +653,7 @@ public sealed partial class ScriptGenerator
         {
             ConstraintDefinition { ConstraintType: { } type } => type.Trim().Equals("PRIMARY KEY", StringComparison.OrdinalIgnoreCase) || type.Trim().Equals("UNIQUE", StringComparison.OrdinalIgnoreCase),
             IndexDefinition { IsUnique: true } => true,
+            // Stryker disable once boolean : only a key or a unique index has a foreign key among its dependents; the only table dropped and created again is a foreign table, which no foreign key is on or references
             _ => false,
         };
 
@@ -649,6 +667,7 @@ public sealed partial class ScriptGenerator
     /// </summary>
     private static bool AddLiveRoutineEdges(DependencyGraph graph, IReadOnlySet<string> rebuilt, IReadOnlySet<string> droppedRoutines)
     {
+        // Stryker disable once boolean : the order is computed again from a graph with no new edge, which gives the same order
         var added = false;
         foreach (var dependency in graph.ReplacedDependencies)
         {
@@ -715,6 +734,7 @@ public sealed partial class ScriptGenerator
         var statements = new List<SqlOperation>();
         if (comment is not null)
         {
+            // Stryker disable once string : the pipeline gives every constraint, trigger, and policy its table, so the fallback is never taken
             statements.Add(Statement(nodeId, kind, target.Generate(target.SchemaName, target.TableName ?? string.Empty, target.Name, comment), null));
         }
 

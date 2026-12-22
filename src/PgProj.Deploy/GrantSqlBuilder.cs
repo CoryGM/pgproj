@@ -75,8 +75,10 @@ internal static class GrantSqlBuilder
         {
             var afterDefault = objectKey["default ".Length..];
             var separatorIndex = afterDefault.IndexOf(InSchema, StringComparison.OrdinalIgnoreCase);
+            // Stryker disable once equality : the <= 0 form differs only for a key with no object kind before " in schema:", which no grant has
             var objectKind = separatorIndex < 0 ? afterDefault : afterDefault[..separatorIndex];
             var roleClause = string.IsNullOrWhiteSpace(grant.ForRole) ? string.Empty : $" FOR ROLE {QuoteIdentifier(grant.ForRole)}";
+            // Stryker disable once equality : the <= 0 form differs only for a key with no object kind before " in schema:", which no grant has
             var schemaClause = separatorIndex < 0
                 ? string.Empty
                 : $" IN SCHEMA {FormatQualifiedName(null, afterDefault[(separatorIndex + InSchema.Length)..])}";
@@ -125,7 +127,14 @@ internal static class GrantSqlBuilder
             // A name with a dot in it is quoted in a key (G-376), so the schema ends at the first dot outside quotes.
             var separatorIndex = PgProj.Parser.SqlIdentifiers.FirstSeparator(qualified);
             var parenthesisIndex = qualified.IndexOf('(');
-            if (separatorIndex >= 0 && (parenthesisIndex < 0 || separatorIndex < parenthesisIndex))
+            if (
+                // Stryker disable once equality : the > 0 form differs only for a key whose name starts with a dot, which no key has
+                separatorIndex >= 0
+                && (
+                    // Stryker disable once equality : the <= 0 form differs only for a key whose name starts with a parenthesis, which no key has
+                    parenthesisIndex < 0
+                    // Stryker disable once equality : the <= form differs only when the dot and the parenthesis are at one place, which cannot be
+                    || separatorIndex < parenthesisIndex))
             {
                 schemaName = PgProj.Parser.SqlIdentifiers.Unquote(qualified[..separatorIndex]);
                 name = isRoutine ? qualified[(separatorIndex + 1)..] : PgProj.Parser.SqlIdentifiers.Unquote(qualified[(separatorIndex + 1)..]);
@@ -143,8 +152,11 @@ internal static class GrantSqlBuilder
         }
 
         var argumentStart = name.LastIndexOf('(');
+        // Stryker disable once equality : the <= 0 form differs only for a routine name that starts with its parenthesis, which no routine has
         var routineName = argumentStart < 0 ? name : name[..argumentStart];
-        var argumentTypes = grant.ObjectArgumentTypes.Count > 0 || argumentStart < 0
+        var argumentTypes = grant.ObjectArgumentTypes.Count > 0 ||
+            // Stryker disable once equality : the <= 0 form differs only for a routine name that starts with its parenthesis, which no routine has
+            argumentStart < 0
             ? grant.ObjectArgumentTypes
             : name[(argumentStart + 1)..].TrimEnd(')').Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 

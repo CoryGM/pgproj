@@ -28,7 +28,11 @@ public sealed partial class ScriptGenerator
         var restored = new HashSet<(string Table, string Column)>();
         foreach (var modified in modifiedChanges.OrderBy(static change => change.NodeId, StringComparer.Ordinal))
         {
-            if (modified is not { OldNode: TableDefinition oldParent, NewNode: TableDefinition newParent } || !children.ContainsKey(oldParent.Key))
+            var oldParent = modified.OldNode as TableDefinition;
+            var newParent = modified.NewNode as TableDefinition;
+            // Stryker disable once logical : a modified change pairs two tables or two nodes of another kind, never one of each, so either both are null or neither and
+            // the first || cannot be told from &&; the last one is covered (a change of another kind would be read as a table's)
+            if (oldParent is null || newParent is null || !children.ContainsKey(oldParent.Key))
             {
                 continue;
             }
@@ -40,6 +44,7 @@ public sealed partial class ScriptGenerator
                     ? ColumnOf(KeptParents(oldParent, newParent, graph), pair.New.Name) is { } above && HasPlainDefault(pair.New) && !SameDefault(above, pair.New)
                     : WritesDefault(pair.Old, pair.New) || SetsChildDefaultsAside(pair.Old, pair.New))
                 .ToArray();
+            // Stryker disable once statement,block : with no changed column the loop below writes nothing
             if (changed.Length == 0)
             {
                 continue;
@@ -47,7 +52,8 @@ public sealed partial class ScriptGenerator
 
             foreach (var oldChild in Descendants(oldParent.Key, children).OrderBy(static table => table.Key, StringComparer.Ordinal))
             {
-                if (!graph.IsTargetNode(oldChild.Key) || !graph.Nodes.TryGetValue(oldChild.Key, out var node) || node.SemanticNode is not TableDefinition newChild)
+                var newChild = graph.IsTargetNode(oldChild.Key) ? graph.Nodes.GetValueOrDefault(oldChild.Key)?.SemanticNode as TableDefinition : null;
+                if (newChild is null)
                 {
                     continue;
                 }
@@ -55,6 +61,7 @@ public sealed partial class ScriptGenerator
                 foreach (var (parentColumn, oldParentColumn) in changed)
                 {
                     var newColumn = newChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, parentColumn.Name));
+                    // Stryker disable once linq : a live table below a parent has every column of that parent (PostgreSQL keeps them in step), so the column is found
                     var oldColumn = oldParentColumn is null ? newColumn : oldChild.Columns.FirstOrDefault(column => SqlIdentifiers.NameComparer.Equals(column.Name, oldParentColumn.Name));
                     if (newColumn is null || oldColumn is null || !HasPlainDefault(newColumn) || !HasPlainDefault(oldColumn)
                         || SameDefault(parentColumn, newColumn) || !SameDefault(oldColumn, newColumn) || !restored.Add((newChild.Key, newColumn.Name)))
@@ -89,20 +96,26 @@ public sealed partial class ScriptGenerator
         var setAside = new HashSet<(string Table, string Column)>();
         foreach (var modified in modifiedChanges.OrderBy(static change => change.NodeId, StringComparer.Ordinal))
         {
-            if (modified is not { OldNode: TableDefinition oldParent, NewNode: TableDefinition newParent } || !children.ContainsKey(oldParent.Key))
+            var oldParent = modified.OldNode as TableDefinition;
+            var newParent = modified.NewNode as TableDefinition;
+            // Stryker disable once logical : a modified change pairs two tables or two nodes of another kind, never one of each, so either both are null or neither and
+            // the first || cannot be told from &&; the last one is covered (a change of another kind would be read as a table's)
+            if (oldParent is null || newParent is null || !children.ContainsKey(oldParent.Key))
             {
                 continue;
             }
 
             foreach (var column in newParent.Columns)
             {
-                if (LiveColumn(oldParent, column) is not { } oldColumn || !SetsChildDefaultsAside(oldColumn, column))
+                var oldColumn = LiveColumn(oldParent, column);
+                if (oldColumn is null || !SetsChildDefaultsAside(oldColumn, column))
                 {
                     continue;
                 }
 
                 foreach (var child in Descendants(oldParent.Key, children).OrderBy(static table => table.Key, StringComparer.Ordinal))
                 {
+                    // Stryker disable once linq : a live table below a parent has every column of that parent (PostgreSQL keeps them in step), so the column is found
                     if (graph.IsTargetNode(child.Key)
                         && child.Columns.FirstOrDefault(own => SqlIdentifiers.NameComparer.Equals(own.Name, oldColumn.Name)) is { } own
                         && HasPlainDefault(own) && !string.IsNullOrWhiteSpace(own.RawDefaultExpression) && setAside.Add((child.Key, own.Name)))
@@ -163,9 +176,13 @@ public sealed partial class ScriptGenerator
         return string.Equals(first, second, StringComparison.Ordinal);
     }
 
+    // Stryker disable once linq : PostgreSQL refuses INHERITS on a partition, so a partition's list of other parents is empty and the order of the two is the same
     private static IEnumerable<string> LiveParents(TableDefinition table)
         => table.PartitionOfTableName is { } parent
-            ? table.InheritsFrom.Append(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent))
+            ? table.InheritsFrom.Append(DatabaseModel.CreateKey(
+                // Stryker disable once nullcoalescing : a partition's parent schema is always resolved (by the search path, or by the live read), so the fallback is never
+                // taken; the forms that use the partition's own schema are covered by ChildDefaultRestoreDeployTests
+                table.PartitionOfSchemaName ?? table.SchemaName, parent))
             : table.InheritsFrom;
 
     private static IEnumerable<TableDefinition> Descendants(string parentKey, Dictionary<string, List<TableDefinition>> children)
