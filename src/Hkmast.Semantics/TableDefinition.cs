@@ -124,6 +124,9 @@ public sealed record TableDefinition(
     /// <summary>The NOT NULL constraints this child has of its own on columns it only inherits (G-253); <see cref="InheritedColumnDefaultPass"/> applies them.</summary>
     public IReadOnlyList<InheritedColumnNotNull> InheritedColumnNotNulls { get; init; } = [];
 
+    /// <summary>The comments this child gives columns it only inherits, by column (G-468); <see cref="InheritedColumnDefaultPass"/> applies them.</summary>
+    public IReadOnlyDictionary<string, string?> InheritedColumnComments { get; init; } = new Dictionary<string, string?>(StringComparer.Ordinal);
+
     /// <summary>The element list of <c>PARTITION OF parent (...)</c> as written (G-266), deployed in the partition's <c>CREATE TABLE</c>; null when there is none. Not compared: what it states is in the columns and constraints.</summary>
     public string? PartitionElementsText { get; init; }
 
