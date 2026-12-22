@@ -22,7 +22,7 @@ public sealed partial class ScriptGenerator
         var operations = new List<SqlOperation>();
         AddSchemaCreateOperations(operations, changes);
 
-        AddRemovedObjectEdges(graph, changes.Removed);
+        var droppedWithTheirTables = AddRemovedObjectEdges(graph, changes.Removed);
         var orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         var orderedNodeIdSet = orderedNodeIds.ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
 
@@ -125,7 +125,12 @@ public sealed partial class ScriptGenerator
             .Where(change => change.NewNode is FunctionDefinition or ProcedureDefinition or OperatorDefinition or AggregateDefinition && IsDropAndRecreate(change, replaceInPlace))
             .Select(static change => change.NodeId)
             .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, recollatedColumns, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable));
+        // A table or view the project makes again as another kind (a table that becomes a view) is dropped, so what uses it in the database is in the way too (G-463).
+        var replacedRelations = removedChanges
+            .Where(change => change.Node is TableDefinition or ViewDefinition && addedByNodeId.ContainsKey(change.NodeId))
+            .Select(static change => change.NodeId)
+            .ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+        var rebuilds = FindDependentRebuilds(modifiedChanges, droppedRoutines, graph, recollatedColumns, typeSwaps.Values.SelectMany(static swap => swap.ColumnsByTable), replacedRelations);
         var forcedRebuilds = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var detaches = new List<SqlOperation>();
         var reattaches = new List<SqlOperation>();
@@ -222,7 +227,9 @@ public sealed partial class ScriptGenerator
 
         // PostgreSQL recorded that each object in the way uses the routine being dropped; the project may not say so (a policy's expression,
         // for one), so the order drops it first and creates it after the routine anyway.
-        if ((droppedRoutines.Count > 0 && AddLiveRoutineEdges(graph, forcedRebuilds, droppedRoutines)) || viewDependentEdges)
+        // A view or table dropped here comes after what uses it in the database (G-463), as a routine does.
+        var droppedRelations = forcedRebuilds.Concat(replacedRelations).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
+        if (((droppedRoutines.Count > 0 || droppedRelations.Count > 0) && AddLiveDependentEdges(graph, forcedRebuilds, droppedRoutines, droppedRelations)) || viewDependentEdges)
         {
             orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
         }
@@ -296,7 +303,36 @@ public sealed partial class ScriptGenerator
         deferredRemovals.RemoveWhere(nodeId => removedByNodeId.TryGetValue(nodeId, out var removedIndex) && removedIndex.Node is IndexDefinition removedParent
             && graph.ReplacedIndexes.Values.Any(index => PgProj.Parser.SqlIdentifiers.NameComparer.Equals(index.AttachedTo, removedParent.Key)));
 
+        // A removed index whose drop the graph cannot put before its removed table's goes with the table (G-463).
+        bool IsDroppedWithItsTable(RemovedChange change)
+            => droppedWithTheirTables.TryGetValue(change.NodeId, out var tableKey) && !deferredRemovals.Contains(tableKey);
+
         bool Recreates(ModifiedChange change) => forcedRebuilds.Contains(change.NodeId) || typeSwaps.ContainsKey(change.NodeId) || supportReasons.ContainsKey(change.NodeId) || IsDropAndRecreate(change, replaceInPlace);
+
+        // An object dropped and created again that a live object stops using (a column retyped off an enum that loses a label) is dropped only once that
+        // object's alter has run, just before it is created again: PostgreSQL refuses the drop while the old use is there (2BP01; G-463).
+        var dropsAtCreate = new HashSet<string>(PgProj.Parser.SqlIdentifiers.NameComparer);
+        foreach (var modified in modifiedChanges)
+        {
+            if (!Recreates(modified) || typeSwaps.ContainsKey(modified.NodeId) || cascadedFunctions.Contains(modified.NodeId) || forcedRebuilds.Contains(modified.NodeId))
+            {
+                continue;
+            }
+
+            foreach (var dependentId in graph.GetRetiredDependents(modified.NodeId))
+            {
+                if (modifiedByNodeId.TryGetValue(dependentId, out var dependent) && !Recreates(dependent) && !Reaches(graph, dependentId, modified.NodeId))
+                {
+                    graph.AddEdge(modified.NodeId, dependentId);
+                    dropsAtCreate.Add(modified.NodeId);
+                }
+            }
+        }
+
+        if (dropsAtCreate.Count > 0)
+        {
+            orderedNodeIds = graph.TopologicalSort().Select(node => node.NodeId).ToArray();
+        }
         string? DropReason(string nodeId)
             => forcedRebuilds.Contains(nodeId) ? $"{DatabaseModel.ShownKey(nodeId)} is dropped here and recreated below: {RebuildReason(nodeId)}." : null;
         string? CreateReason(string nodeId)
@@ -312,7 +348,8 @@ public sealed partial class ScriptGenerator
         // DROP is never emitted before its dependent's DROP (G-27).
         foreach (var nodeId in orderedNodeIds.Reverse())
         {
-            if (!deferredRemovals.Contains(nodeId) && !cascadedFunctions.Contains(nodeId) && removedByNodeId.TryGetValue(nodeId, out var removed))
+            if (!deferredRemovals.Contains(nodeId) && !cascadedFunctions.Contains(nodeId) && removedByNodeId.TryGetValue(nodeId, out var removed)
+                && !IsDroppedWithItsTable(removed))
             {
                 operations.Add(new DropOperation
                 {
@@ -334,7 +371,7 @@ public sealed partial class ScriptGenerator
                     Reason = $"{swapped.NodeId} {(swap.IsEnum ? "loses or reorders a label" : "retypes a field")} while columns use it: it is kept as {EnumSwapRenameOperation.OldName(swap.NewType.Name)}, created again below, its columns moved to it, and then dropped.",
                 });
             }
-            else if (modifiedByNodeId.TryGetValue(nodeId, out var modified) && Recreates(modified) && !cascadedFunctions.Contains(nodeId))
+            else if (modifiedByNodeId.TryGetValue(nodeId, out var modified) && Recreates(modified) && !cascadedFunctions.Contains(nodeId) && !dropsAtCreate.Contains(nodeId))
             {
                 operations.Add(new DropOperation
                 {
@@ -379,6 +416,17 @@ public sealed partial class ScriptGenerator
             {
                 if (Recreates(modified))
                 {
+                    if (dropsAtCreate.Contains(modified.NodeId))
+                    {
+                        operations.Add(new DropOperation
+                        {
+                            NodeId = modified.NodeId,
+                            NodeKind = modified.NodeKind,
+                            Node = modified.OldNode,
+                            Reason = DropReason(modified.NodeId),
+                        });
+                    }
+
                     var create = new CreateOperation
                     {
                         NodeId = modified.NodeId,
@@ -748,11 +796,13 @@ public sealed partial class ScriptGenerator
     /// constraint the project writes on a table it does not have, or an index whose name is now another table's. The graph has only the dependencies of the project's
     /// definition for it, so its table could be dropped first, and the index with it, which its own drop then did not find.
     /// </summary>
-    private static void AddRemovedObjectEdges(DependencyGraph graph, IReadOnlyCollection<RemovedChange> removedChanges)
+    private static Dictionary<string, string> AddRemovedObjectEdges(DependencyGraph graph, IReadOnlyCollection<RemovedChange> removedChanges)
     {
+        var droppedWithTheirTables = new Dictionary<string, string>(PgProj.Parser.SqlIdentifiers.NameComparer);
         var removed = removedChanges.Select(static change => change.NodeId).ToHashSet(PgProj.Parser.SqlIdentifiers.NameComparer);
-        foreach (var nodeId in removed)
+        foreach (var change in removedChanges)
         {
+            var nodeId = change.NodeId;
             foreach (var usedId in graph.GetRetiredDependencies(nodeId))
             {
                 if (removed.Contains(usedId) && !Reaches(graph, usedId, nodeId))
@@ -760,7 +810,26 @@ public sealed partial class ScriptGenerator
                     graph.AddEdge(nodeId, usedId);
                 }
             }
+
+            // The graph keys an index by its name, which can now be the project's table (G-463), so its live table comes from its own definition. When the
+            // names cross (table b's index x, and the project's table x's index b) the edge would close a cycle: the index is left to go with its table.
+            if (change.Node is IndexDefinition { TableName: { } table } index
+                && DatabaseModel.CreateKey(index.SchemaName, table) is var tableKey
+                && removed.Contains(tableKey) && !PgProj.Parser.SqlIdentifiers.NameComparer.Equals(tableKey, nodeId)
+                && removedChanges.Any(other => other.Node is TableDefinition && PgProj.Parser.SqlIdentifiers.NameComparer.Equals(other.NodeId, tableKey)))
+            {
+                if (!Reaches(graph, tableKey, nodeId))
+                {
+                    graph.AddEdge(nodeId, tableKey);
+                }
+                else if (!Reaches(graph, nodeId, tableKey))
+                {
+                    droppedWithTheirTables[nodeId] = tableKey;
+                }
+            }
         }
+
+        return droppedWithTheirTables;
     }
 
     /// <summary>
