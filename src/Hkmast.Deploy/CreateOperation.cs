@@ -856,12 +856,13 @@ public sealed record class CreateOperation : SqlOperation
             options.Add($"LOCALE = {QuoteLiteral(collation.Locale)}");
         }
 
-        if (!string.IsNullOrWhiteSpace(collation.LcCollate))
+        // A libc collation's may be empty, which PostgreSQL accepts (the C behaviour) and refuses when it is left out (G-466).
+        if (collation.LcCollate is not null)
         {
             options.Add($"LC_COLLATE = {QuoteLiteral(collation.LcCollate)}");
         }
 
-        if (!string.IsNullOrWhiteSpace(collation.LcCtype))
+        if (collation.LcCtype is not null)
         {
             options.Add($"LC_CTYPE = {QuoteLiteral(collation.LcCtype)}");
         }

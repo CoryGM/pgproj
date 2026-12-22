@@ -7,7 +7,7 @@ CREATE COLLATION name (PROVIDER = ..., LOCALE = ..., ...);
 CREATE COLLATION name FROM other;
 ```
 
-A libc collation is written with `LOCALE`, or with `LC_COLLATE` and `LC_CTYPE`; an ICU collation with `LOCALE`, with `DETERMINISTIC = false` and, on
+A libc collation is written with `LOCALE`, or with `LC_COLLATE` and `LC_CTYPE` (an empty one, `LOCALE = ''`, is kept, as PostgreSQL keeps it); an ICU collation with `LOCALE`, with `DETERMINISTIC = false` and, on
 PostgreSQL 16 and later, `RULES`. Write the collation as `schema.name` in a column or index (`COLLATE app.ci`). `init` writes each one to
 `Schema/<schema>/Collation/<name>.sql`.
 

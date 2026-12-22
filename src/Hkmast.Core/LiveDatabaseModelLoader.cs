@@ -2889,14 +2889,15 @@ public sealed partial class LiveDatabaseModelLoader
             options.Add($"LOCALE = {QuoteLiteral(collation.Locale)}");
         }
 
+        // A libc collation's may be empty, which PostgreSQL accepts and refuses when it is left out (G-466).
         if (collation.Provider == "libc")
         {
-            if (!string.IsNullOrEmpty(collation.LcCollate))
+            if (collation.LcCollate is not null)
             {
                 options.Add($"LC_COLLATE = {QuoteLiteral(collation.LcCollate)}");
             }
 
-            if (!string.IsNullOrEmpty(collation.LcCtype))
+            if (collation.LcCtype is not null)
             {
                 options.Add($"LC_CTYPE = {QuoteLiteral(collation.LcCtype)}");
             }

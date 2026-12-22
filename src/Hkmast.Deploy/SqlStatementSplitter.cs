@@ -159,8 +159,8 @@ public static class SqlStatementSplitter
                 }
             }
 
-            // A word: tracked for BEGIN ATOMIC ... END.
-            if ((char.IsLetter(ch) || ch == '_') && (i == 0 || !(char.IsLetterOrDigit(sql[i - 1]) || sql[i - 1] is '_' or '$' or '"')))
+            // A word: tracked for BEGIN ATOMIC ... END. One right after a quoted identifier's closing quote is a word of its own, as PostgreSQL reads it (G-466).
+            if ((char.IsLetter(ch) || ch == '_') && (i == 0 || !(char.IsLetterOrDigit(sql[i - 1]) || sql[i - 1] is '_' or '$')))
             {
                 var wordEnd = i + 1;
                 while (wordEnd < len && (char.IsLetterOrDigit(sql[wordEnd]) || sql[wordEnd] is '_' or '$'))
