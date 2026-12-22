@@ -9,6 +9,8 @@ ALTER TEXT SEARCH CONFIGURATION name ADD | ALTER | DROP MAPPING FOR token_types 
 ALTER TEXT SEARCH DICTIONARY name (option = value, option);   -- an option written without a value is removed
 ```
 
+A dictionary needs its `TEMPLATE`, as PostgreSQL does: `build` reports one without it as an error.
+
 ## Order
 
 They are deployed in order, whatever order the files are in: dictionaries, then the configurations that map them, then whatever names a configuration by

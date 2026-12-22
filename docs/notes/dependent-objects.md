@@ -50,7 +50,7 @@ A function or procedure whose return type or arguments change can only be change
 out of the way first and put back after:
 
 - a view, index, trigger, policy, or `CHECK` is dropped and recreated (a `CHECK` is re-added `NOT VALID` and then validated);
-- a column default or a domain's `CHECK` is detached and reattached;
+- a column default or a domain's `CHECK` is detached and reattached, unless its table or domain is dropped in the same publish, which takes it along;
 - an operator or an aggregate built on it is dropped and recreated ([aggregates](aggregates.md)).
 
 The routine keeps its grants and owner. Something else that uses it and that pgproj cannot recreate, such as a cast, makes `publish` refuse, naming it.

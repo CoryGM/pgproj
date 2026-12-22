@@ -547,7 +547,8 @@ public sealed record DatabaseModel
     public static string DisplayKey(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        foreach (var prefix in new[] { "statistics:", "collation:", "tsdictionary:", "tsconfiguration:", "schema-comment:" })
+        // A rule's and a server's too (G-469): the kind is shown beside the key wherever it is shown.
+        foreach (var prefix in new[] { "statistics:", "collation:", "tsdictionary:", "tsconfiguration:", "schema-comment:", "rule:", "server:" })
         {
             if (key.StartsWith(prefix, StringComparison.Ordinal))
             {

@@ -59,7 +59,9 @@ public sealed class RuleColumnChangeDeployTests
         var batch = Batch(Live(Project("int"), [new LiveDependency("rule", "rule:public.t.other", "public.t", "n")]), Build(Project("bigint")));
 
         var blocked = batch.Operations.OfType<BlockedOperation>().Single();
-        StringAssert.Contains(blocked.Message, "rule:public.t.other");
+        // Named as it is shown, without the kind the key carries (G-469).
+        StringAssert.Contains(blocked.Message, "The rule public.t.other must be dropped");
+        Assert.DoesNotContain("rule:", blocked.Message, StringComparison.Ordinal);
     }
 
     [TestMethod]
