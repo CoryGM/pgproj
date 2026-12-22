@@ -176,7 +176,7 @@ public sealed class CreateTableSqlDeployTests
     }
 
     [TestMethod]
-    public void ANotValidNotNullIsAddedAfterAPlainTableButNotAfterAPartition()
+    public void ANotValidNotNullIsAddedAfterAPlainTableAndAfterAPartition()
     {
         const string plain = "CREATE TABLE public.t (a int);\nALTER TABLE public.t ADD CONSTRAINT a_nn NOT NULL a NOT VALID;";
         const string partition = """
@@ -186,7 +186,8 @@ public sealed class CreateTableSqlDeployTests
             """;
 
         Assert.AreEqual("CREATE TABLE \"public\".\"t\" (\n    \"a\" int\n);\n" + Note + "\nALTER TABLE \"public\".\"t\" ADD CONSTRAINT \"a_nn\" NOT NULL \"a\" NOT VALID;", CreateSql(plain, "public.t"));
-        Assert.DoesNotContain("NOT VALID", CreateSql(partition, "public.c"));
+        // A partition's is its own, on a column it takes from its parent (G-467).
+        Assert.EndsWith("ALTER TABLE \"public\".\"c\" ADD CONSTRAINT \"a_nn\" NOT NULL \"a\" NOT VALID;", CreateSql(partition, "public.c"));
     }
 
     [TestMethod]

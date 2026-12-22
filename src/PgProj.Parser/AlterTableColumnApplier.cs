@@ -249,14 +249,16 @@ public static partial class AlterTableColumnApplier
 
         var table = (TableNode)nodesByTree[location.TreeIndex][location.NodeIndex];
         var index = table.Columns.ToList().FindIndex(column => string.Equals(column.Name, columnName, StringComparison.Ordinal));
-        if (index < 0 && (table.InheritsFrom.Count > 0 || notNull.IsInPartitionOfList) && !notNull.IsNotValid)
+        var isPartition = !string.IsNullOrWhiteSpace(table.PartitionOfTableName);
+        // A partition's NOT VALID one on a column it takes from its parent is its own too (G-467).
+        if (index < 0 && (((table.InheritsFrom.Count > 0 || notNull.IsInPartitionOfList) && !notNull.IsNotValid) || (isPartition && notNull.IsNotValid)))
         {
             // The child's own constraint on a column it only inherits (G-253), or a partition's on a column it takes from its parent (G-266); the semantic layer
             // applies it once the table has its parents' columns.
             nodesByTree[location.TreeIndex][location.NodeIndex] = table with
             {
                 InheritedColumnNotNulls = [.. table.InheritedColumnNotNulls.Where(existing => !string.Equals(existing.ColumnName, columnName, StringComparison.Ordinal)),
-                    new InheritedColumnNotNull(columnName, notNull.ConstraintName, notNull.NoInherit) { IsTableConstraintInPartitionOfList = notNull.IsInPartitionOfList }],
+                    new InheritedColumnNotNull(columnName, notNull.ConstraintName, notNull.NoInherit) { IsTableConstraintInPartitionOfList = notNull.IsInPartitionOfList, IsNotValid = notNull.IsNotValid }],
             };
             return;
         }

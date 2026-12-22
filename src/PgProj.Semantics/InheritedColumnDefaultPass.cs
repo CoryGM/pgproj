@@ -43,6 +43,9 @@ internal sealed class InheritedColumnDefaultPass
                     NotNullName = notNull.Name ?? columns[notNullIndex].NotNullName,
                     NotNullNoInherit = notNull.NoInherit,
                     OwnsInheritedNotNull = true,
+                    // A partition's NOT VALID one (G-467), added after the partition exists.
+                    NotNullIsNotValid = notNull.IsNotValid,
+                    NotNullConstraintName = notNull.IsNotValid ? notNull.Name : columns[notNullIndex].NotNullConstraintName,
                 };
             }
 

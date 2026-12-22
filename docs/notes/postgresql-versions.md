@@ -28,7 +28,8 @@ All four PostgreSQL 18 features that add to a schema are supported: each is depl
 - **`VIRTUAL` generated columns**, PostgreSQL 18's default when a generated column says neither `STORED` nor `VIRTUAL`.
 - **Temporal keys:** `WITHOUT OVERLAPS` on a `PRIMARY KEY` or `UNIQUE` constraint, and `PERIOD` on a `FOREIGN KEY`. They need the `btree_gist`
   extension, which the project declares like any other.
-- **`NOT NULL ... NOT VALID`**, written `ALTER TABLE t ADD [CONSTRAINT name] NOT NULL col NOT VALID`.
+- **`NOT NULL ... NOT VALID`**, written `ALTER TABLE t ADD [CONSTRAINT name] NOT NULL col NOT VALID`. On a partition, attached or `PARTITION OF`, it is the
+  partition's own, on a column it takes from its parent too, and is added once the partition exists.
 
 How a change to one is deployed:
 
