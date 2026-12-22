@@ -37,6 +37,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **Three changes the server refused are deployed or refused up front:** a range type whose subtype or another option changes was dropped under the
+  columns that use it (`2BP01`); it is now refused before anything runs, naming them. A column over sixteen or more domains moved to an enum was cast
+  directly (`42846`); the whole chain of domains is now followed, and the value goes through text. A trigger the project drops from a table that states
+  `ENABLE TRIGGER ALL`, with a foreign key, had its old state written again after it was dropped (`42704`); it is now left out. See
+  [enum types](docs/notes/enum-types.md) and [ALTER TABLE](docs/notes/alter-table.md).
+
 - **A child's generated column keeps up with a change to its parent:** with `INHERITS`, a child's generated column renamed and made ordinary was renamed after the parent
   dropped a column it used, one changed to use a column the child adds was changed after the parent dropped the old one, and PostgreSQL refused both (`2BP01`); and a
   child's own expression was replaced by the parent's new one when the parent's column was made again, so the next `diff` showed the change again. Each now publishes:

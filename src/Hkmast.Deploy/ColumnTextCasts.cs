@@ -14,8 +14,6 @@ namespace Hkmast.Deploy;
 /// </summary>
 internal sealed class ColumnTextCasts
 {
-    private const int MaxDomainDepth = 16;
-
     private const string Composite = "composite";
 
     private static readonly HashSet<string> BuiltInRanges = new(StringComparer.Ordinal) { "int4range", "int8range", "numrange", "tsrange", "tstzrange", "daterange" };
@@ -326,7 +324,8 @@ internal sealed class ColumnTextCasts
         IReadOnlyList<string> references,
         IReadOnlyDictionary<string, TypeDefinition> types)
     {
-        for (var depth = 0; depth < MaxDomainDepth && !string.IsNullOrWhiteSpace(name); depth++)
+        // The whole chain of domains is followed (G-465): PostgreSQL allows any length, and none that loops, so a chain longer than the types are many is not one.
+        for (var depth = 0; depth <= types.Count && !string.IsNullOrWhiteSpace(name); depth++)
         {
             var type = Resolve(name, references, types);
             // Stryker disable once conditional : reading the built-in name of a resolved type too changes nothing: a bare name resolves among the column's types only to a type that is not a built-in range (the model reads an unqualified int4range as pg_catalog's), and a qualified one is no built-in name

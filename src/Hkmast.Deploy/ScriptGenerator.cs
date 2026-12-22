@@ -612,7 +612,8 @@ public sealed partial class ScriptGenerator
             return operations;
         }
 
-        var triggers = graph.Nodes.Values.Select(static node => node.SemanticNode).OfType<TriggerDefinition>().ToArray();
+        // Only the triggers the project keeps: one it drops is gone before the state is written (G-465).
+        var triggers = graph.Nodes.Where(pair => graph.IsTargetNode(pair.Key)).Select(static pair => pair.Value.SemanticNode).OfType<TriggerDefinition>().ToArray();
         foreach (var (nodeId, nodeKind, table) in tables)
         {
             // Stryker disable once string : every table listed has a state: DISABLE on an added one or one a foreign key reaches, and the state the project states on a changed one (the diff compares it only when stated)
