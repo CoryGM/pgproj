@@ -37,6 +37,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **A child's generated column keeps up with a change to its parent:** with `INHERITS`, a child's generated column renamed and made ordinary was renamed after the parent
+  dropped a column it used, one changed to use a column the child adds was changed after the parent dropped the old one, and PostgreSQL refused both (`2BP01`); and a
+  child's own expression was replaced by the parent's new one when the parent's column was made again, so the next `diff` showed the change again. Each now publishes:
+  the child's column is dealt with first (the column it uses added just before; changing an expression in place needs PostgreSQL 17 or later), or, with an expression
+  of its own, is left as it is while the parent's is dropped alone. See [inheritance](docs/notes/inheritance.md).
+
 - **Drops wait for what uses the object in the database:** `publish` dropped an object while something still used it, and PostgreSQL refused the script: a
   view the project no longer has use a view whose columns change, an enum that loses a label while its column moves to text, a table replaced by a view that
   other views use, and a table and an index that swap names. See [dependent objects](docs/notes/dependent-objects.md#drops-that-wait-for-what-uses-the-object-in-the-database).

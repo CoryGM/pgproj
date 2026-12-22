@@ -129,15 +129,21 @@ public sealed class ChildGeneratedColumnMakeWayDeployTests
     }
 
     [TestMethod]
-    public void AGeneratedColumnThatComesToUseAColumnAddedWithItIsChangedByItsOwnAlterAfterTheAdd()
+    public void AGeneratedColumnThatComesToUseAColumnTheChildAddsIsChangedWithTheAddBeforeTheParentsChange()
     {
+        // G-464: the add and the change come before the parent's DROP COLUMN, which PostgreSQL refuses while the old expression uses the column.
         var lines = Script(
             "CREATE TABLE s.p (id int, b int, x int GENERATED ALWAYS AS (id * 2) STORED); CREATE TABLE s.k (x int GENERATED ALWAYS AS (id * 5) STORED, z int) INHERITS (s.p);",
             "CREATE TABLE s.p (id int, x int GENERATED ALWAYS AS (id * 2) STORED); CREATE TABLE s.k (m int DEFAULT 4, x int GENERATED ALWAYS AS (id * m) STORED, z int) INHERITS (s.p);");
 
-        Assert.AreEqual("ALTER TABLE \"s\".\"p\" DROP COLUMN \"b\";", lines[0]);
-        Assert.AreEqual("ALTER TABLE \"s\".\"k\" ADD COLUMN \"m\" int DEFAULT 4;", lines[1]);
-        Assert.AreEqual("    EXECUTE 'ALTER TABLE ONLY \"s\".\"k\" ALTER COLUMN \"x\" SET EXPRESSION AS (id * m)';", lines.Single(static line => line.Contains("SET EXPRESSION", StringComparison.Ordinal)));
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "ALTER TABLE \"s\".\"k\" ADD COLUMN \"m\" int DEFAULT 4;",
+                "    EXECUTE 'ALTER TABLE ONLY \"s\".\"k\" ALTER COLUMN \"x\" SET EXPRESSION AS (id * m)';",
+                "ALTER TABLE \"s\".\"p\" DROP COLUMN \"b\";",
+            },
+            lines);
     }
 
     private static PreservedStatementOperation[] Preserved(string before, string after) => Operations(before, after).OfType<PreservedStatementOperation>().ToArray();

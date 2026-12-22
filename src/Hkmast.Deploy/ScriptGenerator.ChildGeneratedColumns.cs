@@ -13,15 +13,17 @@ public sealed partial class ScriptGenerator
 {
     /// <summary>
     /// The statements that drop, or make ordinary, the generated columns of children whose own alter does so anyway, before a table above them drops or retypes a
-    /// column. <paramref name="madeWay"/> gets those columns by table, for the child's alter to leave out. One renamed in the same publish is not included: its
-    /// alter renames it first.
+    /// column. <paramref name="madeWay"/> gets those columns by table, for the child's alter to leave out. One renamed in the same publish and made ordinary
+    /// stops being generated here under its old name, and its alter renames it (G-464). One changed in place to use a column the child adds has that column
+    /// added here first (<paramref name="addedToMakeWay"/>, which the alter then does not add).
     /// </summary>
     private static List<SqlOperation> MakeWayInChildren(
         IReadOnlyList<ModifiedChange> modifiedChanges,
         DependencyGraph graph,
         IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> generatedInPlace,
-        Dictionary<string, IReadOnlySet<string>> madeWay)
+        Dictionary<string, IReadOnlySet<string>> madeWay,
+        Dictionary<string, IReadOnlySet<string>> addedToMakeWay)
     {
         var result = new List<SqlOperation>();
         // Stryker disable once logical : a modified change pairs two tables or two nodes of another kind, never one of each, so the first && cannot be told from ||; the
@@ -44,9 +46,9 @@ public sealed partial class ScriptGenerator
                 .Where(column => column.IsGenerated && leaving.Contains(column.Name)
                     // One the parent has too is changed in place, or dropped with the parent's (G-441).
                     && (inPlace?.GetValueOrDefault(column.Name) is { Count: > 0 }
-                        ? !AlterOperation.UsesAddedColumn(oldTable, newTable, ColumnOf(newTable, column.Name)!)
-                        : column.InheritedFromTable is null && !oldTable.InheritsFrom.Any(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column.Name) is not null))
-                    && !newTable.Columns.Any(renamed => renamed.RenamedFrom is { } before && SqlIdentifiers.NameComparer.Equals(before, column.Name)))
+                        || (column.InheritedFromTable is null && !oldTable.InheritsFrom.Any(parent => graph.ReplacedTables.TryGetValue(parent, out var above) && ColumnOf(above, column.Name) is not null)))
+                    // One renamed and still generated is renamed by its alter first.
+                    && RenamedTo(newTable, column.Name) is not { IsGenerated: true })
                 .ToArray();
             // Stryker disable once statement,block : without the continue the table gets an empty set of columns made way for, which is what its alter has when it gets none
             if (columns.Length == 0)
@@ -55,9 +57,26 @@ public sealed partial class ScriptGenerator
             }
 
             madeWay[change.NodeId] = columns.Select(static column => column.Name).ToHashSet(SqlIdentifiers.NameComparer);
+            var added = new HashSet<string>(SqlIdentifiers.NameComparer);
             foreach (var column in columns)
             {
-                var statements = inPlace?.GetValueOrDefault(column.Name) is { Count: > 0 } changed ? changed : AlterOperation.MakeGeneratedColumnWay(newTable, column, newTable.Columns.FirstOrDefault(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name)));
+                var after = RenamedTo(newTable, column.Name) ?? newTable.Columns.FirstOrDefault(after => SqlIdentifiers.NameComparer.Equals(after.Name, column.Name));
+                IReadOnlyList<string> statements;
+                if (inPlace?.GetValueOrDefault(column.Name) is { Count: > 0 } changed)
+                {
+                    // The columns its new expression uses that the child adds are added first, as SET EXPRESSION needs them (G-464).
+                    var adds = newTable.Columns
+                        .Where(candidate => ColumnOf(oldTable, candidate.Name) is null && candidate.RenamedFrom is null && candidate.InheritedFromTable is null
+                            && after is not null && AlterOperation.UsesAddedColumn(oldTable, newTable, after) && after.GeneratedExpression!.Contains(candidate.Name, StringComparison.OrdinalIgnoreCase)
+                            && added.Add(candidate.Name))
+                        .Select(candidate => $"ALTER TABLE {EnumSwapSql.Qualify(newTable.SchemaName, newTable.Name)} ADD COLUMN {CreateOperation.BuildColumnDefinitionSql(candidate)};");
+                    statements = [.. adds, .. changed];
+                }
+                else
+                {
+                    statements = AlterOperation.MakeGeneratedColumnWay(newTable, column, after);
+                }
+
                 result.AddRange(statements.Select((statement, i) => new PreservedStatementOperation
                 {
                     NodeId = change.NodeId,
@@ -66,9 +85,17 @@ public sealed partial class ScriptGenerator
                     Reason = i == 0 ? $"{DatabaseModel.ShownKey(change.NodeId)}.{column.Name} makes way for a change to a table it inherits from: PostgreSQL refuses to change a column a generated column uses." : null,
                 }));
             }
+
+            if (added.Count > 0)
+            {
+                addedToMakeWay[change.NodeId] = added;
+            }
         }
 
         return result;
+
+        static ColumnDefinition? RenamedTo(TableDefinition table, string before)
+            => table.Columns.FirstOrDefault(column => column.RenamedFrom is { } from && SqlIdentifiers.NameComparer.Equals(from, before));
 
         IEnumerable<string> Ancestors(TableDefinition table)
         {

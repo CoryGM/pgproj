@@ -387,8 +387,9 @@ public sealed partial class ScriptGenerator
         operations.AddRange(SetChildDefaultsAside(modifiedChanges, graph));
         // So does a child's generated column that its own alter drops, adds again, or makes ordinary (G-434).
         var madeWay = new Dictionary<string, IReadOnlySet<string>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
+        var addedToMakeWay = new Dictionary<string, IReadOnlySet<string>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
         var generatedInPlace = FindGeneratedInPlace(modifiedChanges, graph);
-        operations.AddRange(MakeWayInChildren(modifiedChanges, graph, recollatedColumns, generatedInPlace, madeWay));
+        operations.AddRange(MakeWayInChildren(modifiedChanges, graph, recollatedColumns, generatedInPlace, madeWay, addedToMakeWay));
 
         // Phase 2: creates and alters, dependency-first (forward topological order). This
         // covers added objects, the create-half of modified drop-and-recreate objects, and
@@ -471,13 +472,14 @@ public sealed partial class ScriptGenerator
         var columnDrops = FindColumnDropsByTable(modifiedChanges, removedByNodeId, graph);
         var columnAdds = FindColumnAddsInChildren(modifiedChanges, graph);
         var notNullNames = FindNotNullNamesBelow(modifiedChanges, graph);
-        for (var i = 0; i < operations.Count && (generatedInPlace.Count > 0 || madeWay.Count > 0 || columnDrops.Count > 0 || columnAdds.Count > 0 || notNullNames.Count > 0); i++)
+        for (var i = 0; i < operations.Count && (generatedInPlace.Count > 0 || madeWay.Count > 0 || addedToMakeWay.Count > 0 || columnDrops.Count > 0 || columnAdds.Count > 0 || notNullNames.Count > 0); i++)
         {
             if (operations[i] is AlterOperation { Change.NewNode: TableDefinition } alter)
             {
                 operations[i] = alter with
                 {
                     GeneratedColumnsMadeWay = madeWay.GetValueOrDefault(alter.NodeId) ?? alter.GeneratedColumnsMadeWay,
+                    ColumnsAddedToMakeWay = addedToMakeWay.GetValueOrDefault(alter.NodeId) ?? alter.ColumnsAddedToMakeWay,
                     ColumnDrops = columnDrops.GetValueOrDefault(alter.NodeId) ?? alter.ColumnDrops,
                     GeneratedInPlace = generatedInPlace.GetValueOrDefault(alter.NodeId) ?? alter.GeneratedInPlace,
                     NotNullNamesBelow = notNullNames.GetValueOrDefault(alter.NodeId) ?? alter.NotNullNamesBelow,
