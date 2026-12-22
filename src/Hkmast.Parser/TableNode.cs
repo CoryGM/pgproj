@@ -150,4 +150,7 @@ public sealed record InheritedColumnNotNull(string ColumnName, string? Name, boo
     /// only PostgreSQL 18 accepts.
     /// </summary>
     public bool IsTableConstraintInPartitionOfList { get; init; }
+
+    /// <summary>True for a partition's <c>NOT NULL ... NOT VALID</c> on a column it takes from its parent (G-467): PostgreSQL 18 only, and added after the partition exists.</summary>
+    public bool IsNotValid { get; init; }
 }

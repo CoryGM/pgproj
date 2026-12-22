@@ -1259,12 +1259,11 @@ public sealed partial class LiveDatabaseModelLoader
                 .Select(column => $"ALTER TABLE {QualifyIdentifier(table.SchemaName, table.TableName)} ALTER COLUMN {RenderIdentifier(column.ColumnName)} SET STORAGE {column.Storage};"));
         }
 
-        if (string.IsNullOrEmpty(table.PartitionOfTableName))
-        {
-            trailingStatements.AddRange(table.Columns
-                .Where(static column => !column.IsNullable && column.NotValidNotNullName is not null && column.IsLocal)
-                .Select(column => $"ALTER TABLE {QualifyIdentifier(table.SchemaName, table.TableName)} ADD CONSTRAINT {RenderIdentifier(column.NotValidNotNullName!)} NOT NULL {RenderIdentifier(column.ColumnName)} NOT VALID;"));
-        }
+        // A partition's NOT VALID NOT NULL is its own, on a column it takes from its parent too (G-467).
+        var isPartition = !string.IsNullOrEmpty(table.PartitionOfTableName);
+        trailingStatements.AddRange(table.Columns
+            .Where(column => !column.IsNullable && column.NotValidNotNullName is not null && (column.IsLocal || isPartition))
+            .Select(column => $"ALTER TABLE {QualifyIdentifier(table.SchemaName, table.TableName)} ADD CONSTRAINT {RenderIdentifier(column.NotValidNotNullName!)} NOT NULL {RenderIdentifier(column.ColumnName)} NOT VALID;"));
 
         // A child's own default for a column it inherits (G-237).
         trailingStatements.AddRange(table.Columns

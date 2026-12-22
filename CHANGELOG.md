@@ -37,6 +37,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **A partition's `NOT NULL ... NOT VALID` is deployed:** on PostgreSQL 18 it was left out of the script and of what `diff` read from the database, so an
+  attached partition's never stopped showing as a change, and a `PARTITION OF` partition's was dropped with a warning that the column was not declared, and
+  published without a word on PostgreSQL 14 to 17. It is now added after the partition exists, read back, and refused before 18 like any other. See
+  [PostgreSQL versions](docs/notes/postgresql-versions.md).
+
 - **An empty libc locale, an ordered-set aggregate with no direct arguments, and `"x"END` are deployed as written:** a libc collation with
   `LOCALE = ''` was written without it, which PostgreSQL refuses (`42P17`); an ordered-set aggregate with only `ORDER BY` arguments was deployed, and read from
   the database, as a plain one, so `diff` never saw the difference; and `END` right after a quoted identifier (`"x"END`) in a routine body or a deploy script

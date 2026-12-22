@@ -224,13 +224,12 @@ public sealed record class CreateOperation : SqlOperation
                 : $"ALTER TABLE ONLY {qualifiedName} ALTER COLUMN {QuoteIdentifier(column.Name)} SET DEFAULT {column.RawDefaultExpression};");
         }
 
-        // A NOT VALID NOT NULL is a separate ALTER TABLE (G-121): PostgreSQL 18 has no way to write it inside CREATE TABLE.
-        if (string.IsNullOrWhiteSpace(table.PartitionOfTableName))
-        {
-            trailingStatements.AddRange(table.Columns
-                .Where(static column => column.NotNullIsNotValid && column.IsNullable == false && column.InheritedFromTable is null)
-                .Select(column => BuildNotValidNotNullSql(qualifiedName, column)));
-        }
+        // A NOT VALID NOT NULL is a separate ALTER TABLE (G-121): PostgreSQL 18 has no way to write it inside CREATE TABLE. A partition's is its own, on a
+        // column it takes from its parent too, added once the partition exists (G-467).
+        var isPartition = !string.IsNullOrWhiteSpace(table.PartitionOfTableName);
+        trailingStatements.AddRange(table.Columns
+            .Where(column => column.NotNullIsNotValid && column.IsNullable == false && (isPartition || column.InheritedFromTable is null))
+            .Select(column => BuildNotValidNotNullSql(qualifiedName, column)));
 
         // FULL and NOTHING are the table's own; USING INDEX follows the index (G-255).
         if (table.ReplicaIdentity is "FULL" or "NOTHING")
