@@ -27,6 +27,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **A column moved to another composite type keeps every nested field's value:** a value nested more than 16 levels deep, or in a field whose type's name
+  ends in brackets (`"p[1]"`), was read by position, so reordered fields were swapped with no sign, and a type named `"p]"` was refused as an array. Each
+  level is now rebuilt by field name. See [composite types](docs/notes/composite-types.md#moving-a-column-to-another-composite-type).
+
 - **A base type's `ALIGNMENT` is read as PostgreSQL stores it, however it is written:** `char` and `float8` were read as `int4`. So `diff` reported a type written with
   `float8` changed after every `publish`, and missed a change between `char` and `int4`. An `ALIGNMENT` or `STORAGE` written in quotes (`'char'`, `'main'`) was read
   as the default too. What `publish` deploys was always the statement as written. See [base types](docs/notes/base-types.md#how-it-is-compared).

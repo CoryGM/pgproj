@@ -85,7 +85,9 @@ ALTER TABLE "app"."homes" ALTER COLUMN "home" TYPE app.address
   `bigint`, one enum to another, one range type to another) comes through. One whose text the new type cannot read (`boolean` to `integer`, which has a
   cast) stops the publish.
 - A null column stays null; a value whose fields are all null stays one.
-- A field that is itself of another composite type in the new one (`n app.c1` to `n app.c2`) is rebuilt by its fields' names in turn. A field that is an
+- A field that is itself of another composite type in the new one (`n app.c1` to `n app.c2`) is rebuilt by its fields' names in turn, however deeply the
+  types nest. Whether a field is an array is read from its type as PostgreSQL parses it, so a type whose own name ends in brackets (`"p[1]"`) is not
+  taken for an array. A field that is an
   array of another composite type comes through its text when the two types have the same fields in the same order; when they do not, `publish` refuses
   the move before anything runs, naming the field, since an `ALTER ... USING` cannot rebuild each element. Make that change by hand.
 - Either side may be a domain over a composite type (`d_addr` to `address`, `addr` to `d_address`). A move between a type and a domain over it keeps its

@@ -14,6 +14,14 @@ public sealed record CompositeTypeFieldDefinition(
     public string? ComparableType { get; init; }
 
     /// <summary>
+    /// How many array dimensions the field's type has, from pg_query's parse of it (<c>c1[]</c> is 1; a type named <c>"p[1]"</c> is 0) (G-461); null when the
+    /// parse was not available. A type's name can end in brackets, so its text cannot say this. Not part of <c>--dump-model</c>: <see cref="ComparableType"/>
+    /// carries it for comparison.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? ArrayDimensions { get; init; }
+
+    /// <summary>
     /// The field's <c>COLLATE</c> as written (<c>C</c>, <c>app.ci</c>), or null when it states none (G-192). Deployed after the type and compared as
     /// <see cref="CollationNames"/> compares a column's collation.
     /// </summary>
