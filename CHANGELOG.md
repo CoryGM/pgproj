@@ -37,6 +37,13 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **A default on a table the project drops no longer stops the publish, and refusals say what they mean:** a column default (or a domain's `CHECK`) that uses a
+  routine dropped and created again was refused when its table (or domain) is dropped in the same publish, though the script runs; it now goes with its
+  table. A refused default is listed as the table's (`[Table]`, not `[View]`), and a domain's `CHECK` as the type's; a rule and a server are named without the
+  kind their key carries (`other.x.r`, not `rule:other.x.r`), in refusals and in `diff`'s list; and a type that becomes an enum says that it changes its kind,
+  not that it loses a label. `build` reports a text search dictionary without `TEMPLATE` as an error; publish wrote it as invalid SQL. See
+  [dependent objects](docs/notes/dependent-objects.md) and [text search](docs/notes/text-search.md).
+
 - **A child's comment on a column it inherits is deployed:** `COMMENT ON COLUMN child.col` on a column the child takes from its parent (with `INHERITS`, or a
   partition's) was dropped without a word, so it was never deployed and `diff` never compared it, on either side. It is now the child's own, and
   `build` warns about a comment on a column the table does not have. See [inheritance](docs/notes/inheritance.md).

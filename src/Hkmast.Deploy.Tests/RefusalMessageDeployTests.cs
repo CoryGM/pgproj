@@ -69,7 +69,7 @@ public sealed class RefusalMessageDeployTests
             + (two ? "CREATE FOREIGN TABLE public.f2 (a int) SERVER sv;" : string.Empty);
 
         Assert.AreEqual(
-            $"The server server:sv changes its wrapper or TYPE, which PostgreSQL cannot do in place, so it would have to be dropped and created again, and the {tables} on it. "
+            $"The server sv changes its wrapper or TYPE, which PostgreSQL cannot do in place, so it would have to be dropped and created again, and the {tables} on it. "
                 + "Make the change by hand, or move the foreign tables first.",
             Refusals(Batch(sql, sql.Replace("WRAPPER w1;", "WRAPPER w2;", StringComparison.Ordinal))).Single());
     }
@@ -120,11 +120,10 @@ public sealed class RefusalMessageDeployTests
     {
         var uses = Tables(tables, "public.x");
 
+        // The type changes its kind, which is the reason given (G-469), not a label.
         Assert.AreEqual(
-            "The enum type public.x loses or reorders a label, which PostgreSQL cannot do in place, so hkmast rebuilds the type under the columns that use it; "
-                + $"it cannot here: {users} it. "
-                + "Change that use first, or make the change by hand: rename the type, create the new one, change the columns to it (ALTER COLUMN ... TYPE ... USING column::text::new_type), and drop the old type. "
-                + "Adding a label, and renaming one marked -- @renamed-label: old -> new above the CREATE TYPE, are done in place.",
+            "The type public.x changes from a composite type to an enum type, which PostgreSQL cannot do in place, so it would have to be dropped and created again, "
+                + $"and {users} it. hkmast does not rebuild what uses a type that changes its kind: change those objects first, or make the change by hand.",
             Refusals(Batch("CREATE TYPE public.x AS (a int);" + uses, "CREATE TYPE public.x AS ENUM ('a');" + uses)).Single());
     }
 
@@ -136,15 +135,15 @@ public sealed class RefusalMessageDeployTests
     [DataRow("operator", "other.+(int4,int4)", ChangeNodeKind.Operator)]
     [DataRow("rule", "rule:other.t.r", ChangeNodeKind.Rule)]
     [DataRow("view", "other.v", ChangeNodeKind.View)]
-    [DataRow("default", "other.t.code", ChangeNodeKind.View)]
-    [DataRow("domain check", "other.d.d_check", ChangeNodeKind.View)]
+    [DataRow("default", "other.t.code", ChangeNodeKind.Table)]
+    [DataRow("domain check", "other.d.d_check", ChangeNodeKind.Type)]
     public void AnObjectInTheWayThatIsNotInTheProjectIsRefusedUnderItsKind(string kind, string key, ChangeNodeKind nodeKind)
     {
         var blocked = Batch(Live(Routine, new LiveDependency(kind, key, "s.f(int4)", null, "routine")), Build(ChangedRoutine)).GetUnsupportedOperations().OfType<BlockedOperation>().Single();
 
         Assert.AreEqual(nodeKind, blocked.NodeKind);
         Assert.AreEqual(
-            $"The {kind} {DatabaseModel.ShownKey(key)} must be dropped and recreated because {RoutineReason} {kind} exists, but it is not in this project, so hkmast cannot recreate it. "
+            $"The {kind} {DatabaseModel.DisplayKey(key)} must be dropped and recreated because {RoutineReason} {kind} exists, but it is not in this project, so hkmast cannot recreate it. "
                 + "Add it to the project (or to its \"schemas\"), or drop it first.",
             blocked.Message);
     }

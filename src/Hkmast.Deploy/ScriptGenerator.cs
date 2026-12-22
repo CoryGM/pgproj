@@ -142,6 +142,12 @@ public sealed partial class ScriptGenerator
             }
 
             var kind = rebuilds.Kinds[key];
+            // A default or a domain CHECK whose table or domain this publish drops goes with it (G-469).
+            if (kind is "default" or "domain check" && Hkmast.Parser.SqlIdentifiers.TrySplitLastKeyPart(key, out var ownerKey, out _) && removedByNodeId.ContainsKey(ownerKey))
+            {
+                continue;
+            }
+
             if (kind is "default" or "domain check")
             {
                 if (!TryDetachAndReattach(key, kind, reason, graph, detaches, reattaches))

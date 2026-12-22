@@ -423,6 +423,15 @@ internal sealed class DeclarationPass
         foreach (var node in tree.TextSearchDictionaries)
         {
             var name = node.Name ?? "unknown_dictionary";
+            // PostgreSQL requires one (42P17); without it publish would write invalid SQL (G-469).
+            if (string.IsNullOrWhiteSpace(node.Template))
+            {
+                diagnostics.Add(SemanticDiagnostics.Error(
+                    $"Text search dictionary {DatabaseModel.CreateKey(node.SchemaName, name)} has no TEMPLATE; PostgreSQL requires one.",
+                    Place(tree, node),
+                    nameof(DeclarationPass)));
+            }
+
             AddDefinition(
                 dictionaries,
                 new TextSearchDictionaryDefinition(DatabaseModel.CreateTextSearchDictionaryKey(node.SchemaName, name), name)

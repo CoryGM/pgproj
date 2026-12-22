@@ -364,7 +364,7 @@ public sealed partial class ScriptGenerator
             {
                 NodeId = change.NodeId,
                 NodeKind = change.NodeKind,
-                Message = $"The server {change.NodeId} changes its wrapper or TYPE, which PostgreSQL cannot do in place, so it would have to be dropped and created again, and the foreign table{(users.Count == 1 ? string.Empty : "s")} {userList} {(users.Count == 1 ? "is" : "are")} on it. Make the change by hand, or move the foreign tables first.",
+                Message = $"The server {DatabaseModel.DisplayKey(change.NodeId)} changes its wrapper or TYPE, which PostgreSQL cannot do in place, so it would have to be dropped and created again, and the foreign table{(users.Count == 1 ? string.Empty : "s")} {userList} {(users.Count == 1 ? "is" : "are")} on it. Make the change by hand, or move the foreign tables first.",
             };
         }
 
@@ -389,6 +389,18 @@ public sealed partial class ScriptGenerator
                 NodeKind = change.NodeKind,
                 Message = $"The range type {change.NodeId} changes its subtype or another option, which PostgreSQL cannot do in place, so it would have to be dropped and created again, with its multirange type, and {userList} use{(users.Count == 1 ? "s" : string.Empty)} it. "
                     + "hkmast does not rebuild what uses a range type: change those objects first, or make the change by hand: create the new range under another name (and another MULTIRANGE_TYPE_NAME), change the columns to it, drop the old type, and rename the new one.",
+            };
+        }
+
+        if (change.NewNode is TypeDefinition && change.OldNode is TypeDefinition oldType && !oldType.IsEnum)
+        {
+            // A type that becomes an enum (G-469): PostgreSQL cannot change a type's kind in place.
+            return new BlockedOperation
+            {
+                NodeId = change.NodeId,
+                NodeKind = change.NodeKind,
+                Message = $"The type {change.NodeId} changes from {KindOf(oldType)} to an enum type, which PostgreSQL cannot do in place, so it would have to be dropped and created again, and {userList} use{(users.Count == 1 ? "s" : string.Empty)} it. "
+                    + "hkmast does not rebuild what uses a type that changes its kind: change those objects first, or make the change by hand.",
             };
         }
 
@@ -422,6 +434,13 @@ public sealed partial class ScriptGenerator
         };
     }
 
+    /// <summary>What kind of type a type is, for a message: a domain, a composite type, a range type, or a base type.</summary>
+    private static string KindOf(TypeDefinition type)
+        => SqlOperation.IsDomain(type) ? "a domain"
+            : type.RangeOptions is not null ? "a range type"
+            : type.IsBaseType ? "a base type"
+            : "a composite type";
+
     private static SqlOperation BlockedDependent(string key, string kind, string reason)
         => new BlockedOperation
         {
@@ -435,6 +454,9 @@ public sealed partial class ScriptGenerator
                 "generated column" => ChangeNodeKind.Table,
                 "operator" => ChangeNodeKind.Operator,
                 "rule" => ChangeNodeKind.Rule,
+                // A default is its table's, and a domain's CHECK its type's (G-469).
+                "default" => ChangeNodeKind.Table,
+                "domain check" => ChangeNodeKind.Type,
                 _ => ChangeNodeKind.View,
             },
             Message = kind == "other"
@@ -445,7 +467,7 @@ public sealed partial class ScriptGenerator
                 // table; that is left to the user (the approved plan, decision 2).
                 ? $"The generated column {key} is in the way because {reason}. PostgreSQL cannot change it in place, so hkmast does not "
                     + "drop and re-add it. Remove the generated column in one publish, make this change, and add it back in the next."
-                : $"The {kind} {DatabaseModel.ShownKey(key)} must be dropped and recreated because {reason}, but it is not in this project, so hkmast cannot recreate it. "
+                : $"The {kind} {DatabaseModel.DisplayKey(key)} must be dropped and recreated because {reason}, but it is not in this project, so hkmast cannot recreate it. "
                     + "Add it to the project (or to its \"schemas\"), or drop it first.",
         };
 
