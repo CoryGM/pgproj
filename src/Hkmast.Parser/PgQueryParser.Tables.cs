@@ -981,6 +981,12 @@ public sealed partial class PgQueryParser
             {
                 options[defName] = value;
             }
+            else if (string.Equals(defName, "minvalue", StringComparison.OrdinalIgnoreCase) || string.Equals(defName, "maxvalue", StringComparison.OrdinalIgnoreCase))
+            {
+                // NO MINVALUE and NO MAXVALUE have no value, but they are stated: the limit is the type's own (G-462). Kept blank; a reader of the value
+                // takes blank as not set.
+                options[defName] = string.Empty;
+            }
         }
 
         return options.Count == 0 ? null : options;

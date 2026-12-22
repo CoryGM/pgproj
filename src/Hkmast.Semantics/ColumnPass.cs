@@ -175,8 +175,9 @@ internal sealed class ColumnPass
                     Cycle = Option("cycle") is { } cycle && bool.TryParse(cycle, out var cycles) ? cycles : null,
                     // UNLOGGED or LOGGED among the identity's options says whether its sequence is logged whatever the table is (G-294).
                     IsUnlogged = Option("unlogged") is not null ? true : Option("logged") is not null ? false : sequence.IsUnlogged,
+                    // NO MINVALUE and NO MAXVALUE are stated with no value (G-462): compared against the type's limit, which the default below fills in.
                     IdentityStatedOptions = new HashSet<string>(
-                        IdentityOptionProperties.Where(pair => Option(pair.Option) is not null).Select(static pair => pair.Property),
+                        IdentityOptionProperties.Where(pair => options is not null && options.ContainsKey(pair.Option)).Select(static pair => pair.Property),
                         StringComparer.Ordinal),
                 };
 

@@ -37,6 +37,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **Identity changes are deployed in full:** an identity's stated `NO MINVALUE` and `NO MAXVALUE` were ignored, so the live limits stayed and `diff` said
+  nothing; an identity column that became a plain column with a default never got the default; and a column with a default that became an identity failed
+  (`column ... already has a default value`). The limits are now compared and set, the default is set after `DROP IDENTITY`, and the old default is dropped
+  before `ADD GENERATED`. See [identity columns](docs/notes/identity-columns.md).
+
 - **A column moved to another composite type keeps every nested field's value:** a value nested more than 16 levels deep, or in a field whose type's name
   ends in brackets (`"p[1]"`), was read by position, so reordered fields were swapped with no sign, and a type named `"p]"` was refused as an array. Each
   level is now rebuilt by field name. See [composite types](docs/notes/composite-types.md#moving-a-column-to-another-composite-type).
