@@ -1027,6 +1027,12 @@ public sealed record class AlterOperation : SqlOperation
         {
             if (ThroughKeptParent(newColumn) && !newColumn.OverridesInheritedDefault && (!oldColumns.TryGetValue(newColumn.Name, out var inheritedBefore) || (inheritedBefore.InheritedFromTable is not null && !inheritedBefore.OverridesInheritedDefault)))
             {
+                // The parent changes the column; a comment of the table's own is its own (G-468).
+                if (!string.Equals(inheritedBefore?.Comment, newColumn.Comment, StringComparison.Ordinal))
+                {
+                    statements.Add(CommentSqlHelper.GenerateColumnComment(newTable.SchemaName, newTable.Name, newColumn.Name, newColumn.Comment));
+                }
+
                 continue;
             }
 

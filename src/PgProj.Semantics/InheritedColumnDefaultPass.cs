@@ -12,14 +12,14 @@ internal sealed class InheritedColumnDefaultPass
     {
         ArgumentNullException.ThrowIfNull(model);
 
-        if (!model.Tables.Values.Any(static table => table.InheritedColumnDefaults.Count > 0 || table.InheritedColumnNotNulls.Count > 0))
+        if (!model.Tables.Values.Any(static table => table.InheritedColumnDefaults.Count > 0 || table.InheritedColumnNotNulls.Count > 0 || table.InheritedColumnComments.Count > 0))
         {
             return model;
         }
 
         var tables = new Dictionary<string, TableDefinition>(model.Tables, PgProj.Parser.SqlIdentifiers.NameComparer);
         var diagnostics = new List<SemanticDiagnostic>();
-        foreach (var table in tables.Values.Where(static table => table.InheritedColumnDefaults.Count > 0 || table.InheritedColumnNotNulls.Count > 0).ToArray())
+        foreach (var table in tables.Values.Where(static table => table.InheritedColumnDefaults.Count > 0 || table.InheritedColumnNotNulls.Count > 0 || table.InheritedColumnComments.Count > 0).ToArray())
         {
             var columns = table.Columns.ToArray();
             foreach (var notNull in table.InheritedColumnNotNulls)
@@ -74,6 +74,23 @@ internal sealed class InheritedColumnDefaultPass
                         ? null
                         : column.DeclarationNode with { RawDefaultExpression = change.RawExpression, DefaultExpressionAst = change.ExpressionAst },
                 };
+            }
+
+            foreach (var (columnName, comment) in table.InheritedColumnComments)
+            {
+                var commentIndex = Array.FindIndex(columns, column => string.Equals(column.Name, columnName, StringComparison.Ordinal)
+                    && (column.InheritedFromTable is not null || !string.IsNullOrWhiteSpace(table.PartitionOfTableName)));
+                if (commentIndex < 0)
+                {
+                    diagnostics.Add(SemanticDiagnostics.Warning(
+                        $"COMMENT ON COLUMN {table.SchemaName}.{table.Name}.{columnName}: the table does not have that column, so the comment is ignored.",
+                        table.Location,
+                        nameof(InheritedColumnDefaultPass)));
+                    continue;
+                }
+
+                // The child's own comment on the column (G-468); PostgreSQL keeps one per table.
+                columns[commentIndex] = columns[commentIndex] with { Comment = comment };
             }
 
             tables[table.Key] = table with { Columns = columns };

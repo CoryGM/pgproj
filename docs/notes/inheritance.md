@@ -10,6 +10,8 @@ A column the child lists as well as its parent is changed through the parent the
 
 A child's generated column that uses a column the parent changes is dealt with before the parent's change, as PostgreSQL refuses to drop or change a column a generated column uses. One the child keeps generated, with a new expression, is changed in place first; a column the child adds for that expression to use is added just before (17 and later, as above). One renamed and made ordinary stops being generated under its old name first, and keeps its values; it is renamed afterwards. When the parent's generated column is dropped and added again and the child states an expression of its own, other than the parent's new one, the parent's is dropped alone (`ALTER TABLE ONLY`): the child's column, with its expression and values, stays, and PostgreSQL merges it with the parent's when that is added again (16 and later).
 
+A comment on a column is the table's own, as PostgreSQL keeps it: a child's `COMMENT ON COLUMN child.col` on a column it only inherits (or a partition's, on its parent's column) is compared and deployed on the child, and the parent's stays the parent's.
+
 A `CHECK` constraint reaches the children as PostgreSQL gives it, and is the parent's (only a child's own constraints are its). `CHECK (...) NO INHERIT` keeps a check on the table alone: it is deployed, read back, and compared, and a change to it drops and adds the constraint. A parent may be named with a dot in its schema or table name (`INHERITS ("a.b".c)`). A partition (`PARTITION OF`) is not inheritance here; see [Storage, partitioning, and comments](storage-partitioning-and-comments.md).
 
 ---

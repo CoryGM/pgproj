@@ -235,6 +235,15 @@ internal sealed class ColumnPass
 
             if (columnIndex < 0)
             {
+                // A child's or a partition's comment on a column it only takes from its parent is its own (G-468): applied once the column is there.
+                if (table.InheritsFrom.Count > 0 || !string.IsNullOrWhiteSpace(table.PartitionOfTableName))
+                {
+                    tables[table.Key] = table with
+                    {
+                        InheritedColumnComments = new Dictionary<string, string?>(table.InheritedColumnComments, StringComparer.Ordinal) { [commentNode.ColumnName ?? string.Empty] = commentNode.CommentText },
+                    };
+                }
+
                 continue;
             }
 

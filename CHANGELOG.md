@@ -27,6 +27,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **A child's comment on a column it inherits is deployed:** `COMMENT ON COLUMN child.col` on a column the child takes from its parent (with `INHERITS`, or a
+  partition's) was dropped without a word, so it was never deployed and `diff` never compared it, on either side. It is now the child's own, and
+  `build` warns about a comment on a column the table does not have. See [inheritance](docs/notes/inheritance.md).
+
 - **A partition's `NOT NULL ... NOT VALID` is deployed:** on PostgreSQL 18 it was left out of the script and of what `diff` read from the database, so an
   attached partition's never stopped showing as a change, and a `PARTITION OF` partition's was dropped with a warning that the column was not declared, and
   published without a word on PostgreSQL 14 to 17. It is now added after the partition exists, read back, and refused before 18 like any other. See
