@@ -37,6 +37,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
   error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
 
+- **Drops wait for what uses the object in the database:** `publish` dropped an object while something still used it, and PostgreSQL refused the script: a
+  view the project no longer has use a view whose columns change, an enum that loses a label while its column moves to text, a table replaced by a view that
+  other views use, and a table and an index that swap names. See [dependent objects](docs/notes/dependent-objects.md#drops-that-wait-for-what-uses-the-object-in-the-database).
+
 - **Identity changes are deployed in full:** an identity's stated `NO MINVALUE` and `NO MAXVALUE` were ignored, so the live limits stayed and `diff` said
   nothing; an identity column that became a plain column with a default never got the default; and a column with a default that became an identity failed
   (`column ... already has a default value`). The limits are now compared and set, the default is set after `DROP IDENTITY`, and the old default is dropped

@@ -76,6 +76,17 @@ only when the project writes it so. A foreign key the project removes is dropped
 - A view that only gains columns at the end is replaced in place.
 - A view whose columns are only renamed, as when it selects a table column the project renames, keeps its place too: `publish` renames them with
   `ALTER VIEW ... RENAME COLUMN` and then replaces it, so what is built on it, and its grants and comments, stay.
+- The order follows what the database records, not only the project: a view that uses the changing view in the database is dropped before it, even when
+  the project's version of that view no longer uses it.
+
+## Drops that wait for what uses the object in the database
+
+- **A table or view that becomes another kind of object** (a table replaced by a view of the same name): the views built on it in the database are dropped
+  before it and created again after the new object, as for a view whose columns change.
+- **A type dropped and created again** (an enum that loses a label) whose column the project moves to another type: the column is changed first, and the
+  type is dropped and created again after it, so the column's values are kept.
+- **A table dropped whose index's name the project gives to a new table** (table `b` with index `x`, and a new table `x` with index `b`): the index goes
+  with its table.
 
 ---
 

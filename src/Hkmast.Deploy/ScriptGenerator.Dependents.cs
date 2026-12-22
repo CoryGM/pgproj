@@ -33,8 +33,10 @@ public sealed partial class ScriptGenerator
         IReadOnlySet<string> droppedRoutines,
         DependencyGraph graph,
         IReadOnlyDictionary<string, IReadOnlySet<string>> recollatedColumns,
-        IEnumerable<KeyValuePair<string, IReadOnlySet<string>>>? swappedColumns = null)
+        IEnumerable<KeyValuePair<string, IReadOnlySet<string>>>? swappedColumns = null,
+        IReadOnlySet<string>? replacedRelations = null)
     {
+        replacedRelations ??= new HashSet<string>();
         // The columns an enum type's swap moves (G-191) are retyped as surely as a table alter's, and what uses them is in the way the same.
         var swapped = swappedColumns?.ToArray() ?? [];
         // A view whose output columns change in a way CREATE OR REPLACE VIEW can't make is itself dropped and recreated (G-104); one whose columns are
@@ -70,7 +72,7 @@ public sealed partial class ScriptGenerator
             }
         }
 
-        if (changedColumns.Count == 0 && droppedRoutines.Count == 0 && reshapedViews.Length == 0)
+        if (changedColumns.Count == 0 && droppedRoutines.Count == 0 && reshapedViews.Length == 0 && replacedRelations.Count == 0)
         {
             return DependentRebuilds.None;
         }
@@ -99,6 +101,13 @@ public sealed partial class ScriptGenerator
 
         foreach (var dependency in graph.ReplacedDependencies)
         {
+            // A table or view the project makes again as another kind is dropped (G-463).
+            if (dependency.ReferencedKind == "relation" && replacedRelations.Contains(dependency.ReferencedKey))
+            {
+                Add(dependency, $"it uses {dependency.ReferencedKey}, which is dropped and made again as another kind of object");
+                continue;
+            }
+
             if (dependency.ReferencedKind is "routine" or "operator")
             {
                 if (droppedRoutines.Contains(dependency.ReferencedKey))
@@ -662,17 +671,18 @@ public sealed partial class ScriptGenerator
 
     /// <summary>
     /// Adds to the graph, for each object being rebuilt that PostgreSQL records as using a routine being dropped, the edge the project may
-    /// not have (a policy's expression, a CHECK), so its drop comes before the routine's and its create after (G-105). An edge that would
+    /// not have (a policy's expression, a CHECK), so its drop comes before the routine's and its create after (G-105); and the same for one that uses a view
+    /// or table being dropped (a view the project no longer has use it, G-463). An edge that would
     /// close a cycle is left out. True when any was added, so the order must be computed again.
     /// </summary>
-    private static bool AddLiveRoutineEdges(DependencyGraph graph, IReadOnlySet<string> rebuilt, IReadOnlySet<string> droppedRoutines)
+    private static bool AddLiveDependentEdges(DependencyGraph graph, IReadOnlySet<string> rebuilt, IReadOnlySet<string> droppedRoutines, IReadOnlySet<string> droppedRelations)
     {
         // Stryker disable once boolean : the order is computed again from a graph with no new edge, which gives the same order
         var added = false;
         foreach (var dependency in graph.ReplacedDependencies)
         {
-            if (dependency.ReferencedKind is "routine" or "operator"
-                && droppedRoutines.Contains(dependency.ReferencedKey)
+            if (((dependency.ReferencedKind is "routine" or "operator" && droppedRoutines.Contains(dependency.ReferencedKey))
+                    || (dependency.ReferencedKind == "relation" && droppedRelations.Contains(dependency.ReferencedKey)))
                 && rebuilt.Contains(dependency.DependentKey)
                 && graph.Nodes.ContainsKey(dependency.DependentKey)
                 && graph.Nodes.ContainsKey(dependency.ReferencedKey)
