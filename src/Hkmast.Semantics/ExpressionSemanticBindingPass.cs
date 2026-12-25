@@ -141,6 +141,11 @@ internal sealed class ExpressionSemanticBindingPass
         }
 
         var parts = text.Split('.', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (context is IndexDefinition or ConstraintDefinition && ResolveOwningTable(context) is { } ownTable)
+        {
+            return BindOwnTableIdentifier(node, context, ownTable, parts);
+        }
+
         if (parts.Length == 1)
         {
             var column = ResolveContextColumn(context, parts[0]) ?? BindColumn(parts[0]);
@@ -218,6 +223,61 @@ internal sealed class ExpressionSemanticBindingPass
         }
 
         AddDiagnostic(_diagnostics, $"{context.Kind} '{context.Key}' contains malformed identifier '{text}'.", nameof(ExpressionSemanticBindingPass), location: context.Location);
+        return node;
+    }
+
+    /// <summary>
+    /// A name in an index or a CHECK is its own table's column, the table itself (a whole-row reference), or a system column, as in PostgreSQL
+    /// (G-470); a qualified name names that table exactly. Any other name is left as written and reported here for a CHECK; for an index's
+    /// predicate the binder and DeepIndexExpressionPass report it, with the index's other names.
+    /// </summary>
+    private ExpressionNode BindOwnTableIdentifier(ExpressionNode node, ISemanticNode context, TableDefinition table, string[] parts)
+    {
+        var qualifier = parts.Length switch
+        {
+            1 => null,
+            2 => parts[0],
+            3 => DatabaseModel.CreateKey(parts[0], parts[1]),
+            _ => string.Empty,
+        };
+        var name = parts[^1];
+        if (qualifier is null || string.Equals(qualifier, table.Name, StringComparison.Ordinal)
+            || string.Equals(qualifier, DatabaseModel.CreateKey(table.SchemaName, table.Name), StringComparison.Ordinal))
+        {
+            if (table.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal)) is { } column)
+            {
+                return qualifier is null
+                    ? node with { Text = column.Key, Children = [] }
+                    : node with { Text = column.Key, Children = [ExpressionNode.Identifier(table.Key)] };
+            }
+
+            if (qualifier is null && string.Equals(name, table.Name, StringComparison.Ordinal))
+            {
+                return node with { Text = table.Key, Children = [] };
+            }
+
+            if (qualifier is null && PostgreSqlSystemReferences.IsSystemColumn(name))
+            {
+                return node;
+            }
+        }
+
+        if (context is ConstraintDefinition)
+        {
+            var message = parts.Length switch
+            {
+                1 => $"references missing column '{name}'",
+                2 or 3 => $"references unresolved identifier '{node.Text.Trim()}'",
+                _ => $"contains malformed identifier '{node.Text.Trim()}'",
+            };
+            AddDiagnostic(
+                _diagnostics,
+                $"{context.Kind} '{context.Key}' {message}.",
+                nameof(ExpressionSemanticBindingPass),
+                parts.Length == 1 ? SchemaScopeSeverity.ForReference(_model, null) : SemanticDiagnosticSeverity.Error,
+                context.Location);
+        }
+
         return node;
     }
 
@@ -346,11 +406,17 @@ internal sealed class ExpressionSemanticBindingPass
             ColumnDefinition column when !string.IsNullOrWhiteSpace(column.TableName)
                 => ResolveTable(context, _model, column.TableName),
             IndexDefinition index when !string.IsNullOrWhiteSpace(index.TableName)
-                => ResolveTable(context, _model, index.TableName),
+                => ResolveOwnTable(context, index.SchemaName, index.TableName),
             ConstraintDefinition constraint when !string.IsNullOrWhiteSpace(constraint.TableName)
-                => ResolveTable(context, _model, constraint.TableName),
+                => ResolveOwnTable(context, constraint.SchemaName, constraint.TableName),
             _ => null,
         };
+
+    // An index's or a constraint's table is in its schema, and only there (G-470).
+    private TableDefinition? ResolveOwnTable(ISemanticNode context, string? schemaName, string tableName)
+        => string.IsNullOrWhiteSpace(schemaName)
+            ? ResolveTable(context, _model, tableName)
+            : _model.TryGetTable(DatabaseModel.CreateKey(schemaName, tableName), out var table) ? table : null;
 
     private static void AddDiagnostic(List<SemanticDiagnostic> diagnostics, string message, string source, SemanticDiagnosticSeverity severity = SemanticDiagnosticSeverity.Error, SemanticLocation? location = null)
         => diagnostics.Add(severity == SemanticDiagnosticSeverity.Warning

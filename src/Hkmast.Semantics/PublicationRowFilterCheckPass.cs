@@ -39,7 +39,6 @@ internal sealed class PublicationRowFilterCheckPass
 
     private static readonly HashSet<string> Aggregates = new(AggregateFunctions, StringComparer.Ordinal);
 
-    private static readonly HashSet<string> SystemColumns = new(StringComparer.Ordinal) { "ctid", "xmin", "xmax", "cmin", "cmax", "tableoid" };
 
     private static readonly HashSet<string> NonImmutableSet = new(NonImmutableFunctions, StringComparer.Ordinal);
 
@@ -173,7 +172,7 @@ internal sealed class PublicationRowFilterCheckPass
         var column = table?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
         if (column is null)
         {
-            if (SystemColumns.Contains(name))
+            if (PostgreSqlSystemReferences.IsSystemColumn(name))
             {
                 found.Add(($"uses the system column {name}", SemanticDiagnosticSeverity.Error));
             }

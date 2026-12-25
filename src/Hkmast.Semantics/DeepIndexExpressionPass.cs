@@ -86,10 +86,9 @@ internal sealed class DeepIndexExpressionPass
             {
                 ApplyTreeReferences(ExpressionAstReader.Collect(element.ExpressionAst), visitor);
             }
-            else if (!string.IsNullOrWhiteSpace(element.Name)
-                && _currentTable?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, element.Name, StringComparison.Ordinal)) is { } column)
+            else if (!string.IsNullOrWhiteSpace(element.Name))
             {
-                visitor.Info.AddColumn(column.Key);
+                AddOwnColumn(element.Name, visitor, wholeRowAllowed: false);
             }
 
             // An operator class is not a type (G-74): the built-in ones (text_pattern_ops, int4_ops) and an extension's (gin_trgm_ops)
@@ -111,6 +110,32 @@ internal sealed class DeepIndexExpressionPass
         return _model.Types.Values.Any(candidate => string.Equals(candidate.Name, typeName, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// A bare name in an index is a column of its own table, as in PostgreSQL (G-470): it is recorded as that column's key, or as written when the
+    /// table has no such column, so the binder reports it missing instead of finding another table's column of that name. An expression can also
+    /// name the table itself (a whole-row reference) or a system column, which PostgreSQL checks on its own.
+    /// </summary>
+    private void AddOwnColumn(string name, SqlDependencyVisitor visitor, bool wholeRowAllowed)
+    {
+        if (_currentTable is null)
+        {
+            return;
+        }
+
+        if (_currentTable.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal)) is { } column)
+        {
+            visitor.Info.AddColumn(column.Key);
+            return;
+        }
+
+        if (PostgreSqlSystemReferences.IsSystemColumn(name) || (wholeRowAllowed && string.Equals(_currentTable.Name, name, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        visitor.Info.AddColumn(Hkmast.Parser.SqlIdentifiers.KeyPart(name));
+    }
+
     /// <summary>Records what an expression's tree refers to, resolving columns against the index's table.</summary>
     private void ApplyTreeReferences(ExpressionAstReader.References references, SqlDependencyVisitor visitor)
     {
@@ -118,12 +143,7 @@ internal sealed class DeepIndexExpressionPass
         {
             if (parts.Count == 1)
             {
-                var column = _currentTable?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, parts[0], StringComparison.Ordinal));
-                if (column is not null)
-                {
-                    visitor.Info.AddColumn(column.Key);
-                }
-
+                AddOwnColumn(parts[0], visitor, wholeRowAllowed: true);
                 continue;
             }
 
@@ -224,7 +244,8 @@ internal sealed class DeepIndexExpressionPass
             DatabaseModel.CreateKey(_currentTable.SchemaName, _currentTable.Name),
         };
 
-        if (!validQualifiers.Any(candidate => string.Equals(candidate, qualifier, StringComparison.OrdinalIgnoreCase)))
+        // A qualifier names the table exactly, case included, as in PostgreSQL (G-470).
+        if (!validQualifiers.Any(candidate => string.Equals(candidate, qualifier, StringComparison.Ordinal)))
         {
             return false;
         }
@@ -275,11 +296,9 @@ internal sealed class DeepIndexExpressionPass
 
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
+            // An index's table is in the index's schema, and only there (G-470): a table of the same name in another schema is not it.
             tableKey = DatabaseModel.QualifyKey(schemaName, normalizedTableName);
-            if (_model.Tables.ContainsKey(tableKey))
-            {
-                return true;
-            }
+            return _model.Tables.ContainsKey(tableKey);
         }
 
         foreach (var table in _model.Tables.Values)

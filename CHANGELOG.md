@@ -96,6 +96,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   column was dropped and added. This held in a `CHECK`, an exclusion constraint's `WHERE`, an index's key and predicate, a generated column, a partition key,
   extended statistics, and a publication's row filter. A `CHECK` naming a quoted table (`"Orders".status`) failed the build. What `publish` deploys is the expression as written. See
   [what is deployed](docs/notes/deployed-as-written.md).
+- **`build` refuses a `CHECK` or an index that names a column its table doesn't have:** the name was looked for in other tables, or passed over, so
+  `CHECK (x > 0)` was bound to another table's `x`, `CREATE INDEX ON t (nope)` was accepted, a qualifier matched the table ignoring case (`"T".a` for `t`), and an
+  index on a table missing from its schema was bound to one of the same name in another schema. `publish` then failed on the server, which refuses each one. As in
+  PostgreSQL, a column in a `CHECK`, an index key, an index expression or an index predicate is now looked for only in its own table, and a qualifier must name that
+  table exactly.
 
 ### Documentation
 

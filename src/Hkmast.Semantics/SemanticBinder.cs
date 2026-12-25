@@ -397,10 +397,40 @@ internal sealed class SemanticBinder
             }
 
             var trimmedReference = reference.Trim();
-            // An unqualified name is the owning table's column first (G-229).
-            var resolvedNode = _currentOwningTable is not null && Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) < 0
-                ? ResolveColumn(owner.SchemaName, trimmedReference)
-                : BindColumn(trimmedReference) ?? ResolveColumn(owner.SchemaName, trimmedReference);
+            ColumnDefinition? resolvedNode;
+            if (_currentOwningTable is not null && NamesOnlyItsOwnTable(owner))
+            {
+                // An index or a CHECK sees only its own table (G-470): a bare name is that table's column, the table itself (a whole-row
+                // reference) or a system column, and a qualified name is that table's column. Anything else is missing, as in PostgreSQL;
+                // another table's column of the same name is not it.
+                if (IsWholeRowOrSystemColumn(_currentOwningTable, trimmedReference))
+                {
+                    continue;
+                }
+
+                resolvedNode = ResolveOwnColumn(_currentOwningTable, owner.SchemaName, trimmedReference);
+                if (owner is ConstraintDefinition && resolvedNode is not null && !_currentOwningTable.Columns.Any(column => string.Equals(column.Key, resolvedNode.Key, StringComparison.Ordinal)))
+                {
+                    resolvedNode = null;
+                }
+
+                // Each name is reported once: a CHECK's by ExpressionSemanticBindingPass, which binds its tree, and a qualified name in an index by
+                // DeepIndexExpressionPass. In an index, a qualified name found on another table is kept, and BindIndex reports it as not the table's.
+                if (resolvedNode is null
+                    && (owner is ConstraintDefinition { CheckExpressionNode: not null }
+                        || (owner is IndexDefinition && Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) >= 0)))
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                // An unqualified name is the owning table's column first (G-229).
+                resolvedNode = _currentOwningTable is not null && Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) < 0
+                    ? ResolveColumn(owner.SchemaName, trimmedReference)
+                    : BindColumn(trimmedReference) ?? ResolveColumn(owner.SchemaName, trimmedReference);
+            }
+
             if (resolvedNode is not null)
             {
                 if (seenKeys.Add(resolvedNode.Key))
@@ -426,6 +456,23 @@ internal sealed class SemanticBinder
         }
 
         return new ResolvedReferenceSet<ColumnDefinition>(nodes.ToArray());
+    }
+
+    private static bool NamesOnlyItsOwnTable(ISemanticNode owner)
+        => owner is IndexDefinition || (owner is ConstraintDefinition constraint && string.IsNullOrWhiteSpace(constraint.ForeignKeyReferencedTable));
+
+    private static bool IsWholeRowOrSystemColumn(TableDefinition table, string reference)
+        => PostgreSqlSystemReferences.IsSystemColumn(reference)
+            || Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(reference, Hkmast.Parser.SqlIdentifiers.KeyPart(table.Name));
+
+    private ColumnDefinition? ResolveOwnColumn(TableDefinition table, string? schemaName, string reference)
+    {
+        if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(reference) < 0)
+        {
+            return table.Columns.FirstOrDefault(candidate => string.Equals(Hkmast.Parser.SqlIdentifiers.KeyPart(candidate.Name), reference, StringComparison.Ordinal));
+        }
+
+        return TryResolveQualifiedColumn(schemaName, reference, out var column) ? column : null;
     }
 
     /// <summary>
@@ -859,8 +906,13 @@ internal sealed class SemanticBinder
         => FunctionReferences.Resolve(_model, schemaName, rawName);
 
     // The owning table's name is a bare name; it is looked for as a reference writes it, a name with a dot in it quoted (G-376).
+    // An index's or a constraint's table is in its schema, and only there (G-470): a table of the same name in another schema is not it.
     private TableDefinition? ResolveOwningTable(string? schemaName, string? tableName)
-        => string.IsNullOrEmpty(tableName) ? null : ResolveTable(schemaName, Hkmast.Parser.SqlIdentifiers.KeyPart(tableName));
+        => string.IsNullOrEmpty(tableName)
+            ? null
+            : !string.IsNullOrWhiteSpace(schemaName)
+                ? (_model.TryGetTable(DatabaseModel.QualifyKey(schemaName, Hkmast.Parser.SqlIdentifiers.KeyPart(tableName)), out var table) ? table : null)
+                : ResolveTable(schemaName, Hkmast.Parser.SqlIdentifiers.KeyPart(tableName));
 
     private bool TryResolveQualifiedColumn(string? schemaName, string rawName, out ColumnDefinition? column)
     {

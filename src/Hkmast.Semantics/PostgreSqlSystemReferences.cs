@@ -31,6 +31,11 @@ internal static class PostgreSqlSystemReferences
         return normalized.StartsWith("pg_", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static readonly HashSet<string> SystemColumnNames = new(StringComparer.Ordinal) { "ctid", "xmin", "xmax", "cmin", "cmax", "tableoid" };
+
+    /// <summary>A column every table has without declaring it (<c>ctid</c>, <c>xmin</c>, <c>tableoid</c>, ...), named as an expression names it.</summary>
+    public static bool IsSystemColumn(string? name) => name is not null && SystemColumnNames.Contains(name);
+
     public static bool IsBuiltInSchema(string? schemaName)
     {
         if (string.IsNullOrWhiteSpace(schemaName))
