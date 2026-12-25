@@ -195,9 +195,7 @@ internal sealed class PlpgsqlBodyReferencePass
             case JsonValueKind.Object:
                 foreach (var property in node.EnumerateObject())
                 {
-                    if (property.Name is "CreateStmt" or "ViewStmt" or "CreateTableAsStmt" or
-                        // Stryker disable once string : pg_query never wraps an into clause as a node of its own (it is the typed field into or intoClause), so no property is named IntoClause
-                        "IntoClause")
+                    if (property.Name is "CreateStmt" or "ViewStmt" or "CreateTableAsStmt")
                     {
                         AddRelation(property.Value, created);
                     }
@@ -216,7 +214,7 @@ internal sealed class PlpgsqlBodyReferencePass
         }
     }
 
-    /// <summary><c>CreateStmt.relation</c>, <c>ViewStmt.view</c>, <c>IntoClause.rel</c>, and <c>CreateTableAsStmt.into.rel</c>.</summary>
+    /// <summary><c>CreateStmt.relation</c>, <c>ViewStmt.view</c>, and <c>CreateTableAsStmt.into.rel</c>.</summary>
     private static void AddRelation(JsonElement statement, HashSet<string> created)
     {
         if (statement.ValueKind != JsonValueKind.Object)
@@ -228,8 +226,6 @@ internal sealed class PlpgsqlBodyReferencePass
                  {
                      "relation",
                      "view",
-                     // Stryker disable once string : only an IntoClause node has rel directly, and no property is named IntoClause (see Walk); CREATE TABLE AS reaches its rel through into, below
-                     "rel",
                      "into",
                  })
         {

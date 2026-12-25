@@ -41,7 +41,6 @@ Copilot must preserve the behavior of:
 - SemanticBinder
 - ExpressionNormalizationPass
 - ExpressionSemanticBindingPass
-- ViewSemanticPass
 
 Copilot may:
 - improve performance

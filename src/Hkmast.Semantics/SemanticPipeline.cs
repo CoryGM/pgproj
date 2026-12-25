@@ -25,7 +25,6 @@ public sealed class SemanticPipeline
     private readonly SearchPathValidationPass _searchPathValidationPass = new();
     private readonly ExpressionNormalizationPass _expressionNormalizationPass = new();
     private readonly ExpressionSemanticBindingPass _expressionSemanticBindingPass = new();
-    private readonly ViewSemanticPass _viewSemanticPass = new();
     private readonly ProcedureIdentityPass _procedureIdentityPass = new();
     private readonly SemanticDiffNormalizationPass _semanticDiffNormalizationPass = new();
     private readonly DependencyPass _dependencyPass = new();
@@ -121,7 +120,6 @@ public sealed class SemanticPipeline
         model = _semanticBinder.Execute(model);
         model = _expressionNormalizationPass.Execute(model);
         model = _expressionSemanticBindingPass.Execute(model);
-        model = _viewSemanticPass.Execute(model);
         model = _searchPathValidationPass.Execute(model, trees);
         model = _plpgsqlBodyReferencePass.Execute(model, trees);
         model = _procedureIdentityPass.Execute(model);

@@ -261,9 +261,9 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedColumns = CanonicalizeList(view.ResolvedColumns),
                 ResolvedTypes = CanonicalizeList(view.ResolvedTypes),
                 ResolvedFunctions = CanonicalizeList(view.ResolvedFunctions),
-                // Stryker disable once boolean : ViewSemanticPass leaves both lists empty, since every view's tree is its body text without children
+                // Stryker disable once boolean : no pass fills either list, so both are empty
                 OutputColumnNames = CanonicalizeExpressions(view.OutputColumnNames, preserveOrder: true),
-                // Stryker disable once boolean : ViewSemanticPass leaves both lists empty, since every view's tree is its body text without children
+                // Stryker disable once boolean : no pass fills either list, so both are empty
                 OutputColumnTypes = CanonicalizeExpressions(view.OutputColumnTypes, preserveOrder: true),
                 // Stryker disable once boolean : a view has at most one normalized expression, its body
                 NormalizedExpressions = CanonicalizeExpressions(view.NormalizedExpressions, preserveOrder: true),
@@ -1209,23 +1209,6 @@ internal sealed class SemanticDiffNormalizationPass
             .ToArray();
     }
 
-    /// <summary>
-    /// Canonicalizes an identifier list while preserving its original order. Use this for
-    /// order-sensitive column lists (e.g. primary key and foreign key column sequences) where
-    /// re-sorting via <see cref="CanonicalizeList{T}"/> would destroy meaningful key order.
-    /// </summary>
-    // Stryker disable once all : dead code: nothing calls it
-    private static IReadOnlyList<string> CanonicalizeOrderedIdentifierList(IEnumerable<string> items)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-
-        return items
-            .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Select(static value => CanonicalizeIdentifier(value))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-    }
-
     private static string CanonicalizeExpression(string expr)
         => ExpressionNormalizationPass.NormalizeExpression(expr);
 
@@ -1300,23 +1283,15 @@ internal sealed class SemanticDiffNormalizationPass
         return trimmed;
     }
 
-    // Stryker disable once all : dead code: nothing calls it
-    private static string? CanonicalizeOptionalIdentifier(string? id)
-        => string.IsNullOrWhiteSpace(id) ? null : CanonicalizeIdentifier(id);
-
     private static string? CanonicalizeOptionalToken(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
     private static string? TrimOrNull(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    // Every list other than a list of names holds semantic nodes, and the caller has dropped nulls.
     private static string GetCanonicalSortKey<T>(T item)
-        => item switch
-        {
-            // Stryker disable once string : the caller has dropped nulls
-            null => string.Empty,
-            ISemanticNode node => CanonicalizeIdentifier(node.Key),
-            // Stryker disable once all : every list sorted here holds semantic nodes
-            _ => item?.ToString()?.Trim() ?? string.Empty,
-        };
+        => item is ISemanticNode node
+            ? CanonicalizeIdentifier(node.Key)
+            : throw new System.Diagnostics.UnreachableException($"A list of {typeof(T).Name} is neither names nor semantic nodes.");
 }

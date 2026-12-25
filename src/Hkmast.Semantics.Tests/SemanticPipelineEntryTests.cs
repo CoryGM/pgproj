@@ -5,7 +5,7 @@ namespace Hkmast.Semantics.Tests;
 
 /// <summary>
 /// What <see cref="SemanticPipeline"/> takes as given: an empty search path is <c>public</c> (G-93), a file with an empty path of its own is read with the project's
-/// (G-290), and a model with errors is marked as recovering from them.
+/// (G-290), a model with errors is marked as recovering from them, and two equal diagnostics from two files are both kept.
 /// </summary>
 [TestClass]
 public sealed class SemanticPipelineEntryTests
@@ -42,5 +42,17 @@ public sealed class SemanticPipelineEntryTests
         Assert.IsTrue(model.HasErrors);
         Assert.IsTrue(model.RecoveryActive);
         Assert.IsNotEmpty(model.RecoveryDiagnostics);
+    }
+
+    [TestMethod]
+    public void TwoEqualWarningsFromTwoFilesAreBothKept()
+    {
+        var parser = new PgQueryParser();
+
+        var model = new SemanticPipeline().Execute([parser.Parse("SELECT 1;"), parser.Parse("SELECT 1;")]);
+
+        var warnings = model.Diagnostics.Where(static diagnostic => diagnostic.Message.StartsWith("SELECT is not modeled", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(2, warnings);
+        Assert.AreEqual(warnings[0], warnings[1]);
     }
 }

@@ -86,10 +86,6 @@ internal sealed class SearchPathValidationPass
                     }
 
                     break;
-                case AlterTableAddColumnNode addColumn:
-                    // Stryker disable once statement : unreachable: AlterTableColumnApplier folds every ADD COLUMN into its table's node and removes the ALTER TABLE node before the passes run
-                    CheckColumn(addColumn.Column);
-                    break;
                 case ConstraintNode constraint:
                     CheckExpression($"Constraint '{Key(constraint)}'", constraint.CheckExpressionAst);
                     break;
