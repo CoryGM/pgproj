@@ -230,17 +230,11 @@ internal static class RenamedColumnReferences
         => names.Select(name => Name(name, renames)).ToArray();
 
     /// <summary>
-    /// The columns an expression reads, which the text reader records either exactly or, for a quoted name, squashed to its lower-case letters, digits, and
-    /// underscores (<c>"Sku Code"</c> as <c>skucode</c>), on both sides alike; a renamed one is written in the form the new name gets (a plain name is its own).
+    /// The columns an expression reads, recorded as a key writes each name, exactly (G-471: a quoted name was squashed to its lower-case letters and digits,
+    /// <c>"Sku Code"</c> as <c>skucode</c>); a renamed one is written as its new name is.
     /// </summary>
     private static IReadOnlyList<string> ReferencedNames(IReadOnlyList<string> names, IReadOnlyDictionary<string, string> renames)
-    {
-        var squashed = renames.ToDictionary(static rename => Squash(rename.Key), static rename => Squash(rename.Value), StringComparer.Ordinal);
-        return names.Select(name => renames.TryGetValue(name, out var renamed) ? Squash(renamed) : squashed.TryGetValue(name, out var squash) ? squash : name).ToArray();
-    }
-
-    private static string Squash(string name)
-        => new(name.ToLowerInvariant().Where(static character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_').ToArray());
+        => names.Select(name => renames.TryGetValue(name, out var renamed) ? SqlIdentifiers.KeyPart(renamed) : name).ToArray();
 
     private static string Name(string name, IReadOnlyDictionary<string, string> renames)
         => renames.TryGetValue(name, out var renamed) ? renamed : name;

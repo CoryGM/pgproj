@@ -221,8 +221,9 @@ internal sealed class DeepDependencyPass
         }
 
         // Read as PostgreSQL reads it (G-70): "Amount" is the column Amount, not a column whose name contains quotes.
-        var parts = SqlIdentifiers.SplitQualifiedName(node.Text.Trim()).ToArray();
-        var identifier = string.Join('.', parts);
+        // The text is names as a key writes them (G-471): split without folding, so "T".a stays T.a and "Amount" stays Amount.
+        var parts = SqlIdentifiers.SplitKey(node.Text.Trim()).ToArray();
+        var identifier = SqlIdentifiers.JoinKey(parts);
         if (parts.Length == 0)
         {
             // Stryker disable once statement,string : unreachable: text that is not blank splits into at least one part
@@ -233,7 +234,7 @@ internal sealed class DeepDependencyPass
 
         if (parts.Length == 1)
         {
-            info.AddColumn(parts[0]);
+            info.AddColumn(SqlIdentifiers.KeyPart(parts[0]));
             return;
         }
 
@@ -251,14 +252,14 @@ internal sealed class DeepDependencyPass
                 return;
             }
 
-            info.AddTable(parts[0]);
+            info.AddTable(SqlIdentifiers.KeyPart(parts[0]));
             info.AddColumn(identifier);
             return;
         }
 
         if (parts.Length == 3)
         {
-            var tableReference = $"{parts[0]}.{parts[1]}";
+            var tableReference = SqlIdentifiers.JoinKey(parts[0], parts[1]);
             info.AddTable(tableReference);
             info.AddColumn(identifier);
             return;

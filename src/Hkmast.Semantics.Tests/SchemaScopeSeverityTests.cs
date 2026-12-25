@@ -45,11 +45,13 @@ public sealed class SchemaScopeSeverityTests
     }
 
     [TestMethod]
-    public void SchemaComparisonTrimsWhitespace()
+    public void ASchemaWithSpacesIsAnotherSchema()
     {
+        // G-471: a schema's name is exact, as in PostgreSQL, so a quoted " public " is not public.
         var model = ModelWithSchemas("public");
 
-        Assert.AreEqual(SemanticDiagnosticSeverity.Error, SchemaScopeSeverity.ForReference(model, " public "));
+        Assert.AreEqual(SemanticDiagnosticSeverity.Warning, SchemaScopeSeverity.ForReference(model, " public "));
+        Assert.AreEqual(SemanticDiagnosticSeverity.Error, SchemaScopeSeverity.ForReference(model, "public"));
     }
 
     [TestMethod]

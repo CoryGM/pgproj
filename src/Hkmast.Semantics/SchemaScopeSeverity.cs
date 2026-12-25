@@ -77,7 +77,8 @@ public static class SchemaScopeSeverity
             return null;
         }
 
-        var parts = SqlIdentifiers.SplitQualifiedName(reference);
+        // A reference is names as a key writes them (G-471): split without folding or trimming, so "App" and " " stay as written.
+        var parts = SqlIdentifiers.SplitKey(reference);
         return parts.Count >= partsWhenQualified ? parts[0] : null;
     }
 
@@ -85,7 +86,8 @@ public static class SchemaScopeSeverity
     {
         foreach (var schema in schemas)
         {
-            if (SqlIdentifiers.NameComparer.Equals(schema.Trim(), schemaName.Trim()))
+            // A schema's name is exact (G-471): a quoted " " or " app" is not app, as in PostgreSQL.
+            if (SqlIdentifiers.NameComparer.Equals(schema, schemaName))
             {
                 return true;
             }

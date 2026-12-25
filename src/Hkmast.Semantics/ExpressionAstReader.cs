@@ -181,7 +181,9 @@ internal static class ExpressionAstReader
                         case "ColumnRef":
                             if (ReadNames(property.Value, "fields") is { Count: > 0 } parts)
                             {
-                                into.Add(ExpressionNode.Identifier(string.Join('.', parts)));
+                                // Written as a key writes names (G-471): a name with a dot, a quote, or white space at an end is quoted, so the
+                                // names are read back exactly, case and spaces included.
+                                into.Add(ExpressionNode.Identifier(Hkmast.Parser.SqlIdentifiers.JoinKey(parts)));
                             }
 
                             break;

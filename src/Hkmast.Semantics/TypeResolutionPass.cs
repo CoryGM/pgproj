@@ -422,7 +422,7 @@ internal sealed class TypeResolutionPass
             _diagnostics,
             $"{_currentOwner?.Kind ?? "Node"} '{_currentOwner?.Key ?? normalizedReference}' references missing type '{normalizedReference}'.",
             nameof(TypeResolutionPass),
-            SchemaScopeSeverity.ForReference(_model, string.IsNullOrWhiteSpace(qualifiedSchemaName) ? null : qualifiedSchemaName), location: SemanticPlaces.OfType(_currentOwner, normalizedReference));
+            SchemaScopeSeverity.ForReference(_model, string.IsNullOrEmpty(qualifiedSchemaName) ? null : qualifiedSchemaName), location: SemanticPlaces.OfType(_currentOwner, normalizedReference));
         return null;
     }
 

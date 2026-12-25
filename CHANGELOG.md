@@ -101,6 +101,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   index on a table missing from its schema was bound to one of the same name in another schema. `publish` then failed on the server, which refuses each one. As in
   PostgreSQL, a column in a `CHECK`, an index key, an index expression or an index predicate is now looked for only in its own table, and a qualifier must name that
   table exactly.
+- **A quoted name with capitals or spaces works in a `CHECK` and an index predicate:** `CHECK ("Amount" > 0)` and `WHERE "Amount" > 0` reported
+  `references missing column 'amount'`, because the name was lower-cased, and a column `" x"` was read as `x`. A table with columns `a` and `" a"` was reported as
+  having duplicate columns, a qualifier `"T"` in a `CHECK` matched the table `t`, and a schema made of spaces was read as no schema. As in PostgreSQL, a quoted name is
+  now kept exactly as written, case and spaces included.
 
 ### Documentation
 

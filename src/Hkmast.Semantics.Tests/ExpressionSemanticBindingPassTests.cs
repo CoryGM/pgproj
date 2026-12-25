@@ -50,7 +50,8 @@ public sealed class ExpressionSemanticBindingPassTests
     [TestMethod]
     public void ANameWrittenWithItsTableOrSchemaAndTableIsThatColumn()
     {
-        var bound = BindCheck(Simple(ExpressionNode.Identifier("k.b"), ExpressionNode.Identifier("app.k.b"), ExpressionNode.Identifier("k . b")));
+        // A name is read exactly, spaces included (G-471), so "k . b" is not k.b; ExpressionAstReader writes names without spaces around the dots.
+        var bound = BindCheck(Simple(ExpressionNode.Identifier("k.b"), ExpressionNode.Identifier("app.k.b")));
 
         var check = bound.Constraints["app.k.kc"].CheckExpressionNode!;
         foreach (var identifier in check.Children)

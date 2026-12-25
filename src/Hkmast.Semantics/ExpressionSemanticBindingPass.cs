@@ -140,7 +140,8 @@ internal sealed class ExpressionSemanticBindingPass
             return node;
         }
 
-        var parts = text.Split('.', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        // The text is names as a key writes them (G-471), so a name is read back exactly, case and spaces included.
+        var parts = Hkmast.Parser.SqlIdentifiers.SplitKey(text).ToArray();
         if (context is IndexDefinition or ConstraintDefinition && ResolveOwningTable(context) is { } ownTable)
         {
             return BindOwnTableIdentifier(node, context, ownTable, parts);

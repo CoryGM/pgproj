@@ -1263,7 +1263,8 @@ internal sealed class SemanticDiffNormalizationPass
         }
 
         var duplicates = table.Columns
-            .GroupBy(static column => CanonicalizeIdentifier(column.Name), StringComparer.Ordinal)
+            // A column's name is exact (G-471): " a" and "a" are two columns, as in PostgreSQL, so the names are not trimmed.
+            .GroupBy(static column => column.Name, Hkmast.Parser.SqlIdentifiers.NameComparer)
             .Where(static group => group.Count() > 1)
             .ToArray();
 

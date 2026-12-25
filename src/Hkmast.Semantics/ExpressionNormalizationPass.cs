@@ -407,25 +407,13 @@ internal sealed class ExpressionNormalizationPass
         };
     }
 
-    private ExpressionNode NormalizeIdentifier(ExpressionNode node)
-    {
-        var parts = node.Text
-            .Split('.', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(static part => part.ToLowerInvariant())
-            .ToArray();
-
-        var normalizedText =
-            // Stryker disable once equality,conditional : unreachable: an identifier node's text is a name, never blank or only dots
-            parts.Length == 0
-            ? node.Text.Trim().ToLowerInvariant()
-            : string.Join('.', parts);
-
-        return node with
+    // A name is kept exactly as pg_query read it (G-471): an unquoted name is already folded, and a quoted one keeps its case and spaces, as
+    // PostgreSQL compares it. Lower-casing it made "Amount" the missing column amount.
+    private static ExpressionNode NormalizeIdentifier(ExpressionNode node)
+        => node with
         {
-            Text = normalizedText,
             Children = [],
         };
-    }
 
     private ExpressionNode NormalizeFunctionCall(
         ExpressionNode node,
