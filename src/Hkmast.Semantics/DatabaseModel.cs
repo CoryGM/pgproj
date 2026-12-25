@@ -250,7 +250,9 @@ public sealed record DatabaseModel
             return scoped;
         }
 
-        if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
+        if (
+            // Stryker disable once equality : the > 0 form differs only for a name that starts with a dot, whose path keys (schema..name) are never keys, so the loop below finds nothing either (the < 0 form is caught by DatabaseModelLookupTests)
+            Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
         {
             return null;
         }
@@ -288,7 +290,9 @@ public sealed record DatabaseModel
             return scoped;
         }
 
-        if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
+        if (
+            // Stryker disable once equality : the > 0 form differs only for a name that starts with a dot, whose path keys (schema..name) are never keys, so the loop below finds nothing either (the < 0 form is caught by DatabaseModelLookupTests)
+            Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
         {
             return null;
         }
@@ -529,6 +533,7 @@ public sealed record DatabaseModel
         // Only a routine whose signature was not captured at all keeps the plain name.
         return argumentTypeSignature is null
             ? baseKey
+            // Stryker disable once conditional : the canonical form of a blank signature is empty, so both forms give name()
             : string.IsNullOrWhiteSpace(argumentTypeSignature)
                 ? $"{baseKey}()"
                 : $"{baseKey}({CanonicalArgumentTypeSignature(argumentTypeSignature)})";

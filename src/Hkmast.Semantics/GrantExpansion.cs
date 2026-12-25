@@ -57,6 +57,7 @@ public static class GrantExpansion
     private static readonly string[] RoutinePrivileges = ["EXECUTE"];
     private static readonly string[] SchemaPrivileges = ["CREATE", "USAGE"];
     private static readonly string[] TypePrivileges = ["USAGE"];
+    // Stryker disable once string : a role membership's privileges are always MEMBER (GrantDeclarations, and the live read through it), never ALL or none, so this full set is never used
     private static readonly string[] MembershipPrivileges = ["MEMBER"];
 
 
@@ -122,6 +123,7 @@ public static class GrantExpansion
 
         var rest = objectKey.StartsWith("default ", StringComparison.Ordinal) ? objectKey["default ".Length..] : objectKey;
         var inSchema = rest.IndexOf(" in schema:", StringComparison.Ordinal);
+        // Stryker disable once equality : every default-privilege key names its kind before " in schema:", so the index is never 0
         return inSchema < 0 ? rest : rest[..inSchema];
     }
 
@@ -153,7 +155,9 @@ public static class GrantExpansion
         ArgumentNullException.ThrowIfNull(project);
 
         var given = new HashSet<(string Kind, string? Schema, string Grantee, string Privilege, bool WithGrantOption)>();
-        foreach (var rule in project.Grants.Values.Where(static grant => grant.ObjectKey?.StartsWith("default ", StringComparison.Ordinal) == true && !grant.RevokesDefault && !string.IsNullOrWhiteSpace(grant.Grantee)))
+        foreach (var rule in project.Grants.Values.Where(static grant =>
+            // Stryker disable once string : another grant's kind (DefaultPrivilegeKind of table:..., schema:..., all tables, role:...) is never one of the plural kinds an atom is looked up by below, so it tolerates nothing either way
+            grant.ObjectKey?.StartsWith("default ", StringComparison.Ordinal) == true && !grant.RevokesDefault && !string.IsNullOrWhiteSpace(grant.Grantee)))
         {
             var kind = DefaultPrivilegeKind(rule.ObjectKey!);
             var fullSet = kind switch
@@ -179,7 +183,9 @@ public static class GrantExpansion
         return atom =>
         {
             var separator = atom.Target.IndexOf(':', StringComparison.Ordinal);
-            if (separator < 0)
+            if (
+                // Stryker disable once equality : an atom's target never starts with a colon (it is a kind, a rule's words, or role:...), so the separator is never at 0
+                separator < 0)
             {
                 return false;
             }
@@ -201,6 +207,7 @@ public static class GrantExpansion
             // A schema's own grant names the schema; any other object's target is "kind:schema.name".
             var rest = atom.Target[(separator + 1)..];
             // The schema is the target's first name, quoted there when it has a dot in it (G-376).
+            // Stryker disable once conditional,string : a schema's target is schema:name, one key part, so TrySplitFirstKeyPart finds no dot and gives null as well
             var schema = kind == "schemas" ? null : Hkmast.Parser.SqlIdentifiers.TrySplitFirstKeyPart(rest, out var first, out _) ? first : null;
             return given.Contains((kind, null, atom.Grantee, atom.Privilege, atom.WithGrantOption))
                 || (schema is not null && given.Contains((kind, schema, atom.Grantee, atom.Privilege, atom.WithGrantOption)));
@@ -286,6 +293,7 @@ public static class GrantExpansion
             if (grant.Columns.Count == 0)
             {
                 yield return (ObjectTarget("table", grant.SchemaName, tableName), TablePrivileges);
+                // Stryker disable once statement : the grant has no columns, so the loop below yields nothing either
                 yield break;
             }
 
@@ -306,6 +314,7 @@ public static class GrantExpansion
         {
             yield return (ObjectTarget("procedure", grant.SchemaName, procedureName), RoutinePrivileges);
         }
+        // Stryker disable once string : the type branch is the last, and every other key form is handled above it, so a key reaching it is a type's
         else if (objectKey.StartsWith("type:", StringComparison.OrdinalIgnoreCase) && grant.ObjectName is { } typeName)
         {
             // A type or a domain (G-337).
@@ -322,7 +331,9 @@ public static class GrantExpansion
         ArgumentNullException.ThrowIfNull(ownerPrivileges);
         ArgumentNullException.ThrowIfNull(project);
 
-        if (ownerPrivileges.Count == 0 || project.Owners.Count == 0)
+        if (
+            // Stryker disable once logical : with no live owner privilege or no stated owner the filter below keeps every atom anyway (nothing is stated, so no target, column, or sequence is taken), so this is only a shortcut
+            ownerPrivileges.Count == 0 || project.Owners.Count == 0)
         {
             return ownerPrivileges;
         }
@@ -344,7 +355,10 @@ public static class GrantExpansion
             statedOwners[target] = owner.OwnerRole;
             if (owner.Target is TableDefinition or ViewDefinition)
             {
-                tableOwners.Add(($"column:{owner.SchemaName ?? DefaultSchema}.{owner.ObjectName}.", owner.OwnerRole));
+                tableOwners.Add((
+                    // Stryker disable once nullcoalescing : a table's or view's owner always has its schema (the parser qualifies the name on the search path)
+                    $"column:{owner.SchemaName ?? DefaultSchema}.{owner.ObjectName}.",
+                    owner.OwnerRole));
             }
         }
 

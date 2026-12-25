@@ -219,8 +219,15 @@ after a run rebuild each test project before running the tests yourself: `dotnet
 single call refuses several, MSB1008). A method where Stryker reports a compile error for every mutant (CS0165 on a pattern variable, `if (x is not T y)`) is
 dropped whole ("safe mode"), and its survivors go unseen: assign such a variable on its own line (`var y = x as T; if (y is null) ...`).
 
-Hkmast.Diff's survivors were triaged in G-421, and Hkmast.Deploy's in G-459 (98.9%; each remaining survivor is a known gap or cannot be marked without hiding
-a killed mutant next to it); Semantics has not been yet. The run is slow, so it is never part of a pull request: the workflow
+The mutator name in a `Stryker disable` comment must be one Stryker.NET knows (`Statement`, `Block`, `Boolean`, `Logical`, `Equality`, `Conditional`,
+`String`, `Linq`, `NullCoalescing`, `Initializer`, `Assignment`, `Arithmetic`, `Unary`, `Update`, `Checked`, `Bitwise`, `Regex`, `Math`, `StringMethod`,
+`CollectionExpression`; a negated condition is `Boolean`): with any other name Stryker prints an error and ignores the whole comment. A comment before an `if`
+or a binary expression does not reach the operands inside it; put it on its own line directly before the operand it marks.
+
+Hkmast.Diff's survivors were triaged in G-421, Hkmast.Deploy's in G-459 (98.9%; each remaining survivor is a known gap or cannot be marked without hiding
+a killed mutant next to it), and Hkmast.Semantics's in G-460 (each remaining survivor is tied to a known gap, or noted in G-460's record). Semantics is too
+large for one run on a desktop (about 15,500 mutants, each running about 7,000 tests): run it a few files at a time with `-m`, at `CONCURRENCY=2` when memory
+is short, since a run that is stopped writes no report. The run is slow, so it is never part of a pull request: the workflow
 `Mutation testing` (`.github/workflows/mutation.yml`) runs it by hand on a hosted runner, for the project chosen, and uploads the report as an artifact.
 
 ---

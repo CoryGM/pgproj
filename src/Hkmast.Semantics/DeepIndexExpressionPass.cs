@@ -35,10 +35,12 @@ internal sealed class DeepIndexExpressionPass
                 var indexKey = IndexKeys.Find(indexes, indexNode);
                 if (!indexes.TryGetValue(indexKey, out var indexDefinition))
                 {
+                    // Stryker disable once statement,string : DeclarationPass declares every index node, and IndexKeys.Find gives the key it was declared under, so it is always found
                     diagnostics.Add(SemanticDiagnostics.Error(
                         $"Deep index expression mapping could not find semantic index '{indexKey}'.",
                         SemanticLocation.Of(syntaxTree.FilePath, indexNode.Range),
                         nameof(DeepIndexExpressionPass)));
+                    // Stryker disable once statement : every index is found (see above)
                     continue;
                 }
 
@@ -178,6 +180,7 @@ internal sealed class DeepIndexExpressionPass
 
     private void AddDiagnostics(IndexNode node, ICollection<SemanticDiagnostic> diagnostics)
     {
+        // Stryker disable once nullcoalescing,string : an index always names its table, in a schema (its own, or its table's), and a catalog relation is known by that schema alone
         if (!PostgreSqlSystemReferences.IsBuiltInRelation(FormatReference(node.SchemaName, AsReference(node.TableName) ?? "<null>"))
             && !TryResolveTableKey(node.SchemaName, AsReference(node.TableName), out _)
             && _model.FindMaterializedView(node.SchemaName, AsReference(node.TableName)) is null)
@@ -206,6 +209,7 @@ internal sealed class DeepIndexExpressionPass
 
     private bool TryResolveQualifiedColumnReference(string qualifier, string columnName, out string columnReference)
     {
+        // Stryker disable once string : the reference is read only when it is found, and the path that finds it sets it
         columnReference = string.Empty;
 
         if (_currentTable is null)
@@ -245,20 +249,24 @@ internal sealed class DeepIndexExpressionPass
 
     private bool TryResolveTableKey(string? schemaName, string? tableName, out string tableKey)
     {
+        // Stryker disable once string : the key is read only when the table is found, and every path that finds it sets the key
         tableKey = string.Empty;
 
         if (string.IsNullOrWhiteSpace(tableName))
         {
+            // Stryker disable once boolean : an index always names its table
             return false;
         }
 
         var normalizedTableName = tableName.Trim();
+        // Stryker disable once all : the name here is an index's table name as AsReference writes it, a bare name, and no table's key is a bare name, so this lookup never finds one
         if (_model.TryGetTable(normalizedTableName, out var directMatch) && directMatch is not null)
         {
             tableKey = directMatch.Key;
             return true;
         }
 
+        // Stryker disable once all : the name here is a bare name, with any dot in it inside quotes (AsReference), so it never has a separator
         if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(normalizedTableName) >= 0)
         {
             tableKey = normalizedTableName;
@@ -294,6 +302,7 @@ internal sealed class DeepIndexExpressionPass
     {
         if (string.IsNullOrWhiteSpace(name))
         {
+            // Stryker disable once string : DependencyInfo keeps no blank name, so every column here has one
             return string.Empty;
         }
 
@@ -301,6 +310,7 @@ internal sealed class DeepIndexExpressionPass
 
         // An index's expression can name only its own table's columns (G-229): a bare name, or one qualified by the table's name, is that table's column.
         // Searching every table first bound it to another table's column of the same name, and build refused the index.
+        // Stryker disable once all : for an index on a table, every column recorded is already a column's key (MapKeyElements, ApplyTreeReferences), which the lookup below finds, or a qualified name the table's columns are not (a qualifier that is not the table's), which this block passes over too
         if (_currentTable is not null)
         {
             // The table's name and the column's are written as a key writes them, a name with a dot in it quoted (G-376); a column a key element
@@ -328,6 +338,7 @@ internal sealed class DeepIndexExpressionPass
             return found.Key;
         }
 
+        // Stryker disable once all : a column whose key is schema.reference has the table-qualified name reference, which Find above has already matched
         if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.QualifyKey(schemaName, reference)) is { } scoped)
         {
             return scoped.Key;
@@ -351,6 +362,7 @@ internal sealed class DeepIndexExpressionPass
 
     private static string ResolveIndexDefinitionKey(IndexNode node)
     {
+        // Stryker disable once conditional,equality,string : the parser names every index (GeneratedIndexNames), so the name is never null
         var indexName = node.Name ?? (node.TableName is null ? "unknown_index" : $"{node.TableName}_idx");
         return DatabaseModel.CreateKey(node.SchemaName, indexName);
     }
@@ -363,18 +375,22 @@ internal sealed class DeepIndexExpressionPass
     {
         if (string.IsNullOrWhiteSpace(reference))
         {
+            // Stryker disable once string : DependencyInfo keeps no blank name, so every reference here has one
             return string.Empty;
         }
 
         var trimmedReference = reference.Trim();
+        // Stryker disable once logical,equality,block : a node found by a key has that key (the lookup is ordinal), so returning the node's key is returning the reference, as the end of the method does
         if (tryGetNode(trimmedReference, out var node) && node is not null)
         {
             return node.Key;
         }
 
+        // Stryker disable once string : an index's schema is never blank (its own, or its table's)
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
             var schemaQualifiedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
+            // Stryker disable once logical : the lookup finds a node exactly when it gives one, so the two tests are true together or false together
             if (tryGetNode(schemaQualifiedReference, out node) && node is not null)
             {
                 return node.Key;

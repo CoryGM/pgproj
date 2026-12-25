@@ -19,9 +19,12 @@ public static class AggregateReferences
 
         var trimmed = reference.Trim();
         var nameEnd = trimmed.IndexOf('(', StringComparison.Ordinal);
+        // Stryker disable once Equality : a reference starting with ( would leave an empty name or one in parentheses, neither of which any aggregate has
         trimmed = nameEnd < 0 ? trimmed : trimmed[..nameEnd];
         var dot = Hkmast.Parser.SqlIdentifiers.LastSeparator(trimmed);
+        // Stryker disable once Equality : no parsed reference starts with a dot
         var schema = dot < 0 ? null : trimmed[..dot].Trim('"');
+        // Stryker disable once Conditional,Equality : with no dot (-1) the slice from dot + 1 is the whole name, and no parsed reference starts with a dot
         var name = (dot < 0 ? trimmed : trimmed[(dot + 1)..]).Trim('"');
 
         IEnumerable<AggregateDefinition> sameName = model.Aggregates.Values.Where(aggregate => string.Equals(aggregate.Name, name, StringComparison.Ordinal));
@@ -31,6 +34,7 @@ public static class AggregateReferences
         }
 
         var candidates = sameName.ToArray();
+        // Stryker disable once String : without a context schema the appended name matches no aggregate's schema, whatever it is
         foreach (var pathSchema in model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
         {
             var found = candidates.Where(aggregate => string.Equals(aggregate.SchemaName, pathSchema, StringComparison.Ordinal)).ToArray();

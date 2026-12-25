@@ -13,11 +13,13 @@ internal static class TableObjectCommentDeclarations
     {
         if (model.Triggers is not IDictionary<string, TriggerDefinition> triggers)
         {
+            // Stryker disable once String : the declaration pass always passes a model backed by mutable collections, so this is never thrown (unreached)
             throw new InvalidOperationException($"{nameof(DatabaseModel)}.{nameof(DatabaseModel.Triggers)} must be backed by a mutable dictionary during declaration.");
         }
 
         if (model.Policies is not IDictionary<string, PolicyDefinition> policies)
         {
+            // Stryker disable once String : the declaration pass always passes a model backed by mutable collections, so this is never thrown (unreached)
             throw new InvalidOperationException($"{nameof(DatabaseModel)}.{nameof(DatabaseModel.Policies)} must be backed by a mutable dictionary during declaration.");
         }
 
@@ -25,9 +27,11 @@ internal static class TableObjectCommentDeclarations
         {
             foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind is "Trigger" or "Policy"))
             {
+                // Stryker disable once Conditional : the parser already gives an empty comment as null
                 var comment = string.IsNullOrEmpty(node.CommentText) ? null : node.CommentText;
                 if (node.ObjectKind == "Trigger")
                 {
+                    // Stryker disable once String : a COMMENT ON TRIGGER always names its trigger, so the fallback is never taken
                     var key = DatabaseModel.CreateTriggerKey(node.SchemaName, node.TableName, node.ObjectName ?? string.Empty);
                     if (triggers.TryGetValue(key, out var trigger))
                     {
@@ -36,6 +40,7 @@ internal static class TableObjectCommentDeclarations
                 }
                 else
                 {
+                    // Stryker disable once String : a COMMENT ON POLICY always names its policy, so the fallback is never taken
                     var key = DatabaseModel.CreatePolicyKey(node.SchemaName, node.TableName, node.ObjectName ?? string.Empty);
                     if (policies.TryGetValue(key, out var policy))
                     {

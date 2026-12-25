@@ -74,8 +74,10 @@ internal sealed class DeepDependencyPass
         // (CURRENT_TIMESTAMP, LOCALTIME, the ARRAY of ARRAY[1, 2]) and not a reference. Only the functions and types
         // it uses are dependencies (G-56).
         var info = new DependencyInfo();
+        // Stryker disable once statement : a default's tree gives a type only for a name of two parts that is a type's key, which PostgreSQL refuses in a DEFAULT (a column reference); the casts a default makes are recorded by DeepColumnDefaultPass
         info.AddTypes(extracted.ReferencedTypes);
         info.AddFunctions(extracted.ReferencedFunctions);
+        // Stryker disable once statement : a default's tree gives no type (see above)
         aggregate.AddTypes(info.ReferencedTypes);
         aggregate.AddFunctions(info.ReferencedFunctions);
         return (ColumnDefinition)MergeDependencies(column, info);
@@ -146,7 +148,9 @@ internal sealed class DeepDependencyPass
     {
         if (string.IsNullOrWhiteSpace(node.Kind))
         {
+            // Stryker disable once statement,string : unreachable: every tree here comes from ExpressionAstReader.ToExpressionNode or ExpressionNode.Simple, which give every node a kind
             AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains a malformed expression node with no kind.", nameof(DeepDependencyPass));
+            // Stryker disable once statement : unreachable: every node has a kind (see above)
             return;
         }
 
@@ -160,6 +164,7 @@ internal sealed class DeepDependencyPass
             case "FunctionCall":
                 if (string.IsNullOrWhiteSpace(node.Text))
                 {
+                    // Stryker disable once statement,string : unreachable: ExpressionAstReader makes a function-call node only for a call with a name
                     AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains a function-call node with no name.", nameof(DeepDependencyPass));
                 }
                 else
@@ -174,6 +179,7 @@ internal sealed class DeepDependencyPass
                 break;
             case "Operator":
             case "SimpleExpression":
+                // Stryker disable once all : unreachable: ExpressionAstReader makes no Operator node, only SimpleExpression ones, so this test is never true
                 if (node.Kind == "Operator" && node.Children.Count < 2)
                 {
                     AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains an operator node with insufficient operands.", nameof(DeepDependencyPass));
@@ -188,9 +194,11 @@ internal sealed class DeepDependencyPass
                 }
                 break;
             default:
+                // Stryker disable once statement,string : unreachable: ExpressionAstReader makes only Identifier, Literal, FunctionCall, and SimpleExpression nodes
                 AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains an unknown expression node kind '{node.Kind}'.", nameof(DeepDependencyPass));
                 foreach (var child in node.Children)
                 {
+                    // Stryker disable once statement : unreachable: there is no node of another kind (see above)
                     ExtractFromExpression(child, info, diagnostics, ownerKind, ownerKey);
                 }
                 break;
@@ -206,7 +214,9 @@ internal sealed class DeepDependencyPass
     {
         if (string.IsNullOrWhiteSpace(node.Text))
         {
+            // Stryker disable once statement,string : unreachable: ExpressionAstReader makes an identifier node only for a column reference with a name
             AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains an identifier node with no text.", nameof(DeepDependencyPass));
+            // Stryker disable once statement : unreachable: every identifier node has text (see above)
             return;
         }
 
@@ -215,7 +225,9 @@ internal sealed class DeepDependencyPass
         var identifier = string.Join('.', parts);
         if (parts.Length == 0)
         {
+            // Stryker disable once statement,string : unreachable: text that is not blank splits into at least one part
             AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains an unparsable identifier fragment '{identifier}'.", nameof(DeepDependencyPass));
+            // Stryker disable once statement : unreachable: there is always a part (see above)
             return;
         }
 

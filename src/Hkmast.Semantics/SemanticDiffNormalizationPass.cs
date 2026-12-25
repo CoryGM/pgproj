@@ -22,6 +22,7 @@ internal sealed class SemanticDiffNormalizationPass
         NormalizeOperators(model);
         NormalizeRules(model);
         NormalizeAggregates(model);
+        // Stryker disable once statement : the parser already writes the provider in lower case, and a schema name is kept as it is
         NormalizeCollations(model);
         NormalizeStatistics(model);
         NormalizeTextSearch(model);
@@ -35,7 +36,9 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static void NormalizeSequenceOwners(DatabaseModel model)
     {
-        if (model.Sequences is not IDictionary<string, SequenceDefinition> sequences || !sequences.Values.Any(static sequence => sequence.OwnedByTable is { Length: > 0 } table && Hkmast.Parser.SqlIdentifiers.FirstSeparator(table) < 0))
+        if (model.Sequences is not IDictionary<string, SequenceDefinition> sequences || !sequences.Values.Any(static sequence => sequence.OwnedByTable is { Length: > 0 } table &&
+            // Stryker disable once equality : no table name starts with a dot, so FirstSeparator is never 0
+            Hkmast.Parser.SqlIdentifiers.FirstSeparator(table) < 0))
         {
             return;
         }
@@ -105,6 +108,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static TableDefinition NormalizePartitionKey(DatabaseModel model, TableDefinition table)
     {
+        // Stryker disable once block : with no element tree, the rest of the method keeps every element as it is
         if (!table.PartitionKeyElements.Any(static element => element.ElementAst is not null))
         {
             return table;
@@ -112,6 +116,7 @@ internal sealed class SemanticDiffNormalizationPass
 
         return table with
         {
+            // Stryker disable once conditional : an element without a tree is a column, whose comparison form the canonicalizer gives as null when it is given no tree
             PartitionKeyElements = [.. table.PartitionKeyElements.Select(element => element.ElementAst is null
                 ? element
                 : element with { NormalizedExpression = TriggerWhenConditionCanonicalizer.Canonicalize(element.ElementAst, name => ColumnBaseType(model, table, name)) })],
@@ -157,6 +162,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static string? NormalizeGeneratedExpression(DatabaseModel model, TableDefinition table, ColumnDefinition column)
     {
+        // Stryker disable once logical : a column has a generation expression exactly when it is generated
         if (!column.IsGenerated || string.IsNullOrWhiteSpace(column.GeneratedExpression))
         {
             return null;
@@ -174,6 +180,7 @@ internal sealed class SemanticDiffNormalizationPass
     {
         var type = table?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, column, StringComparison.Ordinal))?.RawType;
         var name = ColumnTypeNormalizer.NormalizeBaseType(DomainRootType(model, type, table?.SchemaName) ?? type);
+        // Stryker disable once conditional,string : the parser names the type pg_catalog.varchar, which NormalizeBaseType gives as varchar, so no column type arrives here as character varying
         return name is "character varying" ? "varchar" : name;
     }
 
@@ -187,24 +194,34 @@ internal sealed class SemanticDiffNormalizationPass
 
         string? found = null;
         var current = typeName.Trim();
+        // Stryker disable once string,nullcoalescing : the binder qualifies every type outside public, so a name without a schema is always public's, and contextSchema only serves such a name
         var schema = contextSchema ?? "public";
+        // Stryker disable once equality : the limit only cuts a cycle of domains, whose names the canonicalizer folds nothing for whichever one it stops on (the update mutant is killed by a test)
         for (var depth = 0; depth < 32; depth++)
         {
             var separator = current.LastIndexOf('.');
-            var candidateSchema = separator < 0 ? null : current[..separator].Trim('"');
+            var candidateSchema =
+                // Stryker disable once equality : no type name starts with a dot, so the separator is never 0
+                separator < 0 ? null : current[..separator].Trim('"');
+            // Stryker disable once conditional,equality : current[0..] is current, and no type name starts with a dot
             var candidateName = (separator < 0 ? current : current[(separator + 1)..]).Trim('"');
             var domain = model.Types.Values.FirstOrDefault(candidate =>
                 candidate.DomainBaseType is not null
                 && string.Equals(candidate.Name, candidateName, StringComparison.Ordinal)
                 && (candidateSchema is null
-                    ? string.Equals(candidate.SchemaName ?? "public", schema, StringComparison.Ordinal) || string.Equals(candidate.SchemaName ?? "public", "public", StringComparison.Ordinal)
-                    : string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal)));
+                    ?
+                    // Stryker disable once string : every object the parser gives has its schema, so the fallback is never taken (and the binder qualifies every type outside public, so a name without a schema is always public's)
+                    string.Equals(candidate.SchemaName ?? "public", schema, StringComparison.Ordinal) || string.Equals(candidate.SchemaName ?? "public", "public", StringComparison.Ordinal)
+                    :
+                    // Stryker disable once string : every object the parser gives has its schema, so the fallback is never taken
+                    string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal)));
             if (domain is null)
             {
                 return found;
             }
 
             found = current = domain.DomainBaseType!.Trim();
+            // Stryker disable once string,nullcoalescing : the binder qualifies every type outside public, so a name without a schema is always public's, and schema only serves such a name
             schema = domain.SchemaName ?? "public";
         }
 
@@ -244,8 +261,11 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedColumns = CanonicalizeList(view.ResolvedColumns),
                 ResolvedTypes = CanonicalizeList(view.ResolvedTypes),
                 ResolvedFunctions = CanonicalizeList(view.ResolvedFunctions),
+                // Stryker disable once boolean : ViewSemanticPass leaves both lists empty, since every view's tree is its body text without children
                 OutputColumnNames = CanonicalizeExpressions(view.OutputColumnNames, preserveOrder: true),
+                // Stryker disable once boolean : ViewSemanticPass leaves both lists empty, since every view's tree is its body text without children
                 OutputColumnTypes = CanonicalizeExpressions(view.OutputColumnTypes, preserveOrder: true),
+                // Stryker disable once boolean : a view has at most one normalized expression, its body
                 NormalizedExpressions = CanonicalizeExpressions(view.NormalizedExpressions, preserveOrder: true),
             })
             .ToArray();
@@ -276,6 +296,7 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedColumns = CanonicalizeList(function.ResolvedColumns),
                 ResolvedTypes = CanonicalizeList(function.ResolvedTypes),
                 ResolvedFunctions = CanonicalizeList(function.ResolvedFunctions),
+                // Stryker disable once boolean : a function has at most one normalized expression, its body
                 NormalizedExpressions = CanonicalizeExpressions(function.NormalizedExpressions, preserveOrder: true),
             })
             .ToArray();
@@ -310,6 +331,7 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedColumns = CanonicalizeList(procedure.ResolvedColumns),
                 ResolvedTypes = CanonicalizeList(procedure.ResolvedTypes),
                 ResolvedFunctions = CanonicalizeList(procedure.ResolvedFunctions),
+                // Stryker disable once boolean : a procedure has at most one normalized expression, its body
                 NormalizedExpressions = CanonicalizeExpressions(procedure.NormalizedExpressions, preserveOrder: true),
             })
             .ToArray();
@@ -368,14 +390,16 @@ internal sealed class SemanticDiffNormalizationPass
 
     private static TableDefinition? FindTriggerTable(DatabaseModel model, TriggerDefinition trigger)
     {
+        // Stryker disable once block : a trigger always names its table, and no table has a null name, so the search below would find none either
         if (string.IsNullOrWhiteSpace(trigger.TableName))
         {
             return null;
         }
 
         return model.Tables.Values.FirstOrDefault(table =>
-            string.Equals(table.Name, trigger.TableName, StringComparison.Ordinal)
-            && string.Equals(table.SchemaName ?? "public", trigger.SchemaName ?? "public", StringComparison.Ordinal));
+            string.Equals(table.Name, trigger.TableName, StringComparison.Ordinal) &&
+            // Stryker disable once string : every object the parser gives has its schema, so the fallback is never taken
+            string.Equals(table.SchemaName ?? "public", trigger.SchemaName ?? "public", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -403,6 +427,7 @@ internal sealed class SemanticDiffNormalizationPass
                     .Order(StringComparer.Ordinal)
                     .ToArray(),
                 FunctionName = PreserveOptionalIdentifier(eventTrigger.FunctionName),
+                // Stryker disable once conditional,string : the parser always gives a mode letter, O by default
                 EnabledMode = string.IsNullOrWhiteSpace(eventTrigger.EnabledMode) ? "O" : eventTrigger.EnabledMode.Trim().ToUpperInvariant(),
                 ReferencedFunctions = CanonicalizeList(eventTrigger.ReferencedFunctions),
             })
@@ -430,7 +455,9 @@ internal sealed class SemanticDiffNormalizationPass
                 Key = CastTypeNames.CreateKey(cast.SourceType, cast.TargetType),
                 FunctionName = PreserveOptionalIdentifier(cast.FunctionName),
                 NormalizedFunctionArguments = cast.FunctionArguments.Select(static argument => CastTypeNames.Canonicalize(argument)).ToArray(),
+                // Stryker disable once string : the parser always gives a cast its method
                 Method = CanonicalizeOptionalToken(cast.Method) ?? "function",
+                // Stryker disable once string : the parser always gives a cast its context
                 Context = CanonicalizeOptionalToken(cast.Context) ?? "explicit",
                 ReferencedFunctions = CanonicalizeList(cast.ReferencedFunctions),
             })
@@ -490,7 +517,9 @@ internal sealed class SemanticDiffNormalizationPass
     private static OperatorDefinition? FindOperator(IReadOnlyDictionary<string, OperatorDefinition> operators, IReadOnlyList<string> searchPath, string written, string? leftType, string? rightType)
     {
         var (schema, name) = OperatorNames.Split(written);
-        IEnumerable<string?> schemas = schema is not null ? [schema] : searchPath.Count > 0 ? searchPath : ["public"];
+        IEnumerable<string?> schemas = schema is not null ? [schema] :
+            // Stryker disable once conditional,equality,string : SearchPathFor never gives an empty path (the pipeline sets public when none is given), so the fallback is never taken (the false and < mutants are killed by a test)
+            searchPath.Count > 0 ? searchPath : ["public"];
         foreach (var candidate in schemas)
         {
             if (operators.TryGetValue(OperatorNames.CreateKey(candidate, name, leftType, rightType), out var found))
@@ -676,8 +705,9 @@ internal sealed class SemanticDiffNormalizationPass
                         NormalizedColumns = [.. table.Columns.Order(StringComparer.Ordinal)],
                         NormalizedFilter = table.FilterAst is null
                             ? null
-                            : NormalizeTreeExpression(model, table.SchemaName, table.TableName, table.FilterAst)
-                                ?? (table.RawFilter is null ? null : Hkmast.Parser.SqlCaseFolding.Fold(table.RawFilter))
+                            : NormalizeTreeExpression(model, table.SchemaName, table.TableName, table.FilterAst) ??
+                                // Stryker disable once all : unreachable: the canonicalizer gives null only for no tree or text that is not JSON, and the parser's tree is JSON
+                                (table.RawFilter is null ? null : Hkmast.Parser.SqlCaseFolding.Fold(table.RawFilter))
                                 ?? CanonicalizeExpression(table.RawFilter),
                     })
                     .ToArray(),
@@ -701,6 +731,7 @@ internal sealed class SemanticDiffNormalizationPass
                 Name = PreserveIdentifier(policy.Name),
                 SchemaName = PreserveOptionalIdentifier(policy.SchemaName),
                 TableName = PreserveOptionalIdentifier(policy.TableName),
+                // Stryker disable once string : the parser always gives a policy its command
                 Command = CanonicalizeOptionalToken(policy.Command) ?? "all",
                 // The TO clause is a set (PostgreSQL's polroles carries no meaningful order); Roles itself stays in the order
                 // written, for deploy output.
@@ -761,6 +792,7 @@ internal sealed class SemanticDiffNormalizationPass
                 DomainCheckConstraints = type.DomainCheckConstraints
                     .Select(constraint => constraint with
                     {
+                        // Stryker disable once conditional : every domain CHECK is named (ConstraintNameAssigner gives an unnamed one PostgreSQL's name)
                         Name = constraint.Name is null ? null : PreserveIdentifier(constraint.Name),
                         NormalizedExpression = NormalizeDomainCheckExpression(type, constraint, types.Values),
                     })
@@ -778,6 +810,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static string? StripValueCastToRootType(string? astJson, string? rootBaseType)
     {
+        // Stryker disable once logical : neither is ever blank: the caller has a tree, and a domain's root type is a base type it names
         if (string.IsNullOrWhiteSpace(astJson) || string.IsNullOrWhiteSpace(rootBaseType))
         {
             return astJson;
@@ -785,6 +818,7 @@ internal sealed class SemanticDiffNormalizationPass
 
         var root = RoutineTypeNames.Canonicalize(rootBaseType);
         var tree = System.Text.Json.Nodes.JsonNode.Parse(astJson, documentOptions: Hkmast.Parser.PgQueryJson.DocumentOptions);
+        // Stryker disable once conditional : the parser's tree is a JSON object, never the JSON null
         return tree is null ? astJson : Strip(tree, root)?.ToJsonString();
 
         static System.Text.Json.Nodes.JsonNode? Strip(System.Text.Json.Nodes.JsonNode node, string root)
@@ -797,7 +831,9 @@ internal sealed class SemanticDiffNormalizationPass
                     && fields.Count == 1
                     && string.Equals(fields[0]?["String"]?["sval"]?.GetValue<string>(), "value", StringComparison.OrdinalIgnoreCase)
                     && cast["typeName"]?["names"] is System.Text.Json.Nodes.JsonArray names
-                    && names.Count > 0
+                    &&
+                    // Stryker disable once equality : pg_query never writes a type name without names
+                    names.Count > 0
                     && names[^1]?["String"]?["sval"]?.GetValue<string>() is { } target
                     && cast["typeName"]?["typmods"] is null
                     && cast["typeName"]?["arrayBounds"] is null
@@ -841,21 +877,27 @@ internal sealed class SemanticDiffNormalizationPass
     {
         var domains = allTypes.Where(static candidate => candidate.DomainBaseType is not null).ToArray();
         var current = domain.DomainBaseType;
+        // Stryker disable once string,nullcoalescing : the binder qualifies every type outside public, so a name without a schema is always public's, and schema only serves such a name
         var schema = domain.SchemaName ?? "public";
+        // Stryker disable once equality : the limit only cuts a cycle of domains, and the type it stops on is a domain, whose cast no CHECK can hold (the logical and update mutants are killed by a test)
         for (var depth = 0; depth < 32 && current is not null; depth++)
         {
             var separator = current.LastIndexOf('.');
+            // Stryker disable once equality : no type name starts with a dot, so the separator is never 0
             var candidateSchema = separator < 0 ? schema : current[..separator].Trim('"');
+            // Stryker disable once conditional,equality : current[0..] is current, and no type name starts with a dot
             var candidateName = (separator < 0 ? current : current[(separator + 1)..]).Trim('"');
             var next = domains.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, candidateName, StringComparison.Ordinal)
-                && string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal));
+                string.Equals(candidate.Name, candidateName, StringComparison.Ordinal) &&
+                // Stryker disable once string : every object the parser gives has its schema, so the fallback is never taken
+                string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal));
             if (next is null)
             {
                 return current;
             }
 
             current = next.DomainBaseType;
+            // Stryker disable once string,nullcoalescing : the binder qualifies every type outside public, so a name without a schema is always public's, and schema only serves such a name
             schema = next.SchemaName ?? "public";
         }
 
@@ -869,6 +911,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static string? NormalizeDomainCheckExpression(TypeDefinition type, DomainCheckConstraintDefinition constraint, IEnumerable<TypeDefinition> allTypes)
     {
+        // Stryker disable once block : the parser gives every domain CHECK its tree
         if (string.IsNullOrWhiteSpace(constraint.ExpressionAst))
         {
             return null;
@@ -892,16 +935,19 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static string? NormalizeTreeExpression(DatabaseModel model, string? schemaName, string? tableName, string? astJson)
     {
+        // Stryker disable once block : the canonicalizer gives null for a blank tree itself, and looking for the table has no effect
         if (string.IsNullOrWhiteSpace(astJson))
         {
             return null;
         }
 
+        // Stryker disable once conditional : no table has a null name, so the search finds none for a blank table name either
         var table = string.IsNullOrWhiteSpace(tableName)
             ? null
             : model.Tables.Values.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, tableName, StringComparison.Ordinal)
-                && string.Equals(candidate.SchemaName ?? "public", schemaName ?? "public", StringComparison.Ordinal));
+                string.Equals(candidate.Name, tableName, StringComparison.Ordinal) &&
+                // Stryker disable once string : every object the parser gives has its schema, so the fallback is never taken
+                string.Equals(candidate.SchemaName ?? "public", schemaName ?? "public", StringComparison.Ordinal));
         return TriggerWhenConditionCanonicalizer.Canonicalize(astJson, name => ColumnBaseType(model, table, name));
     }
 
@@ -941,6 +987,7 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedColumns = CanonicalizeList(constraint.ResolvedColumns),
                 ResolvedTypes = CanonicalizeList(constraint.ResolvedTypes),
                 ResolvedFunctions = CanonicalizeList(constraint.ResolvedFunctions),
+                // Stryker disable once boolean : a constraint has at most one normalized expression, its CHECK
                 NormalizedExpressions = CanonicalizeExpressions(constraint.NormalizedExpressions, preserveOrder: false),
                 NormalizedCheckExpression = NormalizeTreeExpression(model, constraint.SchemaName, constraint.TableName, constraint.DeclarationNode?.CheckExpressionAst),
                 // An exclusion constraint's WHERE is its index's predicate, compared as one (G-366).
@@ -978,6 +1025,7 @@ internal sealed class SemanticDiffNormalizationPass
                 ResolvedColumns = CanonicalizeList(index.ResolvedColumns),
                 ResolvedTypes = CanonicalizeList(index.ResolvedTypes),
                 ResolvedFunctions = CanonicalizeList(index.ResolvedFunctions),
+                // Stryker disable once boolean : an index has at most one normalized expression, its predicate
                 NormalizedExpressions = CanonicalizeExpressions(index.NormalizedExpressions, preserveOrder: false),
                 NormalizedPredicateExpression = NormalizeTreeExpression(model, index.SchemaName, index.TableName, index.DeclarationNode?.PredicateAst),
                 IncludeColumns = PreserveOrderedIdentifierList(index.IncludeColumns),
@@ -987,7 +1035,9 @@ internal sealed class SemanticDiffNormalizationPass
                         index.SchemaName,
                         index.TableName,
                         element,
-                        index.DeclarationNode is { } declaration && position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null))
+                        index.DeclarationNode is { } declaration &&
+                        // Stryker disable once equality : an index's key elements are its declaration's, one for one
+                        position < declaration.KeyElements.Count ? declaration.KeyElements[position].ExpressionAst : null))
                     .ToArray(),
 
                 // IsOnly (G-412) is a flag with nothing to canonicalize: it is kept as written, even on a table that is not partitioned (where ONLY changes nothing), and
@@ -1004,6 +1054,7 @@ internal sealed class SemanticDiffNormalizationPass
     {
         var normalized = element with
         {
+            // Stryker disable once conditional : a key on a column has no tree, so the canonicalizer gives null for it too
             NormalizedExpression = element.RawExpression is null ? null : NormalizeTreeExpression(model, schemaName, tableName, expressionAst),
             Name = element.Name is null ? null : PreserveIdentifier(element.Name),
             CollationName = KeyCollation(model, schemaName, tableName, element),
@@ -1021,6 +1072,7 @@ internal sealed class SemanticDiffNormalizationPass
         var collated = element with
         {
             Name = column is null ? null : PreserveIdentifier(column),
+            // Stryker disable once conditional : with no column the name is null, so KeyCollation keeps the collation whatever the expression is
             RawExpression = column is null ? element.RawExpression : null,
             CollationName = element.CollationName ?? innerCollation,
         };
@@ -1043,6 +1095,7 @@ internal sealed class SemanticDiffNormalizationPass
         return element with
         {
             Name = key.Name,
+            // Stryker disable once conditional,nullcoalescing,string : with a tree the canonicalizer always gives a form (it gives null only for text that is not JSON), so the fallback is never taken
             NormalizedExpression = key.HasTopLevelCollate || element.ExpressionAst is null
                 ? key.NormalizedExpression
                 : key.NormalizedExpression ?? CanonicalizeExpression(element.RawExpression ?? string.Empty),
@@ -1066,6 +1119,7 @@ internal sealed class SemanticDiffNormalizationPass
         }
 
         var collation = PreserveIdentifier(element.CollationName);
+        // Stryker disable once logical : a key has a name or an expression, never both or neither, so joining the first two tests with || changes nothing (the other logical mutant is killed by a test)
         if (element.Name is not null
             && element.RawExpression is null
             && !string.IsNullOrWhiteSpace(tableName)
@@ -1083,16 +1137,19 @@ internal sealed class SemanticDiffNormalizationPass
     // case of a quoted one (G-70), and its spaces, so a name is left as it arrived; " t" is not t (G-376).
     private static string PreserveIdentifier(string id)
     {
+        // Stryker disable once statement : every caller passes a name the parser gave, which is never null or empty
         ArgumentException.ThrowIfNullOrEmpty(id);
         return id;
     }
 
     private static string? PreserveOptionalIdentifier(string? id)
+        // Stryker disable once conditional : no name the parser gives is empty, and null stays null either way
         => string.IsNullOrEmpty(id) ? null : id;
 
     /// <summary>An ordered identifier list (key column order carries meaning) with duplicates removed; each name exactly as it arrived (G-376).</summary>
     private static IReadOnlyList<string> PreserveOrderedIdentifierList(IEnumerable<string> items)
     {
+        // Stryker disable once statement : every list on the model is non-null
         ArgumentNullException.ThrowIfNull(items);
 
         return items
@@ -1114,9 +1171,12 @@ internal sealed class SemanticDiffNormalizationPass
     /// </summary>
     private static string CanonicalizeIdentifier(string id)
     {
+        // Stryker disable once statement : every caller passes a key or a reference it has checked is not blank
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
-        var segments = Hkmast.Parser.SqlIdentifiers.SplitKeyWritten(id)
+        var segments =
+            // Stryker disable once equality : no key or reference has an empty part
+            Hkmast.Parser.SqlIdentifiers.SplitKeyWritten(id)
             .Select(static segment => segment.Trim())
             .Where(static segment => segment.Length > 0);
         return string.Join('.', segments.Select(CanonicalizeIdentifierSegment));
@@ -1124,6 +1184,7 @@ internal sealed class SemanticDiffNormalizationPass
 
     private static IReadOnlyList<T> CanonicalizeList<T>(IEnumerable<T> items)
     {
+        // Stryker disable once statement : every list on the model is non-null
         ArgumentNullException.ThrowIfNull(items);
 
         if (typeof(T) == typeof(string))
@@ -1153,6 +1214,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// order-sensitive column lists (e.g. primary key and foreign key column sequences) where
     /// re-sorting via <see cref="CanonicalizeList{T}"/> would destroy meaningful key order.
     /// </summary>
+    // Stryker disable once all : dead code: nothing calls it
     private static IReadOnlyList<string> CanonicalizeOrderedIdentifierList(IEnumerable<string> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -1169,6 +1231,7 @@ internal sealed class SemanticDiffNormalizationPass
 
     private static IReadOnlyList<string> CanonicalizeExpressions(IEnumerable<string> expressions, bool preserveOrder)
     {
+        // Stryker disable once statement : every list on the model is non-null
         ArgumentNullException.ThrowIfNull(expressions);
 
         var canonicalized = expressions
@@ -1177,6 +1240,7 @@ internal sealed class SemanticDiffNormalizationPass
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.Ordinal);
 
+        // Stryker disable once conditional,linq : the lists asked for unordered are the one expression of a CHECK or an index predicate, which no order changes (the false mutant is killed by a test)
         return preserveOrder
             ? canonicalized.ToArray()
             : canonicalized.OrderBy(static value => value, StringComparer.Ordinal).ToArray();
@@ -1209,6 +1273,7 @@ internal sealed class SemanticDiffNormalizationPass
 
     private static void ReportDuplicateColumns(TableDefinition table, IList<SemanticDiagnostic>? diagnostics)
     {
+        // Stryker disable once statement : the pipeline always passes a diagnostics list
         if (diagnostics is null)
         {
             return;
@@ -1235,6 +1300,7 @@ internal sealed class SemanticDiffNormalizationPass
         return trimmed;
     }
 
+    // Stryker disable once all : dead code: nothing calls it
     private static string? CanonicalizeOptionalIdentifier(string? id)
         => string.IsNullOrWhiteSpace(id) ? null : CanonicalizeIdentifier(id);
 
@@ -1247,8 +1313,10 @@ internal sealed class SemanticDiffNormalizationPass
     private static string GetCanonicalSortKey<T>(T item)
         => item switch
         {
+            // Stryker disable once string : the caller has dropped nulls
             null => string.Empty,
             ISemanticNode node => CanonicalizeIdentifier(node.Key),
+            // Stryker disable once all : every list sorted here holds semantic nodes
             _ => item?.ToString()?.Trim() ?? string.Empty,
         };
 }

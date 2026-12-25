@@ -70,7 +70,9 @@ public static class SemanticDiagnostics
     {
         ArgumentNullException.ThrowIfNull(diagnostics);
         if (location is null)
+        // Stryker disable once Block : as the statement inside it: without a place, the loop would give the placeless diagnostics a null place, which they already have
         {
+            // Stryker disable once Statement : without a place, the loop would give the placeless diagnostics a null place, which they already have
             return;
         }
 

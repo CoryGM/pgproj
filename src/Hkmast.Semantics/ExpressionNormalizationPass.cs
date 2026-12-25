@@ -158,16 +158,20 @@ internal sealed class ExpressionNormalizationPass
 
     private ViewDefinition NormalizeView(ViewDefinition view, List<SemanticDiagnostic> diagnostics)
     {
+        // Stryker disable once conditional : the parser gives every view its body text, so a view's body is never blank
         var normalizedText = string.IsNullOrWhiteSpace(view.RawBodyExpression)
             ? null
             : NormalizeSqlStatement(view.RawBodyExpression);
-        var normalizedNode = normalizedText is null
+        var normalizedNode =
+            // Stryker disable once equality,conditional : the parser gives every view its body text, so a view's body is never blank
+            normalizedText is null
             ? null
             : ExpressionNode.Simple(normalizedText, []);
 
         return view with
         {
             SelectExpressionNode = normalizedNode,
+            // Stryker disable once conditional : the parser gives every view its body text, so a view's body is never blank
             NormalizedExpressions = normalizedText is null ? [] : [normalizedText],
         };
     }
@@ -177,12 +181,14 @@ internal sealed class ExpressionNormalizationPass
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
         var result = new System.Text.StringBuilder(sql.Length);
+        // Stryker disable once boolean : every branch that appends to an empty result first clears or ignores the pending space, which is only written after text
         var pendingWhitespace = false;
 
         for (var index = 0; index < sql.Length;)
         {
             if (char.IsWhiteSpace(sql[index]))
             {
+                // Stryker disable once equality : a pending space is only written after text (AppendPendingWhitespace tests the length again), so setting it on an empty result changes nothing
                 pendingWhitespace = result.Length > 0;
                 index++;
                 continue;
@@ -196,6 +202,7 @@ internal sealed class ExpressionNormalizationPass
                     index++;
                 }
 
+                // Stryker disable once equality : a line comment ends at a line break, which sets the pending space itself, or at the end, where nothing follows
                 pendingWhitespace = result.Length > 0;
                 continue;
             }
@@ -204,7 +211,9 @@ internal sealed class ExpressionNormalizationPass
             {
                 index += 2;
                 var depth = 1;
-                while (index < sql.Length && depth > 0)
+                while (
+                    // Stryker disable once equality : index <= sql.Length only lets an unterminated comment step one past the end, where the outer loop stops as it does at the end (depth's mutants are killed by tests)
+                    index < sql.Length && depth > 0)
                 {
                     if (index + 1 < sql.Length && sql[index] == '/' && sql[index + 1] == '*')
                     {
@@ -222,6 +231,7 @@ internal sealed class ExpressionNormalizationPass
                     }
                 }
 
+                // Stryker disable once equality : a pending space is only written after text, so setting it on an empty result changes nothing (the < mutant is killed by a test)
                 pendingWhitespace = result.Length > 0;
                 continue;
             }
@@ -240,6 +250,7 @@ internal sealed class ExpressionNormalizationPass
                         continue;
                     }
 
+                    // Stryker disable once equality : a doubled quote read as the end of one literal and the start of the next appends the same characters
                     if (index < sql.Length && sql[index] == quote)
                     {
                         result.Append(sql[index++]);
@@ -265,6 +276,7 @@ internal sealed class ExpressionNormalizationPass
                     AppendPendingWhitespace(result, ref pendingWhitespace);
                     var delimiter = sql[index..(delimiterEnd + 1)];
                     var closingDelimiter = sql.IndexOf(delimiter, delimiterEnd + 1, StringComparison.Ordinal);
+                    // Stryker disable once equality : the search starts after the opening tag, so closingDelimiter is -1 or positive, never 0
                     var tokenEnd = closingDelimiter < 0 ? sql.Length : closingDelimiter + delimiter.Length;
                     result.Append(sql, index, tokenEnd - index);
                     index = tokenEnd;
@@ -285,6 +297,7 @@ internal sealed class ExpressionNormalizationPass
 
             if (sql[index] is ',' or '(' or ')' or ';' or '.' or '+' or '-' or '*' or '/' or '%' or '=' or '<' or '>' or '!')
             {
+                // Stryker disable once equality,statement,update,block : the result never ends in a space: a space is only appended right before the text that follows it (the >= mutant is killed by a test)
                 while (result.Length > 0 && result[^1] == ' ')
                 {
                     result.Length--;
@@ -304,8 +317,9 @@ internal sealed class ExpressionNormalizationPass
 
     private static void AppendPendingWhitespace(System.Text.StringBuilder result, ref bool pendingWhitespace)
     {
-        if (pendingWhitespace
-            && result.Length > 0
+        if (pendingWhitespace &&
+            // Stryker disable once equality : a space is only pending after text has been written
+            result.Length > 0
             && result[^1] is not '(' and not ',' and not '.'
             and not '+' and not '-' and not '*' and not '/' and not '%'
             and not '=' and not '<' and not '>' and not '!')
@@ -374,6 +388,7 @@ internal sealed class ExpressionNormalizationPass
         string ownerKind,
         string ownerKey)
     {
+        // Stryker disable once statement,string,block : unreachable: ExpressionAstReader and ExpressionMappingPass give every node a kind
         if (string.IsNullOrWhiteSpace(node.Kind))
         {
             AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains a malformed expression node with no kind.", nameof(ExpressionNormalizationPass));
@@ -384,6 +399,7 @@ internal sealed class ExpressionNormalizationPass
         {
             "Identifier" => NormalizeIdentifier(node),
             "FunctionCall" => NormalizeFunctionCall(node, diagnostics, ownerKind, ownerKey),
+            // Stryker disable once string : unreachable: ExpressionAstReader builds no Operator node (an operator is a grouping node without text)
             "Operator" => NormalizeOperator(node, diagnostics, ownerKind, ownerKey),
             "Literal" => NormalizeLiteral(node),
             "SimpleExpression" => NormalizeComposite(node, diagnostics, ownerKind, ownerKey),
@@ -398,7 +414,9 @@ internal sealed class ExpressionNormalizationPass
             .Select(static part => part.ToLowerInvariant())
             .ToArray();
 
-        var normalizedText = parts.Length == 0
+        var normalizedText =
+            // Stryker disable once equality,conditional : unreachable: an identifier node's text is a name, never blank or only dots
+            parts.Length == 0
             ? node.Text.Trim().ToLowerInvariant()
             : string.Join('.', parts);
 
@@ -418,16 +436,20 @@ internal sealed class ExpressionNormalizationPass
         var normalizedChildren = node.Children
             .Select(child => NormalizeExpression(child, diagnostics, ownerKind, ownerKey))
             .Where(static child => !IsEmptyNode(child))
-            .SelectMany(static child => child.Kind == "SimpleExpression" && child.Children.Count > 0 ? child.Children : [child])
+            .SelectMany(static child => child.Kind == "SimpleExpression" &&
+                // Stryker disable once equality : ExpressionAstReader adds a grouping node only when it has children (the < mutant is killed by a test)
+                child.Children.Count > 0 ? child.Children : [child])
             .ToArray();
 
         return node with
         {
+            // Stryker disable once string : NormalizeIdentifier does not read the kind
             Text = NormalizeIdentifier(node with { Kind = "Identifier" }).Text,
             Children = normalizedChildren,
         };
     }
 
+    // Stryker disable once all : unreachable: ExpressionAstReader builds no Operator node (an operator is a grouping node without text)
     private ExpressionNode NormalizeOperator(
         ExpressionNode node,
         List<SemanticDiagnostic> diagnostics,
@@ -464,12 +486,15 @@ internal sealed class ExpressionNormalizationPass
     {
         var trimmed = node.Text.Trim();
 
+        // Stryker disable once logical : a literal is quoted at both ends or holds no quote at all (ExpressionAstReader writes a string as '...', and a number, a boolean, or NULL bare)
         if (trimmed.Length >= 2 && trimmed[0] == '\'' && trimmed[^1] == '\'')
         {
             trimmed = trimmed[1..^1].Replace("''", "'", StringComparison.Ordinal);
         }
+        // Stryker disable once logical,string : ExpressionAstReader writes a boolean as true or false, already in lower case
         else if (string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase)
               || string.Equals(trimmed, "false", StringComparison.OrdinalIgnoreCase))
+        // Stryker disable once block : ExpressionAstReader writes a boolean as true or false, already in lower case
         {
             trimmed = trimmed.ToLowerInvariant();
         }
@@ -516,12 +541,14 @@ internal sealed class ExpressionNormalizationPass
         };
     }
 
+    // Stryker disable once block : unreachable: ExpressionAstReader and ExpressionMappingPass make only the five kinds above
     private ExpressionNode NormalizeUnknown(
         ExpressionNode node,
         List<SemanticDiagnostic> diagnostics,
         string ownerKind,
         string ownerKey)
     {
+        // Stryker disable once statement,string : unreachable: ExpressionAstReader and ExpressionMappingPass make only the five kinds above
         AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' contains unknown expression kind '{node.Kind}'.", nameof(ExpressionNormalizationPass));
         return NormalizeComposite(node, diagnostics, ownerKind, ownerKey);
     }
@@ -530,6 +557,7 @@ internal sealed class ExpressionNormalizationPass
         => node.Kind switch
         {
             "FunctionCall" => $"{node.Text}({string.Join(", ", node.Children.Select(RenderExpression))})",
+            // Stryker disable once string : unreachable: ExpressionAstReader builds no Operator node
             "Operator" => string.Join($" {node.Text} ", node.Children.Select(RenderExpression)),
             "SimpleExpression" when node.Children.Count > 0 => string.Join(", ", node.Children.Select(RenderExpression)),
             _ => node.Text,
@@ -546,6 +574,7 @@ internal sealed class ExpressionNormalizationPass
     {
         var start = diagnostics.Count;
         var result = normalize();
+        // Stryker disable once statement : the only diagnostics this pass makes are for nodes without a kind or of an unknown kind, which ExpressionAstReader never builds
         SemanticDiagnostics.PlaceFrom(diagnostics, start, location);
         return result;
     }

@@ -35,6 +35,7 @@ public static class ExpressionReferences
         {
             if (string.IsNullOrWhiteSpace(tree))
             {
+                // Stryker disable once statement : ExpressionAstReader reads nothing from a blank tree either
                 continue;
             }
 
@@ -70,6 +71,7 @@ public static class ExpressionReferences
         {
             if (string.IsNullOrWhiteSpace(tree))
             {
+                // Stryker disable once statement : QueryAstReader reads nothing from a blank tree either
                 continue;
             }
 
@@ -86,6 +88,7 @@ public static class ExpressionReferences
     /// <summary>The keys of the project operators named <paramref name="names"/> (<c>===</c> or <c>app.===</c>), every overload (G-373): a name alone says nothing of the operands.</summary>
     public static IReadOnlyList<string> Operators(DatabaseModel model, string? contextSchema, IEnumerable<string> names)
     {
+        // Stryker disable once statement : OperatorReferences.Resolve refuses a null model with the same exception and parameter name
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(names);
 

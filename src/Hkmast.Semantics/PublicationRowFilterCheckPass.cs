@@ -49,6 +49,7 @@ internal sealed class PublicationRowFilterCheckPass
 
     public void Execute(DatabaseModel model)
     {
+        // Stryker disable once statement : the class is internal and its one caller, SemanticPipeline, passes the model it builds, never null
         ArgumentNullException.ThrowIfNull(model);
 
         if (model.Diagnostics is not IList<SemanticDiagnostic> diagnostics)
@@ -95,16 +96,21 @@ internal sealed class PublicationRowFilterCheckPass
 
     private static TableDefinition? FindTable(DatabaseModel model, PublicationTableDefinition table)
     {
+        // Stryker disable once logical : TryGetTable gives a table exactly when it returns true, so either test alone decides the same
         if (model.TryGetTable(table.Key, out var exact) && exact is not null)
         {
             return exact;
         }
 
-        if (table.SchemaName is not null)
+        // Stryker disable once block : the parser gives every publication table a schema (the default one when none is written) and the search path qualifier resolves it, so SchemaName is never null and this search is never made
+        if (
+            // Stryker disable once equality : the parser gives every publication table a schema (the default one when none is written) and the search path qualifier resolves it, so SchemaName is never null and this search is never made
+            table.SchemaName is not null)
         {
             return null;
         }
 
+        // Stryker disable once equality,block,linq : the parser gives every publication table a schema (the default one when none is written) and the search path qualifier resolves it, so SchemaName is never null and this search is never made
         return model.SearchPathFor(null)
             .Select(schema => model.TryGetTable(DatabaseModel.CreateKey(schema, table.TableName), out var onPath) ? onPath : null)
             .FirstOrDefault(static candidate => candidate is not null);
@@ -177,6 +183,7 @@ internal sealed class PublicationRowFilterCheckPass
 
         if (column.DataType is { Length: > 0 } dataType)
         {
+            // Stryker disable once string : a column's DataType is its element type (the parser keeps an array's dimensions apart), so it never holds []
             var kind = ClassifyType(model, table!.SchemaName, dataType.Replace("[]", string.Empty, StringComparison.Ordinal).Split('.'));
             if (kind == TypeKind.Project)
             {
@@ -291,8 +298,11 @@ internal sealed class PublicationRowFilterCheckPass
         {
             if (parts.Count == 1)
             {
-                foreach (var schema in model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
+                foreach (var schema in
+                    // Stryker disable once linq,string : any schema that has the type makes it a project type, so the order the schemas are tried in does not matter; with no table there is no schema to add, and no type is in a schema named as the fallback is
+                    model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
                 {
+                    // Stryker disable once equality : an empty schema makes the key the bare name, and no type the project declares has a key without a schema
                     if (schema.Length > 0 && model.TryGetType(DatabaseModel.CreateKey(schema, simple), out _))
                     {
                         return TypeKind.Project;
@@ -313,9 +323,13 @@ internal sealed class PublicationRowFilterCheckPass
             return model.TryGetCollation(string.Join('.', parts), out var qualified) ? qualified : null;
         }
 
-        foreach (var schema in model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
+        foreach (var schema in
+            // Stryker disable once linq,string : only whether a collation is found is used, so the order the schemas are tried in does not matter; with no table there is no schema to add, and no collation is in a schema named as the fallback is
+            model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
         {
-            if (schema.Length > 0 && model.TryGetCollation(DatabaseModel.CreateKey(schema, parts[0]), out var found))
+            if (
+                // Stryker disable once equality : a collation's key always has its schema, so the empty schema's key (collation:name) is never one and >= 0 finds nothing more (the < 0 form is caught by PublicationCheckMessageTests)
+                schema.Length > 0 && model.TryGetCollation(DatabaseModel.CreateKey(schema, parts[0]), out var found))
             {
                 return found;
             }
@@ -330,14 +344,17 @@ internal sealed class PublicationRowFilterCheckPass
     private static string ValueFunction(JsonElement function)
     {
         var op = function.TryGetProperty("op", out var value) ? value.GetString() : null;
+        // Stryker disable once conditional,logical,equality,string : libpg_query always gives an SQLValueFunction its op, an SVFOP_ name longer than the prefix, so the fallback is never taken and each test is always true
         return op is { Length: > 6 } && op.StartsWith("SVFOP_", StringComparison.Ordinal) ? op[6..].ToLowerInvariant() : "a value function";
     }
 
     private static bool IsTrue(JsonElement node, string property)
+        // Stryker disable once logical : libpg_query leaves a false boolean out of its JSON, so a property that is there is true
         => node.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.True;
 
     private static List<string>? Names(JsonElement node, string field)
     {
+        // Stryker disable once logical : libpg_query writes these fields only as lists, and a missing one leaves list Undefined, so either test alone decides the same
         if (!node.TryGetProperty(field, out var list) || list.ValueKind != JsonValueKind.Array)
         {
             return null;

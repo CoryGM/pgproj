@@ -32,6 +32,7 @@ internal static class SearchPathQualifier
 
         var paths = schemaSearchPaths ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         // An element of CREATE SCHEMA s finds its names in s first (G-415), whatever the project's path is.
+        // Stryker disable once linq,string : only skips work: All does not depend on order (Prepend or Append), and with public and pg_catalog alone on every path the walk would leave every name as written (Qualify keeps a name found in public, nothing is declared in pg_catalog, and the parser already put an unqualified declaration in the path's first schema); the All/Any mutants here are killed by SearchPathQualifierTests
         if (paths.Values.Prepend(searchPath).All(static path => path.All(static schema => string.Equals(schema, "public", StringComparison.Ordinal) || string.Equals(schema, "pg_catalog", StringComparison.Ordinal)))
             && !trees.Any(static tree => tree.Nodes.Any(static node => node.SchemaElementOf is not null)))
         {
@@ -64,22 +65,28 @@ internal static class SearchPathQualifier
                 switch (node)
                 {
                     // A table's or view's row type is a type too.
+                    // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case TableNode or ViewNode when node.Name is not null && node.SchemaName is not null:
                         Add(_typeSchemas, node.Name, node.SchemaName);
                         Add(_relationSchemas, node.Name, node.SchemaName);
                         break;
+                    // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case TypeNode or DomainNode when node.Name is not null && node.SchemaName is not null:
                         Add(_typeSchemas, node.Name, node.SchemaName);
                         break;
+                    // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case SequenceNode when node.Name is not null && node.SchemaName is not null:
                         Add(_sequenceSchemas, node.Name, node.SchemaName);
                         break;
+                    // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case ProcedureNode when node.Name is not null && node.SchemaName is not null:
                         Add(_procedureSchemas, node.Name, node.SchemaName);
                         break;
+                    // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case AggregateNode when node.Name is not null && node.SchemaName is not null:
                         Add(_functionSchemas, node.Name, node.SchemaName);
                         break;
+                    // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case FunctionNode when node.Name is not null && node.SchemaName is not null:
                         Add(_functionSchemas, node.Name, node.SchemaName);
                         break;
@@ -237,12 +244,18 @@ internal static class SearchPathQualifier
         private Dictionary<string, HashSet<string>>? CommentTargets(string objectKind)
             => objectKind.ToUpperInvariant() switch
             {
-                "TABLE" or "COLUMN" or "VIEW" or "MATERIALIZEDVIEW" or "MATERIALIZED VIEW" => _relationSchemas,
+                "TABLE" or "COLUMN" or "VIEW" or
+                    // Stryker disable once string : the parser reads COMMENT ON MATERIALIZED VIEW as kind View, so this spelling never comes
+                    "MATERIALIZEDVIEW" or
+                    // Stryker disable once string : the parser reads COMMENT ON MATERIALIZED VIEW as kind View, so this spelling never comes
+                    "MATERIALIZED VIEW" => _relationSchemas,
                 "FUNCTION" or "AGGREGATE" => _functionSchemas,
                 "PROCEDURE" => _procedureSchemas,
                 "ROUTINE" => Merge(_functionSchemas, _procedureSchemas),
                 "SEQUENCE" => _sequenceSchemas,
-                "TYPE" or "DOMAIN" => _typeSchemas,
+                "TYPE" or
+                    // Stryker disable once string : the parser reads COMMENT ON DOMAIN as kind Type (one pg_type row, G-302), so this spelling never comes
+                    "DOMAIN" => _typeSchemas,
                 "INDEX" => _indexSchemas,
                 _ => null,
             };
@@ -286,6 +299,7 @@ internal static class SearchPathQualifier
         }
 
         private RoutineSignature? QualifySignature(RoutineSignature? signature)
+            // Stryker disable once conditional : the parser gives every function and procedure a signature (ExtractRoutineSignature never returns null), so the null arm is never taken
             => signature is null
                 ? null
                 : signature with
@@ -299,7 +313,9 @@ internal static class SearchPathQualifier
         /// <summary>An aggregate's argument type, keeping a <c>VARIADIC </c> marker in front (G-130).</summary>
         private string QualifyArgument(string argument)
             => argument.StartsWith("VARIADIC ", StringComparison.Ordinal)
-                ? "VARIADIC " + (QualifyType(argument["VARIADIC ".Length..]) ?? argument["VARIADIC ".Length..])
+                ? "VARIADIC " + (QualifyType(argument["VARIADIC ".Length..]) ??
+                    // Stryker disable once string : QualifyType returns null only for a null name, so this fallback is never taken
+                    argument["VARIADIC ".Length..])
                 : QualifyType(argument) ?? argument;
 
         /// <summary>The name with the schema the path finds it in, when that is not <c>public</c>; otherwise the name as written.</summary>

@@ -11,5 +11,10 @@ internal static class BaseTypeSupport
     public static bool IsShellEdge(DatabaseModel model, ISemanticNode node, string reference)
         => node is FunctionDefinition function
             && model.Types.TryGetValue(reference, out var type)
-            && type.BaseTypeOptions?.Functions.Values.Contains(Hkmast.Parser.SqlIdentifiers.JoinKey(function.SchemaName ?? "public", function.Name), StringComparer.Ordinal) == true;
+            && type.BaseTypeOptions?.Functions.Values.Contains(
+                Hkmast.Parser.SqlIdentifiers.JoinKey(
+                    // Stryker disable once String : a function read from SQL always has its schema (the parser qualifies it), so the fallback is never taken
+                    function.SchemaName ?? "public",
+                    function.Name),
+                StringComparer.Ordinal) == true;
 }

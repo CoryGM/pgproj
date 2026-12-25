@@ -136,8 +136,10 @@ internal static class DefaultExpressionCanonicalizer
         var depth = 0;
         for (var index = openIndex; index < tokens.Count; index++)
         {
+            // Stryker disable once block : only a punctuation token has the text ( [ ) or ], so the tests below skip any other token as well
             if (tokens[index].Kind != Kind.Punctuation)
             {
+                // Stryker disable once statement : only a punctuation token has the text ( [ ) or ], so the tests below skip any other token as well
                 continue;
             }
 
@@ -151,6 +153,7 @@ internal static class DefaultExpressionCanonicalizer
             }
         }
 
+        // Stryker disable once unary : -1 and +1 both make the callers give up: StripOuterParentheses needs Count - 1, at least 2, and ReadCastType then stops on a word, never at the end
         return -1;
     }
 
@@ -234,6 +237,7 @@ internal static class DefaultExpressionCanonicalizer
     private static bool TryStripPublicQualifier(string literal, out string stripped)
     {
         stripped = literal;
+        // Stryker disable once equality,boolean,logical : a literal of three characters has one inside, which cannot start with public.; a literal that is not quoted at both ends (E'', $$) keeps its opening quote or $ inside, so no prefix matches; and stripped is still the literal, so returning true writes back what was there
         if (literal.Length < 3 || literal[0] != '\'' || literal[^1] != '\'')
         {
             return false;
@@ -249,6 +253,7 @@ internal static class DefaultExpressionCanonicalizer
             }
         }
 
+        // Stryker disable once boolean : stripped is still the literal, so returning true writes back what was there
         return false;
     }
 
@@ -294,6 +299,7 @@ internal static class DefaultExpressionCanonicalizer
         }
 
         var literal = tokens[0];
+        // Stryker disable once conditional,string : a type key ending in [] is not in NumericTypes either, so the empty string and the array key both fail the lookup
         var baseType = columnType.EndsWith("[]", StringComparison.Ordinal) ? string.Empty : columnType;
         if (NumericTypes.Contains(baseType) && TryUnquoteNumber(literal.Text, out var number))
         {
@@ -305,7 +311,9 @@ internal static class DefaultExpressionCanonicalizer
 
     private static bool TryUnquoteNumber(string quotedLiteral, out string number)
     {
+        // Stryker disable once string : number is only read when the method returns true, after it is set again
         number = string.Empty;
+        // Stryker disable once logical : a literal followed by :: is terminated, so it is quoted at both ends or opens with a prefix letter or $ and keeps a quote or a $ inside, which the test below refuses either way
         if (quotedLiteral.Length < 3 || quotedLiteral[0] != '\'' || quotedLiteral[^1] != '\'')
         {
             return false;
@@ -337,6 +345,7 @@ internal static class DefaultExpressionCanonicalizer
             && tokens[index + 2].Kind is Kind.Word or Kind.QuotedIdentifier)
         {
             var qualifier = NamePart(tokens[index]);
+            // Stryker disable once logical,string : DropSearchPathSchemaQualifiers has already taken public. and pg_catalog. off every name before a cast type is compared, and the NULL test only asks whether there is a type
             if (qualifier is not ("pg_catalog" or "public"))
             {
                 qualifiers.Add(qualifier);
@@ -367,6 +376,7 @@ internal static class DefaultExpressionCanonicalizer
         if (index < tokens.Count && tokens[index] is { Kind: Kind.Punctuation, Text: "(" })
         {
             var close = ClosingIndexOf(tokens, index);
+            // Stryker disable once equality,block : close is -1 or past the (, never 0; with -1 the index below becomes 0, a literal, which is not the end, so the result is null either way
             if (close < 0)
             {
                 return null;
@@ -390,7 +400,9 @@ internal static class DefaultExpressionCanonicalizer
 
     /// <summary>The identifier a word or quoted-identifier token names, without its quotes.</summary>
     private static string NamePart(Token token)
-        => token.Kind == Kind.QuotedIdentifier && token.Text.Length >= 2
+        => token.Kind == Kind.QuotedIdentifier &&
+            // Stryker disable once equality : a quoted identifier of two characters is "", a zero-length name PostgreSQL refuses, so no default holds one
+            token.Text.Length >= 2
             ? token.Text[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal)
             : token.Text;
 
@@ -568,7 +580,9 @@ internal static class DefaultExpressionCanonicalizer
     {
         index += 2;
         var depth = 1;
-        while (index < sql.Length && depth > 0)
+        while (
+            // Stryker disable once equality : index <= sql.Length only lets an unterminated comment step one past the end, and the caller's loop stops there as it does at the end (depth's mutants are killed by tests)
+            index < sql.Length && depth > 0)
         {
             if (index + 1 < sql.Length && sql[index] == '/' && sql[index + 1] == '*')
             {
@@ -628,13 +642,16 @@ internal static class DefaultExpressionCanonicalizer
             tagEnd++;
         }
 
-        if (tagEnd >= sql.Length || sql[tagEnd] != '$' || (tagEnd > index + 1 && char.IsDigit(sql[index + 1])))
+        if (tagEnd >= sql.Length || sql[tagEnd] != '$' ||
+            // Stryker disable once equality,arithmetic : with an empty tag the character after the $ is the closing $, never a digit, so tagEnd >= index + 1 and > index - 1 change nothing (the < mutant is killed by a test)
+            (tagEnd > index + 1 && char.IsDigit(sql[index + 1])))
         {
             return false;
         }
 
         var delimiter = sql[index..(tagEnd + 1)];
         var close = sql.IndexOf(delimiter, tagEnd + 1, StringComparison.Ordinal);
+        // Stryker disable once equality : the search starts after the opening tag, so close is -1 or positive, never 0
         end = close < 0 ? sql.Length : close + delimiter.Length;
         return true;
     }

@@ -10,8 +10,10 @@ internal sealed class InheritedColumnDefaultPass
 {
     public DatabaseModel Execute(DatabaseModel model)
     {
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
 
+        // Stryker disable once equality : a shortcut only: a table with nothing of its child's own to apply comes out of the loop below with the same columns
         if (!model.Tables.Values.Any(static table => table.InheritedColumnDefaults.Count > 0 || table.InheritedColumnNotNulls.Count > 0 || table.InheritedColumnComments.Count > 0))
         {
             return model;
@@ -19,6 +21,7 @@ internal sealed class InheritedColumnDefaultPass
 
         var tables = new Dictionary<string, TableDefinition>(model.Tables, Hkmast.Parser.SqlIdentifiers.NameComparer);
         var diagnostics = new List<SemanticDiagnostic>();
+        // Stryker disable once equality : a table with nothing of its child's own to apply comes out of the loop with the same columns
         foreach (var table in tables.Values.Where(static table => table.InheritedColumnDefaults.Count > 0 || table.InheritedColumnNotNulls.Count > 0 || table.InheritedColumnComments.Count > 0).ToArray())
         {
             var columns = table.Columns.ToArray();
@@ -70,6 +73,7 @@ internal sealed class InheritedColumnDefaultPass
                     RawDefaultExpression = change.RawExpression,
                     OverridesInheritedDefault = true,
                     DefaultExpressionNode = null,
+                    // Stryker disable once conditional : every column the pipeline builds has its declaration node (ColumnPass sets it, the inheritance passes copy it), so the null branch is never taken (the other way round is caught by InheritedColumnSemanticsTests)
                     DeclarationNode = column.DeclarationNode is null
                         ? null
                         : column.DeclarationNode with { RawDefaultExpression = change.RawExpression, DefaultExpressionAst = change.ExpressionAst },

@@ -82,16 +82,22 @@ internal sealed class TypeResolutionPass
     // PostgreSQL matches them. A quoted name with a capital ("Name", "Date") is never a built-in (G-275).
     private static readonly HashSet<string> SupplementalBuiltInTypeNames = new(StringComparer.Ordinal)
     {
+        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
         "bit varying",
         "daterange",
         "int4range",
         "int8range",
         "numrange",
+        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
         "time with time zone",
+        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
         "time without time zone",
+        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
         "timestamp with time zone",
+        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
         "timestamp without time zone",
         "tsmultirange",
+        // Stryker disable once String : tsquery is in the symbol table's built-in types too, so this entry only repeats it
         "tsquery",
         "tsrange",
         "tstzmultirange",
@@ -109,6 +115,7 @@ internal sealed class TypeResolutionPass
 
     public DatabaseModel Execute(DatabaseModel model)
     {
+        // Stryker disable once Statement : internal pass; the pipeline always passes a model
         ArgumentNullException.ThrowIfNull(model);
 
         _model = model;
@@ -165,6 +172,7 @@ internal sealed class TypeResolutionPass
         {
             resolvedTypes = ResolveTypeReferences(table, table.ReferencedTypes, table.SchemaName);
         }
+        // Stryker disable once Block : _columnTypes is read only while a table's own references are resolved, and each table sets it before that
         finally
         {
             _columnTypes = null;
@@ -181,12 +189,14 @@ internal sealed class TypeResolutionPass
     private ColumnDefinition ResolveColumn(ColumnDefinition column, string? ownerSchemaName)
     {
         var references = column.ReferencedTypes.ToList();
+        // Stryker disable once Logical : a blank RawType added would be skipped by the loop, and one already referenced is resolved once (seenKeys)
         if (!string.IsNullOrWhiteSpace(column.RawType)
             && !references.Any(reference => string.Equals(reference, column.RawType, StringComparison.OrdinalIgnoreCase)))
         {
             references.Add(column.RawType);
         }
 
+        // Stryker disable once NullCoalescing : a column's schema is always its table's, so either name is the same
         var resolvedTypes = ResolveTypeReferences(column, references, column.SchemaName ?? ownerSchemaName);
 
         // TODO: Resolve generated-expression and default-expression result types once deeper expression typing exists.
@@ -295,13 +305,17 @@ internal sealed class TypeResolutionPass
             foreach (var rawTypeName in rawTypeNames)
             {
                 if (string.IsNullOrWhiteSpace(rawTypeName))
+                // Stryker disable once Block : as the statement inside it: a blank reference normalizes to a blank one, which the next check skips
                 {
+                    // Stryker disable once Statement : a blank reference normalizes to a blank one, which the next check skips
                     continue;
                 }
 
                 var normalizedReference = NormalizeTypeReference(rawTypeName);
                 if (string.IsNullOrWhiteSpace(normalizedReference))
+                // Stryker disable once Block : as the statement inside it (unreached)
                 {
+                    // Stryker disable once Statement : a non-blank parsed type reference always has a name before its array marks and modifiers (unreached)
                     continue;
                 }
 
@@ -336,6 +350,7 @@ internal sealed class TypeResolutionPass
 
             return new ResolvedTypeSet(keys.ToArray(), nodes.ToArray());
         }
+        // Stryker disable once Block : every call sets _currentOwner before it reads it, and the calls are not nested, so restoring the previous owner changes nothing
         finally
         {
             _currentOwner = previousOwner;
@@ -344,6 +359,7 @@ internal sealed class TypeResolutionPass
 
     private TypeDefinition? ResolveType(string? schemaName, string rawTypeName)
     {
+        // Stryker disable once Statement : its one caller has already skipped a blank reference
         ArgumentException.ThrowIfNullOrWhiteSpace(rawTypeName);
 
         var normalizedReference = NormalizeTypeReference(rawTypeName);
@@ -353,21 +369,30 @@ internal sealed class TypeResolutionPass
         }
 
         var (qualifiedSchemaName, simpleName) = SplitQualifiedName(normalizedReference);
-        if (!string.IsNullOrWhiteSpace(qualifiedSchemaName)
+        if (
+            // Stryker disable once Unary,Boolean,String : a qualified reference skipped here is found by the direct lookup below under the same key, and an unqualified or blank-schema one finds nothing here that the direct lookup does not
+            !string.IsNullOrWhiteSpace(qualifiedSchemaName)
             && _model.TryGetType(DatabaseModel.CreateKey(qualifiedSchemaName, simpleName), out var qualifiedMatch)
-            && qualifiedMatch is not null)
+            &&
+            // Stryker disable once Equality : TryGetType returns true only with the type it found, and the direct lookup below would find the same one
+            qualifiedMatch is not null)
         {
             return qualifiedMatch;
         }
 
+        // Stryker disable once Logical,Equality : TryGetType returns true only with the type it found, so the null test decides nothing
         if (_model.TryGetType(normalizedReference, out var directMatch) && directMatch is not null)
         {
             return directMatch;
         }
 
-        if (!string.IsNullOrWhiteSpace(schemaName)
+        if (
+            // Stryker disable once Unary,Boolean,String : the earlier passes qualify an unqualified reference to a project type, so one that reaches here unqualified is no type in the owner's schema (every owner has a schema)
+            !string.IsNullOrWhiteSpace(schemaName)
             && _model.TryGetType(DatabaseModel.QualifyKey(schemaName, normalizedReference), out var scopedMatch)
-            && scopedMatch is not null)
+            &&
+            // Stryker disable once Equality : TryGetType returns true only with the type it found
+            scopedMatch is not null)
         {
             return scopedMatch;
         }
@@ -387,6 +412,7 @@ internal sealed class TypeResolutionPass
         }
 
         // A column reports the type it names; its table does not report it again (G-326).
+        // Stryker disable once Logical : outside a table _columnTypes is null (columns are resolved before it is set, and the finally clears it), so the owner test decides nothing more
         if (_currentOwner is TableDefinition && _columnTypes?.Contains(normalizedReference) == true)
         {
             return null;
@@ -402,6 +428,7 @@ internal sealed class TypeResolutionPass
 
     private bool IsRowType(string? schemaName, string reference)
     {
+        // Stryker disable once Logical : TryGetTable and TryGetView return true only with what they found, so each null test decides nothing (this also ignores the || between them, which ATablesOrAViewsRowTypeIsAType kills)
         if ((_model.TryGetTable(reference, out var table) && table is not null)
             || (_model.TryGetView(reference, out var view) && view is not null))
         {
@@ -409,17 +436,21 @@ internal sealed class TypeResolutionPass
         }
 
         if (string.IsNullOrWhiteSpace(schemaName))
+        // Stryker disable once Block : as the statement inside it (unreached)
         {
+            // Stryker disable once Boolean : every owner whose types are resolved has a schema (unreached)
             return false;
         }
 
         var scopedKey = DatabaseModel.QualifyKey(schemaName, reference);
+        // Stryker disable once Logical : TryGetTable and TryGetView return true only with what they found, so each null test decides nothing (this also ignores the || between them, which AnUnqualifiedRowTypeInTheOwnersSchemaIsLeftToTheSearchPathCheck kills)
         return (_model.TryGetTable(scopedKey, out table) && table is not null)
             || (_model.TryGetView(scopedKey, out view) && view is not null);
     }
 
     private string? ResolveBuiltInType(string rawTypeName)
     {
+        // Stryker disable once Block : its one caller has already skipped a blank reference (unreached)
         if (string.IsNullOrWhiteSpace(rawTypeName))
         {
             return null;
@@ -441,6 +472,7 @@ internal sealed class TypeResolutionPass
         }
 
         var typeModifierIndex = normalized.IndexOf('(');
+        // Stryker disable once Equality : no parsed type reference starts with its modifiers, so a parenthesis is never at index 0
         if (typeModifierIndex >= 0)
         {
             normalized = normalized[..typeModifierIndex].TrimEnd();
@@ -461,7 +493,12 @@ internal sealed class TypeResolutionPass
     {
         // A schema with a dot in its name is quoted in a reference (G-376): the schema ends at the first dot outside quotes, and is compared unquoted.
         var separatorIndex = Hkmast.Parser.SqlIdentifiers.FirstSeparator(typeReference);
-        if (separatorIndex <= 0 || separatorIndex >= typeReference.Length - 1)
+        if (
+            // Stryker disable once Equality : no parsed type reference starts with a dot, so the separator is never at index 0
+            separatorIndex <= 0
+            ||
+            // Stryker disable once Equality,Arithmetic : a separator at the last character would leave an empty name, and no parsed type reference ends with a dot
+            separatorIndex >= typeReference.Length - 1)
         {
             return (null, typeReference);
         }

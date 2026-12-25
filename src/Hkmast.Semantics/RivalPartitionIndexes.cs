@@ -37,7 +37,9 @@ public static class RivalPartitionIndexes
 
         var hasRival = indexes.Any(other => !other.IsOnly && other.CopiedByLike is null
             && !SqlIdentifiers.NameComparer.Equals(other.Key, index.Key)
-            && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(other.SchemaName, other.TableName ?? string.Empty), tableKey)
+            && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(other.SchemaName,
+                // Stryker disable once string : an index always has a table (the parser and the live read both set it), so the fallback is never used
+                other.TableName ?? string.Empty), tableKey)
             && PartitionIndexEquivalence.AreEquivalent(index, other));
         return hasRival && !HasForeignPartition(tableKey, tables);
     }
@@ -49,13 +51,16 @@ public static class RivalPartitionIndexes
         ArgumentNullException.ThrowIfNull(tables);
         return tables.Values
             .Where(table => table.PartitionOfTableName is { } parentName
-                && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parentName), tableKey))
+                && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(
+                    // Stryker disable once nullcoalescing : the parser gives every PARTITION OF its parent's schema (DefaultSchema.Apply), and the live read sets it, so the table's own is never needed (the other two forms are caught by PartitionIndexCheckSemanticsTests)
+                    table.PartitionOfSchemaName ?? table.SchemaName, parentName), tableKey))
             .OrderBy(static table => table.Key, StringComparer.Ordinal)
             .ToList();
     }
 
     private static bool HasForeignPartition(string tableKey, IReadOnlyDictionary<string, TableDefinition> tables)
     {
+        // Stryker disable once initializer,collectionexpression : the table is not a partition of its own descendants (PostgreSQL refuses a cycle), so it is never met again below
         var seen = new HashSet<string>(SqlIdentifiers.NameComparer) { tableKey };
         var pending = new Queue<string>([tableKey]);
         while (pending.TryDequeue(out var current))

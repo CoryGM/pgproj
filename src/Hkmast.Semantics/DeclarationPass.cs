@@ -44,6 +44,7 @@ internal sealed class DeclarationPass
         model.SemanticGraph = SemanticGraph.Empty;
         model.TopologicalOrder = [];
 
+        // Stryker disable once nullcoalescing : a list and its copy hold the same trees
         var trees = syntaxTrees as IReadOnlyList<SqlSyntaxTree> ?? syntaxTrees.ToArray();
         var eventTriggerStates = CollectEventTriggerStates(trees);
         var unresolvedRoutineGrants = new List<(SqlSyntaxTree Tree, GrantNode Node)>();
@@ -146,18 +147,23 @@ internal sealed class DeclarationPass
     {
         foreach (var commentNode in tree.ObjectComments.Where(static node => node.ObjectKind == "Table"))
         {
+            // Stryker disable once string : a comment node always carries its object's name (the parser drops a COMMENT whose name is missing), so the fallback is never used
             var key = DatabaseModel.CreateKey(commentNode.SchemaName, commentNode.TableName ?? string.Empty);
+            // Stryker disable once block : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match below finds only the key the lookup already missed, so without this block the same definition gets the same comment
             if (tables.TryGetValue(key, out var table))
             {
                 tables[key] = table with { Comment = commentNode.CommentText };
+                // Stryker disable once statement : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match finds only the key the lookup above already missed
                 continue;
             }
 
             // Fall back to an unqualified match when the COMMENT statement omitted the schema
             // but the table was declared with an explicit schema (or vice versa).
+            // Stryker disable once logical,equality : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match finds only the key the lookup above already missed
             var match = tables.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, commentNode.TableName, StringComparison.Ordinal)
                 && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal)));
+            // Stryker disable once block : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match finds only the key the lookup above already missed
             if (match is not null)
             {
                 tables[match.Key] = match with { Comment = commentNode.CommentText };
@@ -238,6 +244,7 @@ internal sealed class DeclarationPass
 
     private static PolicyDefinition MapPolicy(PolicyNode policyNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var policyName = policyNode.Name ?? "unknown_policy";
         var key = DatabaseModel.CreatePolicyKey(policyNode.SchemaName, policyNode.TableName, policyName);
 
@@ -253,6 +260,7 @@ internal sealed class DeclarationPass
             Roles = policyNode.Roles,
             RawUsingExpression = policyNode.RawUsingExpression,
             RawWithCheckExpression = policyNode.RawWithCheckExpression,
+            // Stryker disable once conditional,string : a policy always names its table, so the empty form is never taken
             ReferencedTables = string.IsNullOrWhiteSpace(policyNode.TableName) ? [] : [policyNode.TableName],
         };
     }
@@ -288,6 +296,7 @@ internal sealed class DeclarationPass
 
     private static EventTriggerDefinition MapEventTrigger(EventTriggerNode node, IReadOnlyDictionary<string, string> states)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? "unknown_event_trigger";
         return new EventTriggerDefinition(DatabaseModel.CreateEventTriggerKey(name), name)
         {
@@ -296,6 +305,7 @@ internal sealed class DeclarationPass
             Tags = node.Tags,
             FunctionName = node.FunctionName,
             EnabledMode = states.TryGetValue(name, out var mode) ? mode : node.EnabledMode,
+            // Stryker disable once conditional : an event trigger always names its function, so the empty form is never taken
             ReferencedFunctions = string.IsNullOrWhiteSpace(node.FunctionName) ? [] : [node.FunctionName],
         };
     }
@@ -324,6 +334,7 @@ internal sealed class DeclarationPass
             FunctionArguments = node.FunctionArguments,
             Method = node.IsInOut ? "inout" : string.IsNullOrWhiteSpace(node.FunctionName) ? "binary" : "function",
             Context = node.Context,
+            // Stryker disable once conditional : the empty form is the one taken when there is no function; the other form, when there is one, gives the same list either way
             ReferencedFunctions = string.IsNullOrWhiteSpace(node.FunctionName) ? [] : [node.FunctionName],
             ReferencedTypes = [.. new[] { node.SourceType, node.TargetType }.Where(static type => !string.IsNullOrWhiteSpace(type)).Select(static type => type!)],
         };
@@ -342,6 +353,7 @@ internal sealed class DeclarationPass
 
     private static OperatorDefinition MapOperator(OperatorNode node)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? string.Empty;
         var key = OperatorNames.CreateKey(node.SchemaName, name, node.LeftType, node.RightType);
         return new OperatorDefinition(key, DatabaseModel.CreateKey(node.SchemaName, name))
@@ -377,6 +389,7 @@ internal sealed class DeclarationPass
 
     private static RuleDefinition MapRule(RuleNode node)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? "unknown_rule";
         return new RuleDefinition(RuleKeys.Create(node.SchemaName, node.TableName, name), name, node.SchemaName, node.TableName)
         {
@@ -422,6 +435,7 @@ internal sealed class DeclarationPass
 
         foreach (var node in tree.TextSearchDictionaries)
         {
+            // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
             var name = node.Name ?? "unknown_dictionary";
             // PostgreSQL requires one (42P17); without it publish would write invalid SQL (G-469).
             if (string.IsNullOrWhiteSpace(node.Template))
@@ -447,6 +461,7 @@ internal sealed class DeclarationPass
 
         foreach (var node in tree.TextSearchConfigurations)
         {
+            // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
             var name = node.Name ?? "unknown_configuration";
             AddDefinition(
                 configurations,
@@ -467,6 +482,7 @@ internal sealed class DeclarationPass
 
     private static StatisticsDefinition MapStatistics(StatisticsNode node)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? "unknown_statistics";
         return new StatisticsDefinition(DatabaseModel.CreateStatisticsKey(node.SchemaName, name), name)
         {
@@ -478,12 +494,14 @@ internal sealed class DeclarationPass
             NormalizedKinds = StatisticsDefinition.NormalizeKinds(node.Kinds),
             Elements = [.. node.Elements.Select(static element => new StatisticsElementDefinition(element.Name) { RawExpression = element.RawExpression, ExpressionAst = element.ExpressionAst })],
             CopiedByLike = node.CopiedByLike,
+            // Stryker disable once conditional : a statistics object always names its table (FROM is required), so the empty form is never taken
             ReferencedTables = string.IsNullOrWhiteSpace(node.TableName) ? [] : [DatabaseModel.CreateKey(node.TableSchemaName, node.TableName)],
         };
     }
 
     private static CollationDefinition MapCollation(CollationNode node)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? "unknown_collation";
         return new CollationDefinition(DatabaseModel.CreateCollationKey(node.SchemaName, name), name)
         {
@@ -512,6 +530,7 @@ internal sealed class DeclarationPass
 
     private static AggregateDefinition MapAggregate(AggregateNode node)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? "unknown_aggregate";
         static string WithoutArray(string type) => type.EndsWith("[]", StringComparison.Ordinal) ? type[..type.IndexOf('[', StringComparison.Ordinal)] : type;
 
@@ -592,6 +611,7 @@ internal sealed class DeclarationPass
 
         foreach (var comment in tree.ObjectComments.Where(static node => node.ObjectKind is "ForeignDataWrapper" or "ForeignServer"))
         {
+            // Stryker disable once string : a comment node always carries its object's name (the parser drops a COMMENT whose name is missing), so the fallback is never used
             var name = comment.TableName ?? string.Empty;
             if (comment.ObjectKind == "ForeignDataWrapper" && wrappers.TryGetValue(ForeignDataKeys.Wrapper(name), out var wrapper))
             {
@@ -616,6 +636,7 @@ internal sealed class DeclarationPass
 
     private static PublicationDefinition MapPublication(PublicationNode node)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var name = node.Name ?? "unknown_publication";
         return new PublicationDefinition(PublicationOptions.CreateKey(name), name)
         {
@@ -648,6 +669,7 @@ internal sealed class DeclarationPass
                 .LastOrDefault(state => string.Equals(state.Node.Name, name, StringComparison.Ordinal));
             diagnostics.Add(SemanticDiagnostics.Warning(
                 $"ALTER EVENT TRIGGER {name}: the project does not declare that event trigger, so the statement is ignored.",
+                // Stryker disable once conditional : every name in the states comes from a statement in a tree, so the place is always found
                 place.Tree is null ? null : Place(place.Tree, place.Node),
                 nameof(DeclarationPass)));
         }
@@ -655,6 +677,7 @@ internal sealed class DeclarationPass
 
     private static ProcedureDefinition MapProcedure(ProcedureNode procedureNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var procedureName = procedureNode.Name ?? "unknown_procedure";
         var key = DatabaseModel.CreateRoutineKey(procedureNode.SchemaName, procedureName, procedureNode.Signature?.RenderArgumentTypeSignature());
 
@@ -682,6 +705,7 @@ internal sealed class DeclarationPass
 
     private static TriggerDefinition MapTrigger(TriggerNode triggerNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var triggerName = triggerNode.Name ?? "unknown_trigger";
         var key = DatabaseModel.CreateTriggerKey(triggerNode.SchemaName, triggerNode.TableName, triggerName);
 
@@ -694,6 +718,7 @@ internal sealed class DeclarationPass
             DeclarationNode = triggerNode,
             FunctionName = triggerNode.FunctionName,
             EnabledState = triggerNode.EnabledState,
+            // Stryker disable once conditional : a partition's state always carries a schema (the parser defaults it), so the unqualified form is never taken
             PartitionStates = triggerNode.PartitionStates.ToDictionary(static item => string.IsNullOrEmpty(item.SchemaName) ? item.TableName : item.SchemaName + "." + item.TableName, static item => item.State, Hkmast.Parser.SqlIdentifiers.NameComparer),
             Timing = triggerNode.Timing,
             Events = triggerNode.Events,
@@ -708,7 +733,14 @@ internal sealed class DeclarationPass
             OldTransitionTable = triggerNode.OldTransitionTable,
             NewTransitionTable = triggerNode.NewTransitionTable,
             RawWhenCondition = triggerNode.RawWhenCondition,
-            ReferencedTables = (string.IsNullOrWhiteSpace(triggerNode.TableName) ? [] : new[] { triggerNode.TableName }).Concat(triggerNode.PartitionStates.Select(static item => string.IsNullOrEmpty(item.SchemaName) ? item.TableName : item.SchemaName + "." + item.TableName)).ToArray(),
+            ReferencedTables = (
+                    // Stryker disable once conditional : a trigger always names its table, so the empty form is never taken
+                    string.IsNullOrWhiteSpace(triggerNode.TableName) ? [] : new[] { triggerNode.TableName })
+                .Concat(triggerNode.PartitionStates.Select(static item =>
+                    // Stryker disable once conditional,string : a partition's state always carries a schema (the parser defaults it), so the unqualified form is never taken
+                    string.IsNullOrEmpty(item.SchemaName) ? item.TableName : item.SchemaName + "." + item.TableName))
+                .ToArray(),
+            // Stryker disable once conditional : a trigger always names its function, so the empty form is never taken
             ReferencedFunctions = string.IsNullOrWhiteSpace(triggerNode.FunctionName) ? [] : [triggerNode.FunctionName],
         };
     }
@@ -726,7 +758,15 @@ internal sealed class DeclarationPass
         foreach (var typeNode in tree.Types)
         {
             // A base type is a kind of its own (G-267): it has options and support functions, not fields, labels, or a range.
-            AddDefinition(types, CreateTypeDefinition(typeNode.SchemaName, typeNode.Name ?? "unknown_type", typeNode.Form == "base" ? "base" : "user-defined") with { Location = Place(tree, typeNode) }, diagnostics);
+            AddDefinition(
+                types,
+                CreateTypeDefinition(
+                    typeNode.SchemaName,
+                    typeNode.Name ??
+                        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
+                        "unknown_type",
+                    typeNode.Form == "base" ? "base" : "user-defined") with { Location = Place(tree, typeNode) },
+                diagnostics);
         }
 
         foreach (var domainNode in tree.Domains)
@@ -735,7 +775,12 @@ internal sealed class DeclarationPass
             // operator used on a domain's value through its base type (G-407).
             AddDefinition(
                 types,
-                CreateTypeDefinition(domainNode.SchemaName, domainNode.Name ?? "unknown_domain", "domain") with
+                CreateTypeDefinition(
+                    domainNode.SchemaName,
+                    domainNode.Name ??
+                        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
+                        "unknown_domain",
+                    "domain") with
                 {
                     Location = Place(tree, domainNode),
                     DomainBaseType = domainNode.BaseType,
@@ -746,6 +791,7 @@ internal sealed class DeclarationPass
 
         foreach (var extensionNode in tree.Extensions)
         {
+            // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
             var extensionName = extensionNode.Name ?? "unknown_extension";
             if (BuiltInExtensions.IsBuiltIn(extensionName))
             {
@@ -776,6 +822,7 @@ internal sealed class DeclarationPass
         // COMMENT ON EXTENSION names the extension alone, so it is matched by its key, never by a type that shares its name (G-213).
         foreach (var commentNode in tree.ObjectComments.Where(static node => node.ObjectKind == "Extension"))
         {
+            // Stryker disable once string : a comment node always carries its object's name (the parser drops a COMMENT whose name is missing), so the fallback is never used
             var key = ExtensionKeys.Create(commentNode.TableName ?? string.Empty);
             if (types.TryGetValue(key, out var extension))
             {
@@ -863,8 +910,10 @@ internal sealed class DeclarationPass
         Func<TDefinition, string, string?, TDefinition> withColumnComment)
         where TDefinition : ISemanticNode
     {
+        // Stryker disable once logical : only a column comment carries a column name, so either test alone selects the same comments
         foreach (var commentNode in tree.ObjectComments.Where(static node => node.ObjectKind == "Column" && node.ColumnName is not null))
         {
+            // Stryker disable once string : a comment node always carries its object's name (the parser drops a COMMENT whose name is missing), so the fallback is never used
             var key = DatabaseModel.CreateKey(commentNode.SchemaName, commentNode.TableName ?? string.Empty);
             if (definitions.TryGetValue(key, out var definition) && accepts(definition))
             {
@@ -882,13 +931,17 @@ internal sealed class DeclarationPass
     {
         foreach (var commentNode in tree.ObjectComments.Where(node => node.ObjectKind == objectKind))
         {
+            // Stryker disable once string : a comment node always carries its object's name (the parser drops a COMMENT whose name is missing), so the fallback is never used
             var key = DatabaseModel.CreateKey(commentNode.SchemaName, commentNode.TableName ?? string.Empty);
+            // Stryker disable once block : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match below finds only the key the lookup already missed, so without this block the same definition gets the same comment
             if (definitions.TryGetValue(key, out var definition))
             {
                 definitions[key] = withComment(definition, commentNode.CommentText);
+                // Stryker disable once statement : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match finds only the key the lookup above already missed
                 continue;
             }
 
+            // Stryker disable once logical,equality : unreachable: a comment's schema is always set (the parser defaults it and the search path qualifies it), and with it set the ordinal match finds only the key the lookup above already missed
             var match = definitions.Values.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, commentNode.TableName, StringComparison.Ordinal)
                 && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal)));
@@ -917,6 +970,7 @@ internal sealed class DeclarationPass
 
     private static TableDefinition MapTable(TableNode tableNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var tableName = tableNode.Name ?? "unknown_table";
         var key = DatabaseModel.CreateKey(tableNode.SchemaName, tableName);
 
@@ -979,6 +1033,7 @@ internal sealed class DeclarationPass
 
     private static IndexDefinition MapIndex(IndexNode indexNode)
     {
+        // Stryker disable once conditional,equality,string : the parser names every such node, so the placeholder for a nameless one is never used (an index written without a name is named by the parser)
         var indexName = indexNode.Name ?? (indexNode.TableName is null ? "unknown_index" : $"{indexNode.TableName}_idx");
         var key = DatabaseModel.CreateKey(indexNode.SchemaName, indexName);
 
@@ -1025,6 +1080,7 @@ internal sealed class DeclarationPass
 
     private static SequenceDefinition MapSequence(SequenceNode sequenceNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var sequenceName = sequenceNode.Name ?? "unknown_sequence";
         var key = DatabaseModel.CreateKey(sequenceNode.SchemaName, sequenceName);
         var options = sequenceNode.Options;
@@ -1081,6 +1137,7 @@ internal sealed class DeclarationPass
 
     private static ViewDefinition MapView(ViewNode viewNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var viewName = viewNode.Name ?? "unknown_view";
         var key = DatabaseModel.CreateKey(viewNode.SchemaName, viewName);
 
@@ -1118,6 +1175,7 @@ internal sealed class DeclarationPass
 
     private static FunctionDefinition MapFunction(FunctionNode functionNode)
     {
+        // Stryker disable once string : the parser names every such node, so the placeholder for a nameless one is never used
         var functionName = functionNode.Name ?? "unknown_function";
         var key = DatabaseModel.CreateRoutineKey(functionNode.SchemaName, functionName, functionNode.Signature?.RenderArgumentTypeSignature());
 
@@ -1171,6 +1229,7 @@ internal sealed class DeclarationPass
             return mutableDefinitions;
         }
 
+        // Stryker disable once string : unreachable: Execute replaces every collection with a mutable one before any declaration
         throw new InvalidOperationException($"{nameof(DatabaseModel)}.{propertyName} must be backed by a mutable dictionary during {nameof(DeclarationPass)} execution.");
     }
 
@@ -1181,6 +1240,7 @@ internal sealed class DeclarationPass
             return mutableDiagnostics;
         }
 
+        // Stryker disable once string : unreachable: Execute replaces the diagnostics with a mutable list before any declaration
         throw new InvalidOperationException($"{nameof(DatabaseModel)}.{nameof(DatabaseModel.Diagnostics)} must be backed by a mutable list during {nameof(DeclarationPass)} execution.");
     }
 }

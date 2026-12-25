@@ -26,6 +26,7 @@ public static class FunctionReferences
         }
 
         var trimmed = reference.Trim();
+        // Stryker disable once logical : TryGetFunction gives a function exactly when it returns true, so either condition alone is the same
         if (model.TryGetFunction(trimmed, out var exact) && exact is not null)
         {
             return exact;
@@ -33,10 +34,13 @@ public static class FunctionReferences
 
         // An unqualified reference is found along the search path before the context's own schema, as PostgreSQL finds it (G-93).
         var nameEnd = trimmed.IndexOf('(', StringComparison.Ordinal);
-        if (!(nameEnd < 0 ? trimmed : trimmed[..nameEnd]).Contains('.', StringComparison.Ordinal))
+        if (!(
+            // Stryker disable once conditional,equality : a reference whose argument types hold a dot is quoted whole by CreateKey below, so no key matches it whether or not the loop runs; and no reference starts with "(" (nameEnd 0)
+            nameEnd < 0 ? trimmed : trimmed[..nameEnd]).Contains('.', StringComparison.Ordinal))
         {
             foreach (var pathSchema in model.SearchPathFor(contextSchema))
             {
+                // Stryker disable once logical : TryGetFunction gives a function exactly when it returns true, so either condition alone is the same
                 if (model.TryGetFunction(DatabaseModel.CreateKey(pathSchema, trimmed), out var onPath) && onPath is not null)
                 {
                     return onPath;
@@ -92,12 +96,14 @@ public static class FunctionReferences
         }
 
         var trimmed = reference.Trim();
+        // Stryker disable once logical : TryGetProcedure gives a procedure exactly when it returns true, so either condition alone is the same
         if (model.TryGetProcedure(trimmed, out var exact) && exact is not null)
         {
             return exact;
         }
 
         var (schema, name) = Split(trimmed);
+        // Stryker disable once block : no procedure has an empty name, so the lookup below finds none either
         if (name.Length == 0)
         {
             return null;

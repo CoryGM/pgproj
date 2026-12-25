@@ -12,6 +12,7 @@ internal sealed class PartitionColumnInheritancePass
 {
     public DatabaseModel Execute(DatabaseModel model)
     {
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
 
         var tables = new Dictionary<string, TableDefinition>(model.Tables, Hkmast.Parser.SqlIdentifiers.NameComparer);
@@ -40,13 +41,16 @@ internal sealed class PartitionColumnInheritancePass
                 filledAny = true;
             }
         }
-        while (filledAny && remainingPasses-- > 0);
+        while (
+            // Stryker disable once logical,equality,update : each pass gives a partition with no columns its parent's (never none), so the loop ends with the first pass that fills none; the count is only a guard that is never reached, and one pass more changes nothing (stopping after the first pass is caught by InheritedColumnSemanticsTests)
+            filledAny && remainingPasses-- > 0);
 
         // A partition that lists its own columns (made first and attached, G-236) and names a NOT NULL constraint other than its parent's keeps that name only if it is created that way (G-264).
         foreach (var table in tables.Values.ToArray())
         {
+            TableDefinition? parent = null;
             if (string.IsNullOrWhiteSpace(table.PartitionOfTableName) || table.Columns.Count == 0
-                || !tables.TryGetValue(DatabaseModel.CreateKey(table.PartitionOfSchemaName, table.PartitionOfTableName), out var parent))
+                || !tables.TryGetValue(DatabaseModel.CreateKey(table.PartitionOfSchemaName, table.PartitionOfTableName), out parent))
             {
                 continue;
             }

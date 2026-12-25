@@ -99,7 +99,9 @@ internal static class GrantDeclarations
             && (node.Form == GrantForm.Object || node.ObjectKind is "type" or "function")
             && !node.WithGrantOption
             && node.Privileges.All(privilege => privilege.Columns.Count == 0
-                && (privilege.Name == defaultPrivilege || privilege.Name is "ALL" or AllPrivileges));
+                && (privilege.Name == defaultPrivilege || privilege.Name is
+                    // Stryker disable once string : the parser writes a privilege's name in upper case and ALL as ALL PRIVILEGES (GrantStatementReader), so a name is never ALL
+                    "ALL" or AllPrivileges));
         if (!revokesDefault || !node.Grantees.Any(IsPublic))
         {
             return null;
@@ -140,9 +142,14 @@ internal static class GrantDeclarations
                     return CreateDefinition(target.SchemaName, $"type:{DatabaseModel.CreateKey(target.SchemaName, target.Name)}", target.Name, "PUBLIC", [AllPrivileges], columns: [], withGrantOption: false, forRole: null, revokesDefault: true);
                 }
 
+                // Stryker disable once nullcoalescing : a routine named without an argument list is resolved first (GrantRoutineResolution), which gives it the routine's types or drops the statement, so ArgumentTypes is never null here
                 var routineName = GrantExpansion.RoutineObjectName(target.Name, target.ArgumentTypes ?? []);
                 return CreateDefinition(target.SchemaName, $"{node.ObjectKind}:{DatabaseModel.QualifyKey(target.SchemaName, routineName)}", routineName, "PUBLIC", [AllPrivileges], columns: [], withGrantOption: false, forRole: null, revokesDefault: true)
-                    with { ObjectArgumentTypes = target.ArgumentTypes ?? [] };
+                    with
+                    {
+                        // Stryker disable once nullcoalescing : a routine named without an argument list is resolved first (GrantRoutineResolution), which gives it the routine's types or drops the statement, so ArgumentTypes is never null here
+                        ObjectArgumentTypes = target.ArgumentTypes ?? [],
+                    };
             })
             .ToList();
     }
@@ -159,7 +166,9 @@ internal static class GrantDeclarations
         var readable = node.Form == GrantForm.Object
             && !node.WithGrantOption
             // ALL [PRIVILEGES] is read as no privilege named.
-            && node.Privileges.All(static privilege => privilege.Columns.Count == 0 && privilege.Name is "USAGE" or "CREATE" or "ALL" or AllPrivileges)
+            && node.Privileges.All(static privilege => privilege.Columns.Count == 0 && privilege.Name is "USAGE" or "CREATE" or
+                // Stryker disable once string : the parser writes a privilege's name in upper case and ALL as ALL PRIVILEGES (GrantStatementReader), so a name is never ALL
+                "ALL" or AllPrivileges)
             && node.Targets.Any(static target => target.Name == PublicSchema)
             && node.Grantees.Any(IsPublic);
         if (!readable)
@@ -185,7 +194,11 @@ internal static class GrantDeclarations
                 nameof(DeclarationPass)));
         }
 
-        var all = node.Privileges.Count == 0 || node.Privileges.Any(static privilege => privilege.Name is "ALL" or AllPrivileges);
+        var all = node.Privileges.Count == 0 ||
+            // Stryker disable once linq : PostgreSQL's grammar writes ALL alone, never in a list with another privilege, so either every privilege named is ALL or none is
+            node.Privileges.Any(static privilege => privilege.Name is
+                // Stryker disable once string : the parser writes a privilege's name in upper case and ALL as ALL PRIVILEGES (GrantStatementReader), so a name is never ALL
+                "ALL" or AllPrivileges);
         return new[] { "USAGE", "CREATE" }
             .Where(privilege => all || node.Privileges.Any(written => written.Name == privilege))
             .Select(privilege => CreateDefinition(PublicSchema, $"schema:{PublicSchema}", PublicSchema, "PUBLIC", [privilege], columns: [], withGrantOption: false, forRole: null, revokesDefault: true))
@@ -206,6 +219,7 @@ internal static class GrantDeclarations
         return node.Form switch
         {
             GrantForm.Object when !ObjectKinds.Contains(node.ObjectKind) => $"GRANT ... ON {kind}",
+            // Stryker disable once string : PostgreSQL's grammar has ALL ... IN SCHEMA only for the kinds AllInSchemaKinds lists, so this is never shown
             GrantForm.AllInSchema when !AllInSchemaKinds.Contains(node.ObjectKind) => $"GRANT ... ON ALL {kind}S IN SCHEMA",
             GrantForm.DefaultPrivileges when !DefaultPrivilegeKinds.Contains(node.ObjectKind) => $"ALTER DEFAULT PRIVILEGES ... ON {kind}S",
             _ => null,
@@ -247,6 +261,7 @@ internal static class GrantDeclarations
                     break;
                 default:
                     // function or procedure
+                    // Stryker disable once nullcoalescing : a routine named without an argument list is resolved first (GrantRoutineResolution), which gives it the routine's types or drops the statement, so ArgumentTypes is never null here
                     objectName = GrantExpansion.RoutineObjectName(target.Name, target.ArgumentTypes ?? []);
                     objectKey = $"{node.ObjectKind}:{DatabaseModel.QualifyKey(schemaName, objectName)}";
                     break;
@@ -420,7 +435,9 @@ internal static class GrantDeclarations
     private static IReadOnlyList<string> NormalizePrivileges(IEnumerable<string> rawPrivileges)
     {
         var privileges = rawPrivileges
-            .Select(static privilege => string.Equals(privilege, "ALL", StringComparison.OrdinalIgnoreCase)
+            .Select(static privilege =>
+                // Stryker disable once conditional,logical,string : the parser writes a privilege's name in upper case and ALL as ALL PRIVILEGES (GrantStatementReader), so each name maps to itself either way
+                string.Equals(privilege, "ALL", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(privilege, AllPrivileges, StringComparison.OrdinalIgnoreCase)
                     ? AllPrivileges
                     : privilege.ToUpperInvariant())
@@ -428,6 +445,7 @@ internal static class GrantDeclarations
             .ToArray();
 
         // In the order written (G-112); CreateDefinition sorts them for the key.
+        // Stryker disable once conditional,logical : Create never passes an empty list, and PostgreSQL's grammar writes ALL alone, so a list holding ALL PRIVILEGES is already exactly that
         return privileges.Length == 0 || privileges.Contains(AllPrivileges) ? [AllPrivileges] : privileges;
     }
 

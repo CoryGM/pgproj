@@ -11,13 +11,16 @@ internal static class TextSearchDeclarations
 {
     public static void Apply(IReadOnlyList<SqlSyntaxTree> trees, DatabaseModel model)
     {
+        // Stryker disable once Statement : internal; DeclarationPass always passes its trees
         ArgumentNullException.ThrowIfNull(trees);
+        // Stryker disable once Statement : internal; DeclarationPass always passes its model
         ArgumentNullException.ThrowIfNull(model);
 
         if (model.TextSearchConfigurations is not IDictionary<string, TextSearchConfigurationDefinition> configurations
             || model.TextSearchDictionaries is not IDictionary<string, TextSearchDictionaryDefinition> dictionaries
             || model.Diagnostics is not List<SemanticDiagnostic> diagnostics)
         {
+            // Stryker disable once String : the declaration pass always passes a model backed by mutable collections, so this is never thrown (unreached)
             throw new InvalidOperationException("The text search collections of the model must be mutable during declaration.");
         }
 
@@ -54,6 +57,7 @@ internal static class TextSearchDeclarations
         List<SemanticDiagnostic> diagnostics,
         SemanticLocation location)
     {
+        // Stryker disable once String : an ALTER TEXT SEARCH CONFIGURATION always names its configuration, so the fallback is never taken
         var key = DatabaseModel.CreateKey(node.SchemaName, node.Name ?? string.Empty);
         // Keyed with its kind (G-228); the warning names it as written.
         if (!configurations.TryGetValue("tsconfiguration:" + key, out var configuration))
@@ -94,8 +98,10 @@ internal static class TextSearchDeclarations
     /// </summary>
     private static string Qualify(DatabaseModel model, string? contextSchema, string? name, bool dictionary)
     {
+        // Stryker disable once Logical : the names qualified here (a COPY source, a mapping's dictionaries) are never blank, so only the dot decides
         if (string.IsNullOrWhiteSpace(name) || name.Contains('.', StringComparison.Ordinal))
         {
+            // Stryker disable once String : the names qualified here are never null
             return name ?? string.Empty;
         }
 
@@ -114,6 +120,7 @@ internal static class TextSearchDeclarations
         List<SemanticDiagnostic> diagnostics,
         SemanticLocation location)
     {
+        // Stryker disable once String : an ALTER TEXT SEARCH DICTIONARY always names its dictionary, so the fallback is never taken
         var key = DatabaseModel.CreateKey(node.SchemaName, node.Name ?? string.Empty);
         if (!dictionaries.TryGetValue("tsdictionary:" + key, out var dictionary))
         {

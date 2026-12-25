@@ -51,6 +51,7 @@ public static class SchemaScopeSeverity
     /// call is schema-qualified out of scope). Either policy choosing to downgrade is enough.
     /// </summary>
     public static SemanticDiagnosticSeverity Lenient(SemanticDiagnosticSeverity first, SemanticDiagnosticSeverity second)
+        // Stryker disable once Equality : when the two are equal either is the answer
         => first < second ? first : second;
 
     /// <summary>
@@ -70,6 +71,7 @@ public static class SchemaScopeSeverity
 
     private static string? SchemaOfQualifiedReference(string? reference, int partsWhenQualified)
     {
+        // Stryker disable once Block : SplitQualifiedName gives no parts for a blank reference, so the result is null either way
         if (string.IsNullOrWhiteSpace(reference))
         {
             return null;

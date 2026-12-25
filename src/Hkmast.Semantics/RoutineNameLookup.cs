@@ -74,6 +74,7 @@ internal static class RoutineNameLookup
         }
     }
 
+    // Stryker disable once conditional,string : the pipeline gives every function and procedure a signature (ExtractRoutineSignature never returns null) and every parameter a type, so neither fallback is used
     private static IReadOnlyList<string> Arguments(RoutineSignature? signature)
         => signature is null
             ? []

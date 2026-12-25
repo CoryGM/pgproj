@@ -104,9 +104,11 @@ internal sealed class ValidationPass
                     $"Constraint '{constraint.Key}' references missing owning table '{FormatReference(constraint.SchemaName, constraint.TableName)}'.",
                     nameof(ValidationPass),
                     SchemaScopeSeverity.ForReference(model, constraint.SchemaName), location: constraint.Location);
+                // Stryker disable once statement : ValidateConstraint finds nothing to report for a constraint with no table: its name is always set and its key lists are still empty (DeepConstraintMappingPass fills them later)
                 continue;
             }
 
+            // Stryker disable once statement : a constraint's name is always set (ConstraintNameAssigner) and its key lists are still empty here (DeepConstraintMappingPass fills them later), so the check finds nothing
             ValidateConstraint(model, constraint, table, diagnostics);
         }
 
@@ -125,9 +127,11 @@ internal sealed class ValidationPass
                     $"Index '{index.Key}' references missing owning table '{FormatReference(index.SchemaName, index.TableName)}'.",
                     nameof(ValidationPass),
                     SchemaScopeSeverity.ForReference(model, index.SchemaName), location: index.Location);
+                // Stryker disable once statement : ValidateIndex finds nothing to report for an index with no table: its name is always set and its referenced columns are still empty (they are bound later)
                 continue;
             }
 
+            // Stryker disable once statement : an index's name is always set (ConstraintNameAssigner) and its referenced columns are still empty here (they are bound later), so the check finds nothing
             ValidateIndex(model, index, table, diagnostics);
         }
 
@@ -138,6 +142,7 @@ internal sealed class ValidationPass
 
         foreach (var view in model.Views.Values)
         {
+            // Stryker disable once statement : the parser gives every view a name, so the check finds nothing
             ValidateView(view, diagnostics);
         }
 
@@ -200,6 +205,7 @@ internal sealed class ValidationPass
     {
         if (string.IsNullOrWhiteSpace(column.Name))
         {
+            // Stryker disable once all : ColumnPass names every column (the parser always gives one), so this is never reached
             AddDiagnostic(diagnostics, $"Column '{column.Key}' is missing a name.", nameof(ValidationPass), location: column.Location);
         }
 
@@ -215,19 +221,23 @@ internal sealed class ValidationPass
     {
         if (string.IsNullOrWhiteSpace(constraint.Name))
         {
+            // Stryker disable once all : ConstraintNameAssigner names every constraint, so this is never reached
             AddDiagnostic(diagnostics, $"Constraint '{constraint.Key}' is missing a name.", nameof(ValidationPass), location: constraint.Location);
         }
 
         foreach (var columnReference in constraint.PrimaryKeyColumns)
         {
+            // Stryker disable once all : a constraint's key and foreign key column lists are empty when this pass runs (DeepConstraintMappingPass fills them later), so this is never reached
             ValidateOwningTableColumn(model, constraint, table, columnReference, "primary key", diagnostics);
         }
 
         foreach (var columnReference in constraint.UniqueColumns)
         {
+            // Stryker disable once all : a constraint's key and foreign key column lists are empty when this pass runs (DeepConstraintMappingPass fills them later), so this is never reached
             ValidateOwningTableColumn(model, constraint, table, columnReference, "unique", diagnostics);
         }
 
+        // Stryker disable once all : a constraint's key and foreign key column lists are empty when this pass runs (DeepConstraintMappingPass fills them later), so this is never reached
         foreach (var referencedColumn in constraint.ForeignKeyReferencedColumns)
         {
             if (string.IsNullOrWhiteSpace(referencedColumn))
@@ -249,11 +259,13 @@ internal sealed class ValidationPass
     {
         if (string.IsNullOrWhiteSpace(index.Name))
         {
+            // Stryker disable once all : ConstraintNameAssigner names every index, so this is never reached
             AddDiagnostic(diagnostics, $"Index '{index.Key}' is missing a name.", nameof(ValidationPass), location: index.Location);
         }
 
         foreach (var referencedColumn in index.ReferencedColumns)
         {
+            // Stryker disable once all : an index's referenced columns are empty when this pass runs (they are bound later), so this is never reached
             ValidateOwningTableColumn(model, index, table, referencedColumn, "index", diagnostics);
         }
 
@@ -264,6 +276,7 @@ internal sealed class ValidationPass
     {
         if (string.IsNullOrWhiteSpace(function.Name))
         {
+            // Stryker disable once all : the parser gives every function a name, so this is never reached
             AddDiagnostic(diagnostics, $"Function '{function.Key}' is missing a name.", nameof(ValidationPass), location: function.Location);
         }
 
@@ -279,6 +292,7 @@ internal sealed class ValidationPass
     {
         if (string.IsNullOrWhiteSpace(view.Name))
         {
+            // Stryker disable once all : the parser gives every view a name, so this is never reached
             AddDiagnostic(diagnostics, $"View '{view.Key}' is missing a name.", nameof(ValidationPass), location: view.Location);
         }
 
@@ -293,12 +307,14 @@ internal sealed class ValidationPass
         string referenceKind,
         List<SemanticDiagnostic> diagnostics)
     {
+        // Stryker disable once all : called only for key columns and an index's referenced columns, which are empty when this pass runs, so this is never reached
         if (string.IsNullOrWhiteSpace(reference))
         {
             AddDiagnostic(diagnostics, $"{node.Kind} '{DatabaseModel.ShownKey(node.Key)}' contains a blank {referenceKind} column reference.", nameof(ValidationPass), location: node.Location);
             return;
         }
 
+        // Stryker disable once all : called only for key columns and an index's referenced columns, which are empty when this pass runs, so this is never reached
         if (!HasColumn(table, reference))
         {
             AddDiagnostic(
@@ -315,6 +331,7 @@ internal sealed class ValidationPass
 
         if (string.IsNullOrWhiteSpace(tableName))
         {
+            // Stryker disable once boolean : every constraint and index names its table, so this is never reached
             return false;
         }
 
@@ -329,7 +346,9 @@ internal sealed class ValidationPass
             return false;
         }
 
+        // Stryker disable once all : the parser gives every constraint and index a schema (DefaultSchema.Apply), so this is never reached
         table = model.Tables.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, tableName, StringComparison.Ordinal))!;
+        // Stryker disable once all : the parser gives every constraint and index a schema (DefaultSchema.Apply), so this is never reached
         return table is not null;
     }
 
@@ -337,6 +356,7 @@ internal sealed class ValidationPass
     {
         // A key column list holds bare names (a name may have a dot in it, G-376); a reference holds the name as a key writes it.
         var columnName = GetSimpleName(reference);
+        // Stryker disable once all : called only from ValidateOwningTableColumn for a reference, which is never reached (see there)
         return table.Columns.Any(column => string.Equals(column.Name, reference, StringComparison.Ordinal) || string.Equals(column.Name, columnName, StringComparison.Ordinal));
     }
 
@@ -345,6 +365,7 @@ internal sealed class ValidationPass
 
     private static string GetSimpleName(string? reference)
     {
+        // Stryker disable once all : called only for references in key and index column lists, which are empty when this pass runs, so this is never reached
         if (string.IsNullOrWhiteSpace(reference))
         {
             return string.Empty;
@@ -356,6 +377,7 @@ internal sealed class ValidationPass
     }
 
     private static string FormatReference(string? schemaName, string? name)
+        // Stryker disable once conditional,string : every constraint and index names its table, with a schema (DefaultSchema.Apply), so only the last form is ever used (dropping the schema is caught by ValidationPassSemanticsTests)
         => string.IsNullOrWhiteSpace(name)
             ? "<unknown>"
             : string.IsNullOrWhiteSpace(schemaName)

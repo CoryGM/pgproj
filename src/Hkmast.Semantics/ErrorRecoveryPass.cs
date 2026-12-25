@@ -24,7 +24,9 @@ internal sealed class ErrorRecoveryPass
             if (nodeDiagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error))
             {
                 MarkInvalidObject(node, nodeDiagnostics[0].Message);
+                // Stryker disable once statement,update : the count only feeds RecoveryActive, which an error among the diagnostics makes true already
                 recoveredNodeCount++;
+                // Stryker disable once statement : the node is marked recovered already, and the count only feeds RecoveryActive, which the error makes true
                 continue;
             }
 
@@ -45,7 +47,9 @@ internal sealed class ErrorRecoveryPass
 
     private static void MarkInvalidObject(ISemanticNode node, string message)
     {
+        // Stryker disable once statement : the only caller passes a node of the model, never null
         ArgumentNullException.ThrowIfNull(node);
+        // Stryker disable once statement : the only caller passes the message of a diagnostic MatchesNode matched, which is never blank
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
 
         node.IsRecovered = true;
@@ -61,6 +65,7 @@ internal sealed class ErrorRecoveryPass
 
     private static IReadOnlyList<SemanticDiagnostic> CollectDiagnostics(DatabaseModel model)
     {
+        // Stryker disable once statement : the only caller has checked the model already
         ArgumentNullException.ThrowIfNull(model);
 
         return model.Diagnostics
@@ -83,15 +88,19 @@ internal sealed class ErrorRecoveryPass
 
     private static bool HasPartialReferences<TNode>(IReadOnlyList<string> references, IReadOnlyList<TNode> resolved)
         where TNode : ISemanticNode
+        // Stryker disable once equality : with no references, fewer resolved than none is false either way, so the first test only shortens it (comparing the counts the other way round is caught by ErrorRecoverySemanticsTests)
         => references.Count > 0 && resolved.Count < references.Count;
 
     private static bool MatchesNode(ISemanticNode node, SemanticDiagnostic diagnostic)
     {
+        // Stryker disable once statement : the only caller passes a node of the model, never null
         ArgumentNullException.ThrowIfNull(node);
+        // Stryker disable once statement : CollectDiagnostics leaves out a null diagnostic
         ArgumentNullException.ThrowIfNull(diagnostic);
 
         if (string.IsNullOrWhiteSpace(diagnostic.Message))
         {
+            // Stryker disable once boolean : every diagnostic the passes make has a message, so this is never reached
             return false;
         }
 

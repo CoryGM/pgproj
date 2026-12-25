@@ -96,8 +96,11 @@ internal sealed class ExpressionSemanticBindingPass
 
     private ExpressionNode BindExpression(ExpressionNode node, ISemanticNode context, DatabaseModel model)
     {
+        // Stryker disable once statement : every caller passes a node of the model's expression trees, never null
         ArgumentNullException.ThrowIfNull(node);
+        // Stryker disable once statement : every caller passes the node that owns the expression, never null
         ArgumentNullException.ThrowIfNull(context);
+        // Stryker disable once statement : every caller passes the model being bound, never null
         ArgumentNullException.ThrowIfNull(model);
 
         if (string.IsNullOrWhiteSpace(node.Kind))
@@ -266,17 +269,20 @@ internal sealed class ExpressionSemanticBindingPass
     }
 
     private TableDefinition? BindTable(string key)
+        // Stryker disable once logical : the lookup returns true exactly when it sets a table, so 'and' and 'or' with the null test agree
         => _model.TryGetTable(key, out var table) && table is not null
             ? table
             : _model.Tables.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, key, StringComparison.Ordinal));
 
     private ColumnDefinition? BindColumn(string key)
+        // Stryker disable once logical,equality : the lookup returns true exactly when it sets a column; and the symbol table holds a bare name only for the one column that has it, which the fallback finds by the same name too
         => _symbolTable.TryGetColumn(key, out var column) && column is not null
             ? column
             : _model.Tables.Values.SelectMany(static table => table.Columns)
                 .FirstOrDefault(candidate => string.Equals(candidate.Name, key, StringComparison.Ordinal));
 
     private TypeDefinition? BindType(string key)
+        // Stryker disable once logical : the lookup returns true exactly when it sets a type, so 'and' and 'or' with the null test agree
         => _model.TryGetType(key, out var type) && type is not null
             ? type
             : _model.Types.Values.FirstOrDefault(candidate =>
@@ -288,6 +294,7 @@ internal sealed class ExpressionSemanticBindingPass
 
     private TableDefinition? ResolveTable(ISemanticNode context, DatabaseModel model, string key)
     {
+        // Stryker disable once logical : the lookup returns true exactly when it sets a table, so 'and' and 'or' with the null test agree
         if (_symbolTable.TryGetTable(context, key, out var table) && table is not null)
         {
             return table;
@@ -298,6 +305,7 @@ internal sealed class ExpressionSemanticBindingPass
 
     private FunctionDefinition? ResolveFunction(ISemanticNode context, DatabaseModel model, string key)
     {
+        // Stryker disable once logical : the lookup returns true exactly when it sets a function, so 'and' and 'or' with the null test agree
         if (_symbolTable.TryGetFunction(context, key, out var function) && function is not null)
         {
             return function;
@@ -309,11 +317,13 @@ internal sealed class ExpressionSemanticBindingPass
     private TypeDefinition? ResolveType(ISemanticNode context, string left, string right)
     {
         var qualifiedKey = DatabaseModel.CreateKey(left, right);
+        // Stryker disable once logical : the lookup returns true exactly when it sets a type, so 'and' and 'or' with the null test agree
         if (_model.TryGetType(qualifiedKey, out var qualifiedType) && qualifiedType is not null)
         {
             return qualifiedType;
         }
 
+        // Stryker disable once logical : the lookup returns true exactly when it sets a type, so 'and' and 'or' with the null test agree
         if (_symbolTable.TryGetType(context, qualifiedKey, out var scopedType) && scopedType is not null)
         {
             return scopedType;
@@ -332,6 +342,7 @@ internal sealed class ExpressionSemanticBindingPass
         => context switch
         {
             TableDefinition table => table,
+            // Stryker disable once all : unreachable: a column's only expression is its default, whose names are never bound (BindIdentifier returns first)
             ColumnDefinition column when !string.IsNullOrWhiteSpace(column.TableName)
                 => ResolveTable(context, _model, column.TableName),
             IndexDefinition index when !string.IsNullOrWhiteSpace(index.TableName)

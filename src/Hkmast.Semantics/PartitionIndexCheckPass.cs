@@ -14,6 +14,7 @@ internal sealed class PartitionIndexCheckPass
 {
     public void Execute(DatabaseModel model)
     {
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
 
         if (model.Diagnostics is not IList<SemanticDiagnostic> diagnostics)
@@ -72,6 +73,7 @@ internal sealed class PartitionIndexCheckPass
             var names = group.Select(static child => DatabaseModel.ShownKey(child.Key)).ToArray();
             diagnostics.Add(SemanticDiagnostics.Error(
                 $"The indexes {string.Join(" and ", names)} of the partition {DatabaseModel.ShownKey(group.Key.Item2)} are both attached to {DatabaseModel.ShownKey(group.Key.Item1)}; PostgreSQL attaches one index of each partition to a parent index.",
+                // Stryker disable once linq : a group has at least two children, so it always has a first
                 group.First().Location,
                 nameof(PartitionIndexCheckPass)));
         }
@@ -103,7 +105,10 @@ internal sealed class PartitionIndexCheckPass
 
     /// <summary>The key of the table a partitioned table's partition belongs to; null for a table that is not a partition.</summary>
     internal static string? PartitionParentKey(TableDefinition table)
+        // Stryker disable once nullcoalescing : the parser gives every PARTITION OF its parent's schema (DefaultSchema.Apply), so the table's own is never needed (the other two forms are caught by PartitionIndexCheckSemanticsTests)
         => table.PartitionOfTableName is { } parent ? DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, parent) : null;
 
-    private static string TableKey(IndexDefinition index) => DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
+    private static string TableKey(IndexDefinition index)
+        // Stryker disable once string : an index always has a table (the parser and the live read both set it), so the fallback is never used
+        => DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty);
 }

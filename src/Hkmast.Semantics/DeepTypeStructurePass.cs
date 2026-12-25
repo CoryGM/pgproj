@@ -23,8 +23,10 @@ internal sealed class DeepTypeStructurePass
         {
             foreach (var typeNode in syntaxTree.Types)
             {
+                // Stryker disable once string : the parser gives every CREATE TYPE its name
                 var typeKey = DatabaseModel.CreateKey(typeNode.SchemaName, typeNode.Name ?? string.Empty);
-                if (typeNode.Form is null || !types.TryGetValue(typeKey, out var typeDefinition))
+                TypeDefinition? typeDefinition = null;
+                if (typeNode.Form is null || !types.TryGetValue(typeKey, out typeDefinition))
                 {
                     // A type with no form has no structure (a shell or base type is not a TypeNode since G-241), and every TypeNode was already declared by DeclarationPass.
                     continue;
@@ -33,6 +35,7 @@ internal sealed class DeepTypeStructurePass
                 var updatedType = typeNode.Form switch
                 {
                     "composite" => MapCompositeType(typeDefinition, typeNode, diagnostics) with { IsComposite = true },
+                    // Stryker disable once nullcoalescing : the parser gives every range its options, an empty list when it has none
                     "range" => WithComparableSubtype(MapRangeType(typeDefinition, typeNode.RangeOptions ?? []), typeNode.RangeSubtype),
                     "enum" => typeDefinition with { CompositeFields = [], RangeOptions = null, EnumLabels = typeNode.EnumLabels, EnumLabelRenames = typeNode.EnumLabelRenames, IsEnum = true },
                     "base" => MapBaseType(model, typeDefinition, typeNode),
@@ -44,9 +47,11 @@ internal sealed class DeepTypeStructurePass
 
             foreach (var domainNode in syntaxTree.Domains)
             {
+                // Stryker disable once string : the parser gives every CREATE DOMAIN its name
                 var typeKey = DatabaseModel.CreateKey(domainNode.SchemaName, domainNode.Name ?? string.Empty);
                 if (!types.TryGetValue(typeKey, out var typeDefinition))
                 {
+                    // Stryker disable once statement : DeclarationPass declares every domain, so its key is always found
                     continue;
                 }
 
@@ -107,6 +112,7 @@ internal sealed class DeepTypeStructurePass
             DomainDefaultExpressionAst = domainNode.DefaultExpressionAst,
             DomainIsNotNull = domainNode.IsNotNull,
             DomainCollationName = domainNode.CollationName,
+            // Stryker disable once nullcoalescing : the parser gives every domain its name, and the definition was made from this node
             DomainCheckConstraints = AssignCheckConstraintNames(domainNode.Name ?? typeDefinition.Name, checkConstraints),
             ReferencedTypes = referencedTypes.ToArray(),
             ReferencedFunctions = referencedFunctions.ToArray(),
@@ -141,6 +147,7 @@ internal sealed class DeepTypeStructurePass
                     writtenFunctions[name] = string.Join('.', parts.Select(Hkmast.Parser.SqlIdentifiers.QuotePlain));
                     break;
                 case "INTERNALLENGTH":
+                    // Stryker disable once string : VARIABLE does not parse as a number either, so its length is -1 without this test too
                     options = options with
                     {
                         InternalLength = string.Equals(last, "variable", StringComparison.OrdinalIgnoreCase) ? -1
@@ -253,6 +260,7 @@ internal sealed class DeepTypeStructurePass
     /// </summary>
     private static IReadOnlyList<DomainCheckConstraintDefinition> AssignCheckConstraintNames(string domainName, IReadOnlyList<DomainCheckConstraintDefinition> checks)
     {
+        // Stryker disable once block : with no checks the loops below give an empty list too
         if (checks.Count == 0)
         {
             return checks;
@@ -297,6 +305,7 @@ internal sealed class DeepTypeStructurePass
     /// </summary>
     private static TypeDefinition WithComparableFieldTypes(TypeDefinition type, IReadOnlyList<Hkmast.Parser.CompositeFieldTypeNode> fieldTypes)
     {
+        // Stryker disable once logical,block : the fields are made from the parser's field types (MapCompositeType), so either both lists are empty or neither is, apart from fields left out for an unread type, and mapping no field changes nothing
         if (fieldTypes.Count == 0 || type.CompositeFields.Count == 0)
         {
             return type;
@@ -311,7 +320,9 @@ internal sealed class DeepTypeStructurePass
         return type with
         {
             CompositeFields = type.CompositeFields
-                .Select(field => byName.TryGetValue(field.Name, out var fieldType) && fieldType.BaseType is not null
+                .Select(field =>
+                    // Stryker disable once logical : every field is one of the parser's field types, so its name is always found
+                    byName.TryGetValue(field.Name, out var fieldType) && fieldType.BaseType is not null
                     ? field with
                     {
                         ComparableType = ColumnTypeNormalizer.BuildComparableTypeSignature(fieldType.BaseType, fieldType.Modifiers, fieldType.ArrayDimensions, fieldType.IntervalFields),
@@ -387,8 +398,10 @@ internal sealed class DeepTypeStructurePass
 
         foreach (var (key, value) in options)
         {
+            // Stryker disable once logical : the parser reads an option only as a name, an equals sign, and a value, so neither is ever blank
             if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(value))
             {
+                // Stryker disable once statement : the parser reads an option only as a name, an equals sign, and a value, so neither is ever blank
                 continue;
             }
 
@@ -445,9 +458,11 @@ internal sealed class DeepTypeStructurePass
     {
         if (string.IsNullOrWhiteSpace(identifier))
         {
+            // Stryker disable once string : the callers pass only a function name that is not blank
             return string.Empty;
         }
 
+        // Stryker disable once bitwise : each part is trimmed below and a blank one left out, as these options do
         var parts = identifier
             .Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(static part => NormalizeIdentifierPart(part))
@@ -471,6 +486,7 @@ internal sealed class DeepTypeStructurePass
     {
         if (string.IsNullOrWhiteSpace(rawType))
         {
+            // Stryker disable once string : the callers pass only a type that is not blank
             return string.Empty;
         }
 

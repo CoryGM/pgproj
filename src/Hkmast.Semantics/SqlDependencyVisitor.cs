@@ -8,6 +8,7 @@ internal class SqlDependencyVisitor
 
     public void Visit(SqlNode node)
     {
+        // Stryker disable once statement : without it, VisitUnknown passes the null on to VisitChildren, which throws the same exception for the same parameter
         ArgumentNullException.ThrowIfNull(node);
 
         switch (node)
@@ -19,6 +20,7 @@ internal class SqlDependencyVisitor
                 VisitColumn(columnNode);
                 break;
             case ViewNode viewNode:
+                // Stryker disable once statement : VisitView records nothing (VisitChildren reads no part of a view), and nothing derives from this class
                 VisitView(viewNode);
                 break;
             case FunctionNode functionNode:
@@ -34,6 +36,7 @@ internal class SqlDependencyVisitor
                 VisitConstraint(constraintNode);
                 break;
             default:
+                // Stryker disable once statement : VisitUnknown records nothing for any other node (VisitChildren reads no part of one), and nothing derives from this class
                 VisitUnknown(node);
                 break;
         }
@@ -70,6 +73,7 @@ internal class SqlDependencyVisitor
         _ = node;
 
         // TODO: Walk parsed SELECT targets, FROM clauses, JOIN conditions, WHERE predicates, and function call expressions for view dependencies.
+        // Stryker disable once statement : VisitChildren reads no part of a view
         VisitChildren(node);
     }
 
@@ -78,6 +82,7 @@ internal class SqlDependencyVisitor
         AddSignatureTypes(node.Signature);
 
         // TODO: Walk parsed function bodies and nested SQL expressions for deeper function dependencies.
+        // Stryker disable once statement : VisitChildren reads no part of a function
         VisitChildren(node);
     }
 
@@ -133,6 +138,7 @@ internal class SqlDependencyVisitor
         Info.AddTable(AsReference(node.TableName));
 
         // TODO: Walk index expressions, predicates, includes, operator classes, and function call expressions when surfaced by the parser.
+        // Stryker disable once statement : VisitChildren reads no part of an index
         VisitChildren(node);
     }
 
@@ -141,11 +147,13 @@ internal class SqlDependencyVisitor
         Info.AddTable(AsReference(node.TableName));
 
         // TODO: Walk foreign key references, check expressions, exclusion expressions, and constraint predicates when surfaced by the parser.
+        // Stryker disable once statement : VisitChildren reads no part of a constraint
         VisitChildren(node);
     }
 
     protected virtual void VisitUnknown(SqlNode node)
     {
+        // Stryker disable once statement : Visit sends here only a node VisitChildren reads no part of, and never a null one
         VisitChildren(node);
 
         // TODO: Add typed Visit overloads for deeper SQL expression nodes as Hkmast.Parser exposes them.

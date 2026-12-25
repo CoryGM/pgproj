@@ -115,7 +115,9 @@ internal sealed class SemanticBinder
         _diagnostics = [];
         _reportedMissingTypes = model.Diagnostics
             .Select(static diagnostic => diagnostic.Message)
-            .Where(static message => message.Contains(" references missing type ", StringComparison.Ordinal))
+            .Where(
+                // Stryker disable once string : the set is only asked whether it holds the binder's own message, which always has this text in it
+                static message => message.Contains(" references missing type ", StringComparison.Ordinal))
             .ToHashSet(StringComparer.Ordinal);
 
         var tables = model.Tables.Values
@@ -302,6 +304,7 @@ internal sealed class SemanticBinder
                 _ => node,
             };
         }
+        // Stryker disable once block : no call binds a node inside another, and every read of these fields is inside a BindNode call that has just set them
         finally
         {
             _currentOwner = previousOwner;
@@ -438,6 +441,7 @@ internal sealed class SemanticBinder
             _ => [],
         };
 
+        // Stryker disable once block : every pass that writes ReferencedFunctions keeps each name once, so the Distinct below changes nothing when no trees add names
         if (trees.Length == 0)
         {
             return owner.ReferencedFunctions;
@@ -556,6 +560,7 @@ internal sealed class SemanticBinder
             return true;
         }
 
+        // Stryker disable once logical : TryGetView is true only for a view the model holds, never null, and leaves view null when it is false
         if (_model.TryGetView(reference, out var view) && view is not null)
         {
             return true;
@@ -570,6 +575,7 @@ internal sealed class SemanticBinder
     {
         if (string.IsNullOrWhiteSpace(typeReference))
         {
+            // Stryker disable once boolean : ResolveTypeReferences skips a blank reference before it asks
             return false;
         }
 
@@ -591,7 +597,9 @@ internal sealed class SemanticBinder
             or "timestamp with time zone"
             or "timestamp without time zone"
             or "tsmultirange"
-            or "tsquery"
+            or
+            // Stryker disable once string : tsquery is in SymbolTable's list too, which is asked first
+            "tsquery"
             or "tsrange"
             or "tstzmultirange"
             or "tstzrange";
@@ -613,6 +621,7 @@ internal sealed class SemanticBinder
         normalized = string.Join(' ', normalized.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         const string pgCatalogPrefix = "pg_catalog.";
+        // Stryker disable once block : both lookups after this drop the schema anyway: SymbolTable strips pg_catalog. itself, and the simple name has no schema
         if (normalized.StartsWith(pgCatalogPrefix, StringComparison.OrdinalIgnoreCase))
         {
             normalized = normalized[pgCatalogPrefix.Length..];
@@ -625,21 +634,28 @@ internal sealed class SemanticBinder
     {
         // A schema with a dot in its name is quoted in a reference (G-376): the schema ends at the first dot outside quotes.
         var separatorIndex = Hkmast.Parser.SqlIdentifiers.FirstSeparator(typeReference);
-        return separatorIndex <= 0 || separatorIndex >= typeReference.Length - 1
+        // Stryker disable once logical : with no separator (-1) both forms take the whole name, since typeReference[0..] is the name, already trimmed
+        return separatorIndex <= 0 ||
+            // Stryker disable once arithmetic : a separator at the very end, or past it, never occurs: a reference does not end with a dot
+            separatorIndex >= typeReference.Length - 1
             ? typeReference
             : typeReference[(separatorIndex + 1)..].Trim();
     }
 
     private TableDefinition? BindTable(string key)
+        // Stryker disable once logical,equality : a found table is never null; and with this lookup made to fail, each caller tries ResolveTable next, which starts with the same lookup
         => _model.TryGetTable(key, out var table) && table is not null ? table : null;
 
     private ColumnDefinition? BindColumn(string key)
+        // Stryker disable once logical,equality : a found column is never null; and with this lookup made to fail, the caller tries ResolveColumn next, which starts with the same lookup for a name it does not first look for in the owning table
         => _symbolTable.TryGetColumn(key, out var column) && column is not null ? column : null;
 
     private TypeDefinition? BindType(string key)
+        // Stryker disable once logical,equality : a found type is never null; and with this lookup made to fail, the caller tries ResolveType next, which starts with the same lookup
         => _model.TryGetType(key, out var type) && type is not null ? type : null;
 
     private FunctionDefinition? BindFunction(string key)
+        // Stryker disable once logical,equality : a found function is never null; and with this lookup made to fail, the caller tries FunctionReferences.Resolve next, which starts with the same lookup
         => _model.TryGetFunction(key, out var function) && function is not null ? function : null;
 
     private void BindForeignKey(ConstraintDefinition constraint)
@@ -754,6 +770,7 @@ internal sealed class SemanticBinder
         }
 
         var trimmedReference = rawName.Trim();
+        // Stryker disable once logical : TryGetTable is true only for a table the model holds, never null
         if (_model.TryGetTable(trimmedReference, out var directMatch) && directMatch is not null)
         {
             return directMatch;
@@ -786,6 +803,7 @@ internal sealed class SemanticBinder
             return ownColumn;
         }
 
+        // Stryker disable once logical,equality,block : this lookup is reached only for a bare name its owning table lacks (callers make it first otherwise), and a name the symbol table holds is then one column's, which the last fallback finds by the same name
         if (_symbolTable.TryGetColumn(trimmedReference, out var directMatch) && directMatch is not null)
         {
             return directMatch;
@@ -799,6 +817,7 @@ internal sealed class SemanticBinder
         if (_currentOwningTable is not null)
         {
             var owningMatch = _currentOwningTable.Columns.FirstOrDefault(candidate => string.Equals(Hkmast.Parser.SqlIdentifiers.KeyPart(candidate.Name), trimmedReference, StringComparison.Ordinal));
+            // Stryker disable once block : the owning table's columns were looked for under the same name at the top, for every name this can match (a bare one), so nothing is found here
             if (owningMatch is not null)
             {
                 return owningMatch;
@@ -818,6 +837,7 @@ internal sealed class SemanticBinder
         }
 
         var trimmedReference = rawName.Trim();
+        // Stryker disable once logical,equality : TryGetType is true only for a type the model holds, never null; and ResolveType is called only after BindType made this lookup and failed
         if (_model.TryGetType(trimmedReference, out var directMatch) && directMatch is not null)
         {
             return directMatch;
@@ -848,7 +868,9 @@ internal sealed class SemanticBinder
 
         // The last dot outside quotes: a name with a dot in it is quoted in a reference (G-376).
         var separatorIndex = Hkmast.Parser.SqlIdentifiers.LastSeparator(rawName);
-        if (separatorIndex <= 0 || separatorIndex >= rawName.Length - 1)
+        if (separatorIndex <= 0 ||
+            // Stryker disable once arithmetic : a separator at the very end, or past it, never occurs: a reference does not end with a dot
+            separatorIndex >= rawName.Length - 1)
         {
             return false;
         }
@@ -871,6 +893,7 @@ internal sealed class SemanticBinder
             .SelectMany(static candidate => candidate.Columns)
             .FirstOrDefault(candidate => string.Equals(candidate.Name, columnName, StringComparison.Ordinal));
 
+        // Stryker disable once equality : only a reference qualified by a schema alone gets here with a column found, and no pass writes one; for any other no column is found, and true or false then both make the caller return null
         return column is not null;
     }
 
@@ -893,9 +916,11 @@ internal sealed class SemanticBinder
             yield break;
         }
 
+        // Stryker disable once statement : every name this yields is one IsForeignKeyTarget skipped before a missing table is reported, so no reported name is ever found among them
         yield return Hkmast.Parser.SqlIdentifiers.KeyPart(constraint.ForeignKeyReferencedTable);
         if (!string.IsNullOrWhiteSpace(constraint.ForeignKeyReferencedSchemaName))
         {
+            // Stryker disable once statement : every name this yields is one IsForeignKeyTarget skipped before a missing table is reported, so no reported name is ever found among them
             yield return DatabaseModel.CreateKey(constraint.ForeignKeyReferencedSchemaName, constraint.ForeignKeyReferencedTable);
         }
     }
@@ -1121,6 +1146,7 @@ internal sealed class SymbolTable
         out TNode? node)
         where TNode : class, ISemanticNode
     {
+        // Stryker disable once logical : a lookup is true only for a registered node, never null, and leaves node null when it is false
         if (tryGet(reference, out node) && node is not null)
         {
             return true;
@@ -1129,6 +1155,7 @@ internal sealed class SymbolTable
         if (!string.IsNullOrWhiteSpace(owner.SchemaName))
         {
             var scopedReference = DatabaseModel.QualifyKey(owner.SchemaName, reference);
+            // Stryker disable once logical : a lookup is true only for a registered node, never null, and leaves node null when it is false
             if (tryGet(scopedReference, out node) && node is not null)
             {
                 return true;

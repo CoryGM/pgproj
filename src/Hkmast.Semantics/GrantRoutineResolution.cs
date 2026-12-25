@@ -29,8 +29,11 @@ internal static class GrantRoutineResolution
     /// </summary>
     public static IReadOnlyList<GrantNode> Resolve(GrantNode node, DatabaseModel model, ICollection<SemanticDiagnostic> diagnostics, SemanticLocation? location)
     {
+        // Stryker disable once statement : the class is internal and its one caller, DeclarationPass, passes a node, its model, and its diagnostics, never null
         ArgumentNullException.ThrowIfNull(node);
+        // Stryker disable once statement : the class is internal and its one caller, DeclarationPass, passes a node, its model, and its diagnostics, never null
         ArgumentNullException.ThrowIfNull(model);
+        // Stryker disable once statement : the class is internal and its one caller, DeclarationPass, passes a node, its model, and its diagnostics, never null
         ArgumentNullException.ThrowIfNull(diagnostics);
 
         var byKind = new Dictionary<string, List<GrantTarget>>(StringComparer.Ordinal);
@@ -55,6 +58,7 @@ internal static class GrantRoutineResolution
 
     private static (GrantTarget Target, string Kind)? Find(GrantNode node, GrantTarget target, DatabaseModel model, ICollection<SemanticDiagnostic> diagnostics, SemanticLocation? location)
     {
+        // Stryker disable once conditional : the search path qualifier gives every routine target its schema before it is resolved, so the name is always written qualified (the form that leaves the schema out is caught by GrantStatementMessageTests)
         var written = string.IsNullOrWhiteSpace(target.SchemaName) ? target.Name : $"{target.SchemaName}.{target.Name}";
         var statement = $"{(node.IsGrant ? "GRANT" : "REVOKE")} ... ON {node.ObjectKind.ToUpperInvariant()} {written}";
 

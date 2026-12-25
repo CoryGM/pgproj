@@ -15,6 +15,7 @@ internal sealed class PublicationReplicaIdentityCheckPass
 {
     public void Execute(DatabaseModel model)
     {
+        // Stryker disable once statement : the class is internal and its one caller, SemanticPipeline, passes the model it builds, never null
         ArgumentNullException.ThrowIfNull(model);
 
         if (model.Diagnostics is not IList<SemanticDiagnostic> diagnostics)
@@ -37,6 +38,7 @@ internal sealed class PublicationReplicaIdentityCheckPass
             {
                 if (IsKeyless(model, definition) && reported.Add(definition.Key))
                 {
+                    // Stryker disable once string : the fallback is only compared with NOTHING, which no other fallback is either
                     var why = string.Equals((definition.ReplicaIdentity ?? "DEFAULT").Trim(), "NOTHING", StringComparison.OrdinalIgnoreCase) ? "its replica identity is NOTHING" : "it has no primary key and its replica identity is the default";
                     diagnostics.Add(SemanticDiagnostics.Warning(
                         $"The publication {publication.Name}, table {definition.Key}: the table has no replica identity key ({why}), and the publication publishes {string.Join(" and ", operations)}, "
@@ -49,11 +51,13 @@ internal sealed class PublicationReplicaIdentityCheckPass
 
             foreach (var table in publication.Tables.Where(static table => !string.IsNullOrWhiteSpace(table.FilterAst)))
             {
-                if (FindTable(model, table) is not { } definition || !IsChecked(definition) || reported.Contains(definition.Key))
+                var definition = FindTable(model, table);
+                if (definition is null || !IsChecked(definition) || reported.Contains(definition.Key))
                 {
                     continue;
                 }
 
+                // Stryker disable once string : the fallback is only compared with FULL, USING INDEX, and NOTHING, and a value that is none of them is read as DEFAULT is (the primary key)
                 var identity = (definition.ReplicaIdentity ?? "DEFAULT").Trim().ToUpperInvariant();
                 if (identity == "FULL")
                 {
@@ -107,18 +111,22 @@ internal sealed class PublicationReplicaIdentityCheckPass
     private static List<string> Published(PublicationDefinition publication)
     {
         var published = publication.NormalizedOptions.TryGetValue("publish", out var value)
-            ? value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            ?
+                // Stryker disable once bitwise : the normalized publish option is joined with "," alone, with no spaces and no empty entries (PublicationOptions.Normalize), so no option of Split changes it
+                value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             : PublicationOptions.AllOperations.ToArray();
         return [.. new[] { "update", "delete" }.Where(operation => published.Contains(operation, StringComparer.Ordinal))];
     }
 
     private static TableDefinition? FindTable(DatabaseModel model, PublicationTableDefinition table)
     {
+        // Stryker disable once logical : TryGetTable gives a table exactly when it returns true, so either test alone decides the same
         if (model.TryGetTable(table.Key, out var exact) && exact is not null)
         {
             return exact;
         }
 
+        // Stryker disable once conditional,equality,linq : the parser gives every publication table a schema (the default one when none is written) and the search path qualifier resolves it, so SchemaName is never null and this search is never made
         return table.SchemaName is not null
             ? null
             : model.SearchPathFor(null)
@@ -141,7 +149,10 @@ internal sealed class PublicationReplicaIdentityCheckPass
             return constraint is null ? [] : constraint.PrimaryKeyColumns.Count > 0 ? constraint.PrimaryKeyColumns : constraint.UniqueColumns;
         }
 
-        if (identity == "NOTHING")
+        // Stryker disable once block : a table whose identity is NOTHING is keyless, warned about first and skipped by the filter check, so this is never reached with NOTHING (an unlogged or foreign table, which the first check leaves out, cannot be published: PostgreSQL refuses it)
+        if (identity ==
+            // Stryker disable once string : a table whose identity is NOTHING is keyless, warned about first and skipped by the filter check, so this is never reached with NOTHING
+            "NOTHING")
         {
             return [];
         }

@@ -30,6 +30,7 @@ internal sealed class SearchPathValidationPass
             }
         }
 
+        // Stryker disable once conditional : with no finding the copy holds the same diagnostics and an empty SearchPathFindings, which the model already has (only this pass sets it)
         return checker.Diagnostics.Count == 0
             ? model
             : model with { Diagnostics = model.Diagnostics.Concat(checker.Diagnostics).ToList(), SearchPathFindings = checker.Findings };
@@ -86,6 +87,7 @@ internal sealed class SearchPathValidationPass
 
                     break;
                 case AlterTableAddColumnNode addColumn:
+                    // Stryker disable once statement : unreachable: AlterTableColumnApplier folds every ADD COLUMN into its table's node and removes the ALTER TABLE node before the passes run
                     CheckColumn(addColumn.Column);
                     break;
                 case ConstraintNode constraint:
@@ -119,7 +121,10 @@ internal sealed class SearchPathValidationPass
                     CheckName(typeOwner, type.RangeSubtype?.BaseType, Kind.Type);
                     break;
                 case TriggerNode trigger:
-                    var triggerOwner = $"Trigger '{trigger.Name}' on '{DatabaseModel.CreateKey(trigger.SchemaName, trigger.TableName ?? "?")}'";
+                    var triggerOwner = $"Trigger '{trigger.Name}' on '{DatabaseModel.CreateKey(
+                        trigger.SchemaName,
+                        // Stryker disable once string : a trigger always has a table (the parser sets it), so the fallback is never written
+                        trigger.TableName ?? "?")}'";
                     CheckName(triggerOwner, trigger.FunctionName, Kind.Function);
                     CheckExpression(triggerOwner, trigger.WhenConditionAst);
                     break;
@@ -166,7 +171,10 @@ internal sealed class SearchPathValidationPass
                     CheckName($"Event trigger '{eventTrigger.Name}'", eventTrigger.FunctionName, Kind.Function);
                     break;
                 case PolicyNode policy:
-                    var policyOwner = $"Policy '{policy.Name}' on '{DatabaseModel.CreateKey(policy.SchemaName, policy.TableName ?? "?")}'";
+                    var policyOwner = $"Policy '{policy.Name}' on '{DatabaseModel.CreateKey(
+                        policy.SchemaName,
+                        // Stryker disable once string : a policy always has a table (the parser sets it), so the fallback is never written
+                        policy.TableName ?? "?")}'";
                     CheckExpression(policyOwner, policy.UsingExpressionAst);
                     CheckExpression(policyOwner, policy.WithCheckExpressionAst);
                     break;
@@ -177,8 +185,10 @@ internal sealed class SearchPathValidationPass
         {
             var owner = $"Column '{DatabaseModel.CreateColumnKey(column.SchemaName, column.TableName, column.Name)}'";
             var statement = _place;
+            // Stryker disable once nullcoalescing : every column node has a range of its own (the parser places each column; a LIKE copy or a typed table's column keeps one), so the fallback to the statement is never reached (the other mutants of this line are killed by SearchPathValidationPassTests)
             _place = SemanticLocation.Of(_file, column.TypeRange) ?? SemanticLocation.Of(_file, column.Range) ?? statement;
             CheckName(owner, column.DataType, Kind.Type);
+            // Stryker disable once nullcoalescing : a column with a DEFAULT or generated expression was written, so it has a range of its own (a LIKE copy keeps its source's), and the fallback to the statement is never taken
             _place = SemanticLocation.Of(_file, column.Range) ?? statement;
             CheckExpression(owner, column.DefaultExpressionAst);
             CheckExpression(owner, column.GeneratedExpressionAst);
@@ -187,6 +197,7 @@ internal sealed class SearchPathValidationPass
 
         private void CheckSignature(string owner, RoutineSignature? signature)
         {
+            // Stryker disable once statement : the parser gives every function and procedure a signature (ExtractRoutineSignature never returns null)
             if (signature is null)
             {
                 return;
@@ -202,6 +213,7 @@ internal sealed class SearchPathValidationPass
 
         private void CheckQuery(string owner, string? queryAst)
         {
+            // Stryker disable once statement : QueryAstReader.Collect of a null tree finds nothing, so going on checks nothing either
             if (queryAst is null)
             {
                 return;
@@ -270,6 +282,7 @@ internal sealed class SearchPathValidationPass
 
             var path = string.Join(", ", _path);
             var found = string.Join(", ", schemas.Order(StringComparer.Ordinal));
+            // Stryker disable once linq : schemas is not empty (checked above), so First and FirstOrDefault are the same (the Order/OrderDescending mutant of this line is killed by SearchPathValidationPassTests)
             var example = schemas.Order(StringComparer.Ordinal).First();
             Findings.Add([.. schemas.Order(StringComparer.Ordinal)]);
             Diagnostics.Add(SemanticDiagnostics.Error(
@@ -310,6 +323,7 @@ internal sealed class SearchPathValidationPass
                 _ => "the type",
             };
 
+        // Stryker disable once string : every node checked here has a name (the parser drops a statement without one), so the fallback is never written
         private static string Key(SqlNode node) => DatabaseModel.CreateKey(node.SchemaName, node.Name ?? "?");
     }
 }

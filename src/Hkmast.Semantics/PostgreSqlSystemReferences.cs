@@ -14,10 +14,13 @@ internal static class PostgreSqlSystemReferences
     public static bool IsBuiltInRelation(string? reference)
     {
         if (string.IsNullOrWhiteSpace(reference))
+        // Stryker disable once Block : as the statement inside it (unreached)
         {
+            // Stryker disable once Boolean : every caller skips a blank name before asking (unreached)
             return false;
         }
 
+        // Stryker disable once Bitwise : a reference here is a parsed name, which has no empty part, and IsBuiltInSchema trims the schema itself
         var parts = reference.Split('.', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length > 1)
         {

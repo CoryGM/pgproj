@@ -375,8 +375,10 @@ public static class TenantTemplateCheck
 
         private void CheckQuery(string what, string? queryAst)
         {
+            // Stryker disable once block : QueryAstReader.Collect reads a missing tree as one with no references
             if (queryAst is null)
             {
+                // Stryker disable once statement : QueryAstReader.Collect reads a missing tree as one with no references
                 return;
             }
 

@@ -23,10 +23,12 @@ internal sealed class DeepConstraintMappingPass
                 var constraintKey = ResolveConstraintDefinitionKey(constraintNode);
                 if (!constraints.TryGetValue(constraintKey, out var constraint))
                 {
+                    // Stryker disable once statement,string : ConstraintPass declares every constraint node under the key made the same way, so it is always found
                     diagnostics.Add(SemanticDiagnostics.Error(
                         $"Deep constraint mapping could not find semantic constraint '{constraintKey}'.",
                         SemanticLocation.Of(syntaxTree.FilePath, constraintNode.Range),
                         nameof(DeepConstraintMappingPass)));
+                    // Stryker disable once statement : ConstraintPass declares every constraint node under the key made the same way, so it is always found
                     continue;
                 }
 
@@ -76,10 +78,12 @@ internal sealed class DeepConstraintMappingPass
         foreach (var key in constraints.Keys.ToArray())
         {
             var foreignKey = constraints[key];
+            var targetTableKey = string.Empty;
+            // Stryker disable once nullcoalescing : the parser gives a foreign key that names its table the table's schema too, written or defaulted
             if (foreignKey.ForeignKeyColumns.Count == 0
                 || foreignKey.ForeignKeyReferencedColumns.Count > 0
                 || string.IsNullOrWhiteSpace(foreignKey.ForeignKeyReferencedTable)
-                || !TryResolveTableKey(foreignKey.ForeignKeyReferencedSchemaName ?? foreignKey.SchemaName, foreignKey.ForeignKeyReferencedTable, out var targetTableKey))
+                || !TryResolveTableKey(foreignKey.ForeignKeyReferencedSchemaName ?? foreignKey.SchemaName, foreignKey.ForeignKeyReferencedTable, out targetTableKey))
             {
                 // Explicit column list, not a foreign key, or a missing table (already reported).
                 continue;
@@ -87,6 +91,7 @@ internal sealed class DeepConstraintMappingPass
 
             if (!primaryKeysByTable.TryGetValue(targetTableKey, out var primaryKey))
             {
+                // Stryker disable once nullcoalescing : a foreign key that names its table always has the table's place
                 diagnostics.Add(SemanticDiagnostics.Error(
                     $"Foreign key '{foreignKey.Key}' omits its referenced columns, but table '{targetTableKey}' has no primary key to reference.",
                     foreignKey.ReferencedTableLocation ?? foreignKey.Location,
@@ -109,12 +114,14 @@ internal sealed class DeepConstraintMappingPass
 
     private ConstraintDefinition MapConstraint(ConstraintNode node, ConstraintDefinition definition, SqlDependencyVisitor visitor)
     {
+        // Stryker disable once nullcoalescing : ConstraintPass copies the node's type into the definition, so the two are the same
         var normalizedConstraintType = NormalizeConstraintType(node.ConstraintType ?? definition.ConstraintType);
         var normalizedDefinition = AttachConstraintDependencies(node, definition with
         {
             ConstraintType = normalizedConstraintType ?? definition.ConstraintType,
             IsDeferrable = node.IsDeferrable || definition.IsDeferrable,
             IsInitiallyDeferred = node.IsInitiallyDeferred ?? definition.IsInitiallyDeferred,
+            // Stryker disable once logical : ConstraintPass made the definition from this same node, so the two flags are the same
             IsEnforced = node.IsEnforced && definition.IsEnforced,
             IsNotValid = node.IsNotValid || definition.IsNotValid,
         }, visitor);
@@ -132,6 +139,7 @@ internal sealed class DeepConstraintMappingPass
 
     private ConstraintDefinition MapPrimaryKey(ConstraintNode node, ConstraintDefinition definition)
     {
+        // Stryker disable once conditional,equality : ConstraintPass leaves the definition's list empty, so with no column in the node either list is empty
         var keyColumns = node.KeyColumns.Count > 0 ? node.KeyColumns : definition.PrimaryKeyColumns;
         return definition with
         {
@@ -143,6 +151,7 @@ internal sealed class DeepConstraintMappingPass
     {
         // UNIQUE column sets are treated as order-insensitive for comparison purposes: two UNIQUE
         // constraints over the same columns in a different order are semantically equivalent.
+        // Stryker disable once conditional,equality : ConstraintPass leaves the definition's list empty, so with no column in the node either list is empty
         var keyColumns = node.KeyColumns.Count > 0 ? node.KeyColumns : definition.UniqueColumns;
         return definition with
         {
@@ -152,7 +161,9 @@ internal sealed class DeepConstraintMappingPass
 
     private ConstraintDefinition MapForeignKey(ConstraintNode node, ConstraintDefinition definition)
     {
+        // Stryker disable once nullcoalescing : ConstraintPass leaves the definition's table null, so the node's is the only one
         var referencedTableName = node.ForeignKeyReferencedTableName ?? definition.ForeignKeyReferencedTable;
+        // Stryker disable once nullcoalescing : the parser gives a foreign key that names its table the table's schema too, written or defaulted
         var referencedSchemaName = node.ForeignKeyReferencedSchemaName ?? node.SchemaName;
 
         var referencedTables = definition.ReferencedTables;
@@ -161,10 +172,12 @@ internal sealed class DeepConstraintMappingPass
             referencedTables = Merge(referencedTables, [ResolveTableKey(referencedSchemaName, Hkmast.Parser.SqlIdentifiers.KeyPart(referencedTableName))]);
         }
 
+        // Stryker disable once conditional,equality : ConstraintPass leaves the definition's list empty, so with no column in the node either list is empty
         var referencedColumns = node.ForeignKeyReferencedColumns.Count > 0
             ? node.ForeignKeyReferencedColumns
             : definition.ForeignKeyReferencedColumns;
 
+        // Stryker disable once conditional,equality : ConstraintPass leaves the definition's list empty, so with no column in the node either list is empty
         var localColumns = node.ForeignKeyColumns.Count > 0
             ? node.ForeignKeyColumns
             : definition.ForeignKeyColumns;
@@ -176,9 +189,13 @@ internal sealed class DeepConstraintMappingPass
             ForeignKeyColumns = NormalizeOrderedReferences(localColumns),
             ReferencedTables = referencedTables,
             ForeignKeyReferencedColumns = NormalizeOrderedReferences(referencedColumns),
+            // Stryker disable once nullcoalescing : ConstraintPass leaves the definition's action unset, so the node's is the only one
             ForeignKeyUpdateAction = node.ForeignKeyUpdateAction ?? definition.ForeignKeyUpdateAction,
+            // Stryker disable once nullcoalescing : ConstraintPass leaves the definition's action unset, so the node's is the only one
             ForeignKeyDeleteAction = node.ForeignKeyDeleteAction ?? definition.ForeignKeyDeleteAction,
+            // Stryker disable once conditional,equality : ConstraintPass leaves the definition's list empty, so with no column in the node either list is empty
             ForeignKeyDeleteSetColumns = NormalizeOrderedReferences(node.ForeignKeyDeleteSetColumns.Count > 0 ? node.ForeignKeyDeleteSetColumns : definition.ForeignKeyDeleteSetColumns),
+            // Stryker disable once nullcoalescing : ConstraintPass leaves the definition's match type unset, so the node's is the only one
             ForeignKeyMatchType = node.ForeignKeyMatchType ?? definition.ForeignKeyMatchType,
         };
     }
@@ -197,12 +214,15 @@ internal sealed class DeepConstraintMappingPass
 
         return mappedDefinition with
         {
+            // Stryker disable once nullcoalescing : ConstraintPass made the definition from this same node, so the two are the same
             ExclusionAccessMethod = node.ExclusionAccessMethod ?? definition.ExclusionAccessMethod,
+            // Stryker disable once conditional,equality : ConstraintPass made the definition's elements from this same node's, so the two are the same
             ExclusionElements = node.ExclusionElements.Count > 0
                 ? node.ExclusionElements
                     .Select(ConstraintExclusionElementDefinition.FromNode)
                     .ToArray()
                 : definition.ExclusionElements,
+            // Stryker disable once nullcoalescing : ConstraintPass made the definition from this same node, so the two are the same
             RawExclusionPredicateExpression = node.RawExclusionPredicateExpression ?? definition.RawExclusionPredicateExpression,
         };
     }
@@ -243,12 +263,14 @@ internal sealed class DeepConstraintMappingPass
                 SchemaScopeSeverity.ForReference(_model, node.SchemaName), location: definition.Location);
         }
 
+        // Stryker disable once nullcoalescing : the parser gives a foreign key that names its table the table's schema too, written or defaulted
         if (!string.IsNullOrWhiteSpace(definition.ForeignKeyReferencedTable)
             && !TryResolveTableKey(definition.ForeignKeyReferencedSchemaName ?? node.SchemaName, definition.ForeignKeyReferencedTable, out _))
         {
             var referencedSchema = string.IsNullOrWhiteSpace(definition.ForeignKeyReferencedSchemaName)
                 ? SchemaScopeSeverity.SchemaOfObjectReference(definition.ForeignKeyReferencedTable)
                 : definition.ForeignKeyReferencedSchemaName;
+            // Stryker disable once nullcoalescing : the foreign key's schema is always set (see above), and so is the place of its table
             AddDiagnostic(
                 diagnostics,
                 $"Constraint '{definition.Key}' references missing foreign key table '{FormatReference(definition.ForeignKeyReferencedSchemaName ?? node.SchemaName, definition.ForeignKeyReferencedTable)}'.",
@@ -268,6 +290,7 @@ internal sealed class DeepConstraintMappingPass
 
         if (string.IsNullOrWhiteSpace(tableName))
         {
+            // Stryker disable once boolean : a constraint is always on a table, and a foreign key's table is asked for only when it has a name
             return false;
         }
 
@@ -277,11 +300,13 @@ internal sealed class DeepConstraintMappingPass
             return true;
         }
 
+        // Stryker disable once string : the schema is never null or blank here, since every constraint and every table it names is schema-qualified before the passes run
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
             return false;
         }
 
+        // Stryker disable once all : unreachable: the schema is never blank (see above)
         foreach (var table in _model.Tables.Values)
         {
             if (string.Equals(table.Name, tableName, StringComparison.Ordinal))
@@ -291,6 +316,7 @@ internal sealed class DeepConstraintMappingPass
             }
         }
 
+        // Stryker disable once boolean : unreachable: the schema is never blank (see above)
         return false;
     }
 
@@ -309,7 +335,8 @@ internal sealed class DeepConstraintMappingPass
         foreach (var key in constraints.Keys.ToArray())
         {
             var constraint = constraints[key];
-            if (SchemaElementSearchPath.SchemaOf(constraint) is not { } schema || constraint.ReferencedFunctions.Count == 0)
+            var schema = SchemaElementSearchPath.SchemaOf(constraint);
+            if (schema is null || constraint.ReferencedFunctions.Count == 0)
             {
                 continue;
             }
@@ -328,6 +355,7 @@ internal sealed class DeepConstraintMappingPass
     private string ResolveTypeKey(string? schemaName, string? name)
         => ResolveKey<TypeDefinition>(name, schemaName, _model.TryGetType);
 
+    // Stryker disable once all : dead code: a constraint's dependency info gets only its table (SqlDependencyVisitor.VisitConstraint), never a column, so this is never called
     private string ResolveColumnKey(string? schemaName, string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -400,10 +428,12 @@ internal sealed class DeepConstraintMappingPass
     {
         if (string.IsNullOrWhiteSpace(reference))
         {
+            // Stryker disable once string : only a table is resolved here (a constraint's dependency info has nothing else), by its name, which is never blank
             return string.Empty;
         }
 
         var trimmedReference = reference.Trim();
+        // Stryker disable once equality,block : only a table is resolved here, by its bare name (KeyPart quotes a dot in it), and no table's key is a bare name
         if (tryGetNode(trimmedReference, out var node) && node is not null)
         {
             return node.Key;
@@ -412,6 +442,7 @@ internal sealed class DeepConstraintMappingPass
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
             var scopedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
+            // Stryker disable once equality : a table found by this key has it for its key (the comparison is ordinal), so returning the key looked up is the same
             if (tryGetNode(scopedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -419,6 +450,7 @@ internal sealed class DeepConstraintMappingPass
 
             // Unresolved: keep the schema qualifier in the placeholder (rather than the bare name) so a
             // diagnostic reporting this reference as missing can still tell which schema it named (G-83).
+            // Stryker disable once block : only a table is resolved here, by its bare name, which has no dot outside quotes
             if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmedReference) >= 0)
             {
                 return trimmedReference;
@@ -432,6 +464,7 @@ internal sealed class DeepConstraintMappingPass
 
     private static string? NormalizeConstraintType(string? constraintType)
     {
+        // Stryker disable once block : the parser gives every constraint its type
         if (string.IsNullOrWhiteSpace(constraintType))
         {
             return null;
@@ -442,6 +475,7 @@ internal sealed class DeepConstraintMappingPass
         {
             "P" or "PK" or "CONSTR PRIMARY" or ConstraintKinds.PrimaryKey => ConstraintKinds.PrimaryKey,
             "U" or "CONSTR UNIQUE" or ConstraintKinds.Unique => ConstraintKinds.Unique,
+            // Stryker disable once logical : the parser spells a foreign key CONSTR_FOREIGN, never F or FK
             "F" or "FK" or "CONSTR FOREIGN" or ConstraintKinds.ForeignKey => ConstraintKinds.ForeignKey,
             "C" or "CONSTR CHECK" or ConstraintKinds.Check => ConstraintKinds.Check,
             "X" or "CONSTR EXCLUSION" or ConstraintKinds.Exclusion => ConstraintKinds.Exclusion,

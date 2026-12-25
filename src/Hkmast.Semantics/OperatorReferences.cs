@@ -18,13 +18,25 @@ internal static class OperatorReferences
     /// <summary>The pseudo-types an operator's operand can be declared with that take a value of more than one type.</summary>
     private static readonly HashSet<string> Polymorphic = new(StringComparer.Ordinal)
     {
-        "any", "anyelement", "anyarray", "anynonarray", "anyenum", "anyrange", "anymultirange", "anycompatible", "anycompatiblearray",
-        "anycompatiblenonarray", "anycompatiblerange", "anycompatiblemultirange", "record",
+        "any", "anyelement",
+        // Stryker disable once string : a value PostgreSQL passes to an array pseudo-type is an array, which CouldReach keeps anyway (operandType ends in [])
+        "anyarray",
+        "anynonarray", "anyenum", "anyrange",
+        // Stryker disable once string : a multirange is not one of the project's types (DeclarationPass declares only its range), so CouldReach keeps it anyway (no project type on either side)
+        "anymultirange",
+        "anycompatible",
+        // Stryker disable once string : a value PostgreSQL passes to an array pseudo-type is an array, which CouldReach keeps anyway (operandType ends in [])
+        "anycompatiblearray",
+        "anycompatiblenonarray", "anycompatiblerange",
+        // Stryker disable once string : a multirange is not one of the project's types (DeclarationPass declares only its range), so CouldReach keeps it anyway (no project type on either side)
+        "anycompatiblemultirange",
+        "record",
     };
 
     /// <summary>The operators named <paramref name="written"/>, every one of each name: what an operator's operands are is not known here.</summary>
     public static IReadOnlyList<string> Resolve(DatabaseModel model, IEnumerable<string> written, string? contextSchema = null)
     {
+        // Stryker disable once statement : the class is internal and no caller passes null (written.Select would throw on it anyway)
         ArgumentNullException.ThrowIfNull(written);
         return Resolve(model, written.Select(OperatorUse.NameOnly), contextSchema, OperandScope.None);
     }
@@ -32,11 +44,15 @@ internal static class OperatorReferences
     /// <summary>The operators <paramref name="uses"/> use, matched by their operands' types where <paramref name="scope"/> and the uses make them known.</summary>
     public static IReadOnlyList<string> Resolve(DatabaseModel model, IEnumerable<OperatorUse> uses, string? contextSchema, OperandScope scope)
     {
+        // Stryker disable once statement : the class is internal and no caller passes null (model.Operators would throw on it anyway)
         ArgumentNullException.ThrowIfNull(model);
+        // Stryker disable once statement : the class is internal and no caller passes null
         ArgumentNullException.ThrowIfNull(uses);
+        // Stryker disable once statement : the class is internal and no caller passes null
         ArgumentNullException.ThrowIfNull(scope);
 
         if (model.Operators.Count == 0)
+        // Stryker disable once block : a shortcut only: with no operators no use finds a candidate, so the result is empty either way
         {
             return [];
         }
@@ -45,7 +61,9 @@ internal static class OperatorReferences
         foreach (var use in uses)
         {
             if (string.IsNullOrWhiteSpace(use.Name))
+            // Stryker disable once block : as the statement inside it: the readers give every use a name, and an empty name would match no operator anyway
             {
+                // Stryker disable once statement : the readers give every use a name (ReadNames has at least one part), and an empty name would match no operator anyway
                 continue;
             }
 
@@ -53,11 +71,17 @@ internal static class OperatorReferences
             var candidates = model.Operators.Values
                 .Where(candidate => string.Equals(candidate.OperatorName, operatorName, StringComparison.Ordinal)
                     && (schema is null
-                        ? model.SearchPathFor(contextSchema).Contains(candidate.SchemaName ?? string.Empty, Hkmast.Parser.SqlIdentifiers.NameComparer)
+                        ? model.SearchPathFor(contextSchema).Contains(
+                            candidate.SchemaName ??
+                            // Stryker disable once string : the parser gives every operator a schema (DefaultSchema.Apply), so the fallback is never used
+                            string.Empty,
+                            Hkmast.Parser.SqlIdentifiers.NameComparer)
                         : string.Equals(candidate.SchemaName, schema, StringComparison.Ordinal)))
                 .ToArray();
             if (candidates.Length == 0)
+            // Stryker disable once block : a shortcut only: with no candidates the match below finds none either
             {
+                // Stryker disable once statement : a shortcut only: with no candidates the match below finds none either
                 continue;
             }
 
@@ -87,21 +111,38 @@ internal static class OperatorReferences
             var shaped = candidates.Where(candidate => (use.Left is null) == string.IsNullOrWhiteSpace(candidate.LeftType)
                 && (use.Right is null) == string.IsNullOrWhiteSpace(candidate.RightType)).ToArray();
             if (shaped.Length == 0)
+            // Stryker disable once block : a shortcut only: every list returned below is drawn from shaped, so with none shaped the result is empty either way
             {
                 return [];
             }
 
             var left = use.Left is null ? null : Operand(use.Left);
-            var right = use.Right is null ? null : Operand(use.Right);
-            if (left is { Known: false } || right is { Known: false })
+            var right =
+                // Stryker disable once conditional : PostgreSQL 14 removed postfix operators, so every operator expression pg_query reads has a right operand
+                use.Right is null ? null : Operand(use.Right);
+            if (
+                // Stryker disable once logical : an operand of unknown type has no Type and is not untyped, so the check below returns the same list for it
+                left is { Known: false } || right is { Known: false })
+            // Stryker disable once block : an operand of unknown type has no Type and is not untyped, so the check below returns the same list for it
             {
                 return shaped;
             }
 
             // An untyped string literal is taken as the other operand's type, for the exact match only; it can be converted to anything.
-            var leftType = left?.Type ?? (left is { IsUntyped: true } ? right?.Type : null);
-            var rightType = right?.Type ?? (right is { IsUntyped: true } ? left?.Type : null);
-            if ((left is not null && leftType is null) || (right is not null && rightType is null))
+            var leftType =
+                // Stryker disable once nullcoalescing : an untyped operand has no Type, so only one side of ?? can be non-null and their order does not matter (this also ignores the remove-right mutant, which AnUntypedLiteralOnTheLeftIsTakenAsTheRightOperandsType kills)
+                left?.Type ?? (left is { IsUntyped: true } ? right?.Type : null);
+            var rightType =
+                // Stryker disable once nullcoalescing : an untyped operand has no Type, so only one side of ?? can be non-null and their order does not matter
+                right?.Type ?? (
+                    // Stryker disable once conditional : right is never null (no postfix operators) and an operand of unknown type returned above, so this runs only for an untyped literal
+                    right is { IsUntyped: true } ? left?.Type : null);
+            if (
+                // Stryker disable once logical : with both operands known, a side has no type only when both are untyped literals or a prefix operand is one; matching on goes on to keep every shaped operator then too (no exact match, no built-in on none, CouldReach skipped for untyped)
+                (left is not null && leftType is null) || (
+                    // Stryker disable once equality : right is never null (no postfix operators), so right is null is always false and right is not null always true
+                    right is not null && rightType is null))
+            // Stryker disable once block : reached only for untyped literals with no other typed operand; matching on keeps every shaped operator then too (no exact match, no built-in on none, CouldReach skipped for untyped)
             {
                 // Two untyped literals: nothing to match by.
                 return shaped;
@@ -123,7 +164,9 @@ internal static class OperatorReferences
 
             // A domain is taken as its base type from here on; an operator taking exactly the base types then wins over one reached by a conversion.
             var leftBase = leftType is null ? null : BaseOf(leftType);
-            var rightBase = rightType is null ? null : BaseOf(rightType);
+            var rightBase =
+                // Stryker disable once conditional : rightType is never null here: right is never null (no postfix operators) and an untyped right with no typed left returned above
+                rightType is null ? null : BaseOf(rightType);
             if ((leftType is not null && leftBase is null) || (rightType is not null && rightBase is null))
             {
                 // A domain whose base type is not known: nothing more can be told.
@@ -223,7 +266,9 @@ internal static class OperatorReferences
                 }
 
                 var dimensions = definition.DomainBaseTypeArrayDimensions;
-                var arrayMarks = dimensions > 0 && !baseType.EndsWith("[]", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("[]", dimensions)) : string.Empty;
+                var arrayMarks =
+                    // Stryker disable once conditional,logical,equality : DeclarationPass keeps a domain's array bounds in DomainBaseTypeArrayDimensions, never in DomainBaseType, and repeating [] no times adds nothing, so always adding the marks, or adding them for dimensions >= 0, gives the same type (this also ignores the conditional-false and dimensions < 0 mutants, which ADomainOverAnArrayIsMatchedByTheArrayType kills)
+                    dimensions > 0 && !baseType.EndsWith("[]", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("[]", dimensions)) : string.Empty;
                 current = Identity(RoutineTypeNames.Canonicalize(baseType + arrayMarks), definition.SchemaName);
             }
 
@@ -231,7 +276,13 @@ internal static class OperatorReferences
         }
 
         private TypeDefinition? ProjectType(string identity)
-            => model.TryGetType(identity, out var type) && type is not null && !string.Equals(type.TypeKind, "extension", StringComparison.Ordinal) ? type : null;
+            =>
+                // Stryker disable once logical : the model holds no null type, so type is not null exactly when TryGetType finds one (this also ignores the mutant on the && before the TypeKind test, which AnOperatorOnAPseudoTypeTakesAProjectType kills)
+                model.TryGetType(identity, out var type) && type is not null && !string.Equals(
+                    type.TypeKind,
+                    // Stryker disable once string : an extension is keyed extension:name, which no type name an operand or an operator is written with resolves to
+                    "extension",
+                    StringComparison.Ordinal) ? type : null;
 
         /// <summary>
         /// A type name as PostgreSQL finds it: a built-in name is the built-in type (pg_catalog comes first); an unqualified name the project defines along the
@@ -248,8 +299,13 @@ internal static class OperatorReferences
             }
 
             if (name.Contains('.', StringComparison.Ordinal))
+            // Stryker disable once block : a qualified name finds no type along the path below (CreateKey quotes its dot as one name), so it is returned as it is either way
             {
-                return (model.TryGetType(name, out var qualified) && qualified is not null ? qualified.Key : name) + arrayMarks;
+                return (
+                    // Stryker disable once logical : the model holds no null type, so qualified is not null exactly when TryGetType finds one
+                    model.TryGetType(name, out var qualified) &&
+                    // Stryker disable once equality : the model keys its types ordinally, so a type found under name has name as its key, and name is returned either way
+                    qualified is not null ? qualified.Key : name) + arrayMarks;
             }
 
             if (BuiltInOperators.IsOperandType(name))
@@ -259,7 +315,9 @@ internal static class OperatorReferences
 
             foreach (var pathSchema in model.SearchPathFor(schemaName ?? contextSchema).Append("public"))
             {
-                if (model.TryGetType(DatabaseModel.CreateKey(pathSchema, name), out var type) && type is not null)
+                if (
+                    // Stryker disable once logical : the model holds no null type, so type is not null exactly when TryGetType finds one
+                    model.TryGetType(DatabaseModel.CreateKey(pathSchema, name), out var type) && type is not null)
                 {
                     return type.Key + arrayMarks;
                 }

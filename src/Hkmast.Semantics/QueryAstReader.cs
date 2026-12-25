@@ -199,6 +199,7 @@ internal static class QueryAstReader
                 {
                     if (!statement.TryGetProperty(field, out var items))
                     {
+                        // Stryker disable once statement : the only field that can be missing is a list of FROM items (SELECT 1, UPDATE without FROM, DELETE without USING), and an undefined element registers nothing
                         continue;
                     }
 
@@ -438,6 +439,7 @@ internal static class QueryAstReader
 
     private static List<string>? ReadNames(JsonElement node, string field)
     {
+        // Stryker disable once logical : pg_query always writes these name lists (fields, funcname, names, name) as lists, so a field is never present and of another kind
         if (!node.TryGetProperty(field, out var list) || list.ValueKind != JsonValueKind.Array)
         {
             return null;

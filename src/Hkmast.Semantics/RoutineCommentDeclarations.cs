@@ -19,7 +19,9 @@ internal static class RoutineCommentDeclarations
 {
     public static void Apply(IReadOnlyList<SqlSyntaxTree> trees, DatabaseModel model)
     {
+        // Stryker disable once Statement : internal; DeclarationPass always passes its trees
         ArgumentNullException.ThrowIfNull(trees);
+        // Stryker disable once Statement : internal; DeclarationPass always passes its model
         ArgumentNullException.ThrowIfNull(model);
 
         if (model.Functions is not IDictionary<string, FunctionDefinition> functions
@@ -27,6 +29,7 @@ internal static class RoutineCommentDeclarations
             || model.Aggregates is not IDictionary<string, AggregateDefinition> aggregates
             || model.Diagnostics is not List<SemanticDiagnostic> diagnostics)
         {
+            // Stryker disable once String : the declaration pass always passes a model backed by mutable collections, so this is never thrown (unreached)
             throw new InvalidOperationException($"{nameof(DatabaseModel)} must be backed by mutable collections during declaration.");
         }
 
@@ -36,7 +39,9 @@ internal static class RoutineCommentDeclarations
             {
                 var location = SemanticLocation.Of(tree.FilePath, node.Range) ?? new SemanticLocation(tree.FilePath, null);
                 var kind = node.ObjectKind.ToLowerInvariant();
+                // Stryker disable once String : a routine comment always names its routine, so the fallback is never taken
                 var name = node.TableName ?? string.Empty;
+                // Stryker disable once Conditional : the search path qualifier gives every comment's routine a schema, so the unqualified branch is never taken
                 var written = string.IsNullOrWhiteSpace(node.SchemaName) ? name : $"{node.SchemaName}.{name}";
                 var statement = $"COMMENT ON {kind.ToUpperInvariant()} {written}";
 
@@ -93,7 +98,9 @@ internal static class RoutineCommentDeclarations
     private static string SignatureOf(RoutineNameLookup.Match match)
         => match.Node switch
         {
+            // Stryker disable once String : a routine read from SQL always has a signature (the parser always builds one)
             FunctionDefinition function => function.Signature?.RenderArgumentTypeSignature() ?? string.Empty,
+            // Stryker disable once String : a routine read from SQL always has a signature (the parser always builds one)
             ProcedureDefinition procedure => procedure.Signature?.RenderArgumentTypeSignature() ?? string.Empty,
             _ => string.Join(", ", match.ArgumentTypes),
         };

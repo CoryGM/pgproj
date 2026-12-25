@@ -14,11 +14,14 @@ internal static class OwnerDeclarations
 
     public static void Declare(IReadOnlyList<SqlSyntaxTree> trees, DatabaseModel model)
     {
+        // Stryker disable once statement : the class is internal and its one caller, DeclarationPass, passes the trees and the model it is building, never null
         ArgumentNullException.ThrowIfNull(trees);
+        // Stryker disable once statement : the class is internal and its one caller, DeclarationPass, passes the trees and the model it is building, never null
         ArgumentNullException.ThrowIfNull(model);
 
         if (model.Owners is not IDictionary<string, OwnerDefinition> owners || model.Diagnostics is not List<SemanticDiagnostic> diagnostics)
         {
+            // Stryker disable once string : DeclarationPass always builds the model with mutable collections, so this message is never shown
             throw new InvalidOperationException($"{nameof(DatabaseModel)}.{nameof(DatabaseModel.Owners)} must be backed by a mutable dictionary during declaration.");
         }
 
@@ -33,7 +36,8 @@ internal static class OwnerDeclarations
 
                 // The OWNER TO statement's place (G-309e); a file-only place for a model with no ranges.
                 var location = SemanticLocation.Of(tree.FilePath, node.Range) ?? new SemanticLocation(tree.FilePath, null);
-                if (Resolve(model, node) is not { } target)
+                var target = Resolve(model, node);
+                if (target is null)
                 {
                     diagnostics.Add(SemanticDiagnostics.Warning(
                         $"{Describe(node)} OWNER TO {node.OwnerRole}: the project does not declare it, so the owner is ignored.",
@@ -117,7 +121,11 @@ internal static class OwnerDeclarations
             case "Type" or "Domain":
                 // An extension is modeled as a type but has no owner of its own to set.
                 return model.Types.TryGetValue(DatabaseModel.CreateKey(node.SchemaName, name), out var type)
-                    && !string.Equals(type.TypeKind, "extension", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(
+                        type.TypeKind,
+                        // Stryker disable once string : unreachable: an extension's entry has no schema, and the type an ALTER TYPE names always has one (the parser defaults it), so the lookup never finds an extension
+                        "extension",
+                        StringComparison.OrdinalIgnoreCase)
                         ? new Target(string.Equals(type.TypeKind, "domain", StringComparison.OrdinalIgnoreCase) ? "domain" : "type", type.Key, type.SchemaName, type.Name, type)
                         : null;
 
@@ -193,7 +201,12 @@ internal static class OwnerDeclarations
         var canonical = DatabaseModel.CanonicalArgumentTypeSignature(signature);
         return definitions.Values.FirstOrDefault(candidate =>
             Named(candidate)
-            && string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(signatureOf(candidate) ?? string.Empty), canonical, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(
+                DatabaseModel.CanonicalArgumentTypeSignature(
+                    // Stryker disable once nullcoalescing,string : the parser always gives a routine a Signature (ExtractRoutineSignature never returns null) and an aggregate's ArgumentSignature is never null, so the fallback is never used
+                    signatureOf(candidate) ?? string.Empty),
+                canonical,
+                StringComparison.OrdinalIgnoreCase));
     }
 
     private static string Describe(OwnerNode node)

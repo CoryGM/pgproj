@@ -15,6 +15,7 @@ public sealed class SemanticBuilder
         bool excludeOwners = false,
         IReadOnlyList<SqlSyntaxTree>? likeSourceTrees = null)
     {
+        // Stryker disable once Statement : SemanticPipeline.Execute throws the same ArgumentNullException for the same parameter
         ArgumentNullException.ThrowIfNull(syntaxTrees);
         return _pipeline.Execute(syntaxTrees, schemas, excludeGrants, excludeRoleMemberships, searchPath, excludeOwners, likeSourceTrees);
     }

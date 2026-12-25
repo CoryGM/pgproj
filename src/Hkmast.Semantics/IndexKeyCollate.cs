@@ -22,6 +22,7 @@ internal static class IndexKeyCollate
         remainderAst = null;
         if (string.IsNullOrWhiteSpace(expressionAst))
         {
+            // Stryker disable once boolean : the parser keeps the tree of every key that has an expression (the only caller asks for no other), so an empty tree never reaches here
             return false;
         }
 
@@ -44,12 +45,14 @@ internal static class IndexKeyCollate
         }
 
         columnName = ReadColumn(node);
+        // Stryker disable once conditional : the only caller reads the remainder only when there is no column
         remainderAst = columnName is null ? node.GetRawText() : null;
         return true;
     }
 
     private static string? ReadName(JsonElement clause)
     {
+        // Stryker disable once logical : pg_query always writes a CollateClause's collname, as an array, so both tests agree
         if (!clause.TryGetProperty("collname", out var names) || names.ValueKind != JsonValueKind.Array)
         {
             return null;
@@ -64,6 +67,7 @@ internal static class IndexKeyCollate
             }
         }
 
+        // Stryker disable once conditional : a COLLATE always names a collation, so collname always has a part
         return parts.Count == 0 ? null : string.Join('.', parts);
     }
 

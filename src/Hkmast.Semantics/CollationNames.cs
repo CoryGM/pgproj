@@ -23,6 +23,7 @@ public static class CollationNames
 
         foreach (var schema in model.SearchPathFor(objectSchema).Append(objectSchema ?? "public"))
         {
+            // Stryker disable once Logical : TryGetCollation returns true only with the collation it found, so the null test decides nothing
             if (model.TryGetCollation(DatabaseModel.CreateKey(schema, parts[0]), out var found) && found is not null)
             {
                 return found;
@@ -119,6 +120,7 @@ public static class CollationNames
         {
             foreach (var schema in PathOf(model, objectSchema, elementOf))
             {
+                // Stryker disable once Logical : TryGetCollation returns true only with the collation it found, so the null test decides nothing
                 if (model.TryGetCollation(DatabaseModel.CreateKey(schema, last), out var found) && found is not null)
                 {
                     return (schema, last);

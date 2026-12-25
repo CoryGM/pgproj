@@ -49,6 +49,7 @@ public sealed class SemanticPipeline
         IReadOnlyList<SqlSyntaxTree>? likeSourceTrees = null)
     {
         ArgumentNullException.ThrowIfNull(syntaxTrees);
+        // Stryker disable once NullCoalescing : copying the trees to an array reads the same trees
         var trees = syntaxTrees as IReadOnlyList<SqlSyntaxTree> ?? syntaxTrees.ToArray();
 
         // The passes walk expression trees recursively, so they run on a large stack (G-272).
@@ -74,7 +75,11 @@ public sealed class SemanticPipeline
         model.SchemaSearchPaths = syntaxTrees
             .Where(static tree => tree.SearchPath is { Count: > 0 })
             .GroupBy(static tree => tree.SearchPath![0], Hkmast.Parser.SqlIdentifiers.NameComparer)
-            .ToDictionary(static group => group.Key, static group => group.First().SearchPath!, Hkmast.Parser.SqlIdentifiers.NameComparer);
+            .ToDictionary(
+                static group => group.Key,
+                // Stryker disable once Linq : a group from GroupBy always has an element, so First and FirstOrDefault agree
+                static group => group.First().SearchPath!,
+                Hkmast.Parser.SqlIdentifiers.NameComparer);
 
         // An unqualified reference (a table an index or ALTER TABLE names, a type, a trigger's function) takes the schema the search path
         // finds it in, before ALTER TABLE columns join their tables (G-47) and before anything is keyed (G-93). Then unnamed constraints
@@ -82,6 +87,7 @@ public sealed class SemanticPipeline
         // A typed table is given the columns of its composite type before its columns are read or an ALTER TABLE joins them (G-136).
         // A base type is not modeled, and the functions it names are left out with it (G-241).
         var qualifiedTrees = BaseTypeApplier.Apply(SearchPathQualifier.Apply(syntaxTrees, model.SearchPath, model.SchemaSearchPaths));
+        // Stryker disable once NullCoalescing : copying the trees to an array reads the same trees
         var (expandedTrees, typedTableProblems) = TypedTableExpansion.Apply(qualifiedTrees as IReadOnlyList<SqlSyntaxTree> ?? qualifiedTrees.ToArray());
         // A table written with LIKE is given what it copies before an ALTER TABLE can name a copied column (G-221); a source the project does not declare
         // is read from likeSourceTrees, which diff and publish read from the database.

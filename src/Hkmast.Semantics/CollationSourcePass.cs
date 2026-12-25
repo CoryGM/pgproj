@@ -12,6 +12,7 @@ internal sealed class CollationSourcePass
 {
     public DatabaseModel Execute(DatabaseModel model)
     {
+        // Stryker disable once Statement : internal pass; the pipeline always passes a model
         ArgumentNullException.ThrowIfNull(model);
 
         if (!model.Collations.Values.Any(static collation => collation.FromName is not null))
@@ -26,6 +27,7 @@ internal sealed class CollationSourcePass
             if (string.Equals(CollationNames.Plain(collation.FromName!), "default", StringComparison.Ordinal) && CollationNames.FindDeclared(collation.FromName!, model, collation.SchemaName) is null)
             {
                 diagnostics?.Add(SemanticDiagnostics.Error($"CREATE COLLATION {collation.SchemaName}.{collation.Name} FROM \"default\": PostgreSQL cannot copy the collation \"default\".", collation.Location, nameof(CollationSourcePass)));
+                // Stryker disable once Statement : a FROM "default" that is not the project's has no source to resolve, so going on to Resolve changes nothing
                 continue;
             }
 

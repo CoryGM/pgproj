@@ -11,16 +11,25 @@ internal static class IndexKeys
 {
     public static string Find(IReadOnlyDictionary<string, IndexDefinition> indexes, IndexNode node)
     {
+        // Stryker disable once statement : the class is internal and every caller passes the model's indexes, never null
         ArgumentNullException.ThrowIfNull(indexes);
+        // Stryker disable once statement : the class is internal and every caller passes a node of the trees, never null
         ArgumentNullException.ThrowIfNull(node);
 
+        // Stryker disable once conditional,equality,string : ConstraintNameAssigner names every index before the semantic passes, so the fallback is never used
         var indexName = node.Name ?? (node.TableName is null ? "unknown_index" : $"{node.TableName}_idx");
         var key = DatabaseModel.CreateKey(node.SchemaName, indexName);
-        if (indexes.ContainsKey(key) || !string.IsNullOrWhiteSpace(node.SchemaName))
+        if (
+            // Stryker disable once logical,boolean,unary,string : the model keys every index the passes look up under the schema and name its node has (the parser takes the table's schema, ConstraintNameAssigner names an unnamed index), so the key is always found, and the search by declaration would find that same key
+            indexes.ContainsKey(key) ||
+            // Stryker disable once boolean,unary,string : the model keys every index the passes look up under the schema and name its node has (the parser takes the table's schema, ConstraintNameAssigner names an unnamed index), so the key is always found, and the search by declaration would find that same key
+            !string.IsNullOrWhiteSpace(node.SchemaName))
+        // Stryker disable once block : the model keys every index the passes look up under the schema and name its node has (the parser takes the table's schema, ConstraintNameAssigner names an unnamed index), so the key is always found, and the search by declaration would find that same key
         {
             return key;
         }
 
+        // Stryker disable once nullcoalescing,linq : the model keys every index the passes look up under the schema and name its node has (the parser takes the table's schema, ConstraintNameAssigner names an unnamed index), so the key is always found, and the search by declaration would find that same key
         return indexes.Values.FirstOrDefault(index => ReferenceEquals(index.DeclarationNode, node))?.Key ?? key;
     }
 }

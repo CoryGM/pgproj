@@ -13,6 +13,7 @@ internal static class SequenceLiteralCheck
 {
     public static IEnumerable<SemanticDiagnostic> Check(DatabaseModel model)
     {
+        // Stryker disable once Statement : internal; the binder always passes its model
         ArgumentNullException.ThrowIfNull(model);
 
         foreach (var table in model.Tables.Values)
@@ -118,6 +119,7 @@ internal static class SequenceLiteralCheck
         }
 
         var message = $"{owner.Kind} '{owner.Key}' references missing {what} '{name}'.";
+        // Stryker disable once NullCoalescing : a column read from SQL has its own place whenever its table has one (a copied column keeps its source's), so the fallback is never needed; this also ignores the remove-left and left-to-right mutants, which AReportIsPlacedAtItsObject and AColumnsReportIsPlacedAtTheColumn kill
         var location = owner.Location ?? fallbackLocation;
         return severity == SemanticDiagnosticSeverity.Warning
             ? SemanticDiagnostics.Warning(message, location, nameof(SequenceLiteralCheck))

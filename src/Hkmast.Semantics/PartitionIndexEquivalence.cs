@@ -34,7 +34,11 @@ public static class PartitionIndexEquivalence
         {
             if (!SameStated(OperatorClass(parentKeys[position].OperatorClassName), OperatorClass(childKeys[position].OperatorClassName)))
             {
-                return $"operator class {childKeys[position].OperatorClassName ?? "default"} of key {position + 1}, not {parentKeys[position].OperatorClassName ?? "default"}";
+                return $"operator class {childKeys[position].OperatorClassName ??
+                    // Stryker disable once string : operator classes are compared only when both are stated (SameStated), so the fallback is never written
+                    "default"} of key {position + 1}, not {parentKeys[position].OperatorClassName ??
+                    // Stryker disable once string : operator classes are compared only when both are stated (SameStated), so the fallback is never written
+                    "default"}";
             }
 
             if (parentKeys[position].CollationName is { } parentCollation && childKeys[position].CollationName is { } childCollation && !CollationNames.Same(parentCollation, childCollation))
@@ -56,9 +60,12 @@ public static class PartitionIndexEquivalence
         return null;
     }
 
-    private static string Method(IndexDefinition index) => string.IsNullOrWhiteSpace(index.AccessMethod) ? "btree" : index.AccessMethod.Trim().ToLowerInvariant();
+    private static string Method(IndexDefinition index)
+        // Stryker disable once conditional,string : the parser sets every index's access method (btree when none is written), so the fallback is never used (an always-btree method is caught by PartitionIndexCheckSemanticsTests)
+        => string.IsNullOrWhiteSpace(index.AccessMethod) ? "btree" : index.AccessMethod.Trim().ToLowerInvariant();
 
     private static bool SameKey(IndexKeyElementDefinition parent, IndexKeyElementDefinition child)
+        // Stryker disable once logical : a key is a column (a name and no expression) or an expression (no name), so with one name missing the expressions differ just as the names do
         => parent.Name is not null || child.Name is not null
             ? string.Equals(parent.Name, child.Name, StringComparison.Ordinal)
             : string.Equals(parent.NormalizedExpression ?? parent.RawExpression, child.NormalizedExpression ?? child.RawExpression, StringComparison.Ordinal);
@@ -66,6 +73,7 @@ public static class PartitionIndexEquivalence
     private static string Describe(IReadOnlyList<IndexKeyElementDefinition> keys) => string.Join(", ", keys.Select(static key => key.Name ?? $"({key.RawExpression})"));
 
     private static string? Predicate(IndexDefinition index)
+        // Stryker disable once conditional : an index without a predicate has neither its text nor its comparison form, so both give null
         => string.IsNullOrWhiteSpace(index.RawPredicateExpression) ? null : index.NormalizedPredicateExpression ?? index.RawPredicateExpression;
 
     /// <summary>An operator class's name for comparison: without quotes, and without a <c>pg_catalog</c> or <c>public</c> schema; null when none is stated.</summary>

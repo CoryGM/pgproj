@@ -41,7 +41,9 @@ public sealed record OperatorDefinition(string Key, string Name) : ISemanticNode
     public SqlNode? DeclarationNode { get; init; }
 
     /// <summary>The operator's own name, without its schema (<c>===</c>).</summary>
-    public string OperatorName { get; init; } = string.Empty;
+    public string OperatorName { get; init; } =
+        // Stryker disable once string : DeclarationPass, the only maker of an operator, always sets its name
+        string.Empty;
 
     /// <summary>The left operand's type as written, for the deployed SQL; null for a prefix operator.</summary>
     public string? LeftType { get; init; }
@@ -97,7 +99,9 @@ public static class OperatorNames
     public static (string? Schema, string Name) Split(string qualified)
     {
         var dot = qualified.LastIndexOf('.');
-        return dot < 0 ? (null, qualified) : (qualified[..dot], qualified[(dot + 1)..]);
+        return
+            // Stryker disable once equality : an operator name has no dot and a schema name is never empty, so the last dot is never the first character
+            dot < 0 ? (null, qualified) : (qualified[..dot], qualified[(dot + 1)..]);
     }
 
     private static string Operand(string? type) => string.IsNullOrWhiteSpace(type) ? "none" : RoutineTypeNames.Canonicalize(type);

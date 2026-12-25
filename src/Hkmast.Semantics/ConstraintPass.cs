@@ -6,7 +6,9 @@ internal sealed class ConstraintPass
 {
     public DatabaseModel Execute(DatabaseModel model, IEnumerable<SqlSyntaxTree> syntaxTrees)
     {
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(syntaxTrees);
 
         var tables = new Dictionary<string, TableDefinition>(model.Tables, Hkmast.Parser.SqlIdentifiers.NameComparer);
@@ -51,9 +53,15 @@ internal sealed class ConstraintPass
             // COMMENT ON INDEX naming the index of a key or exclusion constraint, which the model does not have as an index of its own (G-295). The index has the constraint's name.
             foreach (var node in tree.ObjectComments.Where(static node => node.ObjectKind == "Index"))
             {
-                if (indexes.ContainsKey(DatabaseModel.CreateKey(node.SchemaName, node.TableName ?? string.Empty))
-                    || indexes.Values.Any(index => string.Equals(index.Name, node.TableName, StringComparison.Ordinal) && (node.SchemaName is null || string.Equals(index.SchemaName, node.SchemaName, StringComparison.Ordinal))))
+                // Stryker disable once logical : the parser gives every comment a schema (DefaultSchema.Apply), so an index of that name in that schema is the one the key finds, and the two tests agree
+                if (indexes.ContainsKey(DatabaseModel.CreateKey(node.SchemaName,
+                        // Stryker disable once string : COMMENT ON INDEX always names its index, so the fallback is never used
+                        node.TableName ?? string.Empty))
+                    || indexes.Values.Any(index => string.Equals(index.Name, node.TableName, StringComparison.Ordinal) && (
+                        // Stryker disable once logical : the parser gives every comment a schema (DefaultSchema.Apply), so it is never null
+                        node.SchemaName is null || string.Equals(index.SchemaName, node.SchemaName, StringComparison.Ordinal))))
                 {
+                    // Stryker disable once statement : an index and a key's or an exclusion constraint's index cannot share a name in a schema (PostgreSQL refuses), so no constraint below would match
                     continue;
                 }
 
@@ -63,6 +71,7 @@ internal sealed class ConstraintPass
                     && IsKeyOrExclusion(candidate.ConstraintType));
                 if (keyConstraint is not null)
                 {
+                    // Stryker disable once conditional : pg_query's JSON leaves out an empty string, so the parser reads IS '' as no text (null) already
                     constraints[keyConstraint.Key] = keyConstraint with { IndexComment = string.IsNullOrEmpty(node.CommentText) ? null : node.CommentText, IndexCommentStated = true };
                 }
             }
@@ -72,13 +81,16 @@ internal sealed class ConstraintPass
                 var key = DatabaseModel.CreateConstraintKey(node.SchemaName, node.TableName, node.ObjectName);
                 if (constraints.TryGetValue(key, out var constraint))
                 {
+                    // Stryker disable once conditional : pg_query's JSON leaves out an empty string, so the parser reads IS '' as no text (null) already
                     constraints[key] = constraint with { Comment = string.IsNullOrEmpty(node.CommentText) ? null : node.CommentText, CommentStated = true };
                 }
+                // Stryker disable once logical : a column has a NOT NULL name only while it is NOT NULL (the parser sets it only then, and the inheritance passes clear it with NO INHERIT), so both tests agree
                 else if (node.TableName is not null && tables.TryGetValue(DatabaseModel.CreateKey(node.SchemaName, node.TableName), out var table)
                     && table.Columns.ToList().FindIndex(column => column.NotNullName is not null && !column.AllowsNull && string.Equals(column.NotNullName, node.ObjectName, StringComparison.Ordinal)) is var index and >= 0)
                 {
                     // The comment names a column's NOT NULL constraint, which PostgreSQL 18 stores under that name (G-235).
                     var columns = table.Columns.ToArray();
+                    // Stryker disable once conditional : pg_query's JSON leaves out an empty string, so the parser reads IS '' as no text (null) already
                     columns[index] = columns[index] with { NotNullComment = string.IsNullOrEmpty(node.CommentText) ? null : node.CommentText, NotNullCommentStated = true };
                     tables[table.Key] = table with { Columns = columns };
                 }
@@ -92,6 +104,7 @@ internal sealed class ConstraintPass
 
     private static ConstraintDefinition MapConstraint(ConstraintNode node)
     {
+        // Stryker disable once conditional,equality,string : ConstraintNameAssigner names every constraint before the semantic passes, so the fallback is never used
         var constraintName = node.Name ?? (node.TableName is null ? "unknown_constraint" : $"{node.TableName}_constraint");
         var key = DatabaseModel.CreateConstraintKey(node.SchemaName, node.TableName, node.Name);
 
@@ -142,6 +155,7 @@ internal sealed class ConstraintPass
 
     private static TableDefinition AttachConstraint(TableDefinition table, ConstraintDefinition constraint)
     {
+        // Stryker disable once linq : SemanticDiffNormalizationPass sorts a table's constraint keys, and no pass before it reads their order
         var constraintKeys = table.ConstraintKeys
             .Append(constraint.Key)
             .Distinct(Hkmast.Parser.SqlIdentifiers.NameComparer)
@@ -160,10 +174,12 @@ internal sealed class ConstraintPass
         IReadOnlyDictionary<string, TableDefinition> tables,
         out string tableKey)
     {
+        // Stryker disable once string : the key is not read when the method answers false
         tableKey = string.Empty;
 
         if (string.IsNullOrWhiteSpace(constraint.TableName))
         {
+            // Stryker disable once boolean : the caller then looks the empty key up in the tables, which never has it, so true acts as false
             return false;
         }
 
@@ -175,9 +191,11 @@ internal sealed class ConstraintPass
 
         if (!string.IsNullOrWhiteSpace(node.SchemaName))
         {
+            // Stryker disable once boolean : the caller then looks the key up in the tables, which do not have it (checked above), so true acts as false
             return false;
         }
 
+        // Stryker disable once all : the parser gives every constraint a schema (DefaultSchema.Apply), so the search below is never reached
         foreach (var table in tables.Values)
         {
             if (string.Equals(table.Name, constraint.TableName, StringComparison.Ordinal))
@@ -187,6 +205,7 @@ internal sealed class ConstraintPass
             }
         }
 
+        // Stryker disable once boolean : the parser gives every constraint a schema (DefaultSchema.Apply), so this is never reached
         return false;
     }
 }

@@ -34,6 +34,7 @@ internal sealed class QueryBodyBindingPass
                 using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
                 switch (node)
                 {
+                    // Stryker disable once string : a view always has a name, so the stand-in is never used
                     case ViewNode { QueryAst: { } queryAst } viewNode
                         when views.TryGetValue(DatabaseModel.CreateKey(viewNode.SchemaName, viewNode.Name ?? "unknown_view"), out var view):
                     {
@@ -50,6 +51,7 @@ internal sealed class QueryBodyBindingPass
                         break;
                     }
 
+                    // Stryker disable once string : a function always has a name, so the stand-in is never used
                     case FunctionNode { BodyAst: { } bodyAst } functionNode
                         when functions.TryGetValue(
                             DatabaseModel.CreateRoutineKey(functionNode.SchemaName, functionNode.Name ?? "unknown_function", functionNode.Signature?.RenderArgumentTypeSignature()),
@@ -68,10 +70,12 @@ internal sealed class QueryBodyBindingPass
                         break;
                     }
 
+                    // Stryker disable once string : a rule always has a name, so the stand-in is never used
                     case RuleNode { QueryAst: { } ruleAst } ruleNode
                         when rules.TryGetValue(RuleKeys.Create(ruleNode.SchemaName, ruleNode.TableName, ruleNode.Name ?? "unknown_rule"), out var rule):
                     {
                         // A rule is created after the relation it is on (a table or a view) and after everything its condition and actions use.
+                        // Stryker disable once string : a rule is always on a relation, so its table name is never null
                         var target = new QueryAstReader.Relation(rule.SchemaName, rule.TableName ?? string.Empty);
                         // NEW and OLD are rows of the relation the rule is on.
                         var bound = Bind(model, rule.SchemaName, QueryAstReader.Collect(ruleAst), OperandScope.ForTable(Resolve(model.Tables.Values, target, rule.SchemaName, model.SearchPathFor(rule.SchemaName))));
@@ -102,6 +106,7 @@ internal sealed class QueryBodyBindingPass
                         break;
                     }
 
+                    // Stryker disable once string : a procedure always has a name, so the stand-in is never used
                     case ProcedureNode { BodyAst: { } bodyAst } procedureNode
                         when procedures.TryGetValue(
                             DatabaseModel.CreateRoutineKey(procedureNode.SchemaName, procedureNode.Name ?? "unknown_procedure", procedureNode.Signature?.RenderArgumentTypeSignature()),
@@ -186,7 +191,8 @@ internal sealed class QueryBodyBindingPass
         var columns = new List<string>();
         foreach (var column in references.Columns)
         {
-            if (IsBuiltIn(column.Relation) || Resolve(model.Tables.Values, column.Relation, ownerSchema, model.SearchPathFor(ownerSchema)) is not { } table)
+            var table = IsBuiltIn(column.Relation) ? null : Resolve(model.Tables.Values, column.Relation, ownerSchema, model.SearchPathFor(ownerSchema));
+            if (table is null)
             {
                 // A view's, a CTE's, or a subquery's column; or a relation that is itself missing, which is reported as such.
                 continue;
@@ -202,6 +208,7 @@ internal sealed class QueryBodyBindingPass
     internal static TNode? Resolve<TNode>(IEnumerable<TNode> candidates, QueryAstReader.Relation relation, string? ownerSchema, IReadOnlyList<string> searchPath)
         where TNode : class, ISemanticNode
     {
+        // Stryker disable once nullcoalescing : a copy of the candidates holds the same nodes in the same order
         var list = candidates as IReadOnlyCollection<TNode> ?? candidates.ToArray();
         if (relation.SchemaName is not null)
         {
@@ -220,6 +227,7 @@ internal sealed class QueryBodyBindingPass
             && string.Equals(node.Name, name, StringComparison.Ordinal);
 
     internal static bool IsBuiltIn(QueryAstReader.Relation relation)
+        // Stryker disable once nullcoalescing,string : with no schema, no stand-in is a built-in schema; and a qualified name is tested by its schema again in IsBuiltInRelation
         => PostgreSqlSystemReferences.IsBuiltInSchema(relation.SchemaName ?? string.Empty)
             || PostgreSqlSystemReferences.IsBuiltInRelation(Written(relation));
 

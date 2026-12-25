@@ -6,21 +6,25 @@ internal sealed class ColumnPass
 {
     public DatabaseModel Execute(DatabaseModel model, IEnumerable<SqlSyntaxTree> syntaxTrees)
     {
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(syntaxTrees);
 
         var tables = new Dictionary<string, TableDefinition>(model.Tables, Hkmast.Parser.SqlIdentifiers.NameComparer);
         var sequences = new Dictionary<string, SequenceDefinition>(model.Sequences, Hkmast.Parser.SqlIdentifiers.NameComparer);
+        // Stryker disable once nullcoalescing : a copy of the trees holds the same trees in the same order, so the pass reads the same either way
         var syntaxTreeList = syntaxTrees as IReadOnlyList<SqlSyntaxTree> ?? syntaxTrees.ToArray();
 
         foreach (var syntaxTree in syntaxTreeList)
         {
             foreach (var tableNode in syntaxTree.Nodes.OfType<TableNode>())
             {
+                // Stryker disable once string : the parser gives every CREATE TABLE a name, so the fallback is never used
                 var tableName = tableNode.Name ?? "unknown_table";
                 var key = DatabaseModel.CreateKey(tableNode.SchemaName, tableName);
                 if (!tables.TryGetValue(key, out var table))
                 {
+                    // Stryker disable once statement : DeclarationPass declares every TableNode under this same key, so the table is always found
                     continue;
                 }
 
@@ -71,8 +75,10 @@ internal sealed class ColumnPass
             }
 
             var keyColumns = new HashSet<string>(constraintNode.KeyColumns, Hkmast.Parser.SqlIdentifiers.NameComparer);
+            // Stryker disable once logical : a shortcut only: with no nullable key column the rebuild below gives the table the same columns
             if (!table.Columns.Any(column => column.IsNullable is not false && keyColumns.Contains(column.Name)))
             {
+                // Stryker disable once statement : a shortcut only: with no nullable key column the rebuild below gives the table the same columns
                 continue;
             }
 
@@ -88,7 +94,13 @@ internal sealed class ColumnPass
     }
 
     private static bool IsPrimaryKey(string? constraintType)
-        => constraintType?.Trim().Replace('_', ' ').ToUpperInvariant() is "P" or "PK" or "CONSTR PRIMARY" or "PRIMARY KEY";
+        => constraintType?.Trim().Replace('_', ' ').ToUpperInvariant() is
+            // Stryker disable once logical,string : the parser names every primary key CONSTR_PRIMARY (DefaultConstraintNamer), so this spelling is never matched
+            "P" or
+            // Stryker disable once string : the parser names every primary key CONSTR_PRIMARY (DefaultConstraintNamer), so this spelling is never matched
+            "PK" or "CONSTR PRIMARY" or
+            // Stryker disable once string : the parser names every primary key CONSTR_PRIMARY (DefaultConstraintNamer), so this spelling is never matched
+            "PRIMARY KEY";
 
     private static TableDefinition? ResolveTable(ConstraintNode node, IDictionary<string, TableDefinition> tables)
     {
@@ -97,8 +109,11 @@ internal sealed class ColumnPass
             return exactTable;
         }
 
+        // Stryker disable once conditional : the parser gives every node a schema (DefaultSchema.Apply), so the null-schema branch is never taken (the other way round is caught by ColumnPassSemanticsTests)
         return string.IsNullOrWhiteSpace(node.SchemaName)
-            ? tables.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, node.TableName, StringComparison.Ordinal))
+            ?
+                // Stryker disable once linq : the parser gives every node a schema (DefaultSchema.Apply), so this branch is never taken
+                tables.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, node.TableName, StringComparison.Ordinal))
             : null;
     }
 
@@ -150,6 +165,7 @@ internal sealed class ColumnPass
                 OwnedByTable = table.Key,
                 OwnedByColumn = column.Name,
                 DataType = column.RawType,
+                // Stryker disable once logical : a column reaches here as a serial or an identity, never both (PostgreSQL refuses a default on an identity), so both forms agree
                 IsIdentityOwned = !column.IsSerial && !string.IsNullOrWhiteSpace(column.IdentityGeneration),
                 // PostgreSQL makes a serial's or an identity's sequence unlogged with an unlogged table (G-224).
                 IsUnlogged = table.IsUnlogged,
@@ -211,12 +227,15 @@ internal sealed class ColumnPass
     {
         foreach (var commentNode in syntaxTree.ObjectComments.Where(static node => node.ObjectKind == "Column"))
         {
+            // Stryker disable once string : COMMENT ON COLUMN always names its table, so the fallback is never used
             var tableKey = DatabaseModel.CreateKey(commentNode.SchemaName, commentNode.TableName ?? string.Empty);
             var table = tables.TryGetValue(tableKey, out var exactTable)
                 ? exactTable
                 : tables.Values.FirstOrDefault(candidate =>
                     string.Equals(candidate.Name, commentNode.TableName, StringComparison.Ordinal)
-                    && (commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal)));
+                    && (
+                        // Stryker disable once logical : the parser gives every comment a schema (DefaultSchema.Apply), so the comment's schema is never null
+                        commentNode.SchemaName is null || string.Equals(candidate.SchemaName, commentNode.SchemaName, StringComparison.Ordinal)));
 
             if (table is null)
             {
@@ -229,6 +248,7 @@ internal sealed class ColumnPass
                 if (string.Equals(table.Columns[i].Name, commentNode.ColumnName, StringComparison.Ordinal))
                 {
                     columnIndex = i;
+                    // Stryker disable once statement : a table's column names are unique (PostgreSQL refuses a duplicate; ValidationPass reports one), so no later column matches
                     break;
                 }
             }
@@ -240,7 +260,11 @@ internal sealed class ColumnPass
                 {
                     tables[table.Key] = table with
                     {
-                        InheritedColumnComments = new Dictionary<string, string?>(table.InheritedColumnComments, StringComparer.Ordinal) { [commentNode.ColumnName ?? string.Empty] = commentNode.CommentText },
+                        InheritedColumnComments = new Dictionary<string, string?>(table.InheritedColumnComments, StringComparer.Ordinal)
+                        {
+                            // Stryker disable once string : COMMENT ON COLUMN always names its column, so the fallback is never used
+                            [commentNode.ColumnName ?? string.Empty] = commentNode.CommentText,
+                        },
                     };
                 }
 
@@ -272,10 +296,13 @@ internal sealed class ColumnPass
 
     private static ColumnDefinition MapColumn(ColumnNode columnNode)
     {
+        // Stryker disable once string : the parser gives every column a name, so the fallback is never used
         var columnName = columnNode.Name ?? "unknown_column";
         var tableName = columnNode.TableName;
         var schemaName = columnNode.SchemaName;
+        // Stryker disable once nullcoalescing : a column node's RawType and DataType are always set together to the same text (the parser, SearchPathQualifier, TypedTableExpansion), so either gives the type
         var rawType = columnNode.RawType ?? columnNode.DataType;
+        // Stryker disable once conditional : the parser finds no "storage" in a ColumnDef (PostgreSQL's grammar sets only storage_name) and LIKE copies none, so StorageParameters is always null here
         var storageParameters = columnNode.StorageParameters is null
             ? null
             : new Dictionary<string, string>(columnNode.StorageParameters, StringComparer.OrdinalIgnoreCase);

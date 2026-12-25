@@ -53,7 +53,11 @@ internal static class OperatorUses
     /// </summary>
     public static OperatorUse? Read(JsonElement expression, string name, Func<JsonElement, OperatorOperand> readColumn)
     {
-        var kind = expression.TryGetProperty("kind", out var kindElement) ? kindElement.GetString() : "AEXPR_OP";
+        var kind = expression.TryGetProperty("kind", out var kindElement)
+            ? kindElement.GetString()
+            :
+            // Stryker disable once string : pg_query writes every A_Expr's kind, so the fallback is never used
+            "AEXPR_OP";
 
         // IS [NOT] DISTINCT FROM and NULLIF use = on their two operands as an operator expression does.
         if (kind is not ("AEXPR_OP" or "AEXPR_DISTINCT" or "AEXPR_NOT_DISTINCT" or "AEXPR_NULLIF"))
@@ -91,7 +95,9 @@ internal static class OperatorUses
                 case "ColumnRef":
                     return readColumn(property.Value);
                 case "ParamRef":
-                    return property.Value.TryGetProperty("number", out var number) && number.TryGetInt32(out var parameter) && parameter > 0
+                    return property.Value.TryGetProperty("number", out var number) && number.TryGetInt32(out var parameter) &&
+                        // Stryker disable once equality : an operand with parameter number 0 ($0) is equal to OperatorOperand.Unknown, so both branches give the same operand
+                        parameter > 0
                         ? new OperatorOperand { Parameter = parameter }
                         : OperatorOperand.Unknown;
                 case "CollateClause":
@@ -106,12 +112,21 @@ internal static class OperatorUses
     /// <summary>A cast's type in comparison form, its array bounds kept; null when its name cannot be read (<c>%TYPE</c>).</summary>
     private static string? CastType(JsonElement typeName)
     {
-        if (typeName.TryGetProperty("pct_type", out var percentType) && percentType.ValueKind == JsonValueKind.True)
+        if (
+            // Stryker disable once logical : a cast's type cannot be written with %TYPE (only a routine's parameter or result can be), and pg_query writes pct_type only when it is true, so this test is never true
+            typeName.TryGetProperty(
+                // Stryker disable once string : a cast's type cannot be written with %TYPE (only a routine's parameter or result can be), and pg_query writes pct_type only when it is true, so this test is never true
+                "pct_type",
+                out var percentType) &&
+            // Stryker disable once equality : a cast's type cannot be written with %TYPE (only a routine's parameter or result can be), and pg_query writes pct_type only when it is true, so this test is never true
+            percentType.ValueKind == JsonValueKind.True)
         {
             return null;
         }
 
-        if (!typeName.TryGetProperty("names", out var names) || names.ValueKind != JsonValueKind.Array)
+        if (
+            // Stryker disable once logical : a cast written in SQL always names its type, and pg_query writes names as an array
+            !typeName.TryGetProperty("names", out var names) || names.ValueKind != JsonValueKind.Array)
         {
             return null;
         }
@@ -132,7 +147,9 @@ internal static class OperatorUses
             return null;
         }
 
-        var arrayMarks = typeName.TryGetProperty("arrayBounds", out var bounds) && bounds.ValueKind == JsonValueKind.Array
+        var arrayMarks =
+            // Stryker disable once logical : pg_query writes arrayBounds as an array whenever it writes it, and without it the default element is no array
+            typeName.TryGetProperty("arrayBounds", out var bounds) && bounds.ValueKind == JsonValueKind.Array
             ? string.Concat(Enumerable.Repeat("[]", bounds.GetArrayLength()))
             : string.Empty;
         return RoutineTypeNames.Canonicalize(string.Join('.', parts) + arrayMarks);
@@ -151,8 +168,14 @@ internal static class OperatorUses
 
         if (constant.TryGetProperty("fval", out var real) && real.TryGetProperty("fval", out var realText) && realText.GetString() is { } text)
         {
-            var digits = text.StartsWith('-') ? text[1..] : text;
-            return digits.Length > 0 && digits.All(char.IsAsciiDigit)
+            var digits =
+                // Stryker disable once conditional : digits only short-cuts long.TryParse, which alone (AllowLeadingSign) accepts nothing but a sign and ASCII digits, so dropping a first character that is no sign changes no type (this also ignores the conditional-false mutant, which ALiteralsTypeIsTheOnePostgreSqlGivesIt kills)
+                text.StartsWith('-') ? text[1..] : text;
+            return
+                // Stryker disable once conditional,logical,equality : the digit check only short-cuts long.TryParse, which alone (AllowLeadingSign) accepts nothing but a sign and ASCII digits, so taking it for more strings gives the same type (this also ignores the conditional-false and Length < 0 mutants, which ALiteralsTypeIsTheOnePostgreSqlGivesIt kills)
+                digits.Length > 0 &&
+                // Stryker disable once linq : the digit check only short-cuts long.TryParse, which alone (AllowLeadingSign) accepts nothing but a sign and ASCII digits, so taking it for more strings gives the same type
+                digits.All(char.IsAsciiDigit)
                 ? long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _) ? "int8" : "numeric"
                 : "numeric";
         }

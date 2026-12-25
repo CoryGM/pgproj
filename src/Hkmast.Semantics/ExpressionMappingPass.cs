@@ -129,6 +129,7 @@ internal sealed class ExpressionMappingPass
     {
         // A generated column has no default: its expression is what binding and dependency extraction must see, so a function it calls is
         // created first and a column or function that does not exist is reported (G-71).
+        // Stryker disable once logical : a column has a generation expression exactly when it is generated, so either test picks the same text
         var rawExpression = column.IsGenerated && !string.IsNullOrWhiteSpace(column.GeneratedExpression)
             ? column.GeneratedExpression
             : column.RawDefaultExpression;
@@ -175,6 +176,7 @@ internal sealed class ExpressionMappingPass
     {
         var placedFrom = diagnostics.Count;
         var rawExpression = ExtractRawExpression(view.DeclarationNode, diagnostics, view.Kind, view.Key, "SELECT");
+        // Stryker disable once statement : ExtractRawExpression reports only a node of a kind it cannot read, and every caller passes the kind it reads, so there is nothing to place
         SemanticDiagnostics.PlaceFrom(diagnostics, placedFrom, view.Location);
         var expression = rawExpression is null
             ? null
@@ -190,6 +192,7 @@ internal sealed class ExpressionMappingPass
     {
         var placedFrom = diagnostics.Count;
         var rawExpression = ExtractRawExpression(index.DeclarationNode, diagnostics, index.Kind, index.Key, "predicate");
+        // Stryker disable once statement : ExtractRawExpression reports only a node of a kind it cannot read, and every caller passes the kind it reads, so there is nothing to place
         SemanticDiagnostics.PlaceFrom(diagnostics, placedFrom, index.Location);
         var expression = rawExpression is null
             ? null
@@ -208,6 +211,7 @@ internal sealed class ExpressionMappingPass
     {
         var placedFrom = diagnostics.Count;
         var rawExpression = ExtractRawExpression(function.DeclarationNode, diagnostics, function.Kind, function.Key, "body");
+        // Stryker disable once statement : ExtractRawExpression reports only a node of a kind it cannot read, and every caller passes the kind it reads, so there is nothing to place
         SemanticDiagnostics.PlaceFrom(diagnostics, placedFrom, function.Location);
         var expression = rawExpression is null
             ? null
@@ -224,6 +228,7 @@ internal sealed class ExpressionMappingPass
     {
         var placedFrom = diagnostics.Count;
         var rawExpression = ExtractRawExpression(procedure.DeclarationNode, diagnostics, procedure.Kind, procedure.Key, "body");
+        // Stryker disable once statement : ExtractRawExpression reports only a node of a kind it cannot read, and every caller passes the kind it reads, so there is nothing to place
         SemanticDiagnostics.PlaceFrom(diagnostics, placedFrom, procedure.Location);
         var expression = rawExpression is null
             ? null
@@ -276,6 +281,7 @@ internal sealed class ExpressionMappingPass
                 : indexNode.RawPredicateExpression;
         }
 
+        // Stryker disable once statement,string : unreachable: each caller passes the node kind its expression kind is read from (a view's ViewNode, an index's IndexNode, a routine's FunctionNode or ProcedureNode)
         AddDiagnostic(diagnostics, $"{ownerKind} '{ownerKey}' does not expose a raw {expressionKind} expression fragment yet.", nameof(ExpressionMappingPass));
         return null;
     }

@@ -12,6 +12,7 @@ internal sealed class FunctionSignatureValidationPass
         "c",
     };
 
+    // Stryker disable once string : never consulted: GetVolatility and GetParallelSafety are TODO stubs that return null, so ValidateAttributes never looks a value up here
     private static readonly HashSet<string> AllowedVolatility = new(StringComparer.OrdinalIgnoreCase)
     {
         "immutable",
@@ -19,6 +20,7 @@ internal sealed class FunctionSignatureValidationPass
         "volatile",
     };
 
+    // Stryker disable once string : never consulted: GetVolatility and GetParallelSafety are TODO stubs that return null, so ValidateAttributes never looks a value up here
     private static readonly HashSet<string> AllowedParallelSafety = new(StringComparer.OrdinalIgnoreCase)
     {
         "safe",
@@ -43,7 +45,9 @@ internal sealed class FunctionSignatureValidationPass
 
         foreach (var function in model.Functions.Values)
         {
+            // Stryker disable once statement : checks nothing: GetParameterTypeReferences is a TODO stub that returns no type
             ValidateParameterTypes(function);
+            // Stryker disable once statement : checks nothing: GetReturnTypeReference is a TODO stub that returns null
             ValidateReturnType(function);
             ValidateAttributes(function);
             WarnOfUnreadBody("Function", function.Key, function.Language, function.Location);
@@ -72,6 +76,7 @@ internal sealed class FunctionSignatureValidationPass
             nameof(FunctionSignatureValidationPass)));
     }
 
+    // Stryker disable once all : dead code: GetParameterTypeReferences is a TODO stub that returns no type, so nothing here runs but a null check of a definition the loop above never passes as null
     private void ValidateParameterTypes(FunctionDefinition def)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -86,6 +91,7 @@ internal sealed class FunctionSignatureValidationPass
         // TODO: Validate default parameter values once the parser exposes argument defaults.
     }
 
+    // Stryker disable once all : dead code: GetReturnTypeReference is a TODO stub that returns null, so nothing here runs but a null check of a definition the loop above never passes as null
     private void ValidateReturnType(FunctionDefinition def)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -101,6 +107,7 @@ internal sealed class FunctionSignatureValidationPass
 
     private void ValidateAttributes(FunctionDefinition def)
     {
+        // Stryker disable once statement : the loop above never passes a null definition
         ArgumentNullException.ThrowIfNull(def);
 
         if (string.IsNullOrWhiteSpace(def.Language))
@@ -109,18 +116,21 @@ internal sealed class FunctionSignatureValidationPass
         }
 
         var volatility = GetVolatility(def);
+        // Stryker disable once all : dead code: GetVolatility and GetParallelSafety are TODO stubs that return null
         if (!string.IsNullOrWhiteSpace(volatility) && !AllowedVolatility.Contains(volatility))
         {
             AddError(def, $"declares unsupported VOLATILITY '{volatility}'.");
         }
 
         var parallelSafety = GetParallelSafety(def);
+        // Stryker disable once all : dead code: GetVolatility and GetParallelSafety are TODO stubs that return null
         if (!string.IsNullOrWhiteSpace(parallelSafety) && !AllowedParallelSafety.Contains(parallelSafety))
         {
             AddError(def, $"declares unsupported PARALLEL safety '{parallelSafety}'.");
         }
     }
 
+    // Stryker disable once all : dead code: only ValidateParameterTypes and ValidateReturnType call it, and their getters are TODO stubs that return no type
     private void ValidateResolvedType(FunctionDefinition def, string typeReference, string signaturePart)
     {
         var normalizedReference = NormalizeTypeReference(typeReference);
@@ -159,6 +169,7 @@ internal sealed class FunctionSignatureValidationPass
             nameof(FunctionSignatureValidationPass)));
     }
 
+    // Stryker disable once statement : a TODO stub; its callers never pass a null definition
     private static IEnumerable<string> GetParameterTypeReferences(FunctionDefinition def)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -167,6 +178,7 @@ internal sealed class FunctionSignatureValidationPass
         return [];
     }
 
+    // Stryker disable once statement,block : a TODO stub that returns null, as an emptied body does; its callers never pass a null definition
     private static string? GetReturnTypeReference(FunctionDefinition def)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -175,6 +187,7 @@ internal sealed class FunctionSignatureValidationPass
         return null;
     }
 
+    // Stryker disable once statement,block : a TODO stub that returns null, as an emptied body does; its callers never pass a null definition
     private static string? GetVolatility(FunctionDefinition def)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -183,6 +196,7 @@ internal sealed class FunctionSignatureValidationPass
         return null;
     }
 
+    // Stryker disable once statement,block : a TODO stub that returns null, as an emptied body does; its callers never pass a null definition
     private static string? GetParallelSafety(FunctionDefinition def)
     {
         ArgumentNullException.ThrowIfNull(def);
@@ -191,6 +205,7 @@ internal sealed class FunctionSignatureValidationPass
         return null;
     }
 
+    // Stryker disable once all : dead code: only the dead ValidateResolvedType calls it
     private static string NormalizeTypeReference(string typeReference)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(typeReference);

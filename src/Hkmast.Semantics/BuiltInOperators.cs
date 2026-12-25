@@ -178,6 +178,7 @@ internal static class BuiltInOperators
         return Entry(parts[0], Operand(parts[1]), Operand(parts[2]));
     }
 
+    // Stryker disable once Conditional : RoutineTypeNames.Canonicalize("none") is "none", so the two branches agree
     private static string Operand(string type) => type == None ? None : RoutineTypeNames.Canonicalize(type);
 
     private static string Entry(string name, string leftType, string rightType) => name + " " + leftType + " " + rightType;

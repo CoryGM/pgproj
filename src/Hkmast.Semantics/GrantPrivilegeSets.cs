@@ -25,7 +25,10 @@ internal static class GrantPrivilegeSets
     /// </summary>
     public static IReadOnlyList<string> Canonicalize(string objectKey, IReadOnlyList<string> privileges)
     {
-        if (privileges.Count == 1 && string.Equals(privileges[0], AllPrivileges, StringComparison.OrdinalIgnoreCase))
+        // Stryker disable once block : a shortcut: ALL PRIVILEGES is in no full set, so a list holding it is returned unchanged below as well
+        if (
+            // Stryker disable once equality : a shortcut: ALL PRIVILEGES is in no full set, so a list holding it is returned unchanged below as well (and the list is never empty, so privileges[0] is always there)
+            privileges.Count == 1 && string.Equals(privileges[0], AllPrivileges, StringComparison.OrdinalIgnoreCase))
         {
             return privileges;
         }
@@ -69,6 +72,7 @@ internal static class GrantPrivilegeSets
         }
 
         // A foreign data wrapper or server has USAGE alone, as a type has (G-132).
+        // Stryker disable once conditional,string : the only keys left are role memberships (role:...), whose one privilege is MEMBER, never USAGE alone, so the type set would not match them either
         return StartsWithAny(objectKey, "type:", "default types", "foreign data wrapper:", "server:") ? TypePrivileges : null;
     }
 

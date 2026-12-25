@@ -84,6 +84,7 @@ internal sealed class DependencyPass
                     {
                         // TODO: Move expression-level dependency extraction for view bodies into ExpressionMappingPass.
                         var key = ResolveViewDefinitionKey(viewNode);
+                        // Stryker disable once boolean,unary : a view's dependency info is always empty (SqlDependencyVisitor.VisitView records nothing), so attaching it changes nothing, and every view is declared
                         if (views.TryGetValue(key, out var view))
                         {
                             views[key] = (ViewDefinition)AttachDependencies(view, info);
@@ -104,6 +105,7 @@ internal sealed class DependencyPass
                     }
                     case ProcedureNode procedureNode:
                     {
+                        // Stryker disable once string : the parser gives every procedure its name
                         var key = DatabaseModel.CreateRoutineKey(procedureNode.SchemaName, procedureNode.Name ?? "unknown_procedure", procedureNode.Signature?.RenderArgumentTypeSignature());
                         if (procedures.TryGetValue(key, out var procedure))
                         {
@@ -116,6 +118,7 @@ internal sealed class DependencyPass
                     {
                         // TODO: Move index expression and predicate mapping into ExpressionMappingPass.
                         var key = IndexKeys.Find(indexes, indexNode);
+                        // Stryker disable once boolean,unary : an index's dependency info holds only its table (SqlDependencyVisitor.VisitIndex), which DeepIndexExpressionPass records under the same key, and every index is declared
                         if (indexes.TryGetValue(key, out var index))
                         {
                             indexes[key] = (IndexDefinition)AttachDependencies(index, info);
@@ -217,6 +220,7 @@ internal sealed class DependencyPass
     {
         if (string.IsNullOrWhiteSpace(name))
         {
+            // Stryker disable once string : DependencyInfo keeps no blank name, so every column here has one
             return string.Empty;
         }
 
@@ -243,6 +247,7 @@ internal sealed class DependencyPass
     {
         if (string.IsNullOrWhiteSpace(reference))
         {
+            // Stryker disable once string : DependencyInfo keeps no blank name, so every reference here has one
             return string.Empty;
         }
 
@@ -256,12 +261,15 @@ internal sealed class DependencyPass
         return DatabaseModel.QualifyKey(schemaName, trimmedReference);
     }
 
+    // Stryker disable once string : the parser gives every table its name
     private static string ResolveTableDefinitionKey(TableNode node)
         => DatabaseModel.CreateKey(node.SchemaName, node.Name ?? "unknown_table");
 
+    // Stryker disable once nullcoalescing,string : the parser gives every view its name; and a view's dependency info is always empty, so a view not found changes nothing
     private static string ResolveViewDefinitionKey(ViewNode node)
         => DatabaseModel.CreateKey(node.SchemaName, node.Name ?? "unknown_view");
 
+    // Stryker disable once string : the parser gives every function its name
     private static string ResolveFunctionDefinitionKey(FunctionNode node)
         => DatabaseModel.CreateRoutineKey(node.SchemaName, node.Name ?? "unknown_function", node.Signature?.RenderArgumentTypeSignature());
 

@@ -16,22 +16,28 @@ public static class MultirangeTypes
         ArgumentNullException.ThrowIfNull(model);
 
         // A reference is the model's unquoted dotted form (s.many spans): split on the dot alone, since the identifier parser drops spaces.
+        // Stryker disable once String : a null reference finds nothing either way: as empty it is refused just below, and as any other placeholder it names no multirange
         var referenceParts = (reference ?? string.Empty).Split('.', StringSplitOptions.TrimEntries);
+        // Stryker disable once Block : an empty name matches no range below either
         if (referenceParts[^1].Length == 0)
         {
             return null;
         }
 
+        // Stryker disable once String : an unqualified reference also matches a range whose multirange is in public, so an empty default schema finds the same ranges
         var referenceSchema = referenceParts.Length > 1 ? referenceParts[^2] : schemaName ?? "public";
         foreach (var type in model.Types.Values)
         {
-            if (type.RangeOptions is not { } range)
+            var range = type.RangeOptions;
+            if (range is null)
             {
                 continue;
             }
 
             var parts = Hkmast.Parser.SqlIdentifiers.SplitQualifiedName(range.MultirangeTypeName);
+            // Stryker disable once String : a range type read from SQL always has its name
             var name = parts.Count > 0 ? parts[^1] : RangeTypeOptionsDefinition.DefaultMultirangeName(type.Name ?? string.Empty);
+            // Stryker disable once String : a range type read from SQL always has its schema (the parser qualifies it), so the fallback is never taken
             var schema = parts.Count > 1 ? parts[^2] : type.SchemaName ?? "public";
             if (Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(referenceParts[^1], name)
                 && (Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(referenceSchema, schema)

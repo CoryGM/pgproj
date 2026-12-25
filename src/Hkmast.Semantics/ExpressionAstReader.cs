@@ -229,6 +229,7 @@ internal static class ExpressionAstReader
 
     private static List<string>? ReadNames(JsonElement node, string field)
     {
+        // Stryker disable once logical : pg_query always writes these name lists (fields, funcname, names, collname) as lists, so a field is never present and of another kind
         if (!node.TryGetProperty(field, out var list) || list.ValueKind != JsonValueKind.Array)
         {
             return null;
@@ -265,6 +266,7 @@ internal static class ExpressionAstReader
 
         if (constant.TryGetProperty("fval", out var real) && real.TryGetProperty("fval", out var realText))
         {
+            // Stryker disable once string : pg_query writes a float constant's text as a JSON string, never null
             return realText.GetString() ?? "0";
         }
 

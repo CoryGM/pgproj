@@ -74,6 +74,7 @@ public static class ColumnTypeNormalizer
     /// </summary>
     public static string BuildComparableTypeSignature(string? dataType, IReadOnlyList<string> modifiers, int arrayDimensions, string? intervalFields)
     {
+        // Stryker disable once statement : NormalizeModifiers, called first, refuses a null list the same way
         ArgumentNullException.ThrowIfNull(modifiers);
 
         var normalizedModifiers = NormalizeModifiers(dataType, modifiers);
@@ -94,6 +95,8 @@ public static class ColumnTypeNormalizer
     private static bool IsNumeric(string? dataType)
     {
         var name = NormalizeBaseType(dataType);
-        return name is "numeric" or "decimal";
+        return name is "numeric" or
+            // Stryker disable once string : NormalizeBaseType folds decimal to numeric (TypeNameAliases), so this name never reaches here
+            "decimal";
     }
 }

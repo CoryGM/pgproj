@@ -23,7 +23,12 @@ public static class TenantStandIn
             => node switch
             {
                 SchemaNode created when string.Equals(created.Name, standIn, StringComparison.Ordinal) => new SchemaNode(schema) { IsSchemaDefaulted = created.IsSchemaDefaulted },
-                OwnerNode { ObjectKind: "Schema" } owner => owner with { ObjectName = Map(owner.ObjectName), SchemaName = owner.SchemaName is null ? null : Map(owner.SchemaName) },
+                OwnerNode { ObjectKind: "Schema" } owner => owner with
+                {
+                    ObjectName = Map(owner.ObjectName),
+                    // Stryker disable once conditional,equality : Map gives null back for null (null is not the stand-in), so the test only says what Map would
+                    SchemaName = owner.SchemaName is null ? null : Map(owner.SchemaName),
+                },
                 ObjectCommentNode { ObjectKind: "Schema" } comment => comment with { SchemaName = Map(comment.SchemaName), TableName = Map(comment.TableName) },
                 GrantNode { Form: GrantForm.DefaultPrivileges } grant => grant with { Schemas = grant.Schemas.Select(Map).ToArray() },
                 GrantNode { Form: GrantForm.AllInSchema } grant => grant with { Targets = grant.Targets.Select(target => target with { Name = Map(target.Name) }).ToArray() },
@@ -35,6 +40,7 @@ public static class TenantStandIn
             };
 
         RoutineSignature MapSearchPath(RoutineSignature signature)
+            // Stryker disable once conditional : with no search_path setting the copy below keeps every setting as it is, so it says the same as the signature (the Any is caught by TenantStandInSettingTests)
             => signature.Settings.Any(static setting => setting.Name == "search_path")
                 ? signature with
                 {

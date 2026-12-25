@@ -14,6 +14,7 @@ internal static class TypedTableExpansion
 {
     public static (IReadOnlyList<SqlSyntaxTree> Trees, IReadOnlyList<(string Message, SemanticLocation? Location)> Problems) Apply(IReadOnlyList<SqlSyntaxTree> trees)
     {
+        // Stryker disable once statement : the class is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(trees);
 
         if (!trees.Any(static tree => tree.Nodes.OfType<TableNode>().Any(static table => table.OfTypeName is not null)))
@@ -25,7 +26,9 @@ internal static class TypedTableExpansion
             .SelectMany(static tree => tree.Nodes.OfType<TypeNode>())
             .Where(static type => string.Equals(type.Form, "composite", StringComparison.OrdinalIgnoreCase) && type.Name is not null)
             .GroupBy(static type => DatabaseModel.CreateKey(type.SchemaName, type.Name!), Hkmast.Parser.SqlIdentifiers.NameComparer)
-            .ToDictionary(static group => group.Key, static group => group.First(), Hkmast.Parser.SqlIdentifiers.NameComparer);
+            .ToDictionary(static group => group.Key, static group =>
+                // Stryker disable once linq : a group always has a first
+                group.First(), Hkmast.Parser.SqlIdentifiers.NameComparer);
 
         var problems = new List<(string Message, SemanticLocation? Location)>();
         var usedTypes = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
@@ -58,6 +61,7 @@ internal static class TypedTableExpansion
             if (node is TableNode { OfTypeName: { } ofName } table)
             {
                 var typeKey = DatabaseModel.CreateKey(table.OfTypeSchemaName, ofName);
+                // Stryker disable once string : the parser gives every CREATE TABLE a name, so the fallback is never used
                 var tableKey = DatabaseModel.CreateKey(table.SchemaName, table.Name ?? "unknown_table");
                 if (!composites.TryGetValue(typeKey, out var type))
                 {
@@ -69,12 +73,15 @@ internal static class TypedTableExpansion
                 usedTypes.Add(typeKey);
                 var columns = ExpandColumns(table, type, filePath, problems);
                 result.Add(table with { Columns = columns });
+                // Stryker disable once statement : no pass reads a tree's column nodes for a table (the declarations and DependencyPass read the table node's columns), so these copies are never read
                 result.AddRange(columns);
+                // Stryker disable once statement : the parser writes no column node of its own for a typed table, so the skip below never meets one
                 skipColumnsOf.Add(tableKey);
                 continue;
             }
 
             // The statement's own column nodes (one per WITH OPTIONS) are replaced by the expanded ones above.
+            // Stryker disable once all : the parser keeps a typed table's WITH OPTIONS columns in its TableNode and never writes them as nodes of their own, so no column node is skipped
             if (node is ColumnNode column && skipColumnsOf.Contains(DatabaseModel.CreateKey(column.SchemaName, column.TableName ?? string.Empty)))
             {
                 continue;
@@ -91,11 +98,18 @@ internal static class TypedTableExpansion
         var options = table.Columns
             .Where(static column => column.Name is not null)
             .GroupBy(static column => column.Name!, StringComparer.Ordinal)
-            .ToDictionary(static group => group.Key, static group => group.First(), StringComparer.Ordinal);
+            .ToDictionary(static group => group.Key, static group =>
+                // Stryker disable once linq : a group always has a first
+                group.First(), StringComparer.Ordinal);
         var fieldNames = type.CompositeFieldTypes.Select(static field => field.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var name in options.Keys.Where(name => !fieldNames.Contains(name)))
         {
-            problems.Add(($"Typed table '{DatabaseModel.CreateKey(table.SchemaName, table.Name ?? "unknown_table")}' gives WITH OPTIONS for column '{name}', which its type has no field for.", SemanticLocation.Of(filePath, options[name].Range ?? table.Range)));
+            problems.Add(($"Typed table '{DatabaseModel.CreateKey(table.SchemaName, table.Name ??
+                    // Stryker disable once string : the parser gives every CREATE TABLE a name, so the fallback is never used
+                    "unknown_table")}' gives WITH OPTIONS for column '{name}', which its type has no field for.",
+                SemanticLocation.Of(filePath,
+                    // Stryker disable once nullcoalescing : the parser places every WITH OPTIONS column, so the table's place is never needed (the other two forms are caught by TypedTableExpansionTests)
+                    options[name].Range ?? table.Range)));
         }
 
         return type.CompositeFieldTypes

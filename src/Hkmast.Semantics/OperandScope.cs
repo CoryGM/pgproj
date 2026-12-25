@@ -23,12 +23,15 @@ public sealed class OperandScope
     }
 
     /// <summary>No names are known: only a cast's or a literal's type is.</summary>
+    // Stryker disable once boolean : with no parameters, no parameter number is ever within the count, numbered or not
     public static OperandScope None { get; } = new(null, null, [], false);
 
     /// <summary>An expression on <paramref name="table"/> (a default, a <c>CHECK</c>, an index, a policy, a trigger's <c>WHEN</c>): its columns are known.</summary>
+    // Stryker disable once boolean : with no parameters, no parameter number is ever within the count, numbered or not
     public static OperandScope ForTable(TableDefinition? table) => table is null ? None : new(table, null, [], false);
 
     /// <summary>A domain's <c>CHECK</c>: <c>VALUE</c> is a value of the domain.</summary>
+    // Stryker disable once boolean : with no parameters, no parameter number is ever within the count, numbered or not
     public static OperandScope ForDomain(TypeDefinition? domain) => domain is null ? None : new(null, domain, [], false);
 
     /// <summary>A routine's body: its parameters are known, by name and by number (<c>$1</c>), and so are the columns of the tables its queries read.</summary>

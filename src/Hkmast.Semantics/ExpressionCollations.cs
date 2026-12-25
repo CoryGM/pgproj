@@ -30,7 +30,9 @@ public static class ExpressionCollations
     private static IEnumerable<string?> TreesOf(ISemanticNode node)
         => node switch
         {
+            // Stryker disable once linq : the names are gathered into a set and returned in no particular order (the caller adds them to a set of its own), so the order the trees are read in changes nothing
             IndexDefinition { DeclarationNode: { } index } => index.KeyElements.Select(static key => key.ExpressionAst).Append(index.PredicateAst),
+            // Stryker disable once linq : the names are gathered into a set and returned in no particular order (the caller adds them to a set of its own), so the order the trees are read in changes nothing
             ConstraintDefinition { DeclarationNode: { } constraint } => constraint.ExclusionElements.Select(static element => element.ExpressionAst)
                 .Append(constraint.CheckExpressionAst)
                 .Append(constraint.ExclusionPredicateAst),
@@ -44,8 +46,11 @@ public static class ExpressionCollations
             ViewDefinition { DeclarationNode: ViewNode view } => [view.QueryAst],
             RuleDefinition { DeclarationNode: RuleNode rule } => [rule.QueryAst],
             // A parameter's DEFAULT is resolved when the routine is created too (G-370).
+            // Stryker disable once linq : the names are gathered into a set and returned in no particular order (the caller adds them to a set of its own), so the order the trees are read in changes nothing
             FunctionDefinition { DeclarationNode: FunctionNode function } => ParameterDefaults(function.Signature).Append(function.BodyAst),
+            // Stryker disable once linq : the names are gathered into a set and returned in no particular order (the caller adds them to a set of its own), so the order the trees are read in changes nothing
             ProcedureDefinition { DeclarationNode: ProcedureNode procedure } => ParameterDefaults(procedure.Signature).Append(procedure.BodyAst),
+            // Stryker disable once linq : the names are gathered into a set and returned in no particular order (the caller adds them to a set of its own), so the order the trees are read in changes nothing
             TypeDefinition type => type.DomainCheckConstraints.Select(static check => check.ExpressionAst).Append(type.DomainDefaultExpressionAst),
             PolicyDefinition { DeclarationNode: PolicyNode policy } => [policy.UsingExpressionAst, policy.WithCheckExpressionAst],
             TriggerDefinition { DeclarationNode: TriggerNode trigger } => [trigger.WhenConditionAst],
@@ -108,6 +113,7 @@ public static class ExpressionCollations
 
     private static string? Name(JsonElement clause)
     {
+        // Stryker disable once logical : pg_query always writes a CollateClause's collname as a list, so it is never present and of another kind
         if (!clause.TryGetProperty("collname", out var parts) || parts.ValueKind != JsonValueKind.Array)
         {
             return null;

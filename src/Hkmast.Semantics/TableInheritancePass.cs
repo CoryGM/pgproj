@@ -11,8 +11,10 @@ internal sealed class TableInheritancePass
 {
     public DatabaseModel Execute(DatabaseModel model)
     {
+        // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
 
+        // Stryker disable once equality,block : a shortcut only: with no child, the loop below gives every table its own columns again
         if (!model.Tables.Values.Any(static table => table.InheritsFrom.Count > 0))
         {
             return model;
@@ -26,6 +28,7 @@ internal sealed class TableInheritancePass
         do
         {
             progressed = false;
+            // Stryker disable once equality : a table with no parent inherits nothing, so taking it too gives it its own columns again
             foreach (var table in tables.Values.Where(table => table.InheritsFrom.Count > 0 && !done.Contains(table.Key)).ToArray())
             {
                 var parents = table.InheritsFrom.Select(key => tables.TryGetValue(key, out var parent) ? parent : null).ToArray();

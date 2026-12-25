@@ -35,10 +35,12 @@ internal sealed class DeepColumnDefaultPass
                 var tableKey = ResolveTableDefinitionKey(tableNode);
                 if (!tables.TryGetValue(tableKey, out var tableDefinition))
                 {
+                    // Stryker disable once statement,string : DeclarationPass declares a table under every table node's key (a second definition of one shares the first's), so it is always found
                     diagnostics.Add(SemanticDiagnostics.Error(
                         $"Deep column default mapping could not find semantic table '{tableKey}'.",
                         SemanticLocation.Of(syntaxTree.FilePath, tableNode.Range),
                         nameof(DeepColumnDefaultPass)));
+                    // Stryker disable once statement : every table is found (see above)
                     continue;
                 }
 
@@ -115,6 +117,7 @@ internal sealed class DeepColumnDefaultPass
 
         foreach (var function in references.Functions)
         {
+            // Stryker disable once statement : DeepDependencyPass has already recorded every function a column's default calls, under the same name
             visitor.Info.AddFunction(function);
         }
 
@@ -181,6 +184,7 @@ internal sealed class DeepColumnDefaultPass
                 continue;
             }
 
+            // Stryker disable once statement,string : unreachable: the only table recorded is the column's own (SqlDependencyVisitor.VisitColumn), which is always found
             AddDiagnostic(
                 diagnostics,
                 $"Column '{definition.Key}' default expression references missing table '{FormatReference(node.SchemaName, tableReference)}'.",
@@ -205,10 +209,12 @@ internal sealed class DeepColumnDefaultPass
 
     private bool TryResolveQualifiedColumnReference(string qualifier, string columnName, out string columnReference)
     {
+        // Stryker disable once string : the reference is read only when it is found, and the path that finds it sets it
         columnReference = string.Empty;
 
         if (_currentTable is null)
         {
+            // Stryker disable once boolean : unreachable: the table is set before any of its columns is read
             return false;
         }
 
@@ -236,20 +242,24 @@ internal sealed class DeepColumnDefaultPass
 
     private bool TryResolveTableKey(string? schemaName, string? tableName, out string tableKey)
     {
+        // Stryker disable once string : the only caller discards the key
         tableKey = string.Empty;
 
         if (string.IsNullOrWhiteSpace(tableName))
         {
+            // Stryker disable once boolean : unreachable: the only table asked for is the column's own, by its name
             return false;
         }
 
         var normalizedTableName = tableName.Trim();
+        // Stryker disable once all : the only table asked for is the column's own, by its bare name, and no table's key is a bare name, so this lookup never finds one
         if (_model.TryGetTable(normalizedTableName, out var directMatch) && directMatch is not null)
         {
             tableKey = directMatch.Key;
             return true;
         }
 
+        // Stryker disable once all : the name is a bare name, with any dot in it inside quotes (AsReference), so it never has a separator
         if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(normalizedTableName) >= 0)
         {
             tableKey = normalizedTableName;
@@ -265,6 +275,7 @@ internal sealed class DeepColumnDefaultPass
             }
         }
 
+        // Stryker disable once all : unreachable: the column's own table is always found in its schema just above
         foreach (var table in _model.Tables.Values)
         {
             if (string.Equals(Hkmast.Parser.SqlIdentifiers.KeyPart(table.Name), normalizedTableName, StringComparison.Ordinal))
@@ -274,7 +285,9 @@ internal sealed class DeepColumnDefaultPass
             }
         }
 
+        // Stryker disable once statement : unreachable: the column's own table is always found in its schema above
         tableKey = normalizedTableName;
+        // Stryker disable once boolean : unreachable: the column's own table is always found in its schema above
         return false;
     }
 
@@ -285,6 +298,7 @@ internal sealed class DeepColumnDefaultPass
     {
         if (string.IsNullOrWhiteSpace(name))
         {
+            // Stryker disable once string : DependencyInfo keeps no blank name, so every column here has one
             return string.Empty;
         }
 
@@ -297,6 +311,7 @@ internal sealed class DeepColumnDefaultPass
             return found.Key;
         }
 
+        // Stryker disable once all : a column whose key is schema.reference has the table-qualified name reference, which Find above has already matched
         if (!string.IsNullOrWhiteSpace(schemaName) && _columns.FindByKey(DatabaseModel.QualifyKey(schemaName, reference)) is { } scoped)
         {
             return scoped.Key;
@@ -318,11 +333,13 @@ internal sealed class DeepColumnDefaultPass
             .Distinct(Hkmast.Parser.SqlIdentifiers.NameComparer)
             .ToArray();
 
+    // Stryker disable once string : the parser gives every table its name
     private static string ResolveTableDefinitionKey(TableNode node)
         => DatabaseModel.CreateKey(node.SchemaName, node.Name ?? "unknown_table");
 
     private static string ResolveColumnDefinitionKey(string? schemaName, string? tableName, string? columnName)
     {
+        // Stryker disable once string : the parser gives every column its name
         var resolvedColumnName = columnName ?? "unknown_column";
         return DatabaseModel.CreateColumnKey(schemaName, tableName, resolvedColumnName);
     }
@@ -335,18 +352,22 @@ internal sealed class DeepColumnDefaultPass
     {
         if (string.IsNullOrWhiteSpace(reference))
         {
+            // Stryker disable once string : DependencyInfo keeps no blank name, so every reference here has one
             return string.Empty;
         }
 
         var trimmedReference = reference.Trim();
+        // Stryker disable once logical,equality,block : a node found by a key has that key (the lookup is ordinal), so returning the node's key is returning the reference, as the end of the method does
         if (tryGetNode(trimmedReference, out var node) && node is not null)
         {
             return node.Key;
         }
 
+        // Stryker disable once string : a column's schema is never blank
         if (!string.IsNullOrWhiteSpace(schemaName))
         {
             var schemaQualifiedReference = DatabaseModel.QualifyKey(schemaName, trimmedReference);
+            // Stryker disable once logical : the lookup finds a node exactly when it gives one, so the two tests are true together or false together
             if (tryGetNode(schemaQualifiedReference, out node) && node is not null)
             {
                 return node.Key;
@@ -356,6 +377,7 @@ internal sealed class DeepColumnDefaultPass
         return trimmedReference;
     }
 
+    // Stryker disable once all : used only by the missing-table report above, which no column reaches
     private static string FormatReference(string? schemaName, string reference)
         => Hkmast.Parser.SqlIdentifiers.FirstSeparator(reference) >= 0
             ? reference

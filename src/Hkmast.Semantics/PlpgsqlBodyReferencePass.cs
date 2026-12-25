@@ -44,6 +44,7 @@ internal sealed class PlpgsqlBodyReferencePass
             {
                 case FunctionNode { PlpgsqlStatementAsts.Count: > 0 } function:
                 {
+                    // Stryker disable once string : the parser drops a function without a name, so the fallback is never written
                     var key = DatabaseModel.CreateRoutineKey(function.SchemaName, function.Name ?? "unknown_function", function.Signature?.RenderArgumentTypeSignature());
                     var references = Report(model, diagnostics, transitionTables, "function", key, function.SchemaName, function.PlpgsqlStatementAsts, functions.GetValueOrDefault(key)?.Location);
                     if (functions.TryGetValue(key, out var definition))
@@ -56,6 +57,7 @@ internal sealed class PlpgsqlBodyReferencePass
 
                 case ProcedureNode { PlpgsqlStatementAsts.Count: > 0 } procedure:
                 {
+                    // Stryker disable once string : the parser drops a procedure without a name, so the fallback is never written
                     var key = DatabaseModel.CreateRoutineKey(procedure.SchemaName, procedure.Name ?? "unknown_procedure", procedure.Signature?.RenderArgumentTypeSignature());
                     var references = Report(model, diagnostics, transitionTables, "procedure", key, procedure.SchemaName, procedure.PlpgsqlStatementAsts, procedures.GetValueOrDefault(key)?.Location);
                     if (procedures.TryGetValue(key, out var definition))
@@ -130,6 +132,7 @@ internal sealed class PlpgsqlBodyReferencePass
                 }
 
                 var dot = function.LastIndexOf('.');
+                // Stryker disable once equality : a called name never starts with a dot (dot 0), so dot < 0 and dot <= 0 are the same
                 functions.Add(dot < 0 ? new BodyFunction(null, function) : new BodyFunction(function[..dot], function[(dot + 1)..]));
                 if (FunctionReferences.Resolve(model, schema, function) is not null
                     || IsProjectProcedure(model, function)
@@ -163,7 +166,9 @@ internal sealed class PlpgsqlBodyReferencePass
     private static bool IsProjectProcedure(DatabaseModel model, string reference)
     {
         var dot = reference.LastIndexOf('.');
+        // Stryker disable once conditional,equality : reference[(dot + 1)..] is the whole reference when dot is -1, so the conditional only saves a copy; and a called name never starts with a dot (dot 0) (the true and dot > 0 mutants here are killed by PlpgsqlBodyReferencePassTests)
         var name = dot < 0 ? reference : reference[(dot + 1)..];
+        // Stryker disable once equality : a called name never starts with a dot (dot 0), so dot < 0 and dot <= 0 are the same
         var schema = dot < 0 ? null : reference[..dot];
         return model.Procedures.Values.Any(procedure => string.Equals(procedure.Name, name, StringComparison.Ordinal)
             && (schema is null || string.Equals(procedure.SchemaName, schema, StringComparison.Ordinal)));
@@ -190,7 +195,9 @@ internal sealed class PlpgsqlBodyReferencePass
             case JsonValueKind.Object:
                 foreach (var property in node.EnumerateObject())
                 {
-                    if (property.Name is "CreateStmt" or "ViewStmt" or "CreateTableAsStmt" or "IntoClause")
+                    if (property.Name is "CreateStmt" or "ViewStmt" or "CreateTableAsStmt" or
+                        // Stryker disable once string : pg_query never wraps an into clause as a node of its own (it is the typed field into or intoClause), so no property is named IntoClause
+                        "IntoClause")
                     {
                         AddRelation(property.Value, created);
                     }
@@ -217,8 +224,16 @@ internal sealed class PlpgsqlBodyReferencePass
             return;
         }
 
-        foreach (var path in new[] { "relation", "view", "rel", "into" })
+        foreach (var path in new[]
+                 {
+                     "relation",
+                     "view",
+                     // Stryker disable once string : only an IntoClause node has rel directly, and no property is named IntoClause (see Walk); CREATE TABLE AS reaches its rel through into, below
+                     "rel",
+                     "into",
+                 })
         {
+            // Stryker disable once logical : each of these properties is an object (a RangeVar or an IntoClause) when present, so either test alone skips exactly the missing ones
             if (!statement.TryGetProperty(path, out var target) || target.ValueKind != JsonValueKind.Object)
             {
                 continue;

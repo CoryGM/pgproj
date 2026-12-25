@@ -96,6 +96,7 @@ internal sealed class SemanticGraphPass
             graph.Edges.TryGetValue(key, out var deps);
             inDegree[key] = deps?.Count ?? 0;
 
+            // Stryker disable once block,statement : BuildEdges gives every node its edges, so a node never lacks them
             if (deps is null)
             {
                 continue;
@@ -202,6 +203,7 @@ internal sealed class SemanticGraphPass
     {
         if (visitState.TryGetValue(key, out var state))
         {
+            // Stryker disable once block,statement : the next test, for a node being visited, is false for a visited one, and the method returns after it
             if (state == VisitState.Visited)
             {
                 return;
@@ -240,14 +242,17 @@ internal sealed class SemanticGraphPass
         var path = stack.Reverse().ToArray();
         var cycleStart = Array.FindIndex(path, candidate => string.Equals(candidate, key, StringComparison.Ordinal));
 
+        // Stryker disable once block,statement : a node being visited is always on the stack, so its index is never negative
         if (cycleStart < 0)
         {
             return;
         }
 
         var cycle = path[cycleStart..].Concat([key]).ToArray();
+        // Stryker disable once string : each edge back to a node being visited is met once, so no cycle is found twice, and the keys of two different cycles never join into the same text without a separator either
         var signature = string.Join("->", cycle);
 
+        // Stryker disable once block,statement : each edge back to a node being visited is met once, so no cycle is found twice
         if (!reportedCycles.Add(signature))
         {
             return;

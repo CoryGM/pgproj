@@ -13,7 +13,9 @@ public static class ForeignOptions
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(desired);
 
+        // Stryker disable once Linq : a group from GroupBy always has an element, so First and FirstOrDefault agree
         var currentByName = current.GroupBy(static option => option.Name, StringComparer.Ordinal).ToDictionary(static group => group.Key, static group => group.First(), StringComparer.Ordinal);
+        // Stryker disable once Linq : a group from GroupBy always has an element, so First and FirstOrDefault agree
         var desiredByName = desired.GroupBy(static option => option.Name, StringComparer.Ordinal).ToDictionary(static group => group.Key, static group => group.First(), StringComparer.Ordinal);
         var differences = new List<(string, string)>();
         foreach (var name in currentByName.Keys.Union(desiredByName.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
