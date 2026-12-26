@@ -176,7 +176,8 @@ public sealed class DependencyAnalyzer
 
         var cycles = graph.DetectCycles();
         var split = new Dictionary<string, List<string>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
-        while (cycles.Count > 0 && TryBreakViewCycle(graph, cycles[0], split))
+        var splitDefaults = new Dictionary<string, List<SplitDefault>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
+        while (cycles.Count > 0 && (TryBreakViewCycle(graph, cycles[0], split) || TryBreakDefaultCycle(models, graph, cycles[0], splitDefaults)))
         {
             cycles = graph.DetectCycles();
         }
@@ -187,6 +188,7 @@ public sealed class DependencyAnalyzer
         }
 
         graph.SplitViews = split.ToDictionary(static pair => pair.Key, static pair => (IReadOnlyList<string>)pair.Value, Hkmast.Parser.SqlIdentifiers.NameComparer);
+        graph.SplitDefaults = splitDefaults.ToDictionary(static pair => pair.Key, static pair => (IReadOnlyList<SplitDefault>)pair.Value, Hkmast.Parser.SqlIdentifiers.NameComparer);
         return graph;
     }
 
@@ -353,6 +355,87 @@ public sealed class DependencyAnalyzer
 
         return progressed;
     }
+
+    /// <summary>
+    /// A cycle through a column default (G-484), <c>a int DEFAULT f()</c> where f reads the table, is broken at the default: the edge from the table to the function is
+    /// taken out, and the default kept in <paramref name="split"/> to be set once the function exists. A column added to a table the database has is the exception:
+    /// set later, its default would not reach the rows already there, so what reads the table is created first instead, unless it names the new column.
+    /// </summary>
+    private static bool TryBreakDefaultCycle(IReadOnlyList<DatabaseModel> models, DependencyGraph graph, IReadOnlyList<string> cycle, Dictionary<string, List<SplitDefault>> split)
+    {
+        // The last node of a cycle is its first again.
+        for (var i = 0; i < cycle.Count - 1; i++)
+        {
+            var (tableId, functionId) = (cycle[i], cycle[i + 1]);
+            // The graph holds the definition of the first model that has the object.
+            if (graph.Nodes[tableId].SemanticNode is not TableDefinition table || models.FirstOrDefault(model => model.Tables.ContainsKey(tableId)) is not { } model)
+            {
+                continue;
+            }
+
+            var defaults = DeferrableDefaults.Of(model, table).Where(call => Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(call.FunctionKey, functionId)).ToArray();
+            if (defaults.Length == 0)
+            {
+                continue;
+            }
+
+            var reader = cycle[i == 0 ? cycle.Count - 2 : i - 1];
+            var live = models.Skip(1).Select(old => old.Tables.GetValueOrDefault(tableId)).FirstOrDefault();
+            if (live is not null && !ReferenceEquals(live, table))
+            {
+                var added = table.Columns
+                    .Where(column => !live.Columns.Any(old => Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(old.Name, column.Name)
+                        || Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(old.Name, column.RenamedFrom ?? column.Name)))
+                    .Select(static column => column.Name)
+                    .ToArray();
+                if (defaults.Any(call => added.Contains(call.Column, Hkmast.Parser.SqlIdentifiers.NameComparer))
+                    && ReadsWithout(graph.Nodes[reader].SemanticNode, added)
+                    && graph.RemoveEdge(reader, tableId))
+                {
+                    return true;
+                }
+            }
+
+            if (!graph.RemoveEdge(tableId, functionId))
+            {
+                continue;
+            }
+
+            if (!split.TryGetValue(tableId, out var kept))
+            {
+                split[tableId] = kept = [];
+            }
+
+            kept.AddRange(defaults.Select(static call => new SplitDefault(call.Column, call.FunctionKey)));
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a function or view can be created before <paramref name="columns"/> are added: its text names none of them, and takes no <c>*</c> but <c>count(*)</c>.</summary>
+    private static bool ReadsWithout(ISemanticNode reader, IReadOnlyList<string> columns)
+    {
+        var text = reader switch
+        {
+            FunctionDefinition function => function.RawBody,
+            ViewDefinition view => view.RawBodyExpression,
+            _ => null,
+        };
+
+        return !string.IsNullOrWhiteSpace(text)
+            && !AllColumnsRegex.IsMatch(text)
+            && !columns.Any(column => System.Text.RegularExpressions.Regex.IsMatch(
+                text,
+                $@"(?<![\w$]){System.Text.RegularExpressions.Regex.Escape(column)}(?![\w$])",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(1)));
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex AllColumnsRegex = new(
+        @"(\b(SELECT|ALL|DISTINCT|RETURNING)|[.,])\s*\*",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     private static IReadOnlyList<string> ExtractDependencies(DatabaseModel model, ISemanticNode semanticNode)
     {

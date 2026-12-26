@@ -119,6 +119,11 @@ public sealed class DependencyGraph
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> SplitViews { get; internal set; } = new Dictionary<string, IReadOnlyList<string>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
 
+    /// <summary>
+    /// The column defaults, by table, whose function reads the table back (G-484): the table is created without them, and each is set once its function exists.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<SplitDefault>> SplitDefaults { get; internal set; } = new Dictionary<string, IReadOnlyList<SplitDefault>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
+
     internal bool RemoveEdge(string fromNodeId, string toNodeId)
     {
         if (!_edgeSet.Remove((fromNodeId, toNodeId)))

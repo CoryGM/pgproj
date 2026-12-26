@@ -51,6 +51,8 @@ internal sealed class SemanticCyclePass
                 .Where(reference => !string.Equals(reference, pair.Key, StringComparison.Ordinal))
                 // A base type's support function refers to the type, which a shell stands in for (G-267).
                 .Where(reference => !BaseTypeSupport.IsShellEdge(model, pair.Value, reference))
+                // A function only a default calls is needed when the default is set, which publish can do after the function (G-484).
+                .Where(reference => !DeferrableDefaults.IsDefaultEdge(model, pair.Value, reference))
                 .Distinct(Hkmast.Parser.SqlIdentifiers.NameComparer)
                 .ToArray(),
             Hkmast.Parser.SqlIdentifiers.NameComparer);

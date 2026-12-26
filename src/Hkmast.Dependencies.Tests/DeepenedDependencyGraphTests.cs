@@ -152,7 +152,8 @@ public sealed class DeepenedDependencyGraphTests
     [TestMethod]
     public void CircularTableFunctionDependencyIsDetectedAsCycle()
     {
-        // A table whose column DEFAULT calls a function, and that same function's body
+        // A table that needs a function for something other than a column's default (which is set after
+        // the function instead, G-484: DeferredDefaultDeployTests), and that same function's body
         // references the table back -- a genuine cycle that the new edges must still surface
         // via the existing GraphCycleException behavior rather than silently dropping an edge.
         var model = CreateModel(

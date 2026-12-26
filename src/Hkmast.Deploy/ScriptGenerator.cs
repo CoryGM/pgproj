@@ -545,7 +545,7 @@ public sealed partial class ScriptGenerator
 
         return new OperationBatch
         {
-            Operations = MarkSchemaElements(AppendInternalTriggerStates(DeferSequenceOwnership(BreakViewCycles(operations, graph)), changes, graph), graph),
+            Operations = MarkSchemaElements(AppendInternalTriggerStates(DeferSequenceOwnership(DeferDefaults(BreakViewCycles(operations, graph), graph)), changes, graph), graph),
             UnfinishedPartitionedIndexes = unfinished,
         };
     }

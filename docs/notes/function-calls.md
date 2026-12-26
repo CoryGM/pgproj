@@ -6,6 +6,13 @@ Function calls (in a column default, `CHECK`, an index, a view, a rule, a policy
 
 `nextval('q')`, `currval('q')`, `setval('q', ...)` and a `'q'::regclass` literal name their object in a string, which PostgreSQL looks up when the statement that holds it is created: a qualified name in its schema, an unqualified one in the first schema of the search path that has it (the project's `searchPath`, `public` by default; the schema of the object that holds the name is not looked in). `build` reads these in a column default or generation expression, a partition key, a view, a `CHECK` or exclusion constraint, an index, a domain, a policy, a trigger's `WHEN`, a rule, a statistics object, a routine's parameter default, and the body of a `LANGUAGE sql` routine (a PL/pgSQL body is looked up only when it runs, so it is not read). A name that is not found is reported as "references missing sequence" (for a `::regclass` literal, which may name a table, a view or an index too, "references missing relation"), with the severity of any other missing reference: a warning when the project lists no `schemas`, an error when it does, unless the name is qualified to a schema outside them (then a warning). A `::regclass` literal is a warning too, whatever `schemas` says, when the project declares an extension, since the relation may be the extension's. A relation in `pg_catalog` or `information_schema` and a name starting `pg_` are never reported. The sequence a serial or identity column creates is a project sequence, so `nextval('t_id_seq')` finds it.
 
+## A default whose function reads its own table
+
+`CREATE TABLE t (a int DEFAULT f())` where `f` reads `t` (itself, or through a view or another function) has no order in which each object is created whole. `publish` creates the table without the default, then the function, and then runs `ALTER TABLE t ALTER COLUMN a SET DEFAULT f()`. When both are dropped, the default is taken off first.
+
+- A column **added** to a table the database already has keeps its default in `ADD COLUMN`, so the rows already there get it; the function is created first. When the function's body names the new column (or selects `*`), that is impossible: the column is added without the default, which is set last, so the rows already there have `NULL` in it (and a `NOT NULL` column fails on a table with rows).
+- A generated column or a partition key that calls such a function is still a dependency cycle, since it is part of `CREATE TABLE`.
+
 ---
 
 [All notes](README.md) · [Commands](../commands.md) · [README](../../README.md)

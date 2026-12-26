@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **A column default may call a function that reads its own table:** `a int DEFAULT f()`, where `f` selects from that table, was refused as a dependency cycle.
+  `publish` now creates the table, then the function, and then sets the default ([function calls](docs/notes/function-calls.md)). And when two dependency
+  cycles share an object, each is explained; the first was explained twice.
 - **Two warnings about missing objects look in the right schema:** a PL/pgSQL body reading a missing table in a schema the project declares only with
   `CREATE SCHEMA` is warned about, as for its other schemas; and a foreign key to a table in another schema (`a.c REFERENCES b.p`) no longer warns about a
   missing column in `a.p`.

@@ -139,9 +139,13 @@ internal sealed class SemanticGraphPass
         // TODO: Group nodes by script phase (pre: types/tables, main: views/functions/indexes, post: constraints/grants).
     }
 
-    /// <summary>A node's dependencies, without the edge from a base type's support function to the type, which a shell stands in for (G-267).</summary>
+    /// <summary>
+    /// A node's dependencies, without the edge from a base type's support function to the type, which a shell stands in for (G-267), and the one from a table to a
+    /// function only its defaults call, which can be set after the function (G-484).
+    /// </summary>
     private static IEnumerable<string> GetDependencies(ISemanticNode node, DatabaseModel model)
-        => GetAllDependencies(node, model).Where(reference => !BaseTypeSupport.IsShellEdge(model, node, reference));
+        => GetAllDependencies(node, model)
+            .Where(reference => !BaseTypeSupport.IsShellEdge(model, node, reference) && !DeferrableDefaults.IsDefaultEdge(model, node, reference));
 
     private static IEnumerable<string> GetAllDependencies(ISemanticNode node, DatabaseModel model)
     {

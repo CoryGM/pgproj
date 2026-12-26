@@ -16,21 +16,9 @@ internal sealed class SemanticCycleExplanationPass
         var graph = model.SemanticGraph;
         var cycles = FindCycles(graph);
 
-        foreach (var detectedCycle in cycles)
+        // Each cycle as it was found (G-484): a path searched for again from its first node was the same one for every cycle through that node.
+        foreach (var cycle in cycles)
         {
-            // Stryker disable once block,statement : a cycle found has its first node twice, so it is never empty
-            if (detectedCycle.Length == 0)
-            {
-                continue;
-            }
-
-            var cycle = BuildCyclePath(detectedCycle[0], graph);
-            // Stryker disable once block : the first node of a cycle found always leads back to itself, so the path built from it is never empty
-            if (cycle.Length == 0)
-            {
-                cycle = detectedCycle;
-            }
-
             var explanation = new StringBuilder();
             explanation.AppendLine($"Dependency cycle explanation: {string.Join(" -> ", cycle.Select(node => FormatNodeLabel(node, graph)))}.");
             explanation.AppendLine("Cycle edges:");
@@ -69,28 +57,6 @@ internal sealed class SemanticCycleExplanationPass
         }
 
         return cycles;
-    }
-
-    private static string[] BuildCyclePath(string startNode, SemanticGraph graph)
-    {
-        // Stryker disable once statement : the start is the first key of a cycle found, never blank
-        ArgumentException.ThrowIfNullOrWhiteSpace(startNode);
-        // Stryker disable once statement : Execute passes the model's graph, which is never null
-        ArgumentNullException.ThrowIfNull(graph);
-
-        // Stryker disable once block : a cycle is found among the graph's nodes, so its first node is always one
-        if (!graph.Nodes.ContainsKey(startNode))
-        {
-            return [];
-        }
-
-        var path = new List<string> { startNode };
-        // Stryker disable once initializer : the start is matched by the test for it before the visited set is asked, so leaving it out of the set changes nothing
-        var visited = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer) { startNode };
-
-        return TryBuildCyclePath(startNode, startNode, graph, visited, path, out var cycle)
-            ? cycle
-            : [];
     }
 
     private static string ExplainEdge(string from, string to, SemanticGraph graph)
@@ -206,49 +172,6 @@ internal sealed class SemanticCycleExplanationPass
         }
 
         cycles.Add(cycle);
-    }
-
-    private static bool TryBuildCyclePath(
-        string current,
-        string startNode,
-        SemanticGraph graph,
-        ISet<string> visited,
-        List<string> path,
-        out string[] cycle)
-    {
-        if (!graph.Edges.TryGetValue(current, out var dependencies))
-        {
-            cycle = [];
-            return false;
-        }
-
-        foreach (var dependency in dependencies)
-        {
-            if (string.Equals(dependency, startNode, StringComparison.Ordinal))
-            {
-                cycle = [.. path, startNode];
-                return true;
-            }
-
-            if (!visited.Add(dependency))
-            {
-                continue;
-            }
-
-            path.Add(dependency);
-
-            if (TryBuildCyclePath(dependency, startNode, graph, visited, path, out cycle))
-            {
-                return true;
-            }
-
-            path.RemoveAt(path.Count - 1);
-            // Stryker disable once statement : a node whose search failed reaches the start only through nodes still on the path while it was searched, and the search stops at the first path found, so marking it again changes no path found (checked on every graph of up to four nodes)
-            visited.Remove(dependency);
-        }
-
-        cycle = [];
-        return false;
     }
 
     private static string CreateCycleSignature(IReadOnlyList<string> cycle)
