@@ -233,7 +233,8 @@ internal sealed class PlpgsqlBodyReferencePass
 
     private static bool IsProjectSchema(DatabaseModel model, string schema)
         => model.Schemas.Contains(schema, Hkmast.Parser.SqlIdentifiers.NameComparer)
-            || model.SchemaDefinitions.ContainsKey(schema)
+            // A schema declared only by CREATE SCHEMA (G-486): its definition's key is SchemaKeys.Create(name), never the bare name.
+            || model.SchemaDefinitions.ContainsKey(SchemaKeys.Create(schema))
             || model.Tables.Values.Any(table => string.Equals(table.SchemaName, schema, StringComparison.Ordinal))
             || model.Views.Values.Any(view => string.Equals(view.SchemaName, schema, StringComparison.Ordinal))
             || model.Functions.Values.Any(function => string.Equals(function.SchemaName, schema, StringComparison.Ordinal))

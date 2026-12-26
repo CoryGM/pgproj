@@ -37,7 +37,7 @@ A warning should be believable, so a name is left alone when the body can make i
 - a **qualified name in a schema the project has nothing in** (`cron.job`): it belongs to another system, such as an extension;
 - a sequence, a built-in function, and a procedure or aggregate the project defines.
 
-A name in a schema the project does have (`public.missing`) is reported when it is not there. A variable, a parameter, `NEW`, and `OLD` are never reported: only a name used as a
+A name in a schema the project does have (`public.missing`), even one it declares only with `CREATE SCHEMA`, is reported when it is not there. A variable, a parameter, `NEW`, and `OLD` are never reported: only a name used as a
 table, view, or function is looked at, and those are never variables.
 
 On the real-world schemas hkmast is tested against (GitLab, Synapse, MusicBrainz, Supabase, AdventureWorks, Pagila, and others, about 2,500 PL/pgSQL routines), the check reports

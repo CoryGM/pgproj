@@ -699,7 +699,8 @@ internal sealed class SemanticBinder
             return;
         }
 
-        var referencedTable = ResolveTable(constraint.SchemaName, constraint.ForeignKeyReferencedTable);
+        // The referenced table's own schema, as DeepConstraintMappingPass resolves it (G-486): with the constraint's schema, a.c REFERENCES b.p looked at a.p.
+        var referencedTable = ResolveTable(constraint.ForeignKeyReferencedSchemaName ?? constraint.SchemaName, constraint.ForeignKeyReferencedTable);
         if (referencedTable is null)
         {
             // DeepConstraintMappingPass reports a missing foreign key table once, schema-qualified, at its name; reporting it here as well said it three

@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **Two warnings about missing objects look in the right schema:** a PL/pgSQL body reading a missing table in a schema the project declares only with
+  `CREATE SCHEMA` is warned about, as for its other schemas; and a foreign key to a table in another schema (`a.c REFERENCES b.p`) no longer warns about a
+  missing column in `a.p`.
 - **Sequence options PostgreSQL refuses are refused by `build`:** `INCREMENT BY 0`, `AS numeric`, a `MINVALUE` or `MAXVALUE` outside the type, a `MINVALUE`
   not below the `MAXVALUE`, a `START` outside them, and `CACHE 0` built without a word and failed at publish; they are now errors in PostgreSQL's words, for an
   identity column's options too. So is `nextval('')`.
