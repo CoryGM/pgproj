@@ -37,7 +37,9 @@ PostgreSQL lets only a superuser create a base type or its shell, change its opt
 Every option is compared, with PostgreSQL's default for one the definition does not state (`INTERNALLENGTH = VARIABLE`, `ALIGNMENT = int4`, `STORAGE = plain`,
 `CATEGORY = 'U'`, `DELIMITER = ','`, not `PASSEDBYVALUE`, `PREFERRED`, or `COLLATABLE`, and `SUBSCRIPT = raw_array_subscript_handler` with an `ELEMENT` and no
 `SUBSCRIPT`). So a type written with its defaults, or without them, is the same type. A function is compared with its schema: an unqualified one is the
-project's in the type's schema, then on the project's `searchPath`, else PostgreSQL's. A type (`ELEMENT`, `LIKE`) is compared as a column's type is, so `int4` and
+project's in the first schema of the `searchPath` that has one, else PostgreSQL's. One only in the type's own schema, off the path, is an error, since
+PostgreSQL does not look there. A function may be given as a quoted string (`INPUT = 'xint4in'`), which PostgreSQL reads as one name: `'app.xint4in'` is a
+function named `app.xint4in`, not `xint4in` in `app`, so it is a missing function. A type (`ELEMENT`, `LIKE`) is compared as a column's type is, so `int4` and
 `integer` are one. `ALIGNMENT` and `STORAGE` are compared as PostgreSQL stores them, however they are written: `char` and `pg_catalog.bpchar`; `double`, `float8`, and
 `double precision`; `int2` and `smallint`; `int4` and `integer`; in quotes or not.
 

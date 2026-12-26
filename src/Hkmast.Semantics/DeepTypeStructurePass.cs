@@ -38,7 +38,7 @@ internal sealed class DeepTypeStructurePass
                     // Stryker disable once nullcoalescing : the parser gives every range its options, an empty list when it has none
                     "range" => WithComparableSubtype(MapRangeType(typeDefinition, typeNode.RangeOptions ?? []), typeNode.RangeSubtype),
                     "enum" => typeDefinition with { CompositeFields = [], RangeOptions = null, EnumLabels = typeNode.EnumLabels, EnumLabelRenames = typeNode.EnumLabelRenames, IsEnum = true },
-                    "base" => MapBaseType(model, typeDefinition, typeNode),
+                    "base" => MapBaseType(model, typeDefinition, typeNode, diagnostics),
                     _ => typeDefinition,
                 };
 
@@ -122,11 +122,12 @@ internal sealed class DeepTypeStructurePass
 
     /// <summary>
     /// A base type's options (G-267, the user's design of 2026-11-09, item 5) in their comparison form (<see cref="BaseTypeOptionsDefinition"/>): every option, PostgreSQL's
-    /// default filled in for one not stated, a function named <c>schema.name</c>. An unqualified function is the project's of that name in the type's schema, then in the
-    /// project's search path, as PostgreSQL resolves it when the statement runs; one the project does not declare is PostgreSQL's own (<c>pg_catalog</c>). The functions
+    /// default filled in for one not stated, a function named <c>schema.name</c>. An unqualified function is the project's of that name in the first schema of the
+    /// search path that has one, as PostgreSQL resolves it when the statement runs; one the project does not declare is PostgreSQL's own (<c>pg_catalog</c>). One
+    /// only in the type's own schema, off the path, is an error, since PostgreSQL does not find it (G-483). The functions
     /// are what the type is created after, and <c>ELEMENT</c> and <c>LIKE</c> the types. What is deployed is the statement as written.
     /// </summary>
-    private static TypeDefinition MapBaseType(DatabaseModel model, TypeDefinition typeDefinition, Hkmast.Parser.TypeNode typeNode)
+    private static TypeDefinition MapBaseType(DatabaseModel model, TypeDefinition typeDefinition, Hkmast.Parser.TypeNode typeNode, ICollection<SemanticDiagnostic> diagnostics)
     {
         var functions = new Dictionary<string, string>(StringComparer.Ordinal);
         var writtenFunctions = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -145,6 +146,17 @@ internal sealed class DeepTypeStructurePass
                 case var _ when BaseTypeOptionsDefinition.FunctionOptions.Contains(name) && parts.Count > 0:
                     functions[name] = ResolveBaseTypeFunction(model, typeDefinition.SchemaName, parts);
                     writtenFunctions[name] = string.Join('.', parts.Select(Hkmast.Parser.SqlIdentifiers.QuotePlain));
+                    if (parts.Count == 1
+                        && Hkmast.Parser.SqlIdentifiers.TrySplitLastKeyPart(functions[name], out var resolvedSchema, out _)
+                        && !string.Equals(resolvedSchema, "pg_catalog", StringComparison.Ordinal)
+                        && !model.SearchPathFor(typeDefinition.SchemaName).Contains(resolvedSchema, Hkmast.Parser.SqlIdentifiers.NameComparer))
+                    {
+                        var path = model.SearchPathFor(typeDefinition.SchemaName);
+                        diagnostics.Add(SemanticDiagnostics.Error(
+                            $"Type '{typeDefinition.Key}': {name} = {writtenFunctions[name]} names a function its search path ({(path.Count == 0 ? "empty" : string.Join(", ", path))}) does not find; {functions[name]} is not on it, and PostgreSQL looks an unqualified name up on the search path only, so it would refuse the statement. Qualify the name.",
+                            typeDefinition.Location,
+                            nameof(DeepTypeStructurePass)));
+                    }
                     break;
                 case "INTERNALLENGTH":
                     // Stryker disable once string : VARIABLE does not parse as a number either, so its length is -1 without this test too
@@ -219,7 +231,11 @@ internal sealed class DeepTypeStructurePass
         };
     }
 
-    /// <summary>A function a base type names, as <c>schema.name</c>: as written when qualified, else the project's in the type's schema, then on its search path, else PostgreSQL's.</summary>
+    /// <summary>
+    /// A function a base type names, as <c>schema.name</c>: as written when qualified, else the project's in the first schema of the search path that has one (G-483),
+    /// else the project's in the type's own schema (off the path, which <see cref="MapBaseType"/> reports), else PostgreSQL's. A name with a dot in it, from a quoted
+    /// string (<c>'app.t_in'</c>), is one name, which no built-in function has, so one the project does not declare is a missing function on the path.
+    /// </summary>
     internal static string ResolveBaseTypeFunction(DatabaseModel model, string? typeSchema, IReadOnlyList<string> parts)
     {
         if (parts.Count > 1)
@@ -229,8 +245,11 @@ internal sealed class DeepTypeStructurePass
 
         var name = parts[^1];
         var schemas = model.Functions.Values.Where(function => string.Equals(function.Name, name, StringComparison.Ordinal)).Select(static function => function.SchemaName).ToHashSet(StringComparer.Ordinal);
-        var schema = typeSchema is not null && schemas.Contains(typeSchema) ? typeSchema
-            : model.SearchPath.FirstOrDefault(schemas.Contains) ?? "pg_catalog";
+        var path = model.SearchPathFor(typeSchema);
+        var schema = path.FirstOrDefault(schemas.Contains)
+            ?? (typeSchema is not null && schemas.Contains(typeSchema) ? typeSchema : null)
+            ?? (name.Contains('.', StringComparison.Ordinal) ? path.FirstOrDefault() ?? typeSchema : null)
+            ?? "pg_catalog";
         return Hkmast.Parser.SqlIdentifiers.JoinKey(schema, name);
     }
 

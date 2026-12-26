@@ -146,6 +146,71 @@ public sealed class BaseTypeSemanticsTests
         Assert.IsTrue(BaseTypeSupport.IsShellEdge(model, model.Functions.Values.Single(static function => function.Name == "t_in"), "app.t"));
     }
 
+    /// <summary>G-483: a support function as PostgreSQL finds it, with the search path <c>app, public</c> unless a test says otherwise.</summary>
+    private static DatabaseModel BuildOnPath(string type, params string[] searchPath)
+        => new SemanticPipeline().Execute([new PgQueryParser().Parse(Functions + type)], ["public", "app"], searchPath: searchPath.Length == 0 ? ["app", "public"] : searchPath);
+
+    [TestMethod]
+    [DataRow("t_in", DisplayName = "a name")]
+    [DataRow("'t_in'", DisplayName = "a quoted string")]
+    public void AQuotedSupportFunctionIsTheFunctionOfThatName(string input)
+    {
+        // Act: PostgreSQL takes 't_in' as the function t_in (G-483); the quoted form was kept as a value, and the type lost its dependency on the function.
+        var model = BuildOnPath($"CREATE TYPE app.t (INPUT = {input}, OUTPUT = app.t_out);");
+        var type = model.Types["app.t"];
+
+        // Assert
+        Assert.AreEqual("app.t_in", type.BaseTypeOptions!.Functions["INPUT"]);
+        CollectionAssert.Contains(type.ReferencedFunctions.ToArray(), "app.t_in");
+        Assert.IsFalse(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error), string.Join(" | ", model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+    }
+
+    [TestMethod]
+    public void AQuotedStringWithADotIsOneNameAndAMissingFunction()
+    {
+        // Act: PostgreSQL refuses INPUT = 'app.t_in' with function app.t_in(cstring) does not exist: the string is one name.
+        var model = BuildOnPath("CREATE TYPE app.t (INPUT = 'app.t_in', OUTPUT = app.t_out);");
+
+        // Assert
+        Assert.AreEqual("app.\"app.t_in\"", model.Types["app.t"].BaseTypeOptions!.Functions["INPUT"], "A function named app.t_in, looked for in app, the first schema of the path.");
+        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error && diagnostic.Message.Contains("missing function", StringComparison.Ordinal) && diagnostic.Message.Contains("\"app.t_in\"", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    [DataRow("t_in", DisplayName = "a name")]
+    [DataRow("'t_in'", DisplayName = "a quoted string")]
+    public void ASupportFunctionOnlyInTheTypesSchemaOffThePathIsAnError(string input)
+    {
+        // Act: with the path public, PostgreSQL refuses it (function t_in(cstring) does not exist); it was taken from the type's schema.
+        var model = BuildOnPath($"CREATE TYPE app.t (INPUT = {input}, OUTPUT = app.t_out);", "public");
+
+        // Assert
+        Assert.AreEqual(
+            "Type 'app.t': INPUT = t_in names a function its search path (public) does not find; app.t_in is not on it, and PostgreSQL looks an unqualified name up on the search path only, so it would refuse the statement. Qualify the name.",
+            model.Diagnostics.Single(static diagnostic => diagnostic.Source == "DeepTypeStructurePass" && diagnostic.Severity == SemanticDiagnosticSeverity.Error).Message);
+    }
+
+    [TestMethod]
+    public void TheFirstSchemaOfThePathWithTheFunctionIsTheOne()
+    {
+        // Act: public.t_in comes first on the path public, app, though the type is in app.
+        var model = BuildOnPath("CREATE FUNCTION public.t_in(cstring) RETURNS app.t LANGUAGE internal IMMUTABLE STRICT AS $$int4in$$; CREATE TYPE app.t (INPUT = t_in, OUTPUT = app.t_out);", "public", "app");
+
+        // Assert
+        Assert.AreEqual("public.t_in", model.Types["app.t"].BaseTypeOptions!.Functions["INPUT"]);
+    }
+
+    [TestMethod]
+    public void AnUnqualifiedFunctionTheProjectDoesNotDeclareIsStillPostgreSqls()
+    {
+        // Act
+        var model = BuildOnPath("CREATE TYPE app.t (INPUT = int4in, OUTPUT = app.t_out);");
+
+        // Assert
+        Assert.AreEqual("pg_catalog.int4in", model.Types["app.t"].BaseTypeOptions!.Functions["INPUT"]);
+        Assert.IsFalse(model.Diagnostics.Any(static diagnostic => diagnostic.Source == "DeepTypeStructurePass"));
+    }
+
     private BaseTypeOptionsDefinition Options(string type) => Build(Functions + type).Types.Values.Single().BaseTypeOptions!;
 
     private static DatabaseModel Build(string sql) => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);

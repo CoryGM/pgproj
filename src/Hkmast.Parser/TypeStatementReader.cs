@@ -256,6 +256,12 @@ internal static class TypeStatementReader
             {
                 options.Add(new BaseTypeOptionNode(optionName.ToLowerInvariant(), [], integer.TryGetProperty("ival", out var ival) ? ival.GetRawText() : "0"));
             }
+            else if (argument.TryGetProperty("String", out _) && SupportFunctionOptions.Contains(optionName.ToLowerInvariant()))
+            {
+                // A support function given as a quoted string (INPUT = 't_in') is the function of that name, and the string is one name, dots and all, as
+                // PostgreSQL reads it (G-483): 'app.t_in' is a function named app.t_in, which does not exist. It was kept as a value, without the function.
+                options.Add(new BaseTypeOptionNode(optionName.ToLowerInvariant(), ReadNestedString(argument) is { Length: > 0 } quoted ? [quoted] : [], null));
+            }
             else if (argument.TryGetProperty("String", out _) || argument.TryGetProperty("Boolean", out _))
             {
                 options.Add(new BaseTypeOptionNode(optionName.ToLowerInvariant(), [], argument.TryGetProperty("Boolean", out var boolean)
@@ -270,6 +276,9 @@ internal static class TypeStatementReader
 
         return new TypeNode(parts[^1], parts.Count > 1 ? parts[^2] : null, statementSql) { Form = "base", BaseTypeOptions = options };
     }
+
+    /// <summary>The options of a base type that name a function (BaseTypeOptionsDefinition.FunctionOptions, which the parser cannot see).</summary>
+    private static readonly HashSet<string> SupportFunctionOptions = new(StringComparer.Ordinal) { "input", "output", "receive", "send", "typmod_in", "typmod_out", "analyze", "analyse", "subscript" };
 
     /// <summary>A function named in a type's definition: pg_query writes it as a <c>TypeName</c> (<c>names</c>), a <c>List</c> of name parts, or a bare <c>String</c>.</summary>
     private static List<string> ReadFunctionNameParts(JsonElement argument)

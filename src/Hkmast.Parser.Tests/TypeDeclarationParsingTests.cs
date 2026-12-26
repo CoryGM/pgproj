@@ -49,6 +49,17 @@ public sealed class TypeDeclarationParsingTests
     }
 
     [TestMethod]
+    public void ASupportFunctionGivenAsAQuotedStringIsOneFunctionName()
+    {
+        // G-483: PostgreSQL reads INPUT = 't_in' as the function t_in, and 'app.t_in' as one name with a dot in it. Both were kept as a value, not a function.
+        var node = Single<TypeNode>("CREATE TYPE app.t (INPUT = 't_in', OUTPUT = 'app.t_out', RECEIVE = t_recv, CATEGORY = 'N');");
+
+        CollectionAssert.AreEqual(
+            new[] { "input=[t_in]|", "output=[app.t_out]|", "receive=[t_recv]|", "category=[]|N" },
+            node.BaseTypeOptions.Select(static option => $"{option.Name}=[{string.Join("][", option.NameParts)}]|{option.Value}").ToArray());
+    }
+
+    [TestMethod]
     public void ABaseTypeIsATypeWithItsOptionsAsWritten()
     {
         // Replaces ABaseTypeIsReadWithTheFunctionsItNamesAsWritten: a base type was only a marker until the user chose to model it (G-267, 2026-11-09).

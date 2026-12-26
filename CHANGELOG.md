@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **A base type's support function given as a quoted string is read:** `CREATE TYPE ... (INPUT = 't_in', ...)` lost the function, and with it the type's
+  dependency on it. A quoted string is one name, as in PostgreSQL, so `'app.t_in'` is a missing function. An unqualified support function is found along
+  the search path; one only in the type's own schema, off the path, which PostgreSQL refuses, is now an error.
 - **More unqualified names are found along the search path, as PostgreSQL finds them, not in the object's own schema:** a view's cast type (`'a'::mood` in
   `app.v` bound `app.mood` when the path was `public` and `public.mood` existed); a table, view, or sequence in a PL/pgSQL body, which PostgreSQL looks up on the
   search path when the routine runs (one the path does not find is now a warning, where it was taken from the routine's schema silently; a routine's own
