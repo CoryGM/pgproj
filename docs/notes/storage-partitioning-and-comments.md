@@ -122,7 +122,10 @@ deployed as written, whatever its name:
   A plain `CREATE INDEX` on a partitioned table stays one object, and PostgreSQL makes the partitions' indexes.
 - `build` refuses an attach PostgreSQL would refuse: a partition's index not equivalent to the parent's (its keys, by column name or expression, its
   predicate, access method, uniqueness, `INCLUDE` columns, operator classes, collations), one on a table that is not a partition of the parent's table,
-  one that names an index the project does not declare, and two indexes of one partition attached to one parent.
+  one that names an index the project does not declare, and two indexes of one partition attached to one parent. Keys are compared as PostgreSQL stores
+  them: a column under a `COLLATE` in parentheses (`((b COLLATE "C"))`) is the column `b` with collation `C`, so it matches `(b COLLATE "C")`, and a
+  column key's collation counts when only one side states it (`(b)` and `(b COLLATE "C")` differ, unless `C` is the column's own). An expression's
+  collation is compared only when both sides state it: hkmast does not work out the collation an expression has without one.
 - A live index the project names otherwise, under the same parent and on the same partition, is renamed in place (`ALTER INDEX ... RENAME`). A live
   index the project attaches is attached in place (or, when the publish creates its parent whole, adopted by it). One the database has attached to
   another parent that the publish keeps is refused: PostgreSQL cannot detach a partition's index. When that parent is dropped or rebuilt, the index goes

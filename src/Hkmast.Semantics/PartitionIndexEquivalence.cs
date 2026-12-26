@@ -41,9 +41,9 @@ public static class PartitionIndexEquivalence
                     "default"}";
             }
 
-            if (parentKeys[position].CollationName is { } parentCollation && childKeys[position].CollationName is { } childCollation && !CollationNames.Same(parentCollation, childCollation))
+            if (!SameCollation(parentKeys[position], childKeys[position]))
             {
-                return $"collation {childCollation} of key {position + 1}, not {parentCollation}";
+                return $"collation {StoredCollation(childKeys[position]) ?? "of the column"} of key {position + 1}, not {StoredCollation(parentKeys[position]) ?? "the column's"}";
             }
         }
 
@@ -66,9 +66,32 @@ public static class PartitionIndexEquivalence
 
     private static bool SameKey(IndexKeyElementDefinition parent, IndexKeyElementDefinition child)
         // Stryker disable once logical : a key is a column (a name and no expression) or an expression (no name), so with one name missing the expressions differ just as the names do
-        => parent.Name is not null || child.Name is not null
-            ? string.Equals(parent.Name, child.Name, StringComparison.Ordinal)
+        => StoredName(parent) is not null || StoredName(child) is not null
+            ? string.Equals(StoredName(parent), StoredName(child), StringComparison.Ordinal)
             : string.Equals(parent.NormalizedExpression ?? parent.RawExpression, child.NormalizedExpression ?? child.RawExpression, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The column a key is stored as: its name, or for a key with a top-level <c>COLLATE</c> the column under it (<c>((b COLLATE "C"))</c> is the column <c>b</c>,
+    /// as PostgreSQL stores it, G-351, G-479); null for an expression. An expression under such a <c>COLLATE</c> is compared without it (its comparison form).
+    /// </summary>
+    private static string? StoredName(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedColumnName : key.Name;
+
+    /// <summary>
+    /// Whether two keys have one collation. A column key's is stated only when it is not the column's own (G-155 leaves that one out), so none is the column's own
+    /// and the two compare as they are: <c>(b)</c> and <c>(b COLLATE "C")</c> differ (G-479). An expression's collation comes from what it is made of, which is not
+    /// worked out here, so one left unstated may be the one the other names: they are compared only when both are stated.
+    /// </summary>
+    private static bool SameCollation(IndexKeyElementDefinition parent, IndexKeyElementDefinition child)
+    {
+        var parentCollation = StoredCollation(parent);
+        var childCollation = StoredCollation(child);
+        return StoredName(parent) is not null
+            ? parentCollation is null ? childCollation is null : childCollation is not null && CollationNames.Same(parentCollation, childCollation)
+            : parentCollation is null || childCollation is null || CollationNames.Same(parentCollation, childCollation);
+    }
+
+    /// <summary>The collation a key is stored with: the one written after it, or for a key with a top-level <c>COLLATE</c> the one PostgreSQL takes from it (G-479).</summary>
+    private static string? StoredCollation(IndexKeyElementDefinition key) => key.HasTopLevelCollate ? key.CollatedCollationName : key.CollationName;
 
     private static string Describe(IReadOnlyList<IndexKeyElementDefinition> keys) => string.Join(", ", keys.Select(static key => key.Name ?? $"({key.RawExpression})"));
 

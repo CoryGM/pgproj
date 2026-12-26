@@ -27,6 +27,9 @@ public sealed class PartitionIndexCheckSemanticsTests
     [DataRow("CREATE INDEX x ON public.p (a, b text_pattern_ops);", "CREATE INDEX y ON public.p1 (a, b varchar_pattern_ops);", "operator class varchar_pattern_ops of key 2, not text_pattern_ops", DisplayName = "operator class")]
     [DataRow("CREATE INDEX x ON public.p (b myschema.text_pattern_ops);", "CREATE INDEX y ON public.p1 (b text_pattern_ops);", "operator class text_pattern_ops of key 1, not myschema.text_pattern_ops", DisplayName = "an operator class in another schema")]
     [DataRow("CREATE INDEX x ON public.p (a, b COLLATE \"C\");", "CREATE INDEX y ON public.p1 (a, b COLLATE \"POSIX\");", "collation POSIX of key 2, not C", DisplayName = "collation")]
+    [DataRow("CREATE INDEX x ON public.p ((b COLLATE \"C\"));", "CREATE INDEX y ON public.p1 (b COLLATE \"POSIX\");", "collation POSIX of key 1, not C", DisplayName = "G-479: a column under a top-level COLLATE, another collation")]
+    [DataRow("CREATE INDEX x ON public.p (b);", "CREATE INDEX y ON public.p1 ((b COLLATE \"C\"));", "collation C of key 1, not the column's", DisplayName = "G-479: a column under a top-level COLLATE, against the column's own")]
+    [DataRow("CREATE INDEX x ON public.p (b COLLATE \"C\");", "CREATE INDEX y ON public.p1 (b);", "collation of the column of key 1, not C", DisplayName = "G-479: a column's own collation against another")]
     [DataRow("CREATE INDEX x ON public.p (a) INCLUDE (c, b);", "CREATE INDEX y ON public.p1 (a) INCLUDE (b, c);", "include (b, c), not (c, b)", DisplayName = "include")]
     [DataRow("CREATE INDEX x ON public.p (a);", "CREATE INDEX y ON public.p1 (a) WHERE c > 1;", "predicate WHERE c > 1, not none", DisplayName = "a predicate on the child")]
     [DataRow("CREATE INDEX x ON public.p (a) WHERE c > 1;", "CREATE INDEX y ON public.p1 (a);", "predicate none, not WHERE c > 1", DisplayName = "a predicate on the parent")]
@@ -46,6 +49,9 @@ public sealed class PartitionIndexCheckSemanticsTests
     [DataRow("CREATE INDEX x ON public.p (b pg_catalog.text_pattern_ops);", "CREATE INDEX y ON public.p1 (b text_pattern_ops);", DisplayName = "pg_catalog")]
     [DataRow("CREATE INDEX x ON public.p (b text_pattern_ops);", "CREATE INDEX y ON public.p1 (b public.text_pattern_ops);", DisplayName = "public")]
     [DataRow("CREATE INDEX x ON public.p ((b COLLATE \"C\"));", "CREATE INDEX y ON public.p1 ((b COLLATE \"C\"));", DisplayName = "the same key under a top-level COLLATE")]
+    [DataRow("CREATE INDEX x ON public.p (b COLLATE \"C\");", "CREATE INDEX y ON public.p1 ((b COLLATE \"C\"));", DisplayName = "G-479: the issue's keys, a collated column and the column under a top-level COLLATE")]
+    [DataRow("CREATE INDEX x ON public.p ((b COLLATE \"C\"));", "CREATE INDEX y ON public.p1 (b COLLATE pg_catalog.\"C\");", DisplayName = "G-479: the other way round")]
+    [DataRow("CREATE INDEX x ON public.p ((lower(b) COLLATE \"C\"));", "CREATE INDEX y ON public.p1 ((lower(b)) COLLATE \"C\");", DisplayName = "G-479: an expression under a top-level COLLATE and one with the COLLATE after it")]
     [DataRow("CREATE INDEX x ON public.p ((a + 1)) WHERE c > 1;", "CREATE INDEX y ON public.p1 (((a) + 1)) WHERE (c > 1);", DisplayName = "an expression and a predicate written another way")]
     public void EquivalentIndexesHaveNoDifference(string parent, string child)
     {

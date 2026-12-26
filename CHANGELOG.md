@@ -135,6 +135,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `LANGUAGE` failed `build` with two errors, where PostgreSQL makes them `LANGUAGE sql`; they now build and publish. A quoted body without `LANGUAGE` is still
   refused, with one error instead of two, for a procedure too (a procedure was deployed as `LANGUAGE sql`). A SQL-standard body written in another language
   (`LANGUAGE plpgsql RETURN 1`) is refused, as PostgreSQL refuses it.
+- **A partition's index matches its parent's as PostgreSQL stores the keys:** a key written `((b COLLATE "C"))` was an expression, so attaching it to a
+  parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
+  way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
+  is now refused by `build`.
 
 ### Documentation
 
