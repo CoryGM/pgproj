@@ -353,6 +353,12 @@ internal sealed class SemanticBinder
                 continue;
             }
 
+            if (owner is TableDefinition likeTable && IsLikeSourceView(likeTable, trimmedReference))
+            {
+                // PostgreSQL copies a view's or a materialized view's columns with LIKE; TableLikeExpander warns that hkmast cannot know them (G-474).
+                continue;
+            }
+
             if (owner is ConstraintDefinition constraint && IsForeignKeyTarget(constraint, trimmedReference))
             {
                 // A foreign key's own table is reported by DeepConstraintMappingPass, as a missing foreign key table (G-325).
@@ -590,6 +596,12 @@ internal sealed class SemanticBinder
 
         return new ResolvedReferenceSet<TypeDefinition>(nodes.ToArray());
     }
+
+    /// <summary>Whether <paramref name="reference"/> is one of <paramref name="table"/>'s <c>LIKE</c> sources and names a view or a materialized view.</summary>
+    private bool IsLikeSourceView(TableDefinition table, string reference)
+        => table.LikeClauses.Any(like => string.Equals(DatabaseModel.CreateKey(like.SchemaName, like.Name), reference, StringComparison.Ordinal))
+            && _model.TryGetView(reference, out var view)
+            && view is not null;
 
     /// <summary>Whether <paramref name="reference"/> is a type one of <paramref name="owner"/>'s columns names: the column reports it, not its table (G-326).</summary>
     private static bool IsColumnType(ISemanticNode owner, string reference)

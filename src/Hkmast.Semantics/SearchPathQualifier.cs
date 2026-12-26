@@ -51,6 +51,10 @@ internal static class SearchPathQualifier
         private readonly Dictionary<string, HashSet<string>> _typeSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _functionSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _relationSchemas = new(StringComparer.Ordinal);
+
+        // What a LIKE source can be: a relation or a composite type, which PostgreSQL finds as one kind (a composite type is a pg_class row), so the first
+        // schema of the path with either wins (G-474).
+        private readonly Dictionary<string, HashSet<string>> _likeSourceSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _sequenceSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _procedureSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _indexSchemas = new(StringComparer.Ordinal);
@@ -69,10 +73,16 @@ internal static class SearchPathQualifier
                     case TableNode or ViewNode when node.Name is not null && node.SchemaName is not null:
                         Add(_typeSchemas, node.Name, node.SchemaName);
                         Add(_relationSchemas, node.Name, node.SchemaName);
+                        Add(_likeSourceSchemas, node.Name, node.SchemaName);
                         break;
                     // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case TypeNode or DomainNode when node.Name is not null && node.SchemaName is not null:
                         Add(_typeSchemas, node.Name, node.SchemaName);
+                        if (node is TypeNode { Form: "composite" })
+                        {
+                            Add(_likeSourceSchemas, node.Name, node.SchemaName);
+                        }
+
                         break;
                     // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case SequenceNode when node.Name is not null && node.SchemaName is not null:
@@ -127,11 +137,11 @@ internal static class SearchPathQualifier
                     InheritsFrom = table.InheritsFrom
                         .Select(parent => parent with { SchemaName = ResolveReference(parent.SchemaName, parent.IsSchemaDefaulted, parent.Name, _relationSchemas) })
                         .ToArray(),
-                    // A LIKE source is a table, or a composite type (G-221).
+                    // A LIKE source is a table, a view, or a composite type (G-221), whichever the path reaches first (G-474).
                     LikeClauses = table.LikeClauses
                         .Select(like => like with
                         {
-                            SchemaName = ResolveReference(like.SchemaName, like.IsSchemaDefaulted, like.Name, _relationSchemas.ContainsKey(like.Name) ? _relationSchemas : _typeSchemas),
+                            SchemaName = ResolveReference(like.SchemaName, like.IsSchemaDefaulted, like.Name, _likeSourceSchemas),
                         })
                         .ToArray(),
                 },

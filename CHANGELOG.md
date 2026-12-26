@@ -113,6 +113,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `publish` failed on the server (`type public.int4 does not exist`). A project's own type named like a built-in (`CREATE TYPE public.int4`) was read as the
   built-in when written `public.int4`. As in PostgreSQL, a built-in type is now only a bare name or one in `pg_catalog`, and a name in any other schema is that
   schema's type or a missing type.
+- **`LIKE` finds its source as PostgreSQL does:** a table copying a view or a materialized view (`LIKE app.v`) failed `build` with `references missing
+  table`, besides the warning that hkmast cannot know a view's columns; it now gets only the warning. An unqualified source took a table of that name in any
+  schema over a composite type in a schema earlier on the search path; the first table, view, or composite type along the path is now the source.
 
 ### Documentation
 

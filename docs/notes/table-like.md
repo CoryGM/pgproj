@@ -13,7 +13,7 @@
 - **`INCLUDING STORAGE`, `INCLUDING COMPRESSION`:** the columns' `STORAGE` and `COMPRESSION` as the source states them.
 - `INCLUDING ALL` is all of these, and an `EXCLUDING` after it takes one away.
 
-The table is created after its source and after each constraint, index, and statistics object the clause copies, since those are statements of their own. What the clause copies is not created again; a copied comment is set after the table. A table can copy from a table that itself copies (it is read once that one has its copies), or from a composite type (its fields become columns). A table that copies from itself, directly or through others, is an error, and so is a column the table has twice.
+The table is created after its source and after each constraint, index, and statistics object the clause copies, since those are statements of their own. What the clause copies is not created again; a copied comment is set after the table. A table can copy from a table that itself copies (it is read once that one has its copies), or from a composite type (its fields become columns). An unqualified source is, as in PostgreSQL, the first table, view, or composite type of that name along the search path. A table that copies from itself, directly or through others, is an error, and so is a column the table has twice.
 
 Once the table exists, it follows its source: a column, `CHECK`, or index the source gains is added to the table too, with `ALTER TABLE ... ADD` and `CREATE INDEX`, as a fresh deploy would have made it. A column the source loses is dropped from the table, which `publish --execute` treats as destructive. An `ALTER TABLE ... ADD COLUMN` on the table comes after the copied columns.
 
