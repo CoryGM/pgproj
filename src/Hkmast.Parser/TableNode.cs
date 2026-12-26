@@ -96,6 +96,19 @@ public sealed record TableNode(
 
     /// <summary>The <c>LIKE source [INCLUDING ...]</c> clauses of the column list, in the order written (G-221); empty for none.</summary>
     public IReadOnlyList<TableLikeNode> LikeClauses { get; init; } = [];
+
+    private readonly PlaceSlot<IReadOnlyList<ConstraintNode>> _inheritedChecks = PlaceSlot<IReadOnlyList<ConstraintNode>>.Empty;
+
+    /// <summary>
+    /// A partition's CHECK constraints that are copies of an ancestor's of the same name, which are not deployed with it (G-236), kept to be compared with the ancestor's
+    /// (G-491); empty for none. Never part of the node's equality.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<ConstraintNode> InheritedChecks
+    {
+        get => _inheritedChecks.Value ?? [];
+        init => _inheritedChecks = new PlaceSlot<IReadOnlyList<ConstraintNode>>(value);
+    }
 }
 
 /// <summary>

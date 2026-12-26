@@ -12,6 +12,7 @@ public sealed class SemanticPipeline
     private readonly PublicationRowFilterCheckPass _publicationRowFilterCheckPass = new();
     private readonly PublicationReplicaIdentityCheckPass _publicationReplicaIdentityCheckPass = new();
     private readonly PartitionIndexCheckPass _partitionIndexCheckPass = new();
+    private readonly PartitionCheckConstraintPass _partitionCheckConstraintPass = new();
     private readonly InheritedColumnDefaultPass _inheritedColumnDefaultPass = new();
     private readonly ConstraintPass _constraintPass = new();
     private readonly ExpressionMappingPass _expressionMappingPass = new();
@@ -134,6 +135,8 @@ public sealed class SemanticPipeline
         _publicationReplicaIdentityCheckPass.Execute(model);
         // What PostgreSQL refuses in a partition index attached to its parent's, and a partial attach (G-414), reported here.
         _partitionIndexCheckPass.Execute(model);
+        // A partition without its parent's CHECK, or with another one of its name (G-491), reported here.
+        _partitionCheckConstraintPass.Execute(model);
         _semanticCyclePass.Execute(model);
         _semanticGraphPass.Execute(model);
         _semanticCycleExplanationPass.Execute(model);

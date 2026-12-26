@@ -938,7 +938,7 @@ internal sealed class SemanticDiffNormalizationPass
     /// with the column types of its table so PostgreSQL's own <c>::text</c> on a <c>varchar</c> column can be told from one the author
     /// wrote. Null when there is no tree, in which case the comparison falls back to the expression text.
     /// </summary>
-    private static string? NormalizeTreeExpression(DatabaseModel model, string? schemaName, string? tableName, string? astJson)
+    internal static string? NormalizeTreeExpression(DatabaseModel model, string? schemaName, string? tableName, string? astJson)
     {
         // Stryker disable once block : the canonicalizer gives null for a blank tree itself, and looking for the table has no effect
         if (string.IsNullOrWhiteSpace(astJson))

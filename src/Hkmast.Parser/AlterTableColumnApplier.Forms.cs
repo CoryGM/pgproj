@@ -281,8 +281,11 @@ public static partial class AlterTableColumnApplier
         static bool IsCheck(ConstraintNode constraint)
             => string.Equals(constraint.ConstraintType, "CONSTR_CHECK", StringComparison.OrdinalIgnoreCase) || string.Equals(constraint.ConstraintType, "CHECK", StringComparison.OrdinalIgnoreCase);
 
+        var parents = partitionOf.Values.ToHashSet(Hkmast.Parser.SqlIdentifiers.NameComparer);
         var checksByTable = new Dictionary<string, HashSet<string>>(Hkmast.Parser.SqlIdentifiers.NameComparer);
-        foreach (var constraint in nodesByTree.SelectMany(static nodes => nodes).OfType<ConstraintNode>().Where(static constraint => IsCheck(constraint) && constraint.Name is not null && constraint.TableName is not null))
+        // The named ones first, whose names the unnamed ones then avoid.
+        foreach (var constraint in nodesByTree.SelectMany(static nodes => nodes).OfType<ConstraintNode>().Where(static constraint => IsCheck(constraint) && constraint.TableName is not null)
+            .OrderBy(static constraint => constraint.Name is null || constraint.IsNameGenerated))
         {
             var table = Key(constraint.SchemaName, constraint.TableName!);
             if (!checksByTable.TryGetValue(table, out var names))
@@ -291,7 +294,19 @@ public static partial class AlterTableColumnApplier
                 checksByTable[table] = names;
             }
 
-            names.Add(constraint.Name!);
+            if (constraint.Name is not null)
+            {
+                names.Add(constraint.Name);
+            }
+            else if (parents.Contains(table) && DefaultConstraintNamer.TryGetNameParts(constraint, out var tableName, out var addition, out var label))
+            {
+                // The name PostgreSQL gives a parent's unnamed CHECK, which a partition's copy states (G-491).
+                var number = 0;
+                while (!names.Add(DefaultConstraintNamer.MakeObjectName(tableName, addition, number == 0 ? label : label + number.ToString(System.Globalization.CultureInfo.InvariantCulture))))
+                {
+                    number++;
+                }
+            }
         }
 
         bool Inherited(string table, string name)
@@ -310,12 +325,24 @@ public static partial class AlterTableColumnApplier
             return false;
         }
 
-        foreach (var nodes in nodesByTree)
-        {
-            nodes.RemoveAll(node => node is ConstraintNode { Name: { } name, TableName: { } tableName } constraint
+        bool IsCopy(SqlNode node)
+            => node is ConstraintNode { Name: { } name, TableName: { } tableName } constraint
                 && IsCheck(constraint)
                 && partitionOf.ContainsKey(Key(constraint.SchemaName, tableName))
-                && Inherited(Key(constraint.SchemaName, tableName), name));
+                && Inherited(Key(constraint.SchemaName, tableName), name);
+
+        var copies = nodesByTree.SelectMany(static nodes => nodes).Where(IsCopy).Cast<ConstraintNode>()
+            .ToLookup(static constraint => Key(constraint.SchemaName, constraint.TableName!), Hkmast.Parser.SqlIdentifiers.NameComparer);
+        foreach (var nodes in nodesByTree)
+        {
+            nodes.RemoveAll(IsCopy);
+            for (var index = 0; index < nodes.Count; index++)
+            {
+                if (nodes[index] is TableNode { Name: { } name } table && copies.Contains(Key(table.SchemaName, name)))
+                {
+                    nodes[index] = table with { InheritedChecks = [.. table.InheritedChecks, .. copies[Key(table.SchemaName, name)]] };
+                }
+            }
         }
     }
 

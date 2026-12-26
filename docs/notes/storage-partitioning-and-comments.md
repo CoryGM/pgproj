@@ -92,6 +92,10 @@ parent may get after the attach, which PostgreSQL then adds to its partitions, a
 added by `ALTER TABLE ... ADD COLUMN` (at the end) and a NOT NULL constraint of the parent's own (`CONSTRAINT n NOT NULL b`, in the table or by `ALTER TABLE`;
 under the parent's name). A NOT NULL in the parent column's definition is required.
 
+It must also have each CHECK constraint of its parent's `CREATE TABLE`, under the same name (an unnamed one's is the name PostgreSQL gives it, `p_c_check`):
+`build` reports an error when it lacks one. One added to the parent by `ALTER TABLE` is not required, for the same reason. A CHECK of any partition with the
+name of its parent's must be the same: an error otherwise, and for one that is `NO INHERIT`, or `NOT ENFORCED` where the parent's is enforced.
+
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
 nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 

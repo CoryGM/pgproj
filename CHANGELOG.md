@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **A partition without its parent's CHECK is refused:** a table attached with `ATTACH PARTITION` that lacks a CHECK of its parent's, or any partition with another
+  one of that name, built, and the server refused it. Each is now a `build` error. See
+  [partitions](docs/notes/storage-partitioning-and-comments.md).
 - **`ADD GENERATED ... AS IDENTITY` on a column that may be null is refused:** PostgreSQL wants the column NOT NULL first; `build` took the statement and made
   it so. A NOT NULL in the column's definition, a constraint, or the primary key counts, in any file.
 - **A statement about a column its table does not have is refused:** `ALTER COLUMN z SET DEFAULT`, `ADD CONSTRAINT ... NOT NULL z`, `COMMENT ON COLUMN` on a
