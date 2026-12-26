@@ -81,6 +81,15 @@ public sealed class SearchPathResolutionTests
         CollectionAssert.AreEqual(new[] { "public.=#=(mood,mood)" }, model.Constraints["public.t.k2"].ReferencedOperators.ToArray());
     }
 
+    [TestMethod]
+    [DataRow(null, "text")]
+    [DataRow("public.mood", "public.mood")]
+    [DataRow("  public.mood[]", "public.mood[]")]
+    [DataRow("pg_catalog.int4", "int4")]
+    [DataRow("app.mood", "app.mood")]
+    public void TheSchemaKeepingFormKeepsPublicAndTakesNoTypeAsText(string? dataType, string expected)
+        => Assert.AreEqual(expected, RoutineTypeNames.CanonicalizeKeepingSchema(dataType));
+
     private static string Function(string body, string settings = "")
         => $"CREATE FUNCTION app.f() RETURNS bigint LANGUAGE plpgsql {settings} AS $$ BEGIN RETURN ({body}); END $$;";
 

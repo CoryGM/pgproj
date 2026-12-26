@@ -228,7 +228,7 @@ internal static class OperatorReferences
         private string? Declared(string? declared, OperatorDefinition candidate)
             => string.IsNullOrWhiteSpace(declared) ? null : Identity(Canonical(declared), candidate.SchemaName);
 
-        private static string Canonical(string declared) => RoutineTypeNames.CanonicalizeKeepingSchema(declared);
+        private static string Canonical(string? declared) => RoutineTypeNames.CanonicalizeKeepingSchema(declared);
 
         private sealed record Typed(string? Type, bool IsUntyped)
         {

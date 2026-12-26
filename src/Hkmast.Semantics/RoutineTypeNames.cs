@@ -36,10 +36,10 @@ public static class RoutineTypeNames
     /// <see cref="Canonicalize"/>, keeping a <c>public.</c> written on the name. For finding the type a name means: without it, <c>public.mood</c> would be
     /// looked for along the search path again, where another schema's <c>mood</c> may come first (G-482).
     /// </summary>
-    internal static string CanonicalizeKeepingSchema(string dataType)
+    internal static string CanonicalizeKeepingSchema(string? dataType)
     {
         var canonical = Canonicalize(dataType);
-        return dataType.TrimStart().StartsWith("public.", StringComparison.Ordinal) && !canonical.StartsWith("public.", StringComparison.Ordinal)
+        return dataType is not null && dataType.TrimStart().StartsWith("public.", StringComparison.Ordinal) && !canonical.StartsWith("public.", StringComparison.Ordinal)
             ? "public." + canonical
             : canonical;
     }
