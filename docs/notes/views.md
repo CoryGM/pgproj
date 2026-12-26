@@ -88,6 +88,11 @@ connecting role does not own is compared by its text. A publication cannot hold 
 table's schema, which no other session sees and which is never committed: it needs the right to create a table in that schema and a publication in the
 database, and without them the filter is compared by its parsed form.
 
+That text comparison still follows what PostgreSQL stores where it can: white space counts only outside quoted text (a string constant, a quoted name, a
+dollar-quoted string keep theirs, so `'A  B'` and `'A B'` differ in a routine's body); a domain `CHECK`'s cast of `VALUE` to the type it already has is
+dropped (`VALUE::integer > 0` over `int4` is `VALUE > 0`), one that drops a length or precision is kept (`VALUE::varchar` over `varchar(5)`); and the
+`::text` PostgreSQL adds to a `varchar` value, a domain's `VALUE` or a value cast to `varchar`, is folded, as for a column.
+
 **Partitions.** The primary, unique, and foreign keys, `CHECK` constraints, and indexes PostgreSQL copies from a partitioned table onto each partition
 belong to the parent's declaration, so they are not read as the partition's own, and `hkmast init` does not scaffold them into the partition's file.
 

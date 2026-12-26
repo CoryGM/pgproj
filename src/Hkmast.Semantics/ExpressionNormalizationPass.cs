@@ -93,9 +93,89 @@ internal sealed class ExpressionNormalizationPass
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expr);
 
-        var normalized = string.Join(' ', expr.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return normalized.Trim();
+        return CollapseWhiteSpace(expr);
     }
+
+    /// <summary>
+    /// The text with each run of white space made one space, and none at either end, outside quoted text: a string constant (<c>'A  B'</c>, with <c>E'...'</c>'s
+    /// backslash escapes), a quoted identifier, and a dollar-quoted string keep theirs, as PostgreSQL keeps them (G-480: <c>'A  B'</c> and <c>'A B'</c> compared
+    /// the same).
+    /// </summary>
+    internal static string CollapseWhiteSpace(string text)
+    {
+        var builder = new System.Text.StringBuilder(text.Length);
+        var pendingSpace = false;
+        var index = 0;
+        while (index < text.Length)
+        {
+            var character = text[index];
+            if (char.IsWhiteSpace(character))
+            {
+                pendingSpace = builder.Length > 0;
+                index++;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                builder.Append(' ');
+                pendingSpace = false;
+            }
+
+            var end = QuotedEnd(text, index);
+            builder.Append(text, index, end - index);
+            index = end;
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>Where the token starting at <paramref name="start"/> ends: past the closing quote of quoted text, else just past its first character.</summary>
+    private static int QuotedEnd(string text, int start)
+    {
+        var character = text[start];
+        if (character is '\'' or '"')
+        {
+            var escapes = character == '\'' && start > 0 && text[start - 1] is 'E' or 'e' && (start == 1 || !IsIdentifierCharacter(text[start - 2]));
+            for (var index = start + 1; index < text.Length; index++)
+            {
+                if (escapes && text[index] == '\\')
+                {
+                    index++;
+                }
+                else if (text[index] == character)
+                {
+                    // A doubled quote is one quote inside the text.
+                    if (index + 1 < text.Length && text[index + 1] == character)
+                    {
+                        index++;
+                        continue;
+                    }
+
+                    return index + 1;
+                }
+            }
+
+            return text.Length;
+        }
+
+        if (character == '$' && (start == 0 || !IsIdentifierCharacter(text[start - 1])))
+        {
+            var tagEnd = text.IndexOf('$', start + 1);
+            if (tagEnd > start && text.AsSpan(start + 1, tagEnd - start - 1).IndexOfAnyExcept(IdentifierCharacters) < 0 && !char.IsDigit(text[start + 1]))
+            {
+                var tag = text[start..(tagEnd + 1)];
+                var close = text.IndexOf(tag, tagEnd + 1, StringComparison.Ordinal);
+                return close < 0 ? text.Length : close + tag.Length;
+            }
+        }
+
+        return start + 1;
+    }
+
+    private static readonly System.Buffers.SearchValues<char> IdentifierCharacters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+
+    private static bool IsIdentifierCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '$';
 
     public DatabaseModel Execute(DatabaseModel model)
     {
@@ -477,7 +557,9 @@ internal sealed class ExpressionNormalizationPass
         // Stryker disable once logical : a literal is quoted at both ends or holds no quote at all (ExpressionAstReader writes a string as '...', and a number, a boolean, or NULL bare)
         if (trimmed.Length >= 2 && trimmed[0] == '\'' && trimmed[^1] == '\'')
         {
-            trimmed = trimmed[1..^1].Replace("''", "'", StringComparison.Ordinal);
+            // ExpressionAstReader writes the constant's value between the quotes as it is, not doubled, so it is taken as it is (G-480: 'a''b' read as a'b,
+            // which made a value with two quotes in a row the same as one with one).
+            trimmed = trimmed[1..^1];
         }
         // Stryker disable once logical,string : ExpressionAstReader writes a boolean as true or false, already in lower case
         else if (string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase)
@@ -551,8 +633,7 @@ internal sealed class ExpressionNormalizationPass
             _ => node.Text,
         };
 
-    private static string NormalizeCompositeText(string value)
-        => string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string NormalizeCompositeText(string value) => CollapseWhiteSpace(value);
 
     private static bool IsEmptyNode(ExpressionNode node)
         => string.IsNullOrWhiteSpace(node.Text) && node.Children.Count == 0;

@@ -58,6 +58,22 @@ public sealed class TypedTableDiffTests
         Assert.AreEqual(1, diff.Modified.Count(static change => change.NodeKind == ChangeNodeKind.Table));
     }
 
+    /// <summary>
+    /// G-480: PostgreSQL ignores a <c>COLLATE</c> in a typed table's <c>WITH OPTIONS</c> without a word, and the column keeps its type field's collation. The
+    /// model took the written one, so it never agreed with the database. Here the live side is what the server reads back: the field's collation.
+    /// </summary>
+    [TestMethod]
+    [DataRow("CREATE TYPE public.pair AS (x integer, y text COLLATE \"C\");", "C")]
+    [DataRow("CREATE TYPE public.pair AS (x integer, y text);", null)]
+    public void ACollateInWithOptionsIsIgnoredAsPostgreSqlIgnoresIt(string type, string? collation)
+    {
+        var project = Build(type + " CREATE TABLE public.t OF public.pair (y WITH OPTIONS COLLATE \"POSIX\" NOT NULL);");
+        var live = Build(type + " CREATE TABLE public.t OF public.pair (y WITH OPTIONS NOT NULL);");
+
+        Assert.AreEqual(collation, project.Tables["public.t"].Columns.Single(static column => column.Name == "y").CollationName?.Trim('"'));
+        Assert.IsTrue(IsEmpty(new DiffEngine().Diff(live, project)));
+    }
+
     private static bool IsEmpty(ChangeSet diff)
         => diff.Added.Count + diff.Removed.Count + diff.Modified.Count == 0;
 

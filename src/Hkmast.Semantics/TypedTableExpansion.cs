@@ -130,8 +130,9 @@ internal static class TypedTableExpansion
                     TypeModifiers = field.Modifiers,
                     ArrayDimensions = field.ArrayDimensions,
                     IntervalFields = field.IntervalFields,
-                    // The column has the field's collation (G-192), which the database reports on the typed table's column.
-                    CollationName = column.CollationName ?? field.CollationName,
+                    // The column has the field's collation (G-192), which the database reports on the typed table's column. PostgreSQL ignores a COLLATE
+                    // in WITH OPTIONS without a word: the column keeps the field's (G-480).
+                    CollationName = field.CollationName,
                 };
             })
             .ToArray();

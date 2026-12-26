@@ -218,6 +218,15 @@ public static class TriggerWhenConditionCanonicalizer
             return argument.DeepClone();
         }
 
+        // The same for a value the author cast to varchar (c::varchar <> '' is stored ((c)::character varying)::text <> ''::text, G-480).
+        if (!isArray && target == "text"
+            && argument["TypeCast"]?["typeName"] is JsonObject innerType
+            && innerType["arrayBounds"] is null
+            && (innerType["names"] as JsonArray)?.Select(StringValue).LastOrDefault() is "varchar")
+        {
+            return argument.DeepClone();
+        }
+
         return node;
     }
 

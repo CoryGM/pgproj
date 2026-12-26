@@ -5,14 +5,16 @@ namespace Hkmast.Diff.Tests;
 
 /// <summary>
 /// G-288: a domain check PostgreSQL stores with a cast the written text lacks (<c>length(VALUE)</c> on a <c>varchar</c> domain is <c>length((VALUE)::text)</c>) never
-/// converged. When the server rendered every check of both sides, the renderings are compared; otherwise the text, as before.
+/// converged. When the server rendered every check of both sides, the renderings are compared; otherwise the text, as before. G-480 typed <c>VALUE</c> as a
+/// <c>varchar</c> column is typed, so the text of that example converges too; these tests now use a date domain, whose constant PostgreSQL types by the other
+/// operand (<c>'2020-01-01'::date</c>), which the text form does not fold (G-40), so the texts still differ.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class DomainCheckRenderingDiffTests
 {
-    private const string Written = "CREATE DOMAIN public.v50 AS varchar(50) CHECK (length(VALUE) < 10);";
-    private const string Stored = "CREATE DOMAIN public.v50 AS varchar(50) CONSTRAINT v50_check CHECK ((length((VALUE)::text) < 10));";
+    private const string Written = "CREATE DOMAIN public.v50 AS date CHECK (VALUE > '2020-01-01');";
+    private const string Stored = "CREATE DOMAIN public.v50 AS date CONSTRAINT v50_check CHECK ((VALUE > '2020-01-01'::date));";
 
     [TestMethod]
     public void WithoutRenderingsTheTextsDifferAsBefore()
@@ -23,7 +25,7 @@ public sealed class DomainCheckRenderingDiffTests
     [TestMethod]
     public void EqualRenderingsAreNoChange()
     {
-        var rendering = "(length((VALUE)::text) < 10)";
+        var rendering = "(VALUE > '2020-01-01'::date)";
 
         Assert.AreEqual(0, Changes(Rendered(Build(Stored), rendering), Rendered(Build(Written), rendering)).Count);
     }
@@ -31,17 +33,17 @@ public sealed class DomainCheckRenderingDiffTests
     [TestMethod]
     public void DifferentRenderingsAreAChangeShownAsRendered()
     {
-        var modified = Changes(Rendered(Build(Stored), "(length((VALUE)::text) < 10)"), Rendered(Build(Written), "(length((VALUE)::text) < 20)")).Cast<ModifiedChange>().Single();
+        var modified = Changes(Rendered(Build(Stored), "(VALUE > '2020-01-01'::date)"), Rendered(Build(Written), "(VALUE > '2021-01-01'::date)")).Cast<ModifiedChange>().Single();
 
         var detail = modified.Details.Single(static detail => detail.PropertyName == nameof(TypeDefinition.DomainCheckConstraints));
-        StringAssert.Contains(detail.NewValue, "< 20");
+        StringAssert.Contains(detail.NewValue, "2021");
     }
 
     [TestMethod]
     public void ARenderingOnOneSideOnlyFallsBackToTheText()
     {
-        Assert.AreEqual(1, Changes(Rendered(Build(Stored), "(length((VALUE)::text) < 10)"), Build(Written)).Count);
-        Assert.AreEqual(0, Changes(Rendered(Build(Written), "(length((VALUE)::text) < 10)"), Build(Written)).Count, "the same text is still no change");
+        Assert.AreEqual(1, Changes(Rendered(Build(Stored), "(VALUE > '2020-01-01'::date)"), Build(Written)).Count);
+        Assert.AreEqual(0, Changes(Rendered(Build(Written), "(VALUE > '2020-01-01'::date)"), Build(Written)).Count, "the same text is still no change");
     }
 
     private static DatabaseModel Rendered(DatabaseModel model, string rendering)

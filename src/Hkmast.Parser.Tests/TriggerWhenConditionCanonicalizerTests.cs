@@ -77,6 +77,8 @@ public sealed class TriggerWhenConditionCanonicalizerTests
     [DataRow("new.v in ('a', 'b')", "((new.v)::text = ANY ((ARRAY['a'::character varying, 'b'::character varying])::text[]))")]
     [DataRow("new.v not in ('a', 'b')", "((new.v)::text <> ALL ((ARRAY['a'::character varying, 'b'::character varying])::text[]))")]
     [DataRow("new.n = 'x'::varchar", "(new.n = ('x'::character varying)::text)")]
+    [DataRow("new.n::varchar <> ''", "(((new.n)::character varying)::text <> ''::text)")]
+    [DataRow("new.n::varchar(3) <> 'x'", "(((new.n)::character varying(3))::text <> 'x'::text)")]
     public void ConstantsPostgreSqlPrintsWithACastAreTheSameAsTheBareConstant(string written, string rendered)
     {
         Assert.AreEqual(Canonical(written), Canonical(rendered), $"'{written}' and '{rendered}' must compare equal.");
@@ -84,6 +86,8 @@ public sealed class TriggerWhenConditionCanonicalizerTests
 
     [TestMethod]
     [DataRow("new.a > -1", "new.a > 1")]
+    [DataRow("new.n::varchar <> ''", "new.n <> ''")]
+    [DataRow("new.n::varchar::text <> ''", "new.n::varchar(3)::text <> ''")]
     [DataRow("new.a > '-1'::integer", "new.a > '-2'::integer")]
     [DataRow("new.a > '-1'::integer", "new.a > '-1'::text")]
     [DataRow("new.x > 0", "new.x > 1")]

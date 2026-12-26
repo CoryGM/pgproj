@@ -139,6 +139,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **`diff` compares more definitions as PostgreSQL stores them:** a domain `CHECK` with a cast of `VALUE` to its own type (`VALUE::integer > 0` over
+  `int4`), and one over a `varchar` (`VALUE <> ''`, stored with a `::text`), read as changed after every publish when the server's rendering was not
+  available; a table `CHECK` on a value cast to `varchar` (`c::varchar <> ''`) the same. A typed table's `WITH OPTIONS COLLATE`, which PostgreSQL ignores,
+  was taken as the column's collation, so the project and the database never agreed. White space inside a string constant in a routine's body (`'A  B'`
+  changed to `'A B'`) was no change without the server's rendering, and a value with two quotes in a row compared as one with one.
 
 ### Documentation
 

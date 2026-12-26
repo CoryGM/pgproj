@@ -871,10 +871,12 @@ internal sealed class SemanticDiffNormalizationPass
     /// base type of that one, down to the first that is not a domain. PostgreSQL casts <c>VALUE</c> to that root type (<c>VALUE::int4</c> for a domain over
     /// a domain over <c>int</c>), so the project's CHECK, which has no cast, only compares equal when <c>VALUE</c> is typed the same way.
     /// </summary>
-    private static string? ResolveRootDomainBaseType(IEnumerable<TypeDefinition> allTypes, TypeDefinition domain)
+    private static (string? Root, bool HasModifiers) ResolveRootDomainBaseType(IEnumerable<TypeDefinition> allTypes, TypeDefinition domain)
     {
         var domains = allTypes.Where(static candidate => candidate.DomainBaseType is not null).ToArray();
         var current = domain.DomainBaseType;
+        // VALUE has the modifiers of the one domain on the way down that declares them (a domain over a domain cannot add its own).
+        var hasModifiers = domain.DomainBaseTypeModifiers.Count > 0;
         // Stryker disable once string,nullcoalescing : the binder qualifies every type outside public, so a name without a schema is always public's, and schema only serves such a name
         var schema = domain.SchemaName ?? "public";
         // Stryker disable once equality : the limit only cuts a cycle of domains, and the type it stops on is a domain, whose cast no CHECK can hold (the logical and update mutants are killed by a test)
@@ -891,15 +893,16 @@ internal sealed class SemanticDiffNormalizationPass
                 string.Equals(candidate.SchemaName ?? "public", candidateSchema, StringComparison.Ordinal));
             if (next is null)
             {
-                return current;
+                return (current, hasModifiers);
             }
 
             current = next.DomainBaseType;
+            hasModifiers |= next.DomainBaseTypeModifiers.Count > 0;
             // Stryker disable once string,nullcoalescing : the binder qualifies every type outside public, so a name without a schema is always public's, and schema only serves such a name
             schema = next.SchemaName ?? "public";
         }
 
-        return current;
+        return (current, hasModifiers);
     }
 
     /// <summary>
@@ -915,14 +918,18 @@ internal sealed class SemanticDiffNormalizationPass
             return null;
         }
 
-        var rootBaseType = ResolveRootDomainBaseType(allTypes, type);
-        var expressionAst = string.Equals(rootBaseType, type.DomainBaseType, StringComparison.OrdinalIgnoreCase)
-            ? constraint.ExpressionAst
-            : StripValueCastToRootType(constraint.ExpressionAst, rootBaseType);
+        // PostgreSQL drops a cast of VALUE to the type it already has, the root type, for a domain over a base type as for one over a domain (G-480); a cast
+        // that drops the modifiers (VALUE::varchar over varchar(5)) is kept. VALUE is then typed as a column of that type is, so the ::text PostgreSQL adds
+        // to a varchar is told from one the author wrote, as for a table's CHECK.
+        var (rootBaseType, hasModifiers) = ResolveRootDomainBaseType(allTypes, type);
+        var expressionAst = hasModifiers ? constraint.ExpressionAst : StripValueCastToRootType(constraint.ExpressionAst, rootBaseType);
+        var valueType = ColumnTypeNormalizer.NormalizeBaseType(rootBaseType);
+        // Stryker disable once conditional,string : as in ColumnBaseType
+        valueType = valueType is "character varying" ? "varchar" : valueType;
 
         return TriggerWhenConditionCanonicalizer.Canonicalize(
             expressionAst,
-            name => string.Equals(name, "value", StringComparison.OrdinalIgnoreCase) ? type.DomainBaseType : null)
+            name => string.Equals(name, "value", StringComparison.OrdinalIgnoreCase) ? valueType : null)
             ?? CanonicalizeExpression(constraint.RawExpression);
     }
 
