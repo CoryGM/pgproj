@@ -116,6 +116,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **`LIKE` finds its source as PostgreSQL does:** a table copying a view or a materialized view (`LIKE app.v`) failed `build` with `references missing
   table`, besides the warning that hkmast cannot know a view's columns; it now gets only the warning. An unqualified source took a table of that name in any
   schema over a composite type in a schema earlier on the search path; the first table, view, or composite type along the path is now the source.
+- **`build` refuses a comment on a table, a column, or an index the project does not have:** `COMMENT ON COLUMN public.t.zz`, `COMMENT ON COLUMN
+  public.missing.c`, `COMMENT ON TABLE public.nope`, and `COMMENT ON INDEX public.nothing` were dropped without a word, and `publish` then failed on the
+  server, which refuses each one. They are now errors in the project's `schemas` and warnings outside them, like any reference `build` cannot resolve.
 
 ### Documentation
 

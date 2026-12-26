@@ -164,6 +164,9 @@ Most comments are compared like any other property. These follow their own rules
   a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). `COMMENT ON ROUTINE`
   looks among all three kinds, so without an argument list its name must be unique among functions, aggregates, and procedures together. Before hkmast 0.5.0 such a
   comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
+- **A comment on a table, a column, or an index the project does not have** (`COMMENT ON COLUMN public.t.zz` when `t` has no column `zz`) is refused by
+  `build`, as PostgreSQL refuses it: an error in the project's `schemas`, a warning outside them ([references build cannot resolve](unresolved-references.md)).
+  A comment on a column a child table or a partition takes from its parent, when the parent does not have it either, is a warning and is ignored.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).
 
