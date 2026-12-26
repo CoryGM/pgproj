@@ -109,6 +109,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `public.t.a`) was accepted, and `publish` then failed on the server, which does not allow a column reference in a `DEFAULT`. A bare name that was no column
   (`DEFAULT nope`) was passed over, and a qualified one was only a warning when `schemas` was empty. A table with the same column twice (`a int, a int`, or `a int, A int`) stopped `build` with an internal error; it is
   now reported once, as `contains duplicate column 'a'`, as PostgreSQL refuses it.
+- **`build` refuses a built-in type's name in another schema:** `public.int4` or `app.text` was read as the built-in `int4` or `text`, so `build` passed and
+  `publish` failed on the server (`type public.int4 does not exist`). A project's own type named like a built-in (`CREATE TYPE public.int4`) was read as the
+  built-in when written `public.int4`. As in PostgreSQL, a built-in type is now only a bare name or one in `pg_catalog`, and a name in any other schema is that
+  schema's type or a missing type.
 
 ### Documentation
 

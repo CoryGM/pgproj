@@ -125,8 +125,9 @@ public sealed class ExpressionDependencyClassificationTests
     }
 
     [TestMethod]
-    public void SchemaQualifiedBuiltInTypesAreResolvedByTerminalName()
+    public void ABuiltInTypeNameQualifiedByAnotherSchemaIsAMissingType()
     {
+        // G-473 replaced this test's earlier form, which read activity.uuid as the built-in uuid: PostgreSQL says "type activity.uuid does not exist".
         const string sql = "create table activity.person_projection (id activity.uuid, name activity.text, payload activity.jsonb);";
         var table = new TableNode("person_projection", "activity", [
             new ColumnNode("id", "person_projection", "activity", "activity.uuid", "activity.uuid", true, null, false, null, null, null, null),
@@ -137,8 +138,13 @@ public sealed class ExpressionDependencyClassificationTests
             new SqlSyntaxTree(sql, null, [], [table], [])
         ]);
 
-        Assert.IsFalse(model.Diagnostics.Any(diagnostic =>
-            diagnostic.Message.Contains("references missing type", StringComparison.OrdinalIgnoreCase)));
+        CollectionAssert.AreEquivalent(
+            new[] { "activity.uuid", "activity.text", "activity.jsonb" },
+            model.Diagnostics
+                .Where(static diagnostic => diagnostic.Message.Contains("references missing type", StringComparison.Ordinal))
+                .Select(static diagnostic => diagnostic.Message[(diagnostic.Message.IndexOf("missing type '", StringComparison.Ordinal) + 14)..^2])
+                .ToArray(),
+            string.Join(" | ", model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
     }
 
     [TestMethod]

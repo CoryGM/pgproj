@@ -50,6 +50,8 @@ namespace Hkmast.Semantics;
 
 internal sealed class DependencyPass
 {
+    private static readonly SymbolTable BuiltIns = new(DatabaseModel.Empty);
+
     public DatabaseModel Execute(DatabaseModel model, IEnumerable<SqlSyntaxTree> syntaxTrees)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -213,8 +215,10 @@ internal sealed class DependencyPass
     private string ResolveFunctionKey(string? schemaName, string? name)
         => ScopeReference(schemaName, name);
 
+    // A bare built-in type name is pg_catalog's, which PostgreSQL searches first: it is not scoped to the owner's schema, where it would name a
+    // type that does not exist (int4 is not public.int4; G-473).
     private string ResolveTypeKey(string? schemaName, string? name)
-        => ScopeReference(schemaName, name);
+        => name is not null && BuiltIns.IsKnownBuiltInType(name.Trim()) ? name.Trim() : ScopeReference(schemaName, name);
 
     private string ResolveColumnKey(string? schemaName, string? name)
     {

@@ -626,30 +626,16 @@ internal sealed class SemanticBinder
             return false;
         }
 
+        // A built-in type is in pg_catalog, which NormalizeTypeReference has already taken off: a name qualified by any other schema (public.int4,
+        // app.text) is that schema's type or none, as in PostgreSQL, and is reported missing when the schema has no such type (G-473).
         var normalizedReference = NormalizeTypeReference(typeReference);
-        var simpleName = GetSimpleName(normalizedReference);
-        return _symbolTable.IsKnownBuiltInType(normalizedReference)
-            || _symbolTable.IsKnownBuiltInType(simpleName)
-            || IsSupplementalBuiltInType(simpleName);
-    }
+        if (Hkmast.Parser.SqlIdentifiers.FirstSeparator(normalizedReference) >= 0)
+        {
+            return false;
+        }
 
-    private static bool IsSupplementalBuiltInType(string typeName)
-        => typeName is "bit varying"
-            or "daterange"
-            or "int4range"
-            or "int8range"
-            or "numrange"
-            or "time with time zone"
-            or "time without time zone"
-            or "timestamp with time zone"
-            or "timestamp without time zone"
-            or "tsmultirange"
-            or
-            // Stryker disable once string : tsquery is in SymbolTable's list too, which is asked first
-            "tsquery"
-            or "tsrange"
-            or "tstzmultirange"
-            or "tstzrange";
+        return _symbolTable.IsKnownBuiltInType(normalizedReference);
+    }
 
     private static string NormalizeTypeReference(string typeReference)
     {
@@ -675,18 +661,6 @@ internal sealed class SemanticBinder
         }
 
         return normalized;
-    }
-
-    private static string GetSimpleName(string typeReference)
-    {
-        // A schema with a dot in its name is quoted in a reference (G-376): the schema ends at the first dot outside quotes.
-        var separatorIndex = Hkmast.Parser.SqlIdentifiers.FirstSeparator(typeReference);
-        // Stryker disable once logical : with no separator (-1) both forms take the whole name, since typeReference[0..] is the name, already trimmed
-        return separatorIndex <= 0 ||
-            // Stryker disable once arithmetic : a separator at the very end, or past it, never occurs: a reference does not end with a dot
-            separatorIndex >= typeReference.Length - 1
-            ? typeReference
-            : typeReference[(separatorIndex + 1)..].Trim();
     }
 
     private TableDefinition? BindTable(string key)
@@ -1098,6 +1072,23 @@ internal sealed class SymbolTable
         "tsm_handler",
         "unknown",
         "void",
+
+        // The range and multirange types, and the spellings of the time types with their zone, once kept in separate lists by TypeResolutionPass and
+        // SemanticBinder, so the built-in tests disagreed (G-473). pg_query writes a time type as its catalog name (timetz, timestamptz), so the long
+        // spellings are only met when a name reaches here another way.
+        "bit varying",
+        "daterange",
+        "int4range",
+        "int8range",
+        "numrange",
+        "time with time zone",
+        "time without time zone",
+        "timestamp with time zone",
+        "timestamp without time zone",
+        "tsmultirange",
+        "tsrange",
+        "tstzmultirange",
+        "tstzrange",
     };
 
     private readonly Dictionary<string, TableDefinition> _tables = new(Hkmast.Parser.SqlIdentifiers.NameComparer);

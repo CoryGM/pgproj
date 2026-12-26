@@ -78,32 +78,6 @@ namespace Hkmast.Semantics;
 
 internal sealed class TypeResolutionPass
 {
-    // Built-in type names as the parser gives them: an unquoted name is already folded to lower case, so they are matched exactly, as
-    // PostgreSQL matches them. A quoted name with a capital ("Name", "Date") is never a built-in (G-275).
-    private static readonly HashSet<string> SupplementalBuiltInTypeNames = new(StringComparer.Ordinal)
-    {
-        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
-        "bit varying",
-        "daterange",
-        "int4range",
-        "int8range",
-        "numrange",
-        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
-        "time with time zone",
-        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
-        "time without time zone",
-        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
-        "timestamp with time zone",
-        // Stryker disable once String : pg_query writes this spelling of a type name as its catalog name (timetz, time, timestamptz, timestamp, varbit), so a reference never has it
-        "timestamp without time zone",
-        "tsmultirange",
-        // Stryker disable once String : tsquery is in the symbol table's built-in types too, so this entry only repeats it
-        "tsquery",
-        "tsrange",
-        "tstzmultirange",
-        "tstzrange",
-    };
-
     private DatabaseModel _model = DatabaseModel.Empty;
     private SymbolTable _symbolTable = new(DatabaseModel.Empty);
     private List<SemanticDiagnostic> _diagnostics = [];
@@ -456,9 +430,11 @@ internal sealed class TypeResolutionPass
             return null;
         }
 
+        // A built-in type is in pg_catalog, which NormalizeTypeReference has already taken off: a name qualified by any other schema is that schema's
+        // type or none, as in PostgreSQL (type public.int4 does not exist), never the built-in of the same name (G-473).
         var normalizedReference = NormalizeTypeReference(rawTypeName);
-        var (_, simpleName) = SplitQualifiedName(normalizedReference);
-        return _symbolTable.IsKnownBuiltInType(simpleName) || SupplementalBuiltInTypeNames.Contains(simpleName)
+        var (schemaName, simpleName) = SplitQualifiedName(normalizedReference);
+        return schemaName is null && _symbolTable.IsKnownBuiltInType(simpleName)
             ? simpleName
             : null;
     }
