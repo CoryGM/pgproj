@@ -236,7 +236,8 @@ internal sealed class DeepConstraintMappingPass
     private ConstraintDefinition AttachDependencies(ConstraintDefinition definition, DependencyInfo info)
     {
         var referencedTables = Merge(definition.ReferencedTables, info.ReferencedTables.Select(name => ResolveTableKey(definition.SchemaName, name)));
-        var referencedColumns = Merge(definition.ReferencedColumns, info.ReferencedColumns.Select(name => ResolveColumnKey(definition.SchemaName, name)));
+        // A constraint's dependency info names only its table (SqlDependencyVisitor.VisitConstraint), never a column, so there are no columns to resolve (G-488).
+        var referencedColumns = Merge(definition.ReferencedColumns, []);
         var referencedTypes = Merge(definition.ReferencedTypes, info.ReferencedTypes.Select(name => ResolveTypeKey(definition.SchemaName, name)));
         var referencedFunctions = Merge(definition.ReferencedFunctions, info.ReferencedFunctions.Select(name => ResolveFunctionKey(definition.SchemaName, name)));
 
@@ -354,45 +355,6 @@ internal sealed class DeepConstraintMappingPass
 
     private string ResolveTypeKey(string? schemaName, string? name)
         => ResolveKey<TypeDefinition>(name, schemaName, _model.TryGetType);
-
-    // Stryker disable once all : dead code: a constraint's dependency info gets only its table (SqlDependencyVisitor.VisitConstraint), never a column, so this is never called
-    private string ResolveColumnKey(string? schemaName, string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return string.Empty;
-        }
-
-        var reference = name.Trim();
-
-        foreach (var column in _model.Tables.Values.SelectMany(static table => table.Columns))
-        {
-            if (string.Equals(column.Key, reference, StringComparison.Ordinal))
-            {
-                return column.Key;
-            }
-
-            var tableQualifiedName = DatabaseModel.CreateTableQualifiedName(column.TableName, column.Name);
-            if (string.Equals(tableQualifiedName, reference, StringComparison.Ordinal))
-            {
-                return column.Key;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(schemaName))
-        {
-            var scopedReference = DatabaseModel.QualifyKey(schemaName, reference);
-            foreach (var column in _model.Tables.Values.SelectMany(static table => table.Columns))
-            {
-                if (string.Equals(column.Key, scopedReference, StringComparison.Ordinal))
-                {
-                    return column.Key;
-                }
-            }
-        }
-
-        return reference;
-    }
 
     private static IReadOnlyList<string> NormalizeReferences(IEnumerable<string> references)
         => references
