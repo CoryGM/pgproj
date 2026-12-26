@@ -1,8 +1,7 @@
 using System.Text.Json;
 using Hkmast.Parser;
-using Hkmast.Semantics;
 
-namespace Hkmast.Engine;
+namespace Hkmast.Semantics;
 
 /// <summary>
 /// The output columns of a project's view, worked out from its query's parse tree (G-306), so <c>document</c> of a project lists them as <c>document</c> of a database does.
@@ -15,6 +14,101 @@ internal static class ViewOutputColumns
 {
     public static IReadOnlyList<(string Name, string? Type)> Derive(ViewDefinition view, DatabaseModel model)
         => Derive(view, model, []) ?? [];
+
+    /// <summary>
+    /// The names of the view's columns when each is certain (G-489), so a name that is not among them is not a column of the view; null otherwise. Certain are an alias, a
+    /// column's own name, a function's, a cast's of one of those or of a constant, and <c>*</c> over tables whose columns are all known; the name of anything else (a
+    /// <c>CASE</c>, a subquery, <c>current_date</c>) depends on rules <see cref="NameOf"/> does not follow to the end.
+    /// </summary>
+    public static IReadOnlyList<string>? CertainNames(ViewDefinition view, DatabaseModel model)
+        => NamesAreCertain(view, model, []) && Derive(view, model) is { Count: > 0 } columns ? [.. columns.Select(static column => column.Name)] : null;
+
+    private static bool NamesAreCertain(ViewDefinition view, DatabaseModel model, HashSet<string> inProgress)
+    {
+        if (string.IsNullOrWhiteSpace(view.QueryAst) || !inProgress.Add(view.Key))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(view.QueryAst, PgQueryJson.DocumentOptions);
+            var select = document.RootElement.TryGetProperty("SelectStmt", out var wrapped) ? wrapped : document.RootElement;
+            while (select.TryGetProperty("op", out var op) && op.GetString() != "SETOP_NONE" && select.TryGetProperty("larg", out var left))
+            {
+                select = left;
+            }
+
+            if (!select.TryGetProperty("targetList", out var targets))
+            {
+                return select.TryGetProperty("valuesLists", out _);
+            }
+
+            List<Relation> relations = [];
+            // A WITH query may have a table's name, and an alias with a column list (t AS x (p, q)) renames its columns.
+            var allKnown = !select.TryGetProperty("fromClause", out var from)
+                || (!select.TryGetProperty("withClause", out _) && !from.GetRawText().Contains("\"colnames\"", StringComparison.Ordinal) && CollectRelations(from, relations));
+            foreach (var target in targets.EnumerateArray())
+            {
+                var item = target.GetProperty("ResTarget");
+                if (item.TryGetProperty("name", out _))
+                {
+                    continue;
+                }
+
+                if (!item.TryGetProperty("val", out var value) || !IsNameCertain(value))
+                {
+                    return false;
+                }
+
+                if (value.TryGetProperty("ColumnRef", out var reference) && reference.GetProperty("fields").EnumerateArray().Any(static field => field.TryGetProperty("A_Star", out _))
+                    && !(allKnown && relations.TrueForAll(relation => ColumnsAreCertain(relation, view, model, inProgress))))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        finally
+        {
+            inProgress.Remove(view.Key);
+        }
+    }
+
+    private static bool IsNameCertain(JsonElement value)
+        => value.TryGetProperty("ColumnRef", out _)
+            || value.TryGetProperty("FuncCall", out _)
+            || value.TryGetProperty("CoalesceExpr", out _)
+            || (value.TryGetProperty("TypeCast", out var cast) && cast.TryGetProperty("arg", out var argument) && (argument.TryGetProperty("A_Const", out _) || IsNameCertain(argument)));
+
+    private static bool ColumnsAreCertain(Relation relation, ViewDefinition view, DatabaseModel model, HashSet<string> inProgress)
+    {
+        foreach (var schema in relation.Schema is { } named ? new[] { named } : model.SearchPathFor(view).ToArray())
+        {
+            var key = DatabaseModel.CreateKey(schema, relation.Name);
+            if (model.Tables.TryGetValue(key, out var table))
+            {
+                return InheritedColumnDefaultPass.AllColumnsAreKnown(model, table);
+            }
+
+            if (model.Views.TryGetValue(key, out var other))
+            {
+                return NamesAreCertain(other, model, inProgress);
+            }
+
+            if (model.Sequences.ContainsKey(key))
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
 
     private static List<(string Name, string? Type)>? Derive(ViewDefinition view, DatabaseModel model, HashSet<string> inProgress)
     {

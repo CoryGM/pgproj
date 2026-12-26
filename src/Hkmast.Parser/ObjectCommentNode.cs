@@ -32,5 +32,11 @@ public sealed record ObjectCommentNode(
     /// <c>TableName</c> is the table's (G-161, G-163).
     /// </summary>
     public string? ObjectName { get; init; }
+
+    /// <summary>
+    /// The kind as the statement words it, where one <see cref="ObjectKind"/> covers two (G-489): <c>TABLE</c> or <c>FOREIGN TABLE</c>, <c>VIEW</c> or <c>MATERIALIZED VIEW</c>,
+    /// <c>TYPE</c> or <c>DOMAIN</c>; null for the others. PostgreSQL refuses a comment that names an object by another kind.
+    /// </summary>
+    public string? StatedKind { get; init; }
 }
 

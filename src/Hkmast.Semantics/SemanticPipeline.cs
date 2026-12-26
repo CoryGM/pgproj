@@ -107,7 +107,6 @@ public sealed class SemanticPipeline
         model = _tableInheritancePass.Execute(model);
         model = _inheritedColumnDefaultPass.Execute(model, trees);
         model = _constraintPass.Execute(model, trees);
-        model = CommentTargetCheck.Apply(model, trees);
         model = _collationSourcePass.Execute(model);
         model = _dependencyPass.Execute(model, trees);
         model = _validationPass.Execute(model);
@@ -116,6 +115,7 @@ public sealed class SemanticPipeline
         model = _deepColumnDefaultPass.Execute(model, trees);
         model = _deepIndexExpressionPass.Execute(model, trees);
         model = _deepTypeStructurePass.Execute(model, trees);
+        model = CommentTargetCheck.Apply(model, trees);
         model = _deepConstraintMappingPass.Execute(model, trees);
         model = _queryBodyBindingPass.Execute(model, trees);
         model = _typeResolutionPass.Execute(model);

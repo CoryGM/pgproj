@@ -179,8 +179,14 @@ Most comments are compared like any other property. These follow their own rules
   a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). `COMMENT ON ROUTINE`
   looks among all three kinds, so without an argument list its name must be unique among functions, aggregates, and procedures together. Before hkmast 0.5.0 such a
   comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
-- **A comment on a table, a column, or an index the project does not have** (`COMMENT ON COLUMN public.t.zz` when `t` has no column `zz`) is refused by
-  `build`, as PostgreSQL refuses it: an error in the project's `schemas`, a warning outside them ([references build cannot resolve](unresolved-references.md)).
+- **A comment on something the project does not have** (`COMMENT ON COLUMN public.t.zz` when `t` has no column `zz`, `COMMENT ON TYPE public.nope`), or has as
+  another kind (`COMMENT ON TABLE` of a view), is refused by `build`, as PostgreSQL refuses it: an error in the project's `schemas`, a warning outside them
+  ([references build cannot resolve](unresolved-references.md)). This holds for a table, a column, an index, a view, a materialized view, a sequence, a type,
+  a domain, a constraint, a trigger, a policy, a schema, a collation, a statistics object, and a text search dictionary or configuration. When the project
+  declares an extension, a missing type, view, sequence, schema, or other object found by its name alone is a warning, since the extension may have made it.
+  A comment on a constraint or a trigger that a partition or a child only takes from its parent, or on a NOT NULL constraint the project does not name, is
+  accepted by PostgreSQL but not deployed: a warning says so. A view's missing column is reported only when all its column names are certain, which they are
+  not when an item without an alias is a `CASE`, a subquery, or another expression.
   A comment on a column a child table or a partition takes from its parent, when the parent does not have it either, is an error, as is any other statement about a column its table does not have (a `DEFAULT`, a `NOT NULL`, a storage). It is a warning only when the table takes columns from somewhere the project does not declare (a parent, or a view in `LIKE`), where the column may be.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).

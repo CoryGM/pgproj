@@ -108,10 +108,13 @@ internal sealed class InheritedColumnDefaultPass
     private static SemanticDiagnostic MissingColumn(DatabaseModel model, TableDefinition table, string statement, string columnName, SemanticLocation? place)
     {
         var message = $"{statement}: table {DatabaseModel.ShownKey(table.Key)} has no column {SqlIdentifiers.KeyPart(columnName)}";
-        return AllColumnsAreKnown(model, table, new HashSet<string>(SqlIdentifiers.NameComparer))
+        return AllColumnsAreKnown(model, table)
             ? SemanticDiagnostics.Error($"{message}.", place ?? table.Location, nameof(InheritedColumnDefaultPass))
             : SemanticDiagnostics.Warning($"{message} the project knows of, so it is ignored.", place ?? table.Location, nameof(InheritedColumnDefaultPass));
     }
+
+    /// <summary>Whether the table's columns are all in the model: none come from a parent, or a <c>LIKE</c> source, that the project does not declare.</summary>
+    internal static bool AllColumnsAreKnown(DatabaseModel model, TableDefinition table) => AllColumnsAreKnown(model, table, new HashSet<string>(SqlIdentifiers.NameComparer));
 
     private static bool AllColumnsAreKnown(DatabaseModel model, TableDefinition table, HashSet<string> seen)
     {

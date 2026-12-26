@@ -34,7 +34,7 @@ public sealed partial class PgQueryParser
                 {
                     var tableName = qualifiedNameParts[^1];
                     var schemaName = qualifiedNameParts.Count >= 2 ? qualifiedNameParts[^2] : null;
-                    return new ObjectCommentNode("Table", schemaName, tableName, ColumnName: null, commentText);
+                    return new ObjectCommentNode("Table", schemaName, tableName, ColumnName: null, commentText) { StatedKind = objType == "OBJECT_TABLE" ? "TABLE" : "FOREIGN TABLE" };
                 }
 
                 // OBJECT_COLUMN: [schema, table, column] or [table, column]
@@ -78,7 +78,7 @@ public sealed partial class PgQueryParser
 
                 var name = qualifiedNameParts[^1];
                 var schema = qualifiedNameParts.Count >= 2 ? qualifiedNameParts[^2] : null;
-                return new ObjectCommentNode(kind, schema, name, ColumnName: null, commentText);
+                return new ObjectCommentNode(kind, schema, name, ColumnName: null, commentText) { StatedKind = objType == "OBJECT_MATVIEW" ? "MATERIALIZED VIEW" : objType == "OBJECT_VIEW" ? "VIEW" : null };
             }
 
             case "OBJECT_TABCONSTRAINT":
@@ -147,7 +147,7 @@ public sealed partial class PgQueryParser
 
                 var typeName = typeNameParts[^1];
                 var typeSchema = typeNameParts.Count >= 2 ? typeNameParts[^2] : null;
-                return new ObjectCommentNode("Type", typeSchema, typeName, ColumnName: null, commentText);
+                return new ObjectCommentNode("Type", typeSchema, typeName, ColumnName: null, commentText) { StatedKind = objType == "OBJECT_DOMAIN" ? "DOMAIN" : "TYPE" };
             }
 
             case "OBJECT_FUNCTION":

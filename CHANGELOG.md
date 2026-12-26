@@ -139,6 +139,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **`build` refuses a comment on anything the project does not have, or has as another kind:** `COMMENT ON TYPE public.nope`, `COMMENT ON TRIGGER nope ON public.t`,
+  `COMMENT ON COLUMN` of a view's or composite type's missing column, or `COMMENT ON TABLE` of a view was dropped without a word, and `publish` then failed on
+  the server. Every kind of object is now checked, not only tables, columns and indexes. See
+  [comments](docs/notes/storage-partitioning-and-comments.md).
 - **A name read without its schema finds a sequence where PostgreSQL does:** `FROM s` was taken for a table or view in a later schema of the `searchPath` when an earlier
   one had a sequence `s`, so the view was ordered and checked against the wrong object. A sequence read this way that is only in a schema off the path is now a
   `build` error, as a table is. See [schemas](docs/notes/schemas.md).
