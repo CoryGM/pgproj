@@ -107,17 +107,6 @@ public static partial class AlterTableColumnApplier
                         ApplyColumnChange(columnDefault, columnDefault.TableName, columnDefault.SchemaName, columnDefault.ColumnName, "SET/DROP DEFAULT", treeIndex, tables, nodesByTree, diagnosticsByTree,
                             column => column with { RawDefaultExpression = columnDefault.RawExpression, DefaultExpressionAst = columnDefault.ExpressionAst });
                         break;
-                    case AlterTableAddIdentityNode addIdentity:
-                        ApplyColumnChange(addIdentity, addIdentity.TableName, addIdentity.SchemaName, addIdentity.ColumnName, "ADD GENERATED", treeIndex, tables, nodesByTree, diagnosticsByTree,
-                            column => column with
-                            {
-                                IdentityGeneration = addIdentity.Generation,
-                                IdentityOptions = addIdentity.Options,
-                                IdentityOptionsText = addIdentity.OptionsText,
-                                IsNullable = false,
-                                IsNotNullSetApart = column.IsNotNullSetApart || column.IsNullable != false,
-                            });
-                        break;
                     case AlterTableColumnStorageNode columnStorage:
                         ApplyColumnChange(columnStorage, columnStorage.TableName, columnStorage.SchemaName, columnStorage.ColumnName, columnStorage.Storage is not null ? "SET STORAGE" : "SET COMPRESSION", treeIndex, tables, nodesByTree, diagnosticsByTree,
                             column => column with { Storage = columnStorage.Storage ?? column.Storage, IsStorageSetByAlter = columnStorage.Storage is not null || column.IsStorageSetByAlter, Compression = columnStorage.Compression ?? column.Compression });
@@ -161,6 +150,15 @@ public static partial class AlterTableColumnApplier
                             DiagnosticSource));
                         break;
                 }
+            }
+        }
+
+        // Every identity after every NOT NULL, which PostgreSQL requires first (G-490): the statement that makes the column NOT NULL may be in a file read later.
+        for (var treeIndex = 0; treeIndex < nodesByTree.Count; treeIndex++)
+        {
+            foreach (var addIdentity in nodesByTree[treeIndex].OfType<AlterTableAddIdentityNode>().ToList())
+            {
+                ApplyAddIdentity(addIdentity, treeIndex, tables, nodesByTree, diagnosticsByTree);
             }
         }
 

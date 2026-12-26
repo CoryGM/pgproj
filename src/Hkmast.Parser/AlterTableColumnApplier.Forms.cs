@@ -43,6 +43,52 @@ public static partial class AlterTableColumnApplier
         nodesByTree[location.TreeIndex][location.NodeIndex] = table with { Columns = columns };
     }
 
+    /// <summary>
+    /// <c>ALTER TABLE t ALTER COLUMN c ADD GENERATED ... AS IDENTITY</c>. PostgreSQL refuses it on a column that is not NOT NULL (G-490), by its definition, a constraint, or
+    /// the primary key. <c>SET NOT NULL</c> counts too, but is not modeled and names no column here, so a table with one is not checked.
+    /// </summary>
+    private static void ApplyAddIdentity(
+        AlterTableAddIdentityNode addIdentity,
+        int treeIndex,
+        Dictionary<string, (int TreeIndex, int NodeIndex)> tables,
+        List<List<SqlNode>> nodesByTree,
+        List<List<SqlDiagnostic>> diagnosticsByTree)
+    {
+        bool OnTable(string? schemaName, string? tableName)
+            => tableName is not null && SqlIdentifiers.NameComparer.Equals(Key(schemaName, tableName), Key(addIdentity.SchemaName, addIdentity.TableName ?? string.Empty));
+
+        ApplyColumnChange(addIdentity, addIdentity.TableName, addIdentity.SchemaName, addIdentity.ColumnName, "ADD GENERATED", treeIndex, tables, nodesByTree, diagnosticsByTree,
+            column =>
+            {
+                var nodes = nodesByTree.SelectMany(static tree => tree);
+                var isNotNull = column.IsNullable == false || nodes.Any(node => node switch
+                {
+                    ConstraintNode key => OnTable(key.SchemaName, key.TableName) && key.ConstraintType is "CONSTR_PRIMARY" && (key.KeyColumns.Count == 0 || key.KeyColumns.Contains(addIdentity.ColumnName, SqlIdentifiers.NameComparer)),
+                    UnsupportedAlterTableNode alter => OnTable(alter.SchemaName, alter.TableName) && alter.Action.Contains("NOT NULL", StringComparison.Ordinal),
+                    _ => false,
+                });
+                var problem = !isNotNull ? "must be declared NOT NULL before identity can be added"
+                    : column.NotNullIsNotValid ? "has a NOT VALID NOT NULL constraint, which must be validated before identity can be added"
+                    : null;
+                if (problem is not null)
+                {
+                    diagnosticsByTree[treeIndex].Add(At(addIdentity, new SqlDiagnostic(
+                        SqlDiagnosticSeverity.Error,
+                        $"ALTER TABLE {Describe(addIdentity.SchemaName, addIdentity.TableName)} ALTER COLUMN {addIdentity.ColumnName} ADD GENERATED: column {SqlIdentifiers.KeyPart(addIdentity.ColumnName)} {problem}.",
+                        DiagnosticSource)));
+                }
+
+                return column with
+                {
+                    IdentityGeneration = addIdentity.Generation,
+                    IdentityOptions = addIdentity.Options,
+                    IdentityOptionsText = addIdentity.OptionsText,
+                    IsNullable = false,
+                    IsNotNullSetApart = column.IsNotNullSetApart || column.IsNullable != false,
+                };
+            });
+    }
+
     private static void ApplyAttachPartition(
         AlterTableAttachPartitionNode attach,
         int treeIndex,
