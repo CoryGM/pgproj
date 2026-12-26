@@ -21,6 +21,11 @@ libpg_query, the parser hkmast already uses, parses the body into its statements
 view's query: the tables and views in `FROM`, `INSERT INTO`, `UPDATE`, `DELETE`, and `MERGE`; the functions and procedures called (`PERFORM f()`, `CALL p()`, calls in expressions
 and conditions); with names resolved as PostgreSQL resolves them, a qualified name in its schema and an unqualified one along the `searchPath`.
 
+PostgreSQL looks an unqualified name up when the routine runs, on the session's search path, which the project's `searchPath` stands for, or on the routine's own
+`SET search_path` when it has one. It never looks in the routine's own schema as such. So a table, view, or sequence the path does not find but the project declares
+elsewhere (`s` in `app.f`, with `app.s` the only one and the path `public`) is a warning that names it: qualify the name, or give the routine `SET search_path`. The
+first schema of the path that has a relation of the name decides what it is, a sequence or a table.
+
 ## What is not reported
 
 A warning should be believable, so a name is left alone when the body can make it true:

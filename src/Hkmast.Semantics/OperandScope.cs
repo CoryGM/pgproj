@@ -132,5 +132,6 @@ public sealed class OperandScope
         return Canonical(dataType + arrayMarks);
     }
 
-    private static string? Canonical(string? type) => string.IsNullOrWhiteSpace(type) ? null : RoutineTypeNames.Canonicalize(type);
+    // The schema written on the type is kept: OperatorReferences finds the type by it (G-482).
+    private static string? Canonical(string? type) => string.IsNullOrWhiteSpace(type) ? null : RoutineTypeNames.CanonicalizeKeepingSchema(type);
 }

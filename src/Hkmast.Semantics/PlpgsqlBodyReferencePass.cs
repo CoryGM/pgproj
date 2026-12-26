@@ -46,7 +46,7 @@ internal sealed class PlpgsqlBodyReferencePass
                 {
                     // Stryker disable once string : the parser drops a function without a name, so the fallback is never written
                     var key = DatabaseModel.CreateRoutineKey(function.SchemaName, function.Name ?? "unknown_function", function.Signature?.RenderArgumentTypeSignature());
-                    var references = Report(model, diagnostics, transitionTables, "function", key, function.SchemaName, function.PlpgsqlStatementAsts, functions.GetValueOrDefault(key)?.Location);
+                    var references = Report(model, diagnostics, transitionTables, "function", key, function.SchemaName, RunPath(model, function.SchemaName, function.Signature), function.PlpgsqlStatementAsts, functions.GetValueOrDefault(key)?.Location);
                     if (functions.TryGetValue(key, out var definition))
                     {
                         functions[key] = definition with { PlpgsqlReferences = references };
@@ -59,7 +59,7 @@ internal sealed class PlpgsqlBodyReferencePass
                 {
                     // Stryker disable once string : the parser drops a procedure without a name, so the fallback is never written
                     var key = DatabaseModel.CreateRoutineKey(procedure.SchemaName, procedure.Name ?? "unknown_procedure", procedure.Signature?.RenderArgumentTypeSignature());
-                    var references = Report(model, diagnostics, transitionTables, "procedure", key, procedure.SchemaName, procedure.PlpgsqlStatementAsts, procedures.GetValueOrDefault(key)?.Location);
+                    var references = Report(model, diagnostics, transitionTables, "procedure", key, procedure.SchemaName, RunPath(model, procedure.SchemaName, procedure.Signature), procedure.PlpgsqlStatementAsts, procedures.GetValueOrDefault(key)?.Location);
                     if (procedures.TryGetValue(key, out var definition))
                     {
                         procedures[key] = definition with { PlpgsqlReferences = references };
@@ -73,7 +73,43 @@ internal sealed class PlpgsqlBodyReferencePass
         return model with { Functions = functions, Procedures = procedures, Diagnostics = diagnostics.Count == 0 ? model.Diagnostics : [.. model.Diagnostics, .. diagnostics] };
     }
 
-    private static PlpgsqlBodyReferences Report(DatabaseModel model, List<SemanticDiagnostic> diagnostics, HashSet<string> transitionTables, string kind, string key, string? schema, IReadOnlyList<string> asts, SemanticLocation? location)
+    /// <summary>
+    /// The search path a PL/pgSQL body's unqualified names are looked up on when it runs: the routine's own <c>SET search_path</c>, else the project's, which
+    /// stands for the session's (<c>FROM CURRENT</c> keeps the path it was created with, the project's). Never the routine's own schema as such (G-482).
+    /// </summary>
+    private static IReadOnlyList<string> RunPath(DatabaseModel model, string? schema, RoutineSignature? signature)
+    {
+        var setting = signature?.Settings.LastOrDefault(static setting => string.Equals(setting.Name, "search_path", StringComparison.OrdinalIgnoreCase));
+        return setting is null || setting.IsFromCurrent
+            ? model.SearchPathFor(schema)
+            : setting.Values
+                .Select(static value => value.Trim())
+                .Select(static value => value.Length > 1 && value[0] == '"' && value[^1] == '"' ? value[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal) : value)
+                .Where(static value => value.Length > 0 && value != "$user" && value != "pg_temp")
+                .ToArray();
+    }
+
+    /// <summary>The first schema of <paramref name="path"/> with a table, view, or sequence of the name, and whether it is a sequence; null when none has one.</summary>
+    private static (string Schema, bool IsSequence)? FirstOnPath(DatabaseModel model, IReadOnlyList<string> path, string name)
+    {
+        foreach (var schema in path)
+        {
+            var key = DatabaseModel.CreateKey(schema, name);
+            if (model.TryGetSequence(key, out _))
+            {
+                return (schema, true);
+            }
+
+            if (model.TryGetTable(key, out _) || model.TryGetView(key, out _))
+            {
+                return (schema, false);
+            }
+        }
+
+        return null;
+    }
+
+    private static PlpgsqlBodyReferences Report(DatabaseModel model, List<SemanticDiagnostic> diagnostics, HashSet<string> transitionTables, string kind, string key, string? schema, IReadOnlyList<string> path, IReadOnlyList<string> asts, SemanticLocation? location)
     {
         var created = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
         foreach (var ast in asts)
@@ -91,9 +127,39 @@ internal sealed class PlpgsqlBodyReferencePass
             {
                 if ((relation.SchemaName is null && (created.Contains(relation.Name) || transitionTables.Contains(relation.Name)))
                     || QueryBodyBindingPass.IsBuiltIn(relation)
-                    || model.FindSequence(relation.SchemaName ?? schema, relation.Name) is not null)
+                    || (relation.SchemaName is not null && model.FindSequence(relation.SchemaName, relation.Name) is not null))
                 {
                     continue;
+                }
+
+                if (relation.SchemaName is null)
+                {
+                    // PostgreSQL looks an unqualified name up on the search path when the body runs, so the first schema of the path that has a relation of
+                    // the name is the one read (G-482: app.s was taken for s in app.f when the path was public, and the call failed).
+                    var onPath = FirstOnPath(model, path, relation.Name);
+                    if (onPath is { IsSequence: true })
+                    {
+                        continue;
+                    }
+
+                    if (onPath is null && OffPath(model, relation.Name) is { } offPath)
+                    {
+                        if (!offPath.IsSequence)
+                        {
+                            // Kept as before, so the table or view is still created first; a sequence is no relation a body reads rows of here.
+                            relations.Add(new BodyRelation(relation.SchemaName, relation.Name));
+                        }
+
+                        if (warned.Add("relation:" + relation.Name))
+                        {
+                            diagnostics.Add(SemanticDiagnostics.Warning(
+                                $"The PL/pgSQL body of {kind} '{key}' names '{relation.Name}', which its search path ({(path.Count == 0 ? "empty" : string.Join(", ", path))}) does not find: PostgreSQL looks the name up on the search path when the {kind} runs, not in the {kind}'s schema, so {offPath.Key} is not read. Qualify the name, or give the {kind} SET search_path.",
+                                location,
+                                nameof(PlpgsqlBodyReferencePass)));
+                        }
+
+                        continue;
+                    }
                 }
 
                 relations.Add(new BodyRelation(relation.SchemaName, relation.Name));
@@ -155,6 +221,16 @@ internal sealed class PlpgsqlBodyReferencePass
     }
 
     /// <summary>A schema the project has something in: a name qualified with any other is another system's (an extension's, another project's), which the project could not define.</summary>
+    /// <summary>A table, view, or sequence of the name the project declares in some schema (the first by key), and whether it is a sequence; null when it declares none.</summary>
+    private static (string Key, bool IsSequence)? OffPath(DatabaseModel model, string name)
+        => model.Sequences.Values.Select(static sequence => (Node: (ISemanticNode)sequence, IsSequence: true))
+            .Concat(model.Tables.Values.Select(static table => (Node: (ISemanticNode)table, IsSequence: false)))
+            .Concat(model.Views.Values.Select(static view => (Node: (ISemanticNode)view, IsSequence: false)))
+            .Where(entry => string.Equals(entry.Node.Name, name, StringComparison.Ordinal))
+            .OrderBy(static entry => entry.Node.Key, StringComparer.Ordinal)
+            .Select(static entry => ((string Key, bool IsSequence)?)(entry.Node.Key, entry.IsSequence))
+            .FirstOrDefault();
+
     private static bool IsProjectSchema(DatabaseModel model, string schema)
         => model.Schemas.Contains(schema, Hkmast.Parser.SqlIdentifiers.NameComparer)
             || model.SchemaDefinitions.ContainsKey(schema)

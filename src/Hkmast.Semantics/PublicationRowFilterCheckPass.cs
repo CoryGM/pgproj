@@ -44,6 +44,11 @@ internal sealed class PublicationRowFilterCheckPass
 
     private static readonly SymbolTable BuiltIns = new(DatabaseModel.Empty);
 
+    /// <summary>The words of a problem that is a name the search path does not find, which PostgreSQL refuses for that reason, not as a user-defined object.</summary>
+    private const string NotOnPath = "which the search path (";
+
+    private const string OffPathRule = "PostgreSQL looks an unqualified name up on the search path, not in the table's schema, so publish would fail with 'does not exist'.";
+
     private const string Rule = "PostgreSQL accepts only columns of built-in types, constants, built-in operators, built-in collations, and immutable built-in functions in a row filter, so publish would fail with 'invalid publication WHERE expression'.";
 
     public void Execute(DatabaseModel model)
@@ -85,7 +90,7 @@ internal sealed class PublicationRowFilterCheckPass
 
             foreach (var (problem, severity) in found.Distinct())
             {
-                var message = $"The publication {publication.Name}, table {table.Key}: its row filter {problem}. {Rule}";
+                var message = $"The publication {publication.Name}, table {table.Key}: its row filter {problem}. {(problem.Contains(NotOnPath, StringComparison.Ordinal) ? OffPathRule : Rule)}";
                 diagnostics.Add(severity == SemanticDiagnosticSeverity.Error
                     ? SemanticDiagnostics.Error(message, publication.Location, nameof(PublicationRowFilterCheckPass))
                     : SemanticDiagnostics.Warning(message, publication.Location, nameof(PublicationRowFilterCheckPass)));
@@ -184,7 +189,7 @@ internal sealed class PublicationRowFilterCheckPass
         {
             // Stryker disable once string : a column's DataType is its element type (the parser keeps an array's dimensions apart), so it never holds []
             var kind = ClassifyType(model, table!.SchemaName, dataType.Replace("[]", string.Empty, StringComparison.Ordinal).Split('.'));
-            if (kind == TypeKind.Project)
+            if (kind is TypeKind.Project or TypeKind.OffPath)
             {
                 found.Add(($"uses the column {name}, whose type {dataType} is user-defined", SemanticDiagnosticSeverity.Error));
             }
@@ -194,7 +199,7 @@ internal sealed class PublicationRowFilterCheckPass
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(column.CollationName) && FindCollation(model, table!.SchemaName, column.CollationName.Split('.')) is not null)
+        if (!string.IsNullOrWhiteSpace(column.CollationName) && (FindCollation(model, table!.SchemaName, column.CollationName.Split('.')) is not null || OffPathCollation(model, table.SchemaName, column.CollationName.Split('.')) is not null))
         {
             found.Add(($"uses the column {name}, whose collation {column.CollationName} is user-defined", SemanticDiagnosticSeverity.Error));
         }
@@ -212,6 +217,10 @@ internal sealed class PublicationRowFilterCheckPass
         {
             case TypeKind.Project:
                 found.Add(($"casts to the user-defined type {written}", SemanticDiagnosticSeverity.Error));
+                break;
+            case TypeKind.OffPath:
+                // Found only in the table's schema, which PostgreSQL does not look in (G-482): it refuses the name as a type that does not exist.
+                found.Add(($"casts to the type {written}, {NotOnPath}{string.Join(", ", model.SearchPathFor(table?.SchemaName))}) does not find; {DatabaseModel.CreateKey(table?.SchemaName, written)} is not on it", SemanticDiagnosticSeverity.Error));
                 break;
             case TypeKind.Unknown:
                 found.Add(($"casts to the type {written}, which is neither built in nor declared by the project", Lenient(model, written)));
@@ -277,9 +286,19 @@ internal sealed class PublicationRowFilterCheckPass
 
     private static void CheckCollation(DatabaseModel model, TableDefinition? table, JsonElement clause, List<(string, SemanticDiagnosticSeverity)> found)
     {
-        if (Names(clause, "collname") is { Count: > 0 } parts && FindCollation(model, table?.SchemaName, parts) is not null)
+        if (Names(clause, "collname") is not { Count: > 0 } parts)
+        {
+            return;
+        }
+
+        if (FindCollation(model, table?.SchemaName, parts) is not null)
         {
             found.Add(($"uses the user-defined collation {string.Join('.', parts)}", SemanticDiagnosticSeverity.Error));
+        }
+        else if (OffPathCollation(model, table?.SchemaName, parts) is { } offPath)
+        {
+            // Found only in the table's schema, which PostgreSQL does not look in (G-482).
+            found.Add(($"uses the collation {string.Join('.', parts)}, {NotOnPath}{string.Join(", ", model.SearchPathFor(table?.SchemaName))}) does not find; {DatabaseModel.CreateKey(offPath.SchemaName, offPath.Name)} is not on it", SemanticDiagnosticSeverity.Error));
         }
     }
 
@@ -288,6 +307,9 @@ internal sealed class PublicationRowFilterCheckPass
         BuiltIn,
         Project,
         Unknown,
+
+        /// <summary>No schema of the search path has it, but the table's schema does (G-482).</summary>
+        OffPath,
     }
 
     private static TypeKind ClassifyType(DatabaseModel model, string? contextSchema, IReadOnlyList<string> parts)
@@ -297,15 +319,20 @@ internal sealed class PublicationRowFilterCheckPass
         {
             if (parts.Count == 1)
             {
+                // The search path only, as PostgreSQL looks (G-482); the table's schema is not on it unless the path names it.
                 foreach (var schema in
-                    // Stryker disable once linq,string : any schema that has the type makes it a project type, so the order the schemas are tried in does not matter; with no table there is no schema to add, and no type is in a schema named as the fallback is
-                    model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
+                    // Stryker disable once linq : any schema that has the type makes it a project type, so the order the schemas are tried in does not matter
+                    model.SearchPathFor(contextSchema))
                 {
-                    // Stryker disable once equality : an empty schema makes the key the bare name, and no type the project declares has a key without a schema
-                    if (schema.Length > 0 && model.TryGetType(DatabaseModel.CreateKey(schema, simple), out _))
+                    if (model.TryGetType(DatabaseModel.CreateKey(schema, simple), out _))
                     {
                         return TypeKind.Project;
                     }
+                }
+
+                if (contextSchema is not null && model.TryGetType(DatabaseModel.CreateKey(contextSchema, simple), out _))
+                {
+                    return TypeKind.OffPath;
                 }
             }
 
@@ -322,13 +349,12 @@ internal sealed class PublicationRowFilterCheckPass
             return model.TryGetCollation(string.Join('.', parts), out var qualified) ? qualified : null;
         }
 
+        // The search path only, as PostgreSQL looks (G-482).
         foreach (var schema in
-            // Stryker disable once linq,string : only whether a collation is found is used, so the order the schemas are tried in does not matter; with no table there is no schema to add, and no collation is in a schema named as the fallback is
-            model.SearchPathFor(contextSchema).Append(contextSchema ?? string.Empty))
+            // Stryker disable once linq : only whether a collation is found is used, so the order the schemas are tried in does not matter
+            model.SearchPathFor(contextSchema))
         {
-            if (
-                // Stryker disable once equality : a collation's key always has its schema, so the empty schema's key (collation:name) is never one and >= 0 finds nothing more (the < 0 form is caught by PublicationCheckMessageTests)
-                schema.Length > 0 && model.TryGetCollation(DatabaseModel.CreateKey(schema, parts[0]), out var found))
+            if (model.TryGetCollation(DatabaseModel.CreateKey(schema, parts[0]), out var found))
             {
                 return found;
             }
@@ -336,6 +362,13 @@ internal sealed class PublicationRowFilterCheckPass
 
         return null;
     }
+
+    /// <summary>An unqualified collation no schema of the search path has, found in the table's schema; null otherwise.</summary>
+    private static CollationDefinition? OffPathCollation(DatabaseModel model, string? contextSchema, IReadOnlyList<string> parts)
+        => parts.Count == 1 && contextSchema is not null && FindCollation(model, contextSchema, parts) is null
+            && model.TryGetCollation(DatabaseModel.CreateKey(contextSchema, parts[0]), out var found)
+                ? found
+                : null;
 
     private static SemanticDiagnosticSeverity Lenient(DatabaseModel model, string reference)
         => SchemaScopeSeverity.Lenient(BuiltInFunctions.MissingFunctionSeverity(model), SchemaScopeSeverity.ForReference(model, SchemaScopeSeverity.SchemaOfObjectReference(reference)));

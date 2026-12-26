@@ -139,6 +139,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **More unqualified names are found along the search path, as PostgreSQL finds them, not in the object's own schema:** a view's cast type (`'a'::mood` in
+  `app.v` bound `app.mood` when the path was `public` and `public.mood` existed); a table, view, or sequence in a PL/pgSQL body, which PostgreSQL looks up on the
+  search path when the routine runs (one the path does not find is now a warning, where it was taken from the routine's schema silently; a routine's own
+  `SET search_path` is followed); and a type or collation in a publication row filter, refused now for the reason PostgreSQL gives. An operator on types in
+  `public` no longer depends on another schema's operator of the same name, and one in an earlier schema of the path hides one with the same operand types,
+  as in PostgreSQL; the extra dependency could make a false cycle.
 - **`ALTER FUNCTION`, `PROCEDURE`, or `AGGREGATE ... OWNER TO` finds the routine by its exact argument types:** `ALTER FUNCTION app.f(app.mood)`
   set the owner of `app.f(app."Mood")`, which PostgreSQL refuses. Argument types that no routine of that name in the project has are now an error, not a
   warning.

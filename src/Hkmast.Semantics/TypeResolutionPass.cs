@@ -360,6 +360,20 @@ internal sealed class TypeResolutionPass
             return directMatch;
         }
 
+        // An unqualified name is the first schema of the search path that has it, as PostgreSQL finds it (G-482: a view's cast to mood bound app.mood, the view's
+        // own schema, when the path was public and public.mood existed). The owner's schema below is only for a name off the path, which SearchPathValidationPass
+        // reports.
+        if (string.IsNullOrWhiteSpace(qualifiedSchemaName))
+        {
+            foreach (var pathSchema in _model.SearchPathFor(schemaName))
+            {
+                if (_model.TryGetType(DatabaseModel.CreateKey(pathSchema, simpleName), out var onPath) && onPath is not null)
+                {
+                    return onPath;
+                }
+            }
+        }
+
         if (
             // Stryker disable once Unary,Boolean,String : the earlier passes qualify an unqualified reference to a project type, so one that reaches here unqualified is no type in the owner's schema (every owner has a schema)
             !string.IsNullOrWhiteSpace(schemaName)

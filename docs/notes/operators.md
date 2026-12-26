@@ -35,6 +35,10 @@ A use is matched by its operand types where they are known, as PostgreSQL resolv
 (`int4`, or `int8` or `numeric` when it is larger) or `true`/`false`, a column of the table the expression is on (`n`, `NEW.n`), a column of a table a
 query reads, a routine's parameter (`$1`, or by name), and a domain `CHECK`'s `VALUE`. A quoted string (`'a'`) takes the other operand's type.
 
+An unqualified operator name is looked for along the search path, and one in an earlier schema hides one of the same name and operand types in a later schema,
+as in PostgreSQL. An operand's type keeps the schema it was written with: a column of `public.mood` is that type, even when another schema earlier on the path
+has a `mood`.
+
 - An operator that takes exactly those types is the one used, and a built-in one wins over the project's: in `$1::int8 < $2::int8`, `<` is
   PostgreSQL's, not a project `<` on a domain over `int8`, so it adds no dependency.
 - A domain's value is then taken as its base type: an operator on the base type wins over one reached by a conversion.

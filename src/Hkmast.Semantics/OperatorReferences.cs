@@ -85,7 +85,14 @@ internal static class OperatorReferences
                 continue;
             }
 
-            var matched = use.Typed ? new TypedMatch(model, contextSchema, scope).Match(use, schema, operatorName, candidates) : candidates;
+            var match = new TypedMatch(model, contextSchema, scope);
+            if (schema is null)
+            {
+                // An operator in a later schema of the path is hidden by one with the same operand types in an earlier schema, as PostgreSQL hides it (G-482).
+                candidates = match.Visible(candidates);
+            }
+
+            var matched = use.Typed ? match.Match(use, schema, operatorName, candidates) : candidates;
             foreach (var candidate in matched)
             {
                 keys.Add(candidate.Key);
@@ -191,6 +198,38 @@ internal static class OperatorReferences
                 && (right is null || right.IsUntyped || CouldReach(rightType!, candidate.RightType!, candidate))).ToArray();
         }
 
+        /// <summary>
+        /// The candidates PostgreSQL can see under an unqualified name: an operator is hidden by one in a schema earlier on the search path that takes the same
+        /// operand types.
+        /// </summary>
+        public OperatorDefinition[] Visible(OperatorDefinition[] candidates)
+        {
+            var path = model.SearchPathFor(contextSchema);
+            int Rank(OperatorDefinition candidate)
+            {
+                for (var index = 0; index < path.Count; index++)
+                {
+                    if (Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(path[index], candidate.SchemaName))
+                    {
+                        return index;
+                    }
+                }
+
+                return int.MaxValue;
+            }
+
+            return candidates
+                .Where(candidate => !candidates.Any(other => Rank(other) < Rank(candidate)
+                    && string.Equals(Declared(other.LeftType, other), Declared(candidate.LeftType, candidate), StringComparison.Ordinal)
+                    && string.Equals(Declared(other.RightType, other), Declared(candidate.RightType, candidate), StringComparison.Ordinal)))
+                .ToArray();
+        }
+
+        private string? Declared(string? declared, OperatorDefinition candidate)
+            => string.IsNullOrWhiteSpace(declared) ? null : Identity(Canonical(declared), candidate.SchemaName);
+
+        private static string Canonical(string declared) => RoutineTypeNames.CanonicalizeKeepingSchema(declared);
+
         private sealed record Typed(string? Type, bool IsUntyped)
         {
             public bool Known => Type is not null || IsUntyped;
@@ -211,7 +250,7 @@ internal static class OperatorReferences
         private bool Same(string? operandType, string? declared, OperatorDefinition candidate)
             => string.IsNullOrWhiteSpace(declared)
                 ? operandType is null
-                : operandType is not null && string.Equals(operandType, Identity(RoutineTypeNames.Canonicalize(declared), candidate.SchemaName), StringComparison.Ordinal);
+                : operandType is not null && string.Equals(operandType, Identity(Canonical(declared), candidate.SchemaName), StringComparison.Ordinal);
 
         /// <summary>
         /// Whether a value of <paramref name="operandType"/> could be passed to <paramref name="declared"/> without an explicit cast. Only a project type on one
@@ -220,7 +259,7 @@ internal static class OperatorReferences
         /// </summary>
         private bool CouldReach(string operandType, string declared, OperatorDefinition candidate)
         {
-            var target = Identity(RoutineTypeNames.Canonicalize(declared), candidate.SchemaName);
+            var target = Identity(Canonical(declared), candidate.SchemaName);
             if (string.Equals(operandType, target, StringComparison.Ordinal) || Polymorphic.Contains(target))
             {
                 return true;
@@ -245,8 +284,8 @@ internal static class OperatorReferences
             // A project cast may convert one to the other (the context it is used in does not matter here: keeping an edge is safe).
             var sources = new[] { operandType, operandBase };
             var targets = new[] { target, targetBase };
-            return model.Casts.Values.Any(cast => sources.Contains(Identity(RoutineTypeNames.Canonicalize(cast.SourceType), null), StringComparer.Ordinal)
-                && targets.Contains(Identity(RoutineTypeNames.Canonicalize(cast.TargetType), null), StringComparer.Ordinal));
+            return model.Casts.Values.Any(cast => sources.Contains(Identity(Canonical(cast.SourceType), null), StringComparer.Ordinal)
+                && targets.Contains(Identity(Canonical(cast.TargetType), null), StringComparer.Ordinal));
         }
 
         /// <summary>A domain's base type, through a domain over a domain; any other type is its own. Null when a domain's base type is not known.</summary>
@@ -269,7 +308,7 @@ internal static class OperatorReferences
                 var arrayMarks =
                     // Stryker disable once conditional,logical,equality : DeclarationPass keeps a domain's array bounds in DomainBaseTypeArrayDimensions, never in DomainBaseType, and repeating [] no times adds nothing, so always adding the marks, or adding them for dimensions >= 0, gives the same type (this also ignores the conditional-false and dimensions < 0 mutants, which ADomainOverAnArrayIsMatchedByTheArrayType kills)
                     dimensions > 0 && !baseType.EndsWith("[]", StringComparison.Ordinal) ? string.Concat(Enumerable.Repeat("[]", dimensions)) : string.Empty;
-                current = Identity(RoutineTypeNames.Canonicalize(baseType + arrayMarks), definition.SchemaName);
+                current = Identity(Canonical(baseType + arrayMarks), definition.SchemaName);
             }
 
             return null;
