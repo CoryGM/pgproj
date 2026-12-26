@@ -82,6 +82,15 @@ public static partial class AlterTableColumnApplier
             }
         }
 
+        // Every added column first: the project's files have no order between them, so a statement about the column may be read before the one that adds it (G-492).
+        for (var treeIndex = 0; treeIndex < nodesByTree.Count; treeIndex++)
+        {
+            foreach (var add in nodesByTree[treeIndex].OfType<AlterTableAddColumnNode>().Where(static add => add.TableName is not null).ToList())
+            {
+                ApplyAddColumn(add, add.TableName!, treeIndex, tables, nodesByTree, diagnosticsByTree);
+            }
+        }
+
         for (var treeIndex = 0; treeIndex < nodesByTree.Count; treeIndex++)
         {
             foreach (var node in nodesByTree[treeIndex].ToList())
@@ -90,16 +99,16 @@ public static partial class AlterTableColumnApplier
                 {
                     case AlterTableObjectStateNode { ObjectKind: AlterTableObjectStateNode.UserTriggersKind or AlterTableObjectStateNode.AllTriggersKind }:
                         break;
-                    case AlterTableColumnDefaultNode inheritedDefault when TryRecordInheritedDefault(inheritedDefault, tables, nodesByTree):
+                    case AlterTableColumnDefaultNode inheritedDefault when TryRecordInheritedDefault(inheritedDefault, trees[treeIndex].FilePath, tables, nodesByTree):
                         break;
                     case AlterTableColumnDefaultNode viewDefault when TryApplyViewColumnDefault(viewDefault, tables, nodesByTree):
                         break;
                     case AlterTableColumnDefaultNode columnDefault:
-                        ApplyColumnChange(columnDefault.TableName, columnDefault.SchemaName, columnDefault.ColumnName, "SET/DROP DEFAULT", treeIndex, tables, nodesByTree, diagnosticsByTree,
+                        ApplyColumnChange(columnDefault, columnDefault.TableName, columnDefault.SchemaName, columnDefault.ColumnName, "SET/DROP DEFAULT", treeIndex, tables, nodesByTree, diagnosticsByTree,
                             column => column with { RawDefaultExpression = columnDefault.RawExpression, DefaultExpressionAst = columnDefault.ExpressionAst });
                         break;
                     case AlterTableAddIdentityNode addIdentity:
-                        ApplyColumnChange(addIdentity.TableName, addIdentity.SchemaName, addIdentity.ColumnName, "ADD GENERATED", treeIndex, tables, nodesByTree, diagnosticsByTree,
+                        ApplyColumnChange(addIdentity, addIdentity.TableName, addIdentity.SchemaName, addIdentity.ColumnName, "ADD GENERATED", treeIndex, tables, nodesByTree, diagnosticsByTree,
                             column => column with
                             {
                                 IdentityGeneration = addIdentity.Generation,
@@ -110,11 +119,11 @@ public static partial class AlterTableColumnApplier
                             });
                         break;
                     case AlterTableColumnStorageNode columnStorage:
-                        ApplyColumnChange(columnStorage.TableName, columnStorage.SchemaName, columnStorage.ColumnName, columnStorage.Storage is not null ? "SET STORAGE" : "SET COMPRESSION", treeIndex, tables, nodesByTree, diagnosticsByTree,
+                        ApplyColumnChange(columnStorage, columnStorage.TableName, columnStorage.SchemaName, columnStorage.ColumnName, columnStorage.Storage is not null ? "SET STORAGE" : "SET COMPRESSION", treeIndex, tables, nodesByTree, diagnosticsByTree,
                             column => column with { Storage = columnStorage.Storage ?? column.Storage, IsStorageSetByAlter = columnStorage.Storage is not null || column.IsStorageSetByAlter, Compression = columnStorage.Compression ?? column.Compression });
                         break;
                     case AlterTableColumnOptionsNode columnOptions:
-                        ApplyColumnChange(columnOptions.TableName, columnOptions.SchemaName, columnOptions.ColumnName, "OPTIONS", treeIndex, tables, nodesByTree, diagnosticsByTree,
+                        ApplyColumnChange(columnOptions, columnOptions.TableName, columnOptions.SchemaName, columnOptions.ColumnName, "OPTIONS", treeIndex, tables, nodesByTree, diagnosticsByTree,
                             column => column with { ForeignOptions = ForeignOptionChange.Apply(column.ForeignOptions, columnOptions.Changes) });
                         break;
                     case AlterTableAttachPartitionNode attach:
@@ -139,14 +148,11 @@ public static partial class AlterTableColumnApplier
                     case AlterTableReplicaIdentityNode replicaIdentity:
                         ApplyReplicaIdentity(replicaIdentity, treeIndex, tables, nodesByTree, diagnosticsByTree);
                         break;
-                    case AlterTableAddColumnNode { TableName: { } tableName } add:
-                        ApplyAddColumn(add, tableName, treeIndex, tables, nodesByTree, diagnosticsByTree);
-                        break;
                     case AlterTableRowSecurityNode { TableName: { } rlsTableName } rowSecurity:
                         ApplyRowSecurity(rowSecurity, rlsTableName, treeIndex, tables, nodesByTree, diagnosticsByTree);
                         break;
                     case NotNullConstraintNode { TableName: { } notNullTableName, ColumnName: { } notNullColumnName } notNull:
-                        ApplyNotNull(notNull, notNullTableName, notNullColumnName, treeIndex, tables, nodesByTree, diagnosticsByTree);
+                        ApplyNotNull(notNull, notNullTableName, notNullColumnName, trees[treeIndex].FilePath, treeIndex, tables, nodesByTree, diagnosticsByTree);
                         break;
                     case UnsupportedAlterTableNode unsupported:
                         diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
@@ -233,6 +239,7 @@ public static partial class AlterTableColumnApplier
         NotNullConstraintNode notNull,
         string tableName,
         string columnName,
+        string? filePath,
         int treeIndex,
         Dictionary<string, (int TreeIndex, int NodeIndex)> tables,
         List<List<SqlNode>> nodesByTree,
@@ -259,17 +266,15 @@ public static partial class AlterTableColumnApplier
             nodesByTree[location.TreeIndex][location.NodeIndex] = table with
             {
                 InheritedColumnNotNulls = [.. table.InheritedColumnNotNulls.Where(existing => !string.Equals(existing.ColumnName, columnName, StringComparison.Ordinal)),
-                    new InheritedColumnNotNull(columnName, notNull.ConstraintName, notNull.NoInherit) { IsTableConstraintInPartitionOfList = notNull.IsInPartitionOfList, IsNotValid = notNull.IsNotValid }],
+                    new InheritedColumnNotNull(columnName, notNull.ConstraintName, notNull.NoInherit) { IsTableConstraintInPartitionOfList = notNull.IsInPartitionOfList, IsNotValid = notNull.IsNotValid, Place = PlaceOf(filePath, notNull) }],
             };
             return;
         }
 
         if (index < 0)
         {
-            diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
-                SqlDiagnosticSeverity.Warning,
-                $"NOT NULL on {target}.{columnName}: the project does not declare that column, so the constraint is ignored.",
-                DiagnosticSource));
+            diagnosticsByTree[treeIndex].Add(MissingColumn(table, tables, notNull,
+                $"NOT NULL on {target}.{columnName}", columnName, "the project does not declare that column, so the constraint is ignored."));
             return;
         }
 
@@ -325,6 +330,28 @@ public static partial class AlterTableColumnApplier
         var column = add.Column with { TableName = table.Name, SchemaName = table.SchemaName, IsAddedByAlter = true };
         nodesByTree[location.TreeIndex][location.NodeIndex] = table with { Columns = [.. table.Columns, column] };
     }
+
+    /// <summary>
+    /// A statement about a column its table does not list (G-492): an error at the statement, as PostgreSQL refuses it, or the warning <paramref name="ignored"/> when the
+    /// table may have the column all the same, from a parent, a composite type, or a <c>LIKE</c> source the project does not declare as a table.
+    /// </summary>
+    private static SqlDiagnostic MissingColumn(TableNode table, Dictionary<string, (int TreeIndex, int NodeIndex)> tables, SqlNode statement, string what, string columnName, string ignored)
+    {
+        var mayHaveIt = table.InheritsFrom.Count > 0
+            || !string.IsNullOrWhiteSpace(table.PartitionOfTableName)
+            || (table.OfTypeName is not null && table.Columns.Count == 0)
+            || table.LikeClauses.Any(like => !tables.ContainsKey(Key(like.SchemaName, like.Name)));
+        return mayHaveIt
+            ? At(statement, new SqlDiagnostic(SqlDiagnosticSeverity.Warning, $"{what}: {ignored}", DiagnosticSource))
+            : At(statement, new SqlDiagnostic(SqlDiagnosticSeverity.Error, $"{what}: table {Describe(table.SchemaName, table.Name)} has no column {SqlIdentifiers.KeyPart(columnName)}.", DiagnosticSource));
+    }
+
+    private static SqlDiagnostic At(SqlNode statement, SqlDiagnostic diagnostic)
+        => statement.Range is { } range
+            ? diagnostic with { LineNumber = range.Line, Column = range.Column, EndLine = range.EndLine, EndColumn = range.EndColumn }
+            : diagnostic;
+
+    private static SourcePlace? PlaceOf(string? filePath, SqlNode statement) => statement.Range is { } range ? new SourcePlace(filePath, range) : null;
 
     private static string Key(string? schemaName, string tableName)
         => SqlIdentifiers.JoinKey(string.IsNullOrEmpty(schemaName) ? DefaultSchema : schemaName, tableName);

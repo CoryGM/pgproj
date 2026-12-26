@@ -17,6 +17,9 @@ public sealed record SourceRange(int Line, int Column, int EndLine, int EndColum
     }
 }
 
+/// <summary>A range in a file (G-492); the file is null when the text came from none.</summary>
+public sealed record SourcePlace(string? FilePath, SourceRange Range);
+
 /// <summary>
 /// Holds a place on a record without making it part of the record's equality (G-309e): two nodes or definitions that differ only in where they were
 /// written are equal, so a place can never make the model, the diff, or a comparison differ.

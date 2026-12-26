@@ -177,7 +177,7 @@ Most comments are compared like any other property. These follow their own rules
   comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
 - **A comment on a table, a column, or an index the project does not have** (`COMMENT ON COLUMN public.t.zz` when `t` has no column `zz`) is refused by
   `build`, as PostgreSQL refuses it: an error in the project's `schemas`, a warning outside them ([references build cannot resolve](unresolved-references.md)).
-  A comment on a column a child table or a partition takes from its parent, when the parent does not have it either, is a warning and is ignored.
+  A comment on a column a child table or a partition takes from its parent, when the parent does not have it either, is an error, as is any other statement about a column its table does not have (a `DEFAULT`, a `NOT NULL`, a storage). It is a warning only when the table takes columns from somewhere the project does not declare (a parent, or a view in `LIKE`), where the column may be.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).
 

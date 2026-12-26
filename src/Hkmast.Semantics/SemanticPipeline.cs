@@ -104,7 +104,7 @@ public sealed class SemanticPipeline
         model = _columnPass.Execute(model, trees);
         model = _partitionColumnInheritancePass.Execute(model);
         model = _tableInheritancePass.Execute(model);
-        model = _inheritedColumnDefaultPass.Execute(model);
+        model = _inheritedColumnDefaultPass.Execute(model, trees);
         model = _constraintPass.Execute(model, trees);
         model = CommentTargetCheck.Apply(model, trees);
         model = _collationSourcePass.Execute(model);

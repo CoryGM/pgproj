@@ -1,3 +1,5 @@
+using Hkmast.Parser;
+
 namespace Hkmast.Semantics;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace Hkmast.Semantics;
 /// </summary>
 internal sealed class InheritedColumnDefaultPass
 {
-    public DatabaseModel Execute(DatabaseModel model)
+    public DatabaseModel Execute(DatabaseModel model, IEnumerable<SqlSyntaxTree> trees)
     {
         // Stryker disable once statement : the pass is internal and SemanticPipeline, its only caller, never passes null
         ArgumentNullException.ThrowIfNull(model);
@@ -32,10 +34,7 @@ internal sealed class InheritedColumnDefaultPass
                     && (column.InheritedFromTable is not null || !string.IsNullOrWhiteSpace(table.PartitionOfTableName)));
                 if (notNullIndex < 0)
                 {
-                    diagnostics.Add(SemanticDiagnostics.Warning(
-                        $"NOT NULL on {table.SchemaName}.{table.Name}.{notNull.ColumnName}: the table does not inherit that column, so the constraint is ignored.",
-                        table.Location,
-                        nameof(InheritedColumnDefaultPass)));
+                    diagnostics.Add(MissingColumn(model, table, $"NOT NULL on {table.SchemaName}.{table.Name}.{notNull.ColumnName}", notNull.ColumnName, PlaceOf(notNull.Place, table)));
                     continue;
                 }
 
@@ -58,12 +57,14 @@ internal sealed class InheritedColumnDefaultPass
                     && (column.InheritedFromTable is not null || !string.IsNullOrWhiteSpace(table.PartitionOfTableName)));
                 if (index < 0)
                 {
-                    diagnostics.Add(SemanticDiagnostics.Warning(
+                    diagnostics.Add(MissingColumn(
+                        model,
+                        table,
                         change.IsInPartitionOfList
-                            ? $"PARTITION OF list of {table.SchemaName}.{table.Name}: column {change.ColumnName} is not a column of its parent, so its DEFAULT is ignored."
-                            : $"ALTER TABLE {table.SchemaName}.{table.Name} ALTER COLUMN {change.ColumnName} SET/DROP DEFAULT: the table does not inherit that column, so the action is ignored.",
-                        table.Location,
-                        nameof(InheritedColumnDefaultPass)));
+                            ? $"PARTITION OF list of {table.SchemaName}.{table.Name}, DEFAULT of {change.ColumnName}"
+                            : $"ALTER TABLE {table.SchemaName}.{table.Name} ALTER COLUMN {change.ColumnName} SET/DROP DEFAULT",
+                        change.ColumnName,
+                        PlaceOf(change.Place, table)));
                     continue;
                 }
 
@@ -86,10 +87,7 @@ internal sealed class InheritedColumnDefaultPass
                     && (column.InheritedFromTable is not null || !string.IsNullOrWhiteSpace(table.PartitionOfTableName)));
                 if (commentIndex < 0)
                 {
-                    diagnostics.Add(SemanticDiagnostics.Warning(
-                        $"COMMENT ON COLUMN {table.SchemaName}.{table.Name}.{columnName}: the table does not have that column, so the comment is ignored.",
-                        table.Location,
-                        nameof(InheritedColumnDefaultPass)));
+                    diagnostics.Add(MissingColumn(model, table, $"COMMENT ON COLUMN {table.SchemaName}.{table.Name}.{columnName}", columnName, PlaceOfComment(trees, table, columnName)));
                     continue;
                 }
 
@@ -102,4 +100,43 @@ internal sealed class InheritedColumnDefaultPass
 
         return model with { Tables = tables, Diagnostics = [.. model.Diagnostics, .. diagnostics] };
     }
+
+    /// <summary>
+    /// A statement about a column the table does not have (G-492), which PostgreSQL refuses: an error at the statement; a warning only when the table takes columns from
+    /// somewhere the project does not declare, where the column may be.
+    /// </summary>
+    private static SemanticDiagnostic MissingColumn(DatabaseModel model, TableDefinition table, string statement, string columnName, SemanticLocation? place)
+    {
+        var message = $"{statement}: table {DatabaseModel.ShownKey(table.Key)} has no column {SqlIdentifiers.KeyPart(columnName)}";
+        return AllColumnsAreKnown(model, table, new HashSet<string>(SqlIdentifiers.NameComparer))
+            ? SemanticDiagnostics.Error($"{message}.", place ?? table.Location, nameof(InheritedColumnDefaultPass))
+            : SemanticDiagnostics.Warning($"{message} the project knows of, so it is ignored.", place ?? table.Location, nameof(InheritedColumnDefaultPass));
+    }
+
+    private static bool AllColumnsAreKnown(DatabaseModel model, TableDefinition table, HashSet<string> seen)
+    {
+        if (!seen.Add(table.Key))
+        {
+            return true;
+        }
+
+        var parents = string.IsNullOrWhiteSpace(table.PartitionOfTableName)
+            ? table.InheritsFrom
+            : [DatabaseModel.CreateKey(table.PartitionOfSchemaName ?? table.SchemaName, table.PartitionOfTableName)];
+        return table.LikeClauses.All(like => DatabaseModel.CreateKey(like.SchemaName, like.Name) is var source && (model.Tables.ContainsKey(source) || model.Types.ContainsKey(source)))
+            && parents.All(parent => model.Tables.TryGetValue(parent, out var parentTable) && AllColumnsAreKnown(model, parentTable, seen));
+    }
+
+    /// <summary>What a partition's own element list says is in the partition's file, which the parser does not know.</summary>
+    private static SemanticLocation? PlaceOf(SourcePlace? place, TableDefinition table) => place is null ? null : SemanticLocation.Of(place.FilePath ?? table.Location?.FilePath, place.Range);
+
+    private static SemanticLocation? PlaceOfComment(IEnumerable<SqlSyntaxTree> trees, TableDefinition table, string columnName)
+        => trees
+            .SelectMany(static tree => tree.ObjectComments.Select(node => (tree.FilePath, Node: node)))
+            .Where(comment => comment.Node.ObjectKind == "Column"
+                && string.Equals(comment.Node.ColumnName, columnName, StringComparison.Ordinal)
+                && comment.Node.TableName is { } name
+                && SqlIdentifiers.NameComparer.Equals(DatabaseModel.CreateKey(comment.Node.SchemaName, name), table.Key))
+            .Select(static comment => SemanticLocation.Of(comment.FilePath, comment.Node.Range))
+            .FirstOrDefault();
 }

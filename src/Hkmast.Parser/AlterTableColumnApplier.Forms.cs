@@ -8,6 +8,7 @@ namespace Hkmast.Parser;
 public static partial class AlterTableColumnApplier
 {
     private static void ApplyColumnChange(
+        SqlNode statement,
         string? tableName,
         string? schemaName,
         string columnName,
@@ -32,10 +33,8 @@ public static partial class AlterTableColumnApplier
         var index = table.Columns.ToList().FindIndex(column => string.Equals(column.Name, columnName, StringComparison.Ordinal));
         if (index < 0)
         {
-            diagnosticsByTree[treeIndex].Add(new SqlDiagnostic(
-                SqlDiagnosticSeverity.Warning,
-                $"ALTER TABLE {target} ALTER COLUMN {columnName} {action}: the project does not declare that column, so the action is ignored.",
-                DiagnosticSource));
+            diagnosticsByTree[treeIndex].Add(MissingColumn(table, tables, statement,
+                $"ALTER TABLE {target} ALTER COLUMN {columnName} {action}", columnName, "the project does not declare that column, so the action is ignored."));
             return;
         }
 
@@ -588,6 +587,7 @@ public static partial class AlterTableColumnApplier
     /// </summary>
     private static bool TryRecordInheritedDefault(
         AlterTableColumnDefaultNode columnDefault,
+        string? filePath,
         Dictionary<string, (int TreeIndex, int NodeIndex)> tables,
         List<List<SqlNode>> nodesByTree)
     {
@@ -606,7 +606,7 @@ public static partial class AlterTableColumnApplier
         nodesByTree[location.TreeIndex][location.NodeIndex] = table with
         {
             InheritedColumnDefaults = [.. table.InheritedColumnDefaults.Where(existing => !string.Equals(existing.ColumnName, columnDefault.ColumnName, StringComparison.Ordinal)),
-                new InheritedColumnDefault(columnDefault.ColumnName, columnDefault.RawExpression, columnDefault.ExpressionAst)],
+                new InheritedColumnDefault(columnDefault.ColumnName, columnDefault.RawExpression, columnDefault.ExpressionAst) { Place = PlaceOf(filePath, columnDefault) }],
         };
         return true;
     }

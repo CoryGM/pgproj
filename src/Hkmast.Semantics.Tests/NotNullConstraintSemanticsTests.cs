@@ -41,14 +41,16 @@ public sealed class NotNullConstraintSemanticsTests
     }
 
     [TestMethod]
-    public void ANotNullOnAnUndeclaredTableOrColumnIsReportedAndIgnored()
+    public void ANotNullOnAnUndeclaredTableIsAWarningAndOnAMissingColumnAnError()
     {
         // Act
         var model = Build("CREATE TABLE public.t (a int); ALTER TABLE public.t ADD CONSTRAINT n1 NOT NULL nope; ALTER TABLE public.other ADD CONSTRAINT n2 NOT NULL a;");
 
         // Assert
         Assert.IsTrue(model.Tables["public.t"].Columns.Single().AllowsNull);
-        Assert.AreEqual(2, model.Diagnostics.Count(static d => d.Severity == SemanticDiagnosticSeverity.Warning && d.Message.StartsWith("NOT NULL on ", StringComparison.Ordinal)));
+        Assert.AreEqual(1, model.Diagnostics.Count(static d => d.Severity == SemanticDiagnosticSeverity.Warning && d.Message.StartsWith("NOT NULL on public.other.a", StringComparison.Ordinal)));
+        // An error since G-492, as PostgreSQL refuses it; it was a warning.
+        Assert.AreEqual(1, model.Diagnostics.Count(static d => d.Severity == SemanticDiagnosticSeverity.Error && d.Message.StartsWith("NOT NULL on public.t.nope", StringComparison.Ordinal)));
     }
 
     [TestMethod]

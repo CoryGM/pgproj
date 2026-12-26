@@ -38,11 +38,11 @@ public sealed partial class PgQueryParser
             columns = columns.Where(static column => column.DataType is not null).ToArray();
             partitionDefaults = options
                 .Where(static column => column.RawDefaultExpression is not null)
-                .Select(static column => new InheritedColumnDefault(column.Name!, column.RawDefaultExpression, column.DefaultExpressionAst) { IsInPartitionOfList = true })
+                .Select(static column => new InheritedColumnDefault(column.Name!, column.RawDefaultExpression, column.DefaultExpressionAst) { IsInPartitionOfList = true, Place = column.Range is { } range ? new SourcePlace(null, range) : null })
                 .ToArray();
             partitionNotNulls = options
                 .Where(static column => column.IsNullable == false)
-                .Select(static column => new InheritedColumnNotNull(column.Name!, column.NotNullName, column.NotNullNoInherit))
+                .Select(static column => new InheritedColumnNotNull(column.Name!, column.NotNullName, column.NotNullNoInherit) { Place = column.Range is { } range ? new SourcePlace(null, range) : null })
                 .ToArray();
             partitionElementsText = ReadPartitionElementsText(element, statementSql, statementOffset);
         }

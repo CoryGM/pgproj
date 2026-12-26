@@ -103,7 +103,9 @@ public sealed class PartitionOfElementListTests
     {
         var model = Build(Parent + "CREATE TABLE public.c PARTITION OF public.p (z WITH OPTIONS DEFAULT 5) FOR VALUES FROM (1) TO (10);");
 
-        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Message == "PARTITION OF list of public.c: column z is not a column of its parent, so its DEFAULT is ignored."), Messages(model));
+        // An error since G-492, as PostgreSQL refuses it; it was a warning.
+        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Severity == SemanticDiagnosticSeverity.Error
+            && diagnostic.Message == "PARTITION OF list of public.c, DEFAULT of z: table public.c has no column z."), Messages(model));
     }
 
     [TestMethod]

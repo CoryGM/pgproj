@@ -140,6 +140,16 @@ public sealed record InheritedColumnDefault(string ColumnName, string? RawExpres
 {
     /// <summary>True when the default is written in the element list of <c>PARTITION OF parent (...)</c>, which deploys it (G-266); false for an <c>ALTER TABLE</c>.</summary>
     public bool IsInPartitionOfList { get; init; }
+
+    private readonly PlaceSlot<SourcePlace> _place = PlaceSlot<SourcePlace>.Empty;
+
+    /// <summary>Where it was written, which may be another file than its table's (G-492); never part of the record's equality.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SourcePlace? Place
+    {
+        get => _place.Value;
+        init => _place = new PlaceSlot<SourcePlace>(value);
+    }
 }
 
 /// <summary>A child table's own NOT NULL constraint (its name, and whether it is <c>NO INHERIT</c>) for a column it inherits (G-253).</summary>
@@ -153,4 +163,14 @@ public sealed record InheritedColumnNotNull(string ColumnName, string? Name, boo
 
     /// <summary>True for a partition's <c>NOT NULL ... NOT VALID</c> on a column it takes from its parent (G-467): PostgreSQL 18 only, and added after the partition exists.</summary>
     public bool IsNotValid { get; init; }
+
+    private readonly PlaceSlot<SourcePlace> _place = PlaceSlot<SourcePlace>.Empty;
+
+    /// <summary>Where it was written, which may be another file than its table's (G-492); never part of the record's equality.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SourcePlace? Place
+    {
+        get => _place.Value;
+        init => _place = new PlaceSlot<SourcePlace>(value);
+    }
 }

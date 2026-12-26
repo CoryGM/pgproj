@@ -67,11 +67,12 @@ public sealed class InheritedDefaultAndPartitionIndexNameTests
     }
 
     [TestMethod]
-    public void ADefaultForAColumnTheTableDoesNotInheritIsAWarning()
+    public void ADefaultForAColumnTheTableDoesNotInheritIsAnError()
     {
         var model = Build(Inherit + "ALTER TABLE ONLY public.c1 ALTER COLUMN nope SET DEFAULT 1;");
 
-        Assert.IsTrue(model.Diagnostics.Any(static d => d.Message.Contains("does not inherit that column", StringComparison.Ordinal)), string.Join("; ", model.Diagnostics.Select(static d => d.Message)));
+        // It was a warning before G-492; PostgreSQL refuses it.
+        Assert.IsTrue(model.Diagnostics.Any(static d => d.Severity == SemanticDiagnosticSeverity.Error && d.Message.Contains("table public.c1 has no column nope", StringComparison.Ordinal)), string.Join("; ", model.Diagnostics.Select(static d => d.Message)));
     }
 
     [TestMethod]

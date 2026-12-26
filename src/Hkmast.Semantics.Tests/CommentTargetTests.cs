@@ -69,9 +69,9 @@ public sealed class CommentTargetTests
     }
 
     [TestMethod]
-    public void AChildsMissingColumnKeepsItsOwnWarningAlone()
+    public void AChildsMissingColumnIsReportedOnceAsAnError()
         => CollectionAssert.AreEqual(
-            new[] { "COMMENT ON COLUMN public.c.zz: the table does not have that column, so the comment is ignored." },
+            new[] { "COMMENT ON COLUMN public.c.zz: table public.c has no column zz." },
             Messages(Build("CREATE TABLE public.p (a int); CREATE TABLE public.c () INHERITS (public.p); COMMENT ON COLUMN public.c.zz IS 'x';")));
 
     [TestMethod]
