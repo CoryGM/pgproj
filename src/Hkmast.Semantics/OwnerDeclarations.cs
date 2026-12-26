@@ -37,6 +37,18 @@ internal static class OwnerDeclarations
                 // The OWNER TO statement's place (G-309e); a file-only place for a model with no ranges.
                 var location = SemanticLocation.Of(tree.FilePath, node.Range) ?? new SemanticLocation(tree.FilePath, null);
                 var target = Resolve(model, node);
+                if (target is null && DeclaredOverloads(model, node) is { Count: > 0 } overloads)
+                {
+                    // PostgreSQL finds a routine by its exact argument types, a quoted type's case included (G-481): a routine the project declares under
+                    // that name, with none of these argument types, is refused, so the owner is never set. A routine the project does not declare at all
+                    // is the warning below, as for every kind (an extension may make it).
+                    diagnostics.Add(SemanticDiagnostics.Error(
+                        $"{Describe(node)}({string.Join(", ", node.ArgumentTypes!)}) OWNER TO {node.OwnerRole}: the project declares {node.ObjectName} only as {string.Join(", ", overloads)}, and PostgreSQL finds a routine by its exact argument types, so it would refuse the statement.",
+                        location,
+                        nameof(OwnerDeclarations)));
+                    continue;
+                }
+
                 if (target is null)
                 {
                     diagnostics.Add(SemanticDiagnostics.Warning(
@@ -99,17 +111,17 @@ internal static class OwnerDeclarations
                     : null;
 
             case "Function":
-                return FindRoutine(model.Functions, node, static function => function.Signature?.RenderArgumentTypeSignature()) is { } function
+                return FindRoutine(model.Functions, node) is { } function
                     ? new Target("function", function.Key, function.SchemaName, function.Name, function)
                     : null;
 
             case "Procedure":
-                return FindRoutine(model.Procedures, node, static procedure => procedure.Signature?.RenderArgumentTypeSignature()) is { } procedure
+                return FindRoutine(model.Procedures, node) is { } procedure
                     ? new Target("procedure", procedure.Key, procedure.SchemaName, procedure.Name, procedure)
                     : null;
 
             case "Aggregate":
-                return FindRoutine(model.Aggregates, node, static aggregate => AggregateOptions.ArgumentSignature(aggregate.Arguments)) is { } aggregate
+                return FindRoutine(model.Aggregates, node) is { } aggregate
                     ? new Target("aggregate", aggregate.Key, aggregate.SchemaName, aggregate.Name, aggregate)
                     : null;
 
@@ -179,7 +191,7 @@ internal static class OwnerDeclarations
     /// The routine an owner statement names: the overload with that argument list (compared as types are everywhere, <c>int</c> and
     /// <c>pg_catalog.int4</c> being one), or, when the statement wrote no argument list, the only routine of that name.
     /// </summary>
-    private static TDefinition? FindRoutine<TDefinition>(IReadOnlyDictionary<string, TDefinition> definitions, OwnerNode node, Func<TDefinition, string?> signatureOf)
+    private static TDefinition? FindRoutine<TDefinition>(IReadOnlyDictionary<string, TDefinition> definitions, OwnerNode node)
         where TDefinition : class, ISemanticNode
     {
         bool Named(TDefinition candidate)
@@ -192,21 +204,35 @@ internal static class OwnerDeclarations
             return named.Length == 1 ? named[0] : null;
         }
 
-        var signature = string.Join(", ", types);
-        if (definitions.TryGetValue(DatabaseModel.CreateRoutineKey(node.SchemaName, node.ObjectName!, signature), out var exact))
+        // The key holds the canonical argument types, so this is the exact match PostgreSQL makes. There is no looser one: a quoted type's case is part of
+        // its name (G-206), and a match that ignored it set the owner on a routine the statement does not name (G-481).
+        return definitions.TryGetValue(DatabaseModel.CreateRoutineKey(node.SchemaName, node.ObjectName!, string.Join(", ", types)), out var exact) ? exact : null;
+    }
+
+    /// <summary>
+    /// The keys of the routines of the statement's kind the project declares under its name, when it names argument types that <see cref="Resolve"/> found no
+    /// routine for; empty otherwise.
+    /// </summary>
+    private static IReadOnlyList<string> DeclaredOverloads(DatabaseModel model, OwnerNode node)
+    {
+        if (node.ArgumentTypes is null)
         {
-            return exact;
+            return [];
         }
 
-        var canonical = DatabaseModel.CanonicalArgumentTypeSignature(signature);
-        return definitions.Values.FirstOrDefault(candidate =>
-            Named(candidate)
-            && string.Equals(
-                DatabaseModel.CanonicalArgumentTypeSignature(
-                    // Stryker disable once nullcoalescing,string : the parser always gives a routine a Signature (ExtractRoutineSignature never returns null) and an aggregate's ArgumentSignature is never null, so the fallback is never used
-                    signatureOf(candidate) ?? string.Empty),
-                canonical,
-                StringComparison.OrdinalIgnoreCase));
+        IEnumerable<ISemanticNode> routines = node.ObjectKind switch
+        {
+            "Function" => model.Functions.Values,
+            "Procedure" => model.Procedures.Values,
+            "Aggregate" => model.Aggregates.Values,
+            _ => [],
+        };
+        return routines
+            .Where(routine => string.Equals(routine.Name, node.ObjectName, StringComparison.Ordinal)
+                && (node.SchemaName is null || string.Equals(routine.SchemaName, node.SchemaName, StringComparison.Ordinal)))
+            .Select(static routine => routine.Key)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static string Describe(OwnerNode node)

@@ -11,6 +11,10 @@ ALTER TABLE app.orders OWNER TO app_owner;
 The owner is applied after the object is created, read back from the catalogs, and compared: `diff` reports an object whose owner differs from the one
 stated.
 
+An `ALTER ... OWNER TO` for an object the project does not declare is a warning, and the owner is ignored. A function, procedure, or aggregate named with
+argument types is found by exactly those types, as PostgreSQL finds it (`int4` is `integer`, but `app.mood` is not `app."Mood"`): when the project declares a
+routine of that name but none with those types, `build` reports an error, since PostgreSQL would refuse the statement.
+
 ## A project states the owners it chooses
 
 **An object whose owner the project does not state is not compared**, and is created owned by the role that deploys. So that this is not silent, once a

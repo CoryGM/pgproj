@@ -156,15 +156,60 @@ public sealed class OwnerDeclarationResolutionTests
         Assert.AreEqual("public.f()", model.Owners.Values.Single().ObjectKey);
     }
 
+    // G-481 replaced ARoutineWrittenWithArgumentTypesThatNoOverloadHasIsAWarning: argument types that no overload of a routine the project declares has are an
+    // error now, since PostgreSQL refuses the statement; a routine the project does not declare at all is still the warning (the next test).
     [TestMethod]
-    public void ARoutineWrittenWithArgumentTypesThatNoOverloadHasIsAWarning()
+    [DataRow("CREATE FUNCTION public.f(a integer) RETURNS integer LANGUAGE sql AS $$ SELECT a $$; ALTER FUNCTION f(text) OWNER TO r;", "ALTER FUNCTION public.f(text) OWNER TO r: the project declares f only as public.f(int4), and PostgreSQL finds a routine by its exact argument types, so it would refuse the statement.", DisplayName = "function")]
+    [DataRow("CREATE PROCEDURE public.p(a integer) LANGUAGE sql AS $$ SELECT a $$; ALTER PROCEDURE public.p(bigint) OWNER TO r;", "ALTER PROCEDURE public.p(pg_catalog.int8) OWNER TO r: the project declares p only as public.p(int4), and PostgreSQL finds a routine by its exact argument types, so it would refuse the statement.", DisplayName = "procedure")]
+    [DataRow("CREATE AGGREGATE public.s(integer) (SFUNC = int4pl, STYPE = integer); ALTER AGGREGATE public.s(text) OWNER TO r;", "ALTER AGGREGATE public.s(text) OWNER TO r: the project declares s only as public.s(int4), and PostgreSQL finds a routine by its exact argument types, so it would refuse the statement.", DisplayName = "aggregate")]
+    public void ARoutineWrittenWithArgumentTypesThatNoOverloadHasIsAnError(string sql, string message)
     {
         // Act
-        var model = Build("CREATE FUNCTION public.f(a integer) RETURNS integer LANGUAGE sql AS $$ SELECT a $$; ALTER FUNCTION f(text) OWNER TO r;");
+        var model = Build(sql);
 
         // Assert
         Assert.IsEmpty(model.Owners);
-        Assert.AreEqual(1, model.Diagnostics.Count(static d => d.Source == "OwnerDeclarations"));
+        var diagnostic = model.Diagnostics.Single(static d => d.Source == "OwnerDeclarations");
+        Assert.AreEqual(SemanticDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.AreEqual(message, diagnostic.Message);
+    }
+
+    [TestMethod]
+    public void ARoutineTheProjectDoesNotDeclareUnderThatNameIsStillAWarning()
+    {
+        // Act: g is not declared, in any overload, so it may be an extension's.
+        var model = Build("CREATE FUNCTION public.f(a integer) RETURNS integer LANGUAGE sql AS $$ SELECT a $$; ALTER FUNCTION g(text) OWNER TO r; ALTER FUNCTION other.f(integer) OWNER TO r;");
+
+        // Assert
+        Assert.IsEmpty(model.Owners);
+        Assert.IsTrue(model.Diagnostics.Where(static d => d.Source == "OwnerDeclarations").All(static d => d.Severity == SemanticDiagnosticSeverity.Warning));
+        Assert.AreEqual(2, model.Diagnostics.Count(static d => d.Source == "OwnerDeclarations"));
+    }
+
+    [TestMethod]
+    public void AQuotedArgumentTypeIsNotFoundByAnotherCase()
+    {
+        // Act: PostgreSQL refuses the ALTER with type "app.mood" does not exist (G-481); it used to set the owner of f(app."Mood").
+        var model = Build("""
+            CREATE SCHEMA app;
+            CREATE TYPE app."Mood" AS ENUM ('a');
+            CREATE FUNCTION app.f(x app."Mood") RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+            ALTER FUNCTION app.f(app.mood) OWNER TO r1;
+            """);
+
+        // Assert
+        Assert.IsEmpty(model.Owners);
+        Assert.AreEqual(SemanticDiagnosticSeverity.Error, model.Diagnostics.Single(static d => d.Source == "OwnerDeclarations").Severity);
+    }
+
+    [TestMethod]
+    public void TheSameArgumentTypesWrittenAnotherWayStillFindTheRoutine()
+    {
+        // Act: int4 and integer, and a type's unquoted name in any case, are the types the routine was declared with.
+        var model = Build("CREATE SCHEMA app; CREATE TYPE app.mood AS ENUM ('a'); CREATE FUNCTION app.f(a integer, m app.mood) RETURNS integer LANGUAGE sql AS $$ SELECT a $$; ALTER FUNCTION app.f(int4, APP.MOOD) OWNER TO r;");
+
+        // Assert
+        Assert.AreEqual("app.f(int4,app.mood)", model.Owners.Values.Single().ObjectKey);
     }
 
     [TestMethod]

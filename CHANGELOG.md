@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **`ALTER FUNCTION`, `PROCEDURE`, or `AGGREGATE ... OWNER TO` finds the routine by its exact argument types:** `ALTER FUNCTION app.f(app.mood)`
+  set the owner of `app.f(app."Mood")`, which PostgreSQL refuses. Argument types that no routine of that name in the project has are now an error, not a
+  warning.
 - **`diff` compares more definitions as PostgreSQL stores them:** a domain `CHECK` with a cast of `VALUE` to its own type (`VALUE::integer > 0` over
   `int4`), and one over a `varchar` (`VALUE <> ''`, stored with a `::text`), read as changed after every publish when the server's rendering was not
   available; a table `CHECK` on a value cast to `varchar` (`c::varchar <> ''`) the same. A typed table's `WITH OPTIONS COLLATE`, which PostgreSQL ignores,
