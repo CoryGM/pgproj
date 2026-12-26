@@ -27,12 +27,13 @@ internal sealed class FunctionSignatureValidationPass
 
         foreach (var function in model.Functions.Values)
         {
-            ValidateLanguage(function);
+            ValidateLanguage("Function", function.Key, function.Language, function.IsSqlStandardBody, function.Location);
             WarnOfUnreadBody("Function", function.Key, function.Language, function.Location);
         }
 
         foreach (var procedure in model.Procedures.Values)
         {
+            ValidateLanguage("Procedure", procedure.Key, procedure.Language, procedure.IsSqlStandardBody, procedure.Location);
             WarnOfUnreadBody("Procedure", procedure.Key, procedure.Language, procedure.Location);
         }
     }
@@ -54,13 +55,26 @@ internal sealed class FunctionSignatureValidationPass
             nameof(FunctionSignatureValidationPass)));
     }
 
-    private void ValidateLanguage(FunctionDefinition def)
+    /// <summary>
+    /// A routine with a quoted body (<c>AS '...'</c>) and no <c>LANGUAGE</c>, which PostgreSQL refuses ("no language specified"). A SQL-standard body (<c>RETURN</c>,
+    /// <c>BEGIN ATOMIC</c>) is <c>LANGUAGE sql</c> when none is written, so the parser has given it one (G-478). Said once per routine, for a procedure too (a procedure
+    /// was deployed as <c>LANGUAGE sql</c>). A SQL-standard body in another language is refused too, as PostgreSQL refuses it ("inline SQL function body only valid
+    /// for language SQL").
+    /// </summary>
+    private void ValidateLanguage(string kind, string key, string? language, bool isSqlStandardBody, SemanticLocation? location)
     {
-        if (string.IsNullOrWhiteSpace(def.Language))
+        if (string.IsNullOrWhiteSpace(language))
         {
             _diagnostics?.Add(SemanticDiagnostics.Error(
-                $"Function '{def.Key}' does not declare a LANGUAGE attribute.",
-                def.Location,
+                $"{kind} '{key}' does not declare a LANGUAGE attribute.",
+                location,
+                nameof(FunctionSignatureValidationPass)));
+        }
+        else if (isSqlStandardBody && !string.Equals(language.Trim(), "sql", StringComparison.OrdinalIgnoreCase))
+        {
+            _diagnostics?.Add(SemanticDiagnostics.Error(
+                $"{kind} '{key}' is written in LANGUAGE {language.Trim()} with a SQL-standard body (RETURN or BEGIN ATOMIC), which only LANGUAGE sql may have.",
+                location,
                 nameof(FunctionSignatureValidationPass)));
         }
     }

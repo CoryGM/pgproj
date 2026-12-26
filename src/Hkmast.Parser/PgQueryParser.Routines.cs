@@ -15,7 +15,8 @@ public sealed partial class PgQueryParser
 
         SplitSchemaQualifiedName(qualifiedName, out var schemaName, out var functionName);
         var (rawBody, bodyDelimiter) = TryExtractAnyRoutineBody(element, statementSql, out var isSqlStandardBody);
-        var language = TryGetFunctionLanguage(element);
+        // A SQL-standard body (RETURN expr, BEGIN ATOMIC ... END) is LANGUAGE sql when none is written, as PostgreSQL makes it (G-478).
+        var language = TryGetFunctionLanguage(element) ?? (isSqlStandardBody ? "sql" : null);
         return new FunctionNode(functionName, schemaName, language, isSqlStandardBody ? rawBody : TryGetFunctionBody(element))
         {
             RawBody = rawBody,
@@ -710,7 +711,8 @@ public sealed partial class PgQueryParser
 
         SplitSchemaQualifiedName(qualifiedName, out var schemaName, out var procedureName);
         var (rawBody, bodyDelimiter) = TryExtractAnyRoutineBody(element, statementSql, out var isSqlStandardBody);
-        var language = TryGetFunctionLanguage(element);
+        // A SQL-standard body (RETURN expr, BEGIN ATOMIC ... END) is LANGUAGE sql when none is written, as PostgreSQL makes it (G-478).
+        var language = TryGetFunctionLanguage(element) ?? (isSqlStandardBody ? "sql" : null);
         return new ProcedureNode(procedureName, schemaName, language, isSqlStandardBody ? rawBody : TryGetFunctionBody(element))
         {
             RawBody = rawBody,

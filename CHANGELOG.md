@@ -131,6 +131,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   gets by `ALTER TABLE ... ADD COLUMN` is added to its partitions, as PostgreSQL adds it: a partition created with its own columns (for a NOT NULL of its own
   name) was deployed without it, and the attach failed, and one in a column order of its own lost that order. So is a NOT NULL constraint of the parent's own
   (`CONSTRAINT n NOT NULL b`), which PostgreSQL adds to the partitions too.
+- **A SQL-standard routine body without `LANGUAGE` is `LANGUAGE sql`:** `CREATE FUNCTION f() RETURNS int RETURN 1` and a `BEGIN ATOMIC` body with no
+  `LANGUAGE` failed `build` with two errors, where PostgreSQL makes them `LANGUAGE sql`; they now build and publish. A quoted body without `LANGUAGE` is still
+  refused, with one error instead of two, for a procedure too (a procedure was deployed as `LANGUAGE sql`). A SQL-standard body written in another language
+  (`LANGUAGE plpgsql RETURN 1`) is refused, as PostgreSQL refuses it.
 
 ### Documentation
 

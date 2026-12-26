@@ -52,8 +52,7 @@
 //       * IndexName must not be null/empty
 //       * Column references must exist in the owning table (name-only check)
 // - FunctionDefinition:
-//       * FunctionName must not be null/empty
-//       * Language must not be null/empty
+//       * FunctionName must not be null/empty (a missing LANGUAGE is FunctionSignatureValidationPass's, G-478)
 // - ViewDefinition:
 //       * ViewName must not be null/empty
 //
@@ -278,11 +277,6 @@ internal sealed class ValidationPass
         {
             // Stryker disable once all : the parser gives every function a name, so this is never reached
             AddDiagnostic(diagnostics, $"Function '{function.Key}' is missing a name.", nameof(ValidationPass), location: function.Location);
-        }
-
-        if (string.IsNullOrWhiteSpace(function.Language))
-        {
-            AddDiagnostic(diagnostics, $"Function '{function.Key}' is missing a language.", nameof(ValidationPass), location: function.Location);
         }
 
         // TODO: Leave function body and expression validation to later passes.
