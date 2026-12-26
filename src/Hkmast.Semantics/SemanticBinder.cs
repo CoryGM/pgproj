@@ -154,6 +154,7 @@ internal sealed class SemanticBinder
 
         // A sequence named in nextval('q') or a regclass literal is looked up along the search path when the statement is created (G-386).
         _diagnostics.AddRange(SequenceLiteralCheck.Check(model));
+        _diagnostics.AddRange(SequenceOptionsCheck.Check(model));
 
         var diagnostics = model.Diagnostics.Concat(_diagnostics).ToList();
 

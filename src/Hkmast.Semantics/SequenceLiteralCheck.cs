@@ -92,6 +92,16 @@ internal static class SequenceLiteralCheck
         {
             foreach (var name in ObjectNameLiterals.SequenceCalls(text))
             {
+                if (string.IsNullOrWhiteSpace(name) && reported.Add(name))
+                {
+                    // nextval(''): PostgreSQL refuses an empty name with invalid name syntax (G-485). It was skipped as nothing to look for.
+                    yield return SemanticDiagnostics.Error(
+                        $"{owner.Kind} '{owner.Key}' names a sequence with an empty string ('{name}'), which PostgreSQL refuses (invalid name syntax).",
+                        owner.Location ?? fallbackLocation,
+                        nameof(SequenceLiteralCheck));
+                    continue;
+                }
+
                 if (reported.Add(name) && Missing(model, path, name, sequencesOnly: true))
                 {
                     yield return Report(model, owner, "sequence", name, fallbackLocation, lenientForExtensions: false);

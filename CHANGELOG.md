@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **Sequence options PostgreSQL refuses are refused by `build`:** `INCREMENT BY 0`, `AS numeric`, a `MINVALUE` or `MAXVALUE` outside the type, a `MINVALUE`
+  not below the `MAXVALUE`, a `START` outside them, and `CACHE 0` built without a word and failed at publish; they are now errors in PostgreSQL's words, for an
+  identity column's options too. So is `nextval('')`.
 - **A base type's support function given as a quoted string is read:** `CREATE TYPE ... (INPUT = 't_in', ...)` lost the function, and with it the type's
   dependency on it. A quoted string is one name, as in PostgreSQL, so `'app.t_in'` is a missing function. An unqualified support function is found along
   the search path; one only in the type's own schema, off the path, which PostgreSQL refuses, is now an error.
