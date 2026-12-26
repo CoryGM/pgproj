@@ -381,6 +381,8 @@ internal sealed class ColumnPass
             IdentityOptionsText = columnNode.IdentityOptionsText,
             Storage = columnNode.Storage,
             IsStorageSetByAlter = columnNode.IsStorageSetByAlter,
+            IsAddedByAlter = columnNode.IsAddedByAlter,
+            IsNotNullSetApart = columnNode.IsNotNullSetApart,
             Compression = columnNode.Compression,
             ForeignOptions = ForeignOptionDefinition.From(columnNode.ForeignOptions),
             TypeModifiers = columnNode.TypeModifiers,

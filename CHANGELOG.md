@@ -125,6 +125,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `..._seq2`, and so on while a relation of the schema has it, a long name is clipped to 63 bytes as the server clips it, and a serial's default names the
   sequence chosen. Such a project re-diffs empty after `publish`. A database that `publish` made from such a project with an earlier version differs from it:
   `diff` shows the serial's sequence as added and its column's default as changed.
+- **`build` refuses a partition attached with columns unlike its parent's:** a partition made first and attached with a column its parent lacks built
+  without a word and failed on the server; one that lacked a column, or had another type, collation, generated kind, an identity, or no NOT NULL where the
+  parent has one, was deployed with its parent's columns instead of its own. Each is now an error, as PostgreSQL refuses the attach. A column the parent
+  gets by `ALTER TABLE ... ADD COLUMN` is added to its partitions, as PostgreSQL adds it: a partition created with its own columns (for a NOT NULL of its own
+  name) was deployed without it, and the attach failed, and one in a column order of its own lost that order. So is a NOT NULL constraint of the parent's own
+  (`CONSTRAINT n NOT NULL b`), which PostgreSQL adds to the partitions too.
 
 ### Documentation
 

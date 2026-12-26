@@ -106,6 +106,7 @@ public static partial class AlterTableColumnApplier
                                 IdentityOptions = addIdentity.Options,
                                 IdentityOptionsText = addIdentity.OptionsText,
                                 IsNullable = false,
+                                IsNotNullSetApart = column.IsNotNullSetApart || column.IsNullable != false,
                             });
                         break;
                     case AlterTableColumnStorageNode columnStorage:
@@ -276,6 +277,8 @@ public static partial class AlterTableColumnApplier
         columns[index] = columns[index] with
         {
             IsNullable = false,
+            // A NOT NULL the column's definition already had stays its own (G-477).
+            IsNotNullSetApart = columns[index].IsNotNullSetApart || columns[index].IsNullable != false,
             NotNullIsNotValid = notNull.IsNotValid,
             NotNullConstraintName = notNull.IsNotValid ? notNull.ConstraintName : null,
             NotNullName = notNull.ConstraintName ?? columns[index].NotNullName,
@@ -319,7 +322,7 @@ public static partial class AlterTableColumnApplier
         }
 
         // The column is keyed by the table as CREATE TABLE spelled it, whatever the ALTER TABLE called it.
-        var column = add.Column with { TableName = table.Name, SchemaName = table.SchemaName };
+        var column = add.Column with { TableName = table.Name, SchemaName = table.SchemaName, IsAddedByAlter = true };
         nodesByTree[location.TreeIndex][location.NodeIndex] = table with { Columns = [.. table.Columns, column] };
     }
 

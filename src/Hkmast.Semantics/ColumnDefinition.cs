@@ -84,6 +84,19 @@ public sealed record ColumnDefinition(
     public bool IsStorageSetByAlter { get; init; }
 
     /// <summary>
+    /// True when <c>ALTER TABLE ... ADD COLUMN</c> added the column, not the table's own definition (G-477). On a partitioned table, PostgreSQL adds such a column to
+    /// the partitions attached before it too, so a partition that lists its own columns need not have it.
+    /// </summary>
+    public bool IsAddedByAlter { get; init; }
+
+    /// <summary>
+    /// True when the column's NOT NULL comes from a constraint of its own (<c>CONSTRAINT n NOT NULL c</c>, in the table or by <c>ALTER TABLE</c>) or an identity added by
+    /// <c>ALTER TABLE</c>, not from the column's definition (G-477). On a partitioned table, PostgreSQL adds such a constraint to the partitions attached before it too,
+    /// so a partition that lists its own columns need not have it.
+    /// </summary>
+    public bool IsNotNullSetApart { get; init; }
+
+    /// <summary>
     /// The column's <c>COMPRESSION</c> (<c>pglz</c>, <c>lz4</c>, or <c>default</c>), lower case (G-222); a database's is null when it has none of its own. Compared only
     /// when the project states one (<c>default</c> is none of its own); changed in place with <c>SET COMPRESSION</c>.
     /// </summary>

@@ -84,6 +84,14 @@ CREATE TABLE child PARTITION OF parent (
 with its own NOT NULL names is created with its columns and attached ([`NOT NULL`](not-null.md)). A partition column that is NOT NULL while its parent's
 is not is written in the list (`PARTITION OF parent (a NOT NULL)`), since before PostgreSQL 18 nothing else says so.
 
+**A partition made first and attached** (`CREATE TABLE p1 (...)`, then `ALTER TABLE p ATTACH PARTITION p1 ...`) must have its parent's columns, as PostgreSQL
+requires: no column the parent lacks and none missing, each of the same type (by any of its names: `int4` is `integer`) and collation, NOT NULL where the
+parent's column is, generated where the parent's is and of the same kind (`STORED` or `VIRTUAL`; the expression may differ), and none an identity. The
+order may differ. Otherwise `build` reports an error, as PostgreSQL refuses the attach. The project's files have no order between them, so two things the
+parent may get after the attach, which PostgreSQL then adds to its partitions, are not required of the partition, which gets them as on the server: a column
+added by `ALTER TABLE ... ADD COLUMN` (at the end) and a NOT NULL constraint of the parent's own (`CONSTRAINT n NOT NULL b`, in the table or by `ALTER TABLE`;
+under the parent's name). A NOT NULL in the parent column's definition is required.
+
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
 nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 
