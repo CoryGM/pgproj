@@ -14,6 +14,7 @@ internal sealed class ColumnPass
         var sequences = new Dictionary<string, SequenceDefinition>(model.Sequences, Hkmast.Parser.SqlIdentifiers.NameComparer);
         // Stryker disable once nullcoalescing : a copy of the trees holds the same trees in the same order, so the pass reads the same either way
         var syntaxTreeList = syntaxTrees as IReadOnlyList<SqlSyntaxTree> ?? syntaxTrees.ToArray();
+        var relationNames = RelationNames(model, syntaxTreeList);
 
         foreach (var syntaxTree in syntaxTreeList)
         {
@@ -28,8 +29,7 @@ internal sealed class ColumnPass
                     continue;
                 }
 
-                tables[key] = MapColumns(syntaxTree, tableNode, table);
-                    AddImplicitOwnedSequences(tables[key], tableNode.SchemaName, sequences);
+                tables[key] = AddImplicitOwnedSequences(MapColumns(syntaxTree, tableNode, table), tableNode.SchemaName, sequences, relationNames);
             }
 
             ApplyColumnComments(syntaxTree, tables);
@@ -130,23 +130,60 @@ internal sealed class ColumnPass
         ("logged", nameof(SequenceDefinition.IsUnlogged)),
     ];
 
-    private static void AddImplicitOwnedSequences(
+    /// <summary>
+    /// The key of every relation the project declares (a table, a view or materialized view, a sequence, an index, a composite type, and the index of a key or
+    /// an exclusion constraint), the names PostgreSQL's <c>ChooseRelationName</c> steps past when it names a serial's or an identity's sequence (G-476).
+    /// </summary>
+    private static HashSet<string> RelationNames(DatabaseModel model, IReadOnlyList<SqlSyntaxTree> trees)
+    {
+        var names = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
+        names.UnionWith(model.Tables.Keys);
+        names.UnionWith(model.Views.Keys);
+        names.UnionWith(model.Sequences.Keys);
+        names.UnionWith(model.Indexes.Keys);
+        // A composite type is still "user-defined" here (DeepTypeStructurePass tells the kinds apart later), so it is read from its statement.
+        names.UnionWith(trees
+            .SelectMany(static tree => tree.Types)
+            .Where(static type => type.Name is not null && string.Equals(type.Form, "composite", StringComparison.Ordinal))
+            .Select(static type => DatabaseModel.CreateKey(type.SchemaName, type.Name!)));
+        names.UnionWith(trees
+            .SelectMany(static tree => tree.Nodes.OfType<ConstraintNode>())
+            .Where(static constraint => constraint.Name is not null && constraint.ConstraintType?.Trim().ToUpperInvariant() is "CONSTR_PRIMARY" or "CONSTR_UNIQUE" or "CONSTR_EXCLUSION")
+            .Select(static constraint => DatabaseModel.CreateKey(constraint.SchemaName, constraint.Name!)));
+        return names;
+    }
+
+    /// <summary>
+    /// The sequence PostgreSQL makes for each <c>serial</c> or identity column, named as PostgreSQL names it: <c>&lt;table&gt;_&lt;column&gt;_seq</c>, clipped to 63
+    /// bytes, then <c>..._seq1</c> and so on while a relation in the schema has the name (G-476: a sequence already called <c>t_a_seq</c> was taken as the serial's,
+    /// so the serial had none of its own, where PostgreSQL makes <c>t_a_seq1</c>). A serial's default names the sequence chosen.
+    /// </summary>
+    private static TableDefinition AddImplicitOwnedSequences(
         TableDefinition table,
         string? schemaName,
-        IDictionary<string, SequenceDefinition> sequences)
+        IDictionary<string, SequenceDefinition> sequences,
+        HashSet<string> relationNames)
     {
-        foreach (var column in table.Columns)
+        var columns = table.Columns.ToArray();
+        for (var index = 0; index < columns.Length; index++)
         {
+            var column = columns[index];
             if (!column.IsSerial && string.IsNullOrWhiteSpace(column.IdentityGeneration))
             {
                 continue;
             }
 
-            var sequenceName = $"{table.Name}_{column.Name}_seq";
+            var firstName = GeneratedSequenceNames.First(table.Name, column.Name);
+            var sequenceName = GeneratedSequenceNames.Choose(table.Name, column.Name, name => relationNames.Contains(DatabaseModel.CreateKey(schemaName, name)));
             var key = DatabaseModel.CreateKey(schemaName, sequenceName);
-            if (sequences.ContainsKey(key))
+            var steppedPast = GeneratedSequenceNames.Candidates(table.Name, column.Name)
+                .TakeWhile(name => !string.Equals(name, sequenceName, StringComparison.Ordinal))
+                .Select(name => DatabaseModel.CreateKey(schemaName, name))
+                .ToArray();
+            relationNames.Add(key);
+            if (column.IsSerial && !string.Equals(sequenceName, firstName, StringComparison.Ordinal) && column.RawDefaultExpression is { } serialDefault)
             {
-                continue;
+                columns[index] = column = column with { RawDefaultExpression = GeneratedSequenceNames.RenameInSerialDefault(serialDefault, firstName, sequenceName) };
             }
 
             var sequence = new SequenceDefinition(
@@ -167,6 +204,7 @@ internal sealed class ColumnPass
                 DataType = column.RawType,
                 // Stryker disable once logical : a column reaches here as a serial or an identity, never both (PostgreSQL refuses a default on an identity), so both forms agree
                 IsIdentityOwned = !column.IsSerial && !string.IsNullOrWhiteSpace(column.IdentityGeneration),
+                NamesSteppedPast = steppedPast,
                 // PostgreSQL makes a serial's or an identity's sequence unlogged with an unlogged table (G-224).
                 IsUnlogged = table.IsUnlogged,
                 IncrementBy = "1",
@@ -211,6 +249,8 @@ internal sealed class ColumnPass
 
             sequences[key] = sequence;
         }
+
+        return table with { Columns = columns };
     }
 
     // A declared integer column reaches here as pg_catalog.int4 and a serial one as integer; both must give the int4 maximum

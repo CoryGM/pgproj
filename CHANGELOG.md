@@ -119,6 +119,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 - **`build` refuses a comment on a table, a column, or an index the project does not have:** `COMMENT ON COLUMN public.t.zz`, `COMMENT ON COLUMN
   public.missing.c`, `COMMENT ON TABLE public.nope`, and `COMMENT ON INDEX public.nothing` were dropped without a word, and `publish` then failed on the
   server, which refuses each one. They are now errors in the project's `schemas` and warnings outside them, like any reference `build` cannot resolve.
+- **A serial's or an identity's sequence gets the name PostgreSQL gives it:** hkmast named it `<table>_<column>_seq` whatever else the project had. When a
+  sequence of that name was in the project (`CREATE SEQUENCE public.t_a_seq` beside `t (a serial)`), the serial took it over as its own, so `publish` used the
+  wrong sequence; a table, a view, an index, a key or a composite type of that name made the deploy fail. Now, as in PostgreSQL, the name steps to `..._seq1`,
+  `..._seq2`, and so on while a relation of the schema has it, a long name is clipped to 63 bytes as the server clips it, and a serial's default names the
+  sequence chosen. Such a project re-diffs empty after `publish`. A database that `publish` made from such a project with an earlier version differs from it:
+  `diff` shows the serial's sequence as added and its column's default as changed.
 
 ### Documentation
 

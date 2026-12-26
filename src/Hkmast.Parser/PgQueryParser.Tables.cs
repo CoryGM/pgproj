@@ -909,21 +909,12 @@ public sealed partial class PgQueryParser
     }
 
     /// <summary>
-    /// The default PostgreSQL gives a <c>serial</c> column. The sequence is schema-qualified so it resolves whatever the
-    /// search path is: an unqualified name would fail for a table outside it (G-58). A name is quoted only when it has to be.
+    /// The default PostgreSQL gives a <c>serial</c> column, naming the sequence PostgreSQL makes for it when nothing in the schema has that name
+    /// (<see cref="GeneratedSequenceNames"/>); <c>ColumnPass</c> renames it when a relation does (G-476).
     /// </summary>
     private static string BuildSerialDefaultExpression(string? schemaName, string? tableName, string columnName)
-    {
-        var sequenceName = tableName is null
-            ? $"{columnName}_seq"
-            : $"{tableName}_{columnName}_seq";
-
-        var reference = string.IsNullOrWhiteSpace(schemaName)
-            ? QuoteIdentifierIfNeeded(sequenceName)
-            : $"{QuoteIdentifierIfNeeded(schemaName)}.{QuoteIdentifierIfNeeded(sequenceName)}";
-
-        return $"nextval('{reference.Replace("'", "''", StringComparison.Ordinal)}'::regclass)";
-    }
+        // Stryker disable once string : the parser gives every table a name, so the fallback is never used
+        => GeneratedSequenceNames.SerialDefault(schemaName, GeneratedSequenceNames.First(tableName ?? string.Empty, columnName));
 
     private static string QuoteIdentifierIfNeeded(string identifier)
         => identifier.Length > 0

@@ -66,6 +66,13 @@ public sealed record SequenceDefinition(
     public IReadOnlySet<string>? IdentityStatedOptions { get; init; }
 
     /// <summary>
+    /// For a serial's or an identity's sequence, the keys of the names PostgreSQL stepped past to name it (<c>public.t_a_seq</c> for <c>public.t_a_seq1</c>),
+    /// because a relation of the project has each (G-476). PostgreSQL names an identity's sequence when its table is created, so the dependency analyzer creates
+    /// those relations first. Not compared: it follows from the names of other objects, which are.
+    /// </summary>
+    public IReadOnlyList<string> NamesSteppedPast { get; init; } = [];
+
+    /// <summary>
     /// The options this sequence has once PostgreSQL's defaults are applied (a plain <c>CREATE SEQUENCE</c> is a <c>bigint</c>
     /// sequence from 1 to 9223372036854775807, and so on). Used to decide whether two sequences differ; the properties above
     /// keep what was written, which is what gets deployed (G-57).

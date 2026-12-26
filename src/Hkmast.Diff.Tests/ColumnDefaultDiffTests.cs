@@ -207,6 +207,44 @@ public sealed class ColumnDefaultDiffTests
         Assert.AreEqual(0, result.Added.Count + result.Removed.Count + result.Modified.Count, string.Join("; ", result.Modified.Select(static change => change.NodeId + " [" + string.Join(", ", change.Details.Select(static detail => $"{detail.PropertyName}: {detail.OldValue} -> {detail.NewValue}")) + "]")));
     }
 
+    /// <summary>
+    /// G-476: a serial whose first sequence name is taken by a sequence of the project's own against what a server makes of it: the serial's sequence is
+    /// <c>t_id_seq1</c>, owned by the column, and <c>t_id_seq</c> stays the project's. It re-diffs empty.
+    /// </summary>
+    [TestMethod]
+    public void SerialColumnWhoseSequenceNameIsTakenAgainstItsLiveRenderingDiffsEmpty()
+    {
+        var project = Build("create sequence public.t_id_seq increment by 5; create table public.t (id serial primary key);");
+        var live = Build(
+            "CREATE TABLE \"public\".\"t\" (\n\"id\" integer DEFAULT nextval('t_id_seq1'::regclass) NOT NULL\n);\n"
+            + "ALTER TABLE \"public\".\"t\" ADD CONSTRAINT t_pkey PRIMARY KEY (\"id\");\n"
+            + "CREATE SEQUENCE \"public\".\"t_id_seq\" AS bigint INCREMENT BY 5 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;\n"
+            + "CREATE SEQUENCE \"public\".\"t_id_seq1\" AS integer INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1 OWNED BY \"public\".\"t\".\"id\";");
+
+        var result = new DiffEngine().Diff(live, project);
+
+        Assert.AreEqual(0, result.Added.Count + result.Removed.Count + result.Modified.Count, string.Join("; ", result.Modified.Select(static change => change.NodeId + " [" + string.Join(", ", change.Details.Select(static detail => $"{detail.PropertyName}: {detail.OldValue} -> {detail.NewValue}")) + "]")));
+    }
+
+    /// <summary>
+    /// G-476, the other direction: a database where the serial took over the project's <c>t_id_seq</c> (the model before G-476 deployed that) is not the project,
+    /// so <c>diff</c> reports the serial's own sequence as added and the column's default as changed.
+    /// </summary>
+    [TestMethod]
+    public void SerialColumnThatReusedTheProjectsSequenceIsAChange()
+    {
+        var project = Build("create sequence public.t_id_seq increment by 5; create table public.t (id serial primary key);");
+        var live = Build(
+            "CREATE TABLE \"public\".\"t\" (\n\"id\" integer DEFAULT nextval('t_id_seq'::regclass) NOT NULL\n);\n"
+            + "ALTER TABLE \"public\".\"t\" ADD CONSTRAINT t_pkey PRIMARY KEY (\"id\");\n"
+            + "CREATE SEQUENCE \"public\".\"t_id_seq\" AS bigint INCREMENT BY 5 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;");
+
+        var result = new DiffEngine().Diff(live, project);
+
+        Assert.IsTrue(result.Added.Any(static change => change.NodeId == "public.t_id_seq1"), string.Join(", ", result.Added.Select(static change => change.NodeId)));
+        Assert.IsTrue(result.Modified.Any(static change => change.NodeId.StartsWith("public.t", StringComparison.Ordinal)), string.Join(", ", result.Modified.Select(static change => change.NodeId)));
+    }
+
     [TestMethod]
     [DataRow("integer", "int")]
     [DataRow("bigint", "int8")]

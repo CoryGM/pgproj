@@ -376,6 +376,7 @@ public sealed class DependencyAnalyzer
                 }
 
                 AddOwnedSequenceDependencies(model, table, dependencyIds);
+                AddIdentityNameDependencies(model, table, dependencyIds);
                 AddDefaultSequenceDependencies(model, table, dependencyIds);
 
                 // Column DEFAULT/GENERATED expressions may reference other tables (e.g. via a
@@ -1870,6 +1871,41 @@ public sealed class DependencyAnalyzer
                 && string.Equals(owner.Trim(), table.Key, StringComparison.Ordinal))
             {
                 dependencyIds.Add(sequence.Key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// PostgreSQL names an identity's sequence when the table is created, stepping past every relation of the schema that has the name then (G-476): the
+    /// relations the model's name stepped past (<see cref="SequenceDefinition.NamesSteppedPast"/>) are created before the table, so the server picks the same
+    /// name. A relation that needs the table itself (its own index or key) cannot come first; PostgreSQL refuses such a project in any order.
+    /// </summary>
+    private static void AddIdentityNameDependencies(DatabaseModel model, TableDefinition table, ISet<string> dependencyIds)
+    {
+        foreach (var sequence in model.Sequences.Values)
+        {
+            if (!sequence.IsIdentityOwned
+                || sequence.NamesSteppedPast.Count == 0
+                || !string.Equals((sequence.ResolvedOwnedByTable ?? sequence.OwnedByTable)?.Trim(), table.Key, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (var key in sequence.NamesSteppedPast)
+            {
+                if (model.Sequences.ContainsKey(key) || model.Tables.ContainsKey(key) || model.Views.ContainsKey(key) || model.Types.ContainsKey(key))
+                {
+                    dependencyIds.Add(key);
+                }
+                else if (model.Indexes.TryGetValue(key, out var index) && !string.Equals(DatabaseModel.CreateKey(index.SchemaName, index.TableName ?? string.Empty), table.Key, StringComparison.Ordinal))
+                {
+                    dependencyIds.Add(key);
+                }
+                else if (model.Constraints.Values.FirstOrDefault(constraint => string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.Name), key, StringComparison.Ordinal)
+                        && !string.Equals(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName ?? string.Empty), table.Key, StringComparison.Ordinal)) is { } constraint)
+                {
+                    dependencyIds.Add(constraint.Key);
+                }
             }
         }
     }

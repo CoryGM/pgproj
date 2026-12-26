@@ -36,6 +36,37 @@ public sealed class SerialSequenceDeployTests
         StringAssert.Contains(script, "DEFAULT nextval('s.t_id_seq'::regclass)", script);
     }
 
+    /// <summary>
+    /// G-476: a serial whose first sequence name the project's own sequence has gets <c>t_id_seq1</c>, as PostgreSQL names it; the project's <c>t_id_seq</c> is
+    /// created as written and owned by nothing, and the serial's default names <c>t_id_seq1</c>.
+    /// </summary>
+    [TestMethod]
+    public void ASerialWhoseSequenceNameIsTakenCreatesTheNextName()
+    {
+        var statements = Statements(DatabaseModel.Empty, BuildModel("create sequence s.t_id_seq increment by 5; create schema s; create table s.t (id serial primary key);"));
+        var script = string.Join("\n", statements);
+
+        var own = statements.Single(static statement => statement.StartsWith("CREATE SEQUENCE \"s\".\"t_id_seq\" ", StringComparison.Ordinal));
+        StringAssert.Contains(own, "INCREMENT BY 5", script);
+        var serial = IndexOf(statements, "CREATE SEQUENCE \"s\".\"t_id_seq1\"");
+        Assert.IsLessThan(IndexOf(statements, "CREATE TABLE \"s\".\"t\""), serial, script);
+        StringAssert.Contains(script, "DEFAULT nextval('s.t_id_seq1'::regclass)", script);
+        StringAssert.Contains(script, "ALTER SEQUENCE \"s\".\"t_id_seq1\" OWNED BY \"s\".\"t\".\"id\";", script);
+        Assert.IsFalse(script.Contains("ALTER SEQUENCE \"s\".\"t_id_seq\" OWNED BY", StringComparison.Ordinal), script);
+    }
+
+    /// <summary>
+    /// G-476: PostgreSQL names an identity's sequence when the table is created, so the project's sequence that has the first name must exist by then for the
+    /// server to step past it to <c>t_id_seq1</c>, the model's name.
+    /// </summary>
+    [TestMethod]
+    public void TheSequenceThatHasAnIdentitysFirstNameIsCreatedBeforeTheTable()
+    {
+        var statements = Statements(DatabaseModel.Empty, BuildModel("create table public.t (id int generated always as identity); create sequence public.t_id_seq;"));
+
+        Assert.IsLessThan(IndexOf(statements, "CREATE TABLE \"public\".\"t\""), IndexOf(statements, "CREATE SEQUENCE \"public\".\"t_id_seq\""), string.Join("\n", statements));
+    }
+
     [TestMethod]
     public void EveryOwnedSequenceIsHandedToItsColumnAfterAllTablesExist()
     {

@@ -36,7 +36,10 @@ the identity's sequence as a `CREATE SEQUENCE` of its own.
 
 ## Known limits
 
-- An identity sequence's own name (`SEQUENCE NAME`) isn't read; hkmast assumes PostgreSQL's `<table>_<column>_seq`.
+- An identity sequence's own name (`SEQUENCE NAME`) isn't read; hkmast assumes the name PostgreSQL chooses: `<table>_<column>_seq`, clipped to 63
+  bytes, or `..._seq1`, `..._seq2` and so on while another relation of the schema (a table, a view, a sequence, an index, a key, a composite type, or another
+  serial's or identity's sequence) has the name. PostgreSQL chooses it when the table is created, so `publish` creates those relations first, except the
+  table's own index or key, which PostgreSQL refuses in any order. A serial's sequence is named the same way, and its default names it.
 - A comment or grant on an identity's sequence isn't read from the database.
 
 An identity's sequence is logged or unlogged with its table (see [sequences](supported-objects.md)). `UNLOGGED` or `LOGGED` among the identity's options, `GENERATED ALWAYS AS IDENTITY (UNLOGGED)` (PostgreSQL 15 and later), sets it the other way, as `pg_dump` writes a sequence that was changed on its own. The word is deployed as written, read back by `init` when the sequence's persistence differs from its table's, and compared only when the column states it; a change is `ALTER SEQUENCE ... SET LOGGED|UNLOGGED`, which keeps the counter. PostgreSQL 14 does not accept the words, so a project that states one cannot be published there.
