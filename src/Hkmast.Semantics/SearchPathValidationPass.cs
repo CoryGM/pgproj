@@ -292,7 +292,8 @@ internal sealed class SearchPathValidationPass
         {
             IEnumerable<ISemanticNode> candidates = kind switch
             {
-                Kind.Relation => model.Tables.Values.Cast<ISemanticNode>().Concat(model.Views.Values),
+                // A query may read a sequence as a relation (G-231, G-493).
+                Kind.Relation => model.Tables.Values.Cast<ISemanticNode>().Concat(model.Views.Values).Concat(model.Sequences.Values),
                 Kind.Function => model.Functions.Values.Cast<ISemanticNode>().Concat(model.Procedures.Values).Concat(model.Aggregates.Values),
                 _ => model.Types.Values.Cast<ISemanticNode>().Concat(model.Tables.Values).Concat(model.Views.Values),
             };

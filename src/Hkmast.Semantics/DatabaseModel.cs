@@ -285,23 +285,13 @@ public sealed record DatabaseModel
             return exact;
         }
 
-        if (!string.IsNullOrWhiteSpace(schemaName) && Sequences.TryGetValue(NormalizeKey(QualifyKey(schemaName, trimmed)), out var scoped))
+        // A qualified name is not looked for along the path.
+        var schemas = Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0 ? [] : SearchPathFor(schemaName);
+        foreach (var schema in schemas.Append(schemaName))
         {
-            return scoped;
-        }
-
-        if (
-            // Stryker disable once equality : the > 0 form differs only for a name that starts with a dot, whose path keys (schema..name) are never keys, so the loop below finds nothing either (the < 0 form is caught by DatabaseModelLookupTests)
-            Hkmast.Parser.SqlIdentifiers.FirstSeparator(trimmed) >= 0)
-        {
-            return null;
-        }
-
-        foreach (var pathSchema in SearchPathFor(schemaName))
-        {
-            if (Sequences.TryGetValue(NormalizeKey(QualifyKey(pathSchema, trimmed)), out var onPath))
+            if (!string.IsNullOrWhiteSpace(schema) && Sequences.TryGetValue(NormalizeKey(QualifyKey(schema, trimmed)), out var found))
             {
-                return onPath;
+                return found;
             }
         }
 

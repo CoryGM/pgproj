@@ -174,7 +174,17 @@ internal sealed class QueryBodyBindingPass
                 continue;
             }
 
-            if (Resolve(model.Tables.Values, relation, ownerSchema, model.SearchPathFor(ownerSchema)) is { } table)
+            var onPath = FirstOnPath(model, relation, ownerSchema);
+            if (onPath is TableDefinition or SequenceDefinition)
+            {
+                // A sequence is read as a table is (SELECT last_value FROM seq, G-231).
+                tables.Add(onPath.Key);
+            }
+            else if (onPath is not null)
+            {
+                views.Add(onPath.Key);
+            }
+            else if (Resolve(model.Tables.Values, relation, ownerSchema, model.SearchPathFor(ownerSchema)) is { } table)
             {
                 tables.Add(table.Key);
             }
@@ -191,7 +201,9 @@ internal sealed class QueryBodyBindingPass
         var columns = new List<string>();
         foreach (var column in references.Columns)
         {
-            var table = IsBuiltIn(column.Relation) ? null : Resolve(model.Tables.Values, column.Relation, ownerSchema, model.SearchPathFor(ownerSchema));
+            var table = IsBuiltIn(column.Relation) ? null
+                : FirstOnPath(model, column.Relation, ownerSchema) is { } onPath ? onPath as TableDefinition
+                : Resolve(model.Tables.Values, column.Relation, ownerSchema, model.SearchPathFor(ownerSchema));
             if (table is null)
             {
                 // A view's, a CTE's, or a subquery's column; or a relation that is itself missing, which is reported as such.
@@ -204,6 +216,18 @@ internal sealed class QueryBodyBindingPass
 
         return new Bound(tables, views, columns, references.Functions, references.Types, OperatorReferences.Resolve(model, references.OperatorUses, ownerSchema, scope));
     }
+
+    /// <summary>
+    /// What an unqualified relation name is (G-493): tables, views, and sequences share their names in PostgreSQL, so the first schema of the search path that has any of
+    /// them decides, whatever a later one has. Null for a qualified name, and for one that is not on the path.
+    /// </summary>
+    private static ISemanticNode? FirstOnPath(DatabaseModel model, QueryAstReader.Relation relation, string? ownerSchema)
+        => relation.SchemaName is not null
+            ? null
+            : model.SearchPathFor(ownerSchema)
+                .Select(schema => DatabaseModel.CreateKey(schema, relation.Name))
+                .Select(key => (ISemanticNode?)model.Tables.GetValueOrDefault(key) ?? (ISemanticNode?)model.Views.GetValueOrDefault(key) ?? model.Sequences.GetValueOrDefault(key))
+                .FirstOrDefault(static node => node is not null);
 
     internal static TNode? Resolve<TNode>(IEnumerable<TNode> candidates, QueryAstReader.Relation relation, string? ownerSchema, IReadOnlyList<string> searchPath)
         where TNode : class, ISemanticNode

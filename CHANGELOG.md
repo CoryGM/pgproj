@@ -139,6 +139,9 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
   way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
   is now refused by `build`.
+- **A name read without its schema finds a sequence where PostgreSQL does:** `FROM s` was taken for a table or view in a later schema of the `searchPath` when an earlier
+  one had a sequence `s`, so the view was ordered and checked against the wrong object. A sequence read this way that is only in a schema off the path is now a
+  `build` error, as a table is. See [schemas](docs/notes/schemas.md).
 - **A partition without its parent's CHECK is refused:** a table attached with `ATTACH PARTITION` that lacks a CHECK of its parent's, or any partition with another
   one of that name, built, and the server refused it. Each is now a `build` error. See
   [partitions](docs/notes/storage-partitioning-and-comments.md).

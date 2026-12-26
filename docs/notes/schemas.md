@@ -20,6 +20,10 @@ as `CREATE VIEW s.v AS ...` after the `CREATE SCHEMA`, is created on the session
 looked up along the project's `searchPath` alone. `CREATE SCHEMA AUTHORIZATION CURRENT_USER` with elements has no name to put them in, so they go
 in the default schema, with a warning. `init` writes each object as a statement of its own.
 
+**Tables, views and sequences share one set of names.** A name a query reads without a schema (`FROM s`) is looked up along the `searchPath`, and the first schema
+that has a table, a view, a materialized view or a sequence of that name decides, as in PostgreSQL: with `public.s` a sequence and `app.s` a table, `FROM s` on the path
+`public, app` reads the sequence. A sequence that is only in a schema off the path is an error, as a table is.
+
 **Schemas are never dropped.** `publish` creates a schema as above, but a schema the database has that the project no longer has anything in is left in place: its objects are reported as removed and dropped as usual (with `--allow-destructive`), the schema itself is not. `diff` and `publish` warn and name each such schema; drop it yourself (`DROP SCHEMA ...`) if it is no longer wanted. `public` and the system schemas are never named. This is the user's decision (2026-10-02); the behaviour is unchanged, only the warning is new.
 
 ---
