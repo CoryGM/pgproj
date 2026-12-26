@@ -105,6 +105,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `references missing column 'amount'`, because the name was lower-cased, and a column `" x"` was read as `x`. A table with columns `a` and `" a"` was reported as
   having duplicate columns, a qualifier `"T"` in a `CHECK` matched the table `t`, and a schema made of spaces was read as no schema. As in PostgreSQL, a quoted name is
   now kept exactly as written, case and spaces included.
+- **`build` refuses a `DEFAULT` that names a column, and reports a column written twice instead of crashing:** `b int DEFAULT a` (or `t.a`, or
+  `public.t.a`) was accepted, and `publish` then failed on the server, which does not allow a column reference in a `DEFAULT`. A bare name that was no column
+  (`DEFAULT nope`) was passed over, and a qualified one was only a warning when `schemas` was empty. A table with the same column twice (`a int, a int`, or `a int, A int`) stopped `build` with an internal error; it is
+  now reported once, as `contains duplicate column 'a'`, as PostgreSQL refuses it.
 
 ### Documentation
 

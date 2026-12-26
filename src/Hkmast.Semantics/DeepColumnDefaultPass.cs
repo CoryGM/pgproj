@@ -15,7 +15,7 @@ internal sealed class DeepColumnDefaultPass
     private DatabaseModel _model = DatabaseModel.Empty;
     private TableDefinition? _currentTable;
     private ColumnKeyLookup? _columns;
-    private readonly HashSet<string> _qualifiedColumnErrors = new(Hkmast.Parser.SqlIdentifiers.NameComparer);
+    private readonly List<string> _columnReferences = [];
 
     public DatabaseModel Execute(DatabaseModel model, IEnumerable<SqlSyntaxTree> syntaxTrees)
     {
@@ -46,7 +46,15 @@ internal sealed class DeepColumnDefaultPass
 
                 _currentTable = tableDefinition;
 
-                var columnsByKey = tableDefinition.Columns.ToDictionary(static column => column.Key, Hkmast.Parser.SqlIdentifiers.NameComparer);
+                // A column written twice, (a int, a int), is reported by ValidationPass, as PostgreSQL refuses it; here the first is the
+                // one bound, as it would be anywhere a name is looked up (G-472: this used to throw, a crash, not a report).
+                var columnsByKey = new Dictionary<string, ColumnDefinition>(Hkmast.Parser.SqlIdentifiers.NameComparer);
+                foreach (var column in tableDefinition.Columns)
+                {
+                    columnsByKey.TryAdd(column.Key, column);
+                }
+
+                var bound = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
 
                 foreach (var columnNode in tableNode.Columns)
                 {
@@ -60,7 +68,12 @@ internal sealed class DeepColumnDefaultPass
                         continue;
                     }
 
-                    _qualifiedColumnErrors.Clear();
+                    if (!bound.Add(columnKey))
+                    {
+                        continue;
+                    }
+
+                    _columnReferences.Clear();
 
                     // A column written in an element of CREATE SCHEMA s finds its names in s first (G-415).
                     using var resolving = SchemaElementSearchPath.ResolvingNamesOf(columnNode);
@@ -70,8 +83,9 @@ internal sealed class DeepColumnDefaultPass
                     AddDiagnostics(columnNode, columnDefinition, visitor.Info, diagnostics);
                 }
 
+                var seen = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
                 var updatedColumns = tableDefinition.Columns
-                    .Select(column => columnsByKey.TryGetValue(column.Key, out var updatedColumn) ? updatedColumn : column)
+                    .Select(column => seen.Add(column.Key) && columnsByKey.TryGetValue(column.Key, out var updatedColumn) ? updatedColumn : column)
                     .ToArray();
 
                 // A type a column's default names (DEFAULT 'a'::"Mood") must exist when the table is created: the table carries it, as it carries the
@@ -103,16 +117,13 @@ internal sealed class DeepColumnDefaultPass
         visitor.Visit(node);
 
         var references = ExpressionAstReader.Collect(node.DefaultExpressionAst);
+
+        // PostgreSQL refuses every column reference in a DEFAULT, before it looks the name up ("cannot use column reference in DEFAULT
+        // expression"): its own table's column, written bare or qualified, as much as a name that is nothing (G-472). Each is reported, and none
+        // is bound as a dependency.
         foreach (var parts in references.Columns)
         {
-            if (parts.Count == 1)
-            {
-                AddUnqualifiedColumn(parts[0], definition, visitor);
-            }
-            else
-            {
-                AddQualifiedColumn(string.Join('.', parts.Take(parts.Count - 1)), parts[^1], visitor);
-            }
+            _columnReferences.Add(Hkmast.Parser.SqlIdentifiers.JoinKey(parts));
         }
 
         foreach (var function in references.Functions)
@@ -130,29 +141,6 @@ internal sealed class DeepColumnDefaultPass
         {
             ReferencedOperators = OperatorReferences.Merge(definition.ReferencedOperators, OperatorReferences.Resolve(_model, references.OperatorUses, definition.SchemaName, OperandScope.ForTable(_currentTable))),
         };
-    }
-
-    private void AddQualifiedColumn(string qualifier, string columnName, SqlDependencyVisitor visitor)
-    {
-        if (TryResolveQualifiedColumnReference(qualifier, columnName, out var columnReference))
-        {
-            visitor.Info.AddColumn(columnReference);
-            return;
-        }
-
-        var unresolvedReference = $"{qualifier}.{columnName}";
-        visitor.Info.AddColumn(unresolvedReference);
-        _qualifiedColumnErrors.Add(unresolvedReference);
-    }
-
-    /// <summary>A bare name that is another column of the same table (PostgreSQL rejects it in a DEFAULT, but it is still what it names).</summary>
-    private void AddUnqualifiedColumn(string name, ColumnDefinition definition, SqlDependencyVisitor visitor)
-    {
-        var column = _currentTable?.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
-        if (column is not null && !string.Equals(column.Key, definition.Key, StringComparison.Ordinal))
-        {
-            visitor.Info.AddColumn(column.Key);
-        }
     }
 
     private ColumnDefinition AttachDependencies(ColumnDefinition definition, DependencyInfo info)
@@ -192,13 +180,13 @@ internal sealed class DeepColumnDefaultPass
                 SchemaScopeSeverity.ForReference(_model, SchemaScopeSeverity.SchemaOfObjectReference(tableReference)), location: definition.Location);
         }
 
-        foreach (var columnReference in _qualifiedColumnErrors)
+        foreach (var columnReference in _columnReferences.Distinct(Hkmast.Parser.SqlIdentifiers.NameComparer))
         {
             AddDiagnostic(
                 diagnostics,
-                $"Column '{definition.Key}' default expression references missing column '{columnReference}'.",
+                $"Column '{definition.Key}' default expression references column '{columnReference}': PostgreSQL does not allow a column reference in a DEFAULT.",
                 nameof(DeepColumnDefaultPass),
-                SchemaScopeSeverity.ForReference(_model, SchemaScopeSeverity.SchemaOfColumnReference(columnReference)), location: definition.Location);
+                location: definition.Location);
         }
     }
 
@@ -206,39 +194,6 @@ internal sealed class DeepColumnDefaultPass
         => diagnostics.Add(severity == SemanticDiagnosticSeverity.Warning
             ? SemanticDiagnostics.Warning(message, location, source)
             : SemanticDiagnostics.Error(message, location, source));
-
-    private bool TryResolveQualifiedColumnReference(string qualifier, string columnName, out string columnReference)
-    {
-        // Stryker disable once string : the reference is read only when it is found, and the path that finds it sets it
-        columnReference = string.Empty;
-
-        if (_currentTable is null)
-        {
-            // Stryker disable once boolean : unreachable: the table is set before any of its columns is read
-            return false;
-        }
-
-        var validQualifiers = new[]
-        {
-            Hkmast.Parser.SqlIdentifiers.KeyPart(_currentTable.Name),
-            _currentTable.Key,
-            DatabaseModel.CreateKey(_currentTable.SchemaName, _currentTable.Name),
-        };
-
-        if (!validQualifiers.Any(candidate => string.Equals(candidate, qualifier, StringComparison.OrdinalIgnoreCase)))
-        {
-            return false;
-        }
-
-        var column = _currentTable.Columns.FirstOrDefault(candidate => string.Equals(candidate.Name, columnName, StringComparison.Ordinal));
-        if (column is null)
-        {
-            return false;
-        }
-
-        columnReference = column.Key;
-        return true;
-    }
 
     private bool TryResolveTableKey(string? schemaName, string? tableName, out string tableKey)
     {

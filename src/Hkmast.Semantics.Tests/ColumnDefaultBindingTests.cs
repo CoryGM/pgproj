@@ -114,11 +114,11 @@ public sealed class ColumnDefaultBindingTests
             "interval");
 
     [TestMethod]
-    public void AColumnOfAnotherTableIsReportedMissing()
+    public void AColumnOfAnotherTableIsRefused()
     {
         var model = Build("CREATE TABLE public.t (a int DEFAULT other.x);");
 
-        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Message.Contains("default expression references missing column 'other.x'", StringComparison.Ordinal)),
+        Assert.IsTrue(model.Diagnostics.Any(static diagnostic => diagnostic.Message.Contains("default expression references column 'other.x': PostgreSQL does not allow", StringComparison.Ordinal)),
             string.Join(" | ", model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
     }
 

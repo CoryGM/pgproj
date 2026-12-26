@@ -66,7 +66,6 @@ internal sealed class SemanticDiffNormalizationPass
             return;
         }
 
-        var diagnostics = model.Diagnostics as IList<SemanticDiagnostic>;
         var normalizedTables = tables.Values
             .Select(table =>
             {
@@ -93,7 +92,6 @@ internal sealed class SemanticDiffNormalizationPass
                 normalizedTable = NormalizePartitionKey(model, normalizedTable);
                 normalizedTable = NormalizeConstraints(normalizedTable);
                 normalizedTable = NormalizeIndexes(normalizedTable);
-                ReportDuplicateColumns(normalizedTable, diagnostics);
                 return normalizedTable;
             })
             .ToArray();
@@ -1251,29 +1249,6 @@ internal sealed class SemanticDiffNormalizationPass
         foreach (var definition in ordered)
         {
             definitions[definition.Key] = definition;
-        }
-    }
-
-    private static void ReportDuplicateColumns(TableDefinition table, IList<SemanticDiagnostic>? diagnostics)
-    {
-        // Stryker disable once statement : the pipeline always passes a diagnostics list
-        if (diagnostics is null)
-        {
-            return;
-        }
-
-        var duplicates = table.Columns
-            // A column's name is exact (G-471): " a" and "a" are two columns, as in PostgreSQL, so the names are not trimmed.
-            .GroupBy(static column => column.Name, Hkmast.Parser.SqlIdentifiers.NameComparer)
-            .Where(static group => group.Count() > 1)
-            .ToArray();
-
-        foreach (var duplicate in duplicates)
-        {
-            diagnostics.Add(SemanticDiagnostics.Error(
-                $"Table '{table.Key}' contains duplicate columns after diff normalization: {duplicate.Key}.",
-                duplicate.Skip(1).First().Location ?? table.Location,
-                nameof(SemanticDiffNormalizationPass)));
         }
     }
 

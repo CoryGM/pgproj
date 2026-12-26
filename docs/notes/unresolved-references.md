@@ -6,6 +6,9 @@ An index or constraint on a table the project does not have is not deployed. Whe
 
 A table's `LIKE` source is one of these references. Since the table's columns come from it, `diff` and `publish` read such a source from the database, so the table is compared with the columns PostgreSQL gave it ([tables written with `LIKE`](table-like.md)).
 
+A column named in a column's `DEFAULT` is always an error, whatever `schemas` says and whether or not the column exists: PostgreSQL does not allow a column
+reference in a `DEFAULT` at all. A generated column (`GENERATED ALWAYS AS (...)`) may name other columns of its table.
+
 A name in a PL/pgSQL body that the project does not define is only ever a warning: [PL/pgSQL bodies](plpgsql-bodies.md).
 
 ---

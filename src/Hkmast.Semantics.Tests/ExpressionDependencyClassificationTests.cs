@@ -22,17 +22,18 @@ public sealed class ExpressionDependencyClassificationTests
     }
 
     [TestMethod]
-    public void QualifiedColumnInsideFunctionArgumentsRemainsAColumnDependency()
+    public void QualifiedColumnInsideFunctionArgumentsIsReadAsAColumnAndRefusedInADefault()
     {
+        // G-472 replaced this test's earlier form, which bound the column as a dependency: PostgreSQL refuses a column reference in a DEFAULT.
         const string sql = "create table public.accounts (source uuid, id uuid default public.make_uuid(public.accounts.source));";
 
         var model = BuildModel(sql);
 
-        Assert.IsFalse(model.Diagnostics.Any(diagnostic =>
-            diagnostic.Message.Contains("missing column 'public.accounts.source'", StringComparison.OrdinalIgnoreCase)));
+        Assert.IsTrue(model.Diagnostics.Any(diagnostic =>
+            diagnostic.Message.Contains("references column 'public.accounts.source': PostgreSQL does not allow a column reference in a DEFAULT", StringComparison.Ordinal)),
+            string.Join(" | ", model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
 
         var column = model.Tables["public.accounts"].Columns.Single(column => column.Name == "id");
-        CollectionAssert.Contains(column.ReferencedColumns.ToList(), "public.accounts.source");
         CollectionAssert.Contains(column.ReferencedFunctions.ToList(), "public.make_uuid");
     }
 
