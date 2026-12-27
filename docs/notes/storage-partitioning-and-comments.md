@@ -99,6 +99,9 @@ name of its parent's must be the same: an error otherwise, and for one that is `
 A CHECK a partition repeats from its parent, in its own `CREATE TABLE` or in a `PARTITION OF` list, is the parent's: PostgreSQL merges the two, so `diff` doesn't
 count it as the partition's own.
 
+A partition with its own column order, or its own name for a NOT NULL constraint, is deployed as a table and then attached. Its `CREATE TABLE` has each CHECK its
+parent has at that point, which PostgreSQL wants before it attaches a table; one the parent gets later in the script reaches the partition from it.
+
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
 nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 

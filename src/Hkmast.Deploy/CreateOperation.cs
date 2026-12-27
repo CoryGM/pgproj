@@ -58,6 +58,12 @@ public sealed record class CreateOperation : SqlOperation
     public IndexDefinition? CloneOf { get; init; }
 
     /// <summary>
+    /// For a partition created with its own columns and attached (G-495): the CHECK constraints its parent, and the parent's own parents, have at that point of the script,
+    /// which PostgreSQL wants on a table before it attaches it, and merges with the parent's then. Empty for every other object.
+    /// </summary>
+    public IReadOnlyList<ConstraintDefinition> ParentChecks { get; init; } = [];
+
+    /// <summary>
     /// True for a grant (or a revoked default, G-337) issued again on an object that was dropped and created above (<c>InsertRegrants</c>, G-116): it puts back
     /// what the object had, so it takes nothing away.
     /// </summary>
@@ -69,7 +75,7 @@ public sealed record class CreateOperation : SqlOperation
     public override string GenerateSql()
         => Node switch
         {
-            TableDefinition table => GenerateCreateTable(table),
+            TableDefinition table => GenerateCreateTable(table, ParentChecks),
             ViewDefinition view => GenerateCreateView(view, PreviousComment, PreviousColumnComments, ViewColumnRenames, PreviousColumnDefaults),
             FunctionDefinition function => GenerateCreateFunction(function, PreviousComment),
             ProcedureDefinition procedure => GenerateCreateProcedure(procedure, PreviousComment),
@@ -104,7 +110,7 @@ public sealed record class CreateOperation : SqlOperation
             _ => $"-- TODO: Generate CREATE SQL for {NodeKind} '{NodeId}'.",
         };
 
-    private static string GenerateCreateTable(TableDefinition table)
+    private static string GenerateCreateTable(TableDefinition table, IReadOnlyList<ConstraintDefinition> parentChecks)
     {
         var unlogged = table.IsUnlogged ? "UNLOGGED " : string.Empty;
         var withClause = table.StorageOptions.Count == 0
@@ -138,7 +144,9 @@ public sealed record class CreateOperation : SqlOperation
         {
             // A NOT NULL constraint named otherwise than the parent's: PARTITION OF would give it the parent's name, so the partition is made with its columns and attached (G-264).
             // A partition's column is never an identity of its own; PostgreSQL refuses to attach a table that has one.
-            var columns = string.Join(",\n", table.Columns.Select(static column => $"    {BuildColumnDefinitionSql(column with { IdentityGeneration = null })}"));
+            // The parent's CHECKs are written as the parent has them (G-495), on this table's columns.
+            var columns = string.Join(",\n", table.Columns.Select(static column => $"    {BuildColumnDefinitionSql(column with { IdentityGeneration = null })}")
+                .Concat(parentChecks.Select(static check => $"    CONSTRAINT {QuoteIdentifier(check.Name)} {BuildConstraintDefinitionSql(check with { RawCheckExpression = Hkmast.Parser.OwnTableQualifiers.StripText(check.RawCheckExpression!, check.SchemaName, check.TableName) })}{BuildEnforcedClause(check)}")));
             var parentName = FormatQualifiedName(table.PartitionOfSchemaName, table.PartitionOfTableName);
             sql = $"CREATE {unlogged}TABLE {FormatQualifiedName(table.SchemaName, table.Name)} (\n{columns}\n){partitionByClause}{usingClause}{withClause}{tablespaceClause};\n"
                 + $"ALTER TABLE {parentName} ATTACH PARTITION {FormatQualifiedName(table.SchemaName, table.Name)} {table.PartitionBoundRaw};\n"

@@ -69,4 +69,55 @@ public sealed class PartitionCheckConstraintEndToEndTests
             TryDeleteDirectory(projectDirectory);
         }
     }
+
+    [TestMethod]
+    public async Task APartitionInItsOwnColumnOrderIsAddedToAParentWithChecks()
+    {
+        // G-495: the publish failed at the attach, "child table is missing constraint".
+        const string Parent = """
+            CREATE FUNCTION public.small(int) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT $1 < 100';
+            CREATE TABLE public.p (a int, c int CONSTRAINT k CHECK (p.c > 0), d int CHECK (d > 0 AND public.small(d))) PARTITION BY LIST (a);
+            ALTER TABLE public.p ADD CONSTRAINT later CHECK (c < 100);
+            """;
+        const string Partition = """
+
+            CREATE TABLE public.q (d int CONSTRAINT p_d_check CHECK (d > 0 AND public.small(d)), c int CONSTRAINT k CHECK (c > 0), a int) PARTITION BY LIST (c);
+            ALTER TABLE public.p ATTACH PARTITION public.q FOR VALUES IN (3);
+            CREATE TABLE public.r (a int, d int CONSTRAINT p_d_check CHECK (d > 0 AND public.small(d)), c int CONSTRAINT k CHECK (c > 0));
+            ALTER TABLE public.q ATTACH PARTITION public.r FOR VALUES IN (3);
+            """;
+        const string Count = "SELECT count(*)::text || ':' || (count(*) FILTER (WHERE conislocal))::text FROM pg_constraint WHERE contype = 'c' AND conrelid IN ('public.q'::regclass, 'public.r'::regclass)";
+        var databaseName = await CreateDatabaseAsync("g495");
+        var freshDatabaseName = await CreateDatabaseAsync("g495f");
+        var projectDirectory = CreateProjectDirectory("g495", string.Empty);
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            WriteSchema(projectDirectory, Parent);
+            var parent = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, parent.ExitCode, parent.Output);
+
+            // Added to the parent, which has its CHECKs, one of them changed by the same publish.
+            WriteSchema(projectDirectory, Parent.Replace("c < 100", "c < 50", StringComparison.Ordinal) + Partition);
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, published.ExitCode, published.Output);
+            Assert.AreEqual("6:0", await ScalarTextAsync(connectionString, Count), "each has its parent's three, none its own");
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+
+            // A new database, where a table that copies the parent makes its CHECKs come first.
+            WriteSchema(projectDirectory, Parent.Replace("p.c > 0", "c > 0", StringComparison.Ordinal) + "\nCREATE TABLE public.copied (LIKE public.p INCLUDING ALL);" + Partition);
+            var freshConnectionString = ConnectionStringFor(freshDatabaseName);
+            var fresh = await RunAsync("publish", "--project", projectFile, "--target-connection", freshConnectionString, "--execute");
+            Assert.AreEqual(0, fresh.ExitCode, fresh.Output);
+            Assert.AreEqual("6:0", await ScalarTextAsync(freshConnectionString, Count));
+            await AssertDiffIsEmptyAsync(projectFile, freshConnectionString);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            await DropDatabaseAsync(freshDatabaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
 }

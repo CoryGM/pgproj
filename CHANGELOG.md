@@ -185,6 +185,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   CHECK every time, though PostgreSQL had merged the two. A table made with `LIKE` from a partition that states its parent's CHECK also gets it, in every project. See
   [partitions](docs/notes/storage-partitioning-and-comments.md).
 
+- **A partition with its own column order is added to a parent with a CHECK:** `publish` created the partition without the parent's CHECK, and the server refused to
+  attach it (`child table is missing constraint "k"`), nothing applied. It is now created with every CHECK the parent has by then. See
+  [partitions](docs/notes/storage-partitioning-and-comments.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
