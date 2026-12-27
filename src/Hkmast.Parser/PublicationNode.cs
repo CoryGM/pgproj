@@ -5,6 +5,9 @@ namespace Hkmast.Parser;
 /// </summary>
 public sealed record PublicationTableNode(string? SchemaName, string TableName)
 {
+    /// <summary>True when <see cref="SchemaName"/> was not written but defaulted (G-498); see <see cref="SqlNode.IsSchemaDefaulted"/>.</summary>
+    public bool IsSchemaDefaulted { get; init; }
+
     /// <summary>The columns of the column list, in the order written; empty when every column is published.</summary>
     public IReadOnlyList<string> Columns { get; init; } = [];
 

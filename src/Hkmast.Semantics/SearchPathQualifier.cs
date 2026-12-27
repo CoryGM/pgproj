@@ -6,8 +6,8 @@ namespace Hkmast.Semantics;
 /// Gives an unqualified reference the schema PostgreSQL finds it in through the project's <c>searchPath</c> (G-93), before anything is
 /// declared or keyed. A declaration's own unqualified name is created in the first schema of the path (the parser gave it that), but a
 /// name that refers to an existing object is looked up along the path: <c>REFERENCES region</c>, <c>CREATE INDEX ... ON region</c>,
-/// <c>ALTER TABLE region</c>, a trigger's or policy's table, a comment's or grant's target, a partition's parent. So is a type name, and a
-/// trigger's function. PostgreSQL resolves these once, when the object is created, and the
+/// <c>ALTER TABLE region</c>, a trigger's or policy's table, a comment's or grant's target, a partition's parent, the table of extended statistics or of a
+/// publication, the object of an <c>ALTER TEXT SEARCH</c> (G-498). So is a type name, and a trigger's function. PostgreSQL resolves these once, when the object is created, and the
 /// live database reads them back qualified with that schema unless it is <c>public</c> (the path the live read runs under). So with
 /// <c>searchPath: ["shop", "public"]</c>, <c>f(m mood)</c> is <c>f(m shop.mood)</c>, and a routine's key, a column's type, and a trigger's
 /// function match what the database reads back. A name found in <c>public</c> first, one not found on the path, and a built-in type are
@@ -104,7 +104,7 @@ internal static class SearchPathQualifier
                     case FunctionNode when node.Name is not null && node.SchemaName is not null:
                         Add(_functionSchemas, node.Name, node.SchemaName);
                         break;
-                    // Only a comment names one of these four without its schema here (G-496).
+                    // Only a comment (G-496), or for the last two an ALTER TEXT SEARCH (G-498), names one of these four without its schema here.
                     case CollationNode { Name: { } name, SchemaName: { } schemaName }:
                         Add(_collationSchemas, name, schemaName);
                         break;
@@ -209,6 +209,14 @@ internal static class SearchPathQualifier
                         .Select(target => target with { SchemaName = ResolveReference(target.SchemaName, target.IsSchemaDefaulted, target.Name, GrantTargets(grant.ObjectKind)) })
                         .ToArray(),
                 },
+                StatisticsNode statistics => statistics with
+                {
+                    TableSchemaName = ResolveReference(statistics.TableSchemaName, statistics.IsTableSchemaDefaulted, statistics.TableName, _relationSchemas),
+                },
+                PublicationNode publication => publication with { Tables = publication.Tables.Select(QualifyPublicationTable).ToArray() },
+                AlterPublicationNode alterPublication => alterPublication with { Tables = alterPublication.Tables.Select(QualifyPublicationTable).ToArray() },
+                TextSearchDictionaryAlterNode dictionary => dictionary with { SchemaName = ResolveReference(dictionary.SchemaName, dictionary.IsSchemaDefaulted, dictionary.Name, _textSearchDictionarySchemas) },
+                TextSearchMappingNode mapping => mapping with { SchemaName = ResolveReference(mapping.SchemaName, mapping.IsSchemaDefaulted, mapping.Name, _textSearchConfigurationSchemas) },
                 FunctionNode function => function with { Signature = QualifySignature(function.Signature) },
                 ProcedureNode procedure => procedure with { Signature = QualifySignature(procedure.Signature) },
                 DomainNode domain => domain with { BaseType = QualifyType(domain.BaseType) },
@@ -253,6 +261,9 @@ internal static class SearchPathQualifier
                 },
                 _ => node,
             };
+
+        private PublicationTableNode QualifyPublicationTable(PublicationTableNode table)
+            => table with { SchemaName = ResolveReference(table.SchemaName, table.IsSchemaDefaulted, table.TableName, _relationSchemas) };
 
         private ColumnNode QualifyColumn(ColumnNode column) => column with { DataType = QualifyType(column.DataType), RawType = QualifyType(column.RawType) };
 

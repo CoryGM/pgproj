@@ -87,15 +87,20 @@ public static class DefaultSchema
                 TextSearchDictionaryAlterNode dictionaryAlter => dictionaryAlter with { SchemaName = Or(dictionaryAlter.SchemaName) },
                 TextSearchConfigurationNode configuration => configuration with { SchemaName = Or(configuration.SchemaName) },
                 TextSearchMappingNode mapping => mapping with { SchemaName = Or(mapping.SchemaName) },
-                StatisticsNode statistics => statistics with { SchemaName = Or(statistics.SchemaName), TableSchemaName = Or(statistics.TableSchemaName) },
+                StatisticsNode statistics => statistics with
+                {
+                    SchemaName = Or(statistics.SchemaName),
+                    TableSchemaName = Or(statistics.TableSchemaName),
+                    IsTableSchemaDefaulted = statistics.IsTableSchemaDefaulted || Unwritten(statistics.TableSchemaName),
+                },
                 PublicationNode publication => publication with
                 {
-                    Tables = publication.Tables.Select(table => table with { SchemaName = Or(table.SchemaName) }).ToArray(),
+                    Tables = publication.Tables.Select(ApplyPublicationTable).ToArray(),
                     Schemas = publication.Schemas.Select(schema => string.Equals(schema, "CURRENT_SCHEMA", StringComparison.Ordinal) ? schemaName : schema).ToArray(),
                 },
                 AlterPublicationNode alterPublication => alterPublication with
                 {
-                    Tables = alterPublication.Tables.Select(table => table with { SchemaName = Or(table.SchemaName) }).ToArray(),
+                    Tables = alterPublication.Tables.Select(ApplyPublicationTable).ToArray(),
                     Schemas = alterPublication.Schemas.Select(schema => string.Equals(schema, "CURRENT_SCHEMA", StringComparison.Ordinal) ? schemaName : schema).ToArray(),
                 },
                 DomainNode domain => domain with { SchemaName = Or(domain.SchemaName) },
@@ -131,6 +136,9 @@ public static class DefaultSchema
             };
 
         private ColumnNode ApplyColumn(ColumnNode column) => column with { SchemaName = Or(column.SchemaName) };
+
+        private PublicationTableNode ApplyPublicationTable(PublicationTableNode table)
+            => table with { SchemaName = Or(table.SchemaName), IsSchemaDefaulted = table.IsSchemaDefaulted || Unwritten(table.SchemaName) };
 
         /// <summary>The kinds of object an owner can be stated for that live in a schema (G-146); a schema, an event trigger, and a publication do not.</summary>
         private static readonly HashSet<string> SchemaScopedOwnerKinds = new(StringComparer.Ordinal)

@@ -9,6 +9,8 @@ ALTER TEXT SEARCH CONFIGURATION name ADD | ALTER | DROP MAPPING FOR token_types 
 ALTER TEXT SEARCH DICTIONARY name (option = value, option);   -- an option written without a value is removed
 ```
 
+The object of an `ALTER` written without a schema is found along the project's `searchPath`, as PostgreSQL finds it.
+
 A dictionary needs its `TEMPLATE`, as PostgreSQL does: `build` reports one without it as an error.
 
 ## Order

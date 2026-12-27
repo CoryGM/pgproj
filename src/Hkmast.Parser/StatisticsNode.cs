@@ -20,6 +20,9 @@ public sealed record StatisticsNode(string? Name, string? SchemaName) : SqlNode(
     /// <summary>The schema of the table the statistics are about; the default schema when it is not written.</summary>
     public string? TableSchemaName { get; init; }
 
+    /// <summary>True when <see cref="TableSchemaName"/> was not written but defaulted (G-498); see <see cref="SqlNode.IsSchemaDefaulted"/>.</summary>
+    public bool IsTableSchemaDefaulted { get; init; }
+
     public string? TableName { get; init; }
 
     /// <summary>The kinds written (<c>ndistinct</c>, <c>dependencies</c>, <c>mcv</c>) in lower case; empty when none is, which means all three.</summary>

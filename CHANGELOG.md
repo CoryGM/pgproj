@@ -195,6 +195,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   was dropped without a word when `t` is in another schema than `public`, or than the path's first. Each comment now goes on the object the `searchPath` finds, as one
   on a table does. See [comments](docs/notes/storage-partitioning-and-comments.md#comments).
 
+- **The unqualified table of `CREATE STATISTICS`, `CREATE PUBLICATION` or `ALTER PUBLICATION` is found along the `searchPath`:** it was taken to be in the path's first
+  schema, so `publish` failed (`relation "app.t" does not exist`) when it is in a later one. An `ALTER TEXT SEARCH DICTIONARY` or `CONFIGURATION` on an object of a later
+  schema was ignored with a warning, and is now applied. See [publications](docs/notes/publications.md), [statistics](docs/notes/extended-statistics.md) and
+  [text search](docs/notes/text-search.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

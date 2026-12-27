@@ -8,7 +8,8 @@ CREATE PUBLICATION name
     [WITH (publish = ..., publish_via_partition_root = ..., publish_generated_columns = ...)];
 ```
 
-A publication belongs to no schema; its name is its identity. It is deployed after the tables it names, and `init` writes each one to
+A publication belongs to no schema; its name is its identity. A table written without a schema, here or in `ALTER PUBLICATION`, is found along the project's
+`searchPath`. The publication is deployed after the tables it names, and `init` writes each one to
 `Publication/<name>.sql`.
 
 ## Comparing and changing
