@@ -261,6 +261,19 @@ public static partial class AlterTableColumnApplier
         return false;
     }
 
+    /// <summary>The trees with <see cref="DropInheritedChecks"/> alone, for a project with no <c>ALTER TABLE</c> to fold (G-494); the same list when it has no partition.</summary>
+    private static IReadOnlyList<SqlSyntaxTree> WithoutInheritedChecks(IReadOnlyList<SqlSyntaxTree> trees)
+    {
+        if (!trees.Any(static tree => tree.Nodes.Any(static node => node is TableNode { PartitionOfTableName: not null })))
+        {
+            return trees;
+        }
+
+        var nodesByTree = trees.Select(static tree => tree.Nodes.ToList()).ToList();
+        DropInheritedChecks(nodesByTree);
+        return [.. trees.Select((tree, index) => tree with { Nodes = nodesByTree[index].ToArray() })];
+    }
+
     /// <summary>
     /// A partition has the <c>CHECK</c> constraints of its ancestors under their names, and <c>pg_dump</c> writes them on the partition again. Created as a partition, that
     /// copy exists already, so a <c>CHECK</c> of a partition with the name of an ancestor's is that copy and is dropped from the model, not added a second time (G-236).

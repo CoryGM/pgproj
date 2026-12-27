@@ -117,9 +117,9 @@ public sealed class MissingDependencyEdgeTests
             "public.a_idx");
 
     [TestMethod]
-    public void AParentsCheckIsCreatedAfterTheSameNamedCheckOfItsPartition()
+    public void AParentsCheckIsCreatedAfterTheSameNamedCheckOfItsChild()
         => AssertBefore(
-            "CREATE TABLE public.a_pt (a int) PARTITION BY RANGE (a); CREATE TABLE public.b_pt_1 PARTITION OF public.a_pt FOR VALUES FROM (0) TO (10); ALTER TABLE public.a_pt ADD CONSTRAINT chk CHECK (a > 0); ALTER TABLE public.b_pt_1 ADD CONSTRAINT chk CHECK (a > 0);",
+            "CREATE TABLE public.a_pt (a int); CREATE TABLE public.b_pt_1 () INHERITS (public.a_pt); ALTER TABLE public.a_pt ADD CONSTRAINT chk CHECK (a > 0); ALTER TABLE public.b_pt_1 ADD CONSTRAINT chk CHECK (a > 0);",
             "public.b_pt_1.chk",
             "public.a_pt.chk");
 

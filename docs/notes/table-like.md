@@ -21,7 +21,7 @@ Once the table exists, it follows its source: a column, `CHECK`, or index the so
 
 `init` writes a table made with `LIKE` as the database has it: every column and constraint, without the clause.
 
-Not handled: a view or materialized view as the source (its columns are not known without the database; the table keeps only its own columns, with a warning). A source's inherited `CHECK` constraints are not copied.
+Not handled: a view or materialized view as the source (its columns are not known without the database; the table keeps only its own columns, with a warning). A source's inherited `CHECK` constraints are not copied, except those a partition states itself.
 
 ---
 

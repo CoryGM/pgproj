@@ -181,6 +181,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   was taken as the column's collation, so the project and the database never agreed. White space inside a string constant in a routine's body (`'A  B'`
   changed to `'A B'`) was no change without the server's rendering, and a value with two quotes in a row compared as one with one.
 
+- **A CHECK repeated in a `PARTITION OF` list no longer shows as a change:** with no `ALTER TABLE` in the project, `diff` added the partition's copy of its parent's
+  CHECK every time, though PostgreSQL had merged the two. A table made with `LIKE` from a partition that states its parent's CHECK also gets it, in every project. See
+  [partitions](docs/notes/storage-partitioning-and-comments.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

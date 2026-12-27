@@ -40,4 +40,33 @@ public sealed class PartitionCheckConstraintEndToEndTests
             TryDeleteDirectory(projectDirectory);
         }
     }
+
+    [TestMethod]
+    public async Task ACheckRepeatedInAPartitionOfListConvergesWithoutAnyAlterTable()
+    {
+        // G-494: no ALTER TABLE, which is what made hkmast know the copy as the parent's.
+        var databaseName = await CreateDatabaseAsync("g494");
+        var projectDirectory = CreateProjectDirectory("g494", string.Empty);
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            WriteSchema(projectDirectory, """
+                CREATE TABLE public.p (a int, c int CONSTRAINT k CHECK (c > 0)) PARTITION BY LIST (a);
+                CREATE TABLE public.q PARTITION OF public.p (CONSTRAINT k CHECK (c > 0), CONSTRAINT own CHECK (c < 9)) FOR VALUES IN (1);
+                CREATE TABLE public.x (LIKE public.q INCLUDING CONSTRAINTS);
+                """);
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, published.ExitCode, published.Output);
+            Assert.AreEqual("p.k,q.k,q.own,x.k,x.own", await ScalarTextAsync(connectionString,
+                "SELECT string_agg(conrelid::regclass::text || '.' || conname, ',' ORDER BY conrelid::regclass::text, conname) FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
 }

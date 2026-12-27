@@ -45,6 +45,18 @@ public sealed class TableLikeDependencyTests
     }
 
     [TestMethod]
+    [DataRow("CREATE TABLE b (LIKE q INCLUDING CONSTRAINTS);", true, DisplayName = "with its constraints")]
+    [DataRow("CREATE TABLE b (LIKE q);", false, DisplayName = "without them")]
+    public void ACopyOfAPartitionDependsOnTheChecksThePartitionGetsFromItsParents(string copy, bool depends)
+    {
+        // G-494: the partition has its grandparent's CHECK once that is added, which is a statement of its own.
+        const string Partitions = "CREATE TABLE g (a int, c int CONSTRAINT k CHECK (c > 0)) PARTITION BY LIST (a); CREATE TABLE p PARTITION OF g FOR VALUES IN (1) PARTITION BY LIST (c); "
+            + "CREATE TABLE q PARTITION OF p (CONSTRAINT k CHECK (c > 0)) FOR VALUES IN (1); ";
+
+        Assert.AreEqual(depends, DependenciesOf(Partitions + copy, "public.b").Contains("public.g.k"));
+    }
+
+    [TestMethod]
     public void TheTableIsSortedAfterTheSourcesConstraints()
     {
         var order = new DependencyAnalyzer().Analyze(Build(Source + "CREATE TABLE b (LIKE a INCLUDING ALL);")).TopologicalSort().Select(static node => node.NodeId).ToList();

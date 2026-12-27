@@ -96,6 +96,9 @@ It must also have each CHECK constraint of its parent's `CREATE TABLE`, under th
 `build` reports an error when it lacks one. One added to the parent by `ALTER TABLE` is not required, for the same reason. A CHECK of any partition with the
 name of its parent's must be the same: an error otherwise, and for one that is `NO INHERIT`, or `NOT ENFORCED` where the parent's is enforced.
 
+A CHECK a partition repeats from its parent, in its own `CREATE TABLE` or in a `PARTITION OF` list, is the parent's: PostgreSQL merges the two, so `diff` doesn't
+count it as the partition's own.
+
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
 nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 

@@ -577,6 +577,12 @@ public static class TableLikeExpander
                     case TableNode { Name: { } name } table:
                         Tables.TryAdd(Key(table.SchemaName, name), table);
                         Relation(table.SchemaName, name);
+                        // A partition's copies of its parent's CHECKs are copied from it like its own (G-494).
+                        foreach (var check in table.InheritedChecks)
+                        {
+                            Add(_constraints, Key(table.SchemaName, name), check);
+                        }
+
                         foreach (var column in table.Columns.Where(static column => column.Name is not null && (column.IsSerial || column.IdentityGeneration is not null)))
                         {
                             Relation(table.SchemaName, DefaultConstraintNamer.MakeObjectName(name, column.Name, "seq"));

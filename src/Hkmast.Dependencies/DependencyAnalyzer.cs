@@ -1075,11 +1075,8 @@ public sealed class DependencyAnalyzer
         return Hkmast.Parser.SqlIdentifiers.NameComparer.Equals(chosen, partitionIndex.Name);
     }
 
-    /// <summary>
-    /// The whole indexes (not <c>ON ONLY</c>) on the tables <paramref name="tableKey"/> is a partition of, at any depth, that are equivalent to <paramref name="index"/>: each
-    /// would adopt it if it existed first (G-422).
-    /// </summary>
-    private static IEnumerable<IndexDefinition> WholeAncestorIndexesThatWouldAdopt(DatabaseModel model, string tableKey, IndexDefinition index)
+    /// <summary>The keys of the tables <paramref name="tableKey"/> is a partition of, at any depth; empty for a table that is not a partition.</summary>
+    private static HashSet<string> PartitionAncestors(DatabaseModel model, string tableKey)
     {
         var ancestors = new HashSet<string>(Hkmast.Parser.SqlIdentifiers.NameComparer);
         var current = tableKey;
@@ -1090,6 +1087,16 @@ public sealed class DependencyAnalyzer
             current = parentKey;
         }
 
+        return ancestors;
+    }
+
+    /// <summary>
+    /// The whole indexes (not <c>ON ONLY</c>) on the tables <paramref name="tableKey"/> is a partition of, at any depth, that are equivalent to <paramref name="index"/>: each
+    /// would adopt it if it existed first (G-422).
+    /// </summary>
+    private static IEnumerable<IndexDefinition> WholeAncestorIndexesThatWouldAdopt(DatabaseModel model, string tableKey, IndexDefinition index)
+    {
+        var ancestors = PartitionAncestors(model, tableKey);
         if (ancestors.Count == 0)
         {
             return [];
@@ -1239,6 +1246,15 @@ public sealed class DependencyAnalyzer
                 {
                     dependencyIds.Add(constraint.Key);
                 }
+            }
+
+            // A partition gets its parent's CHECKs, which the clause copies too, from the parent's own statements (G-494).
+            var ancestors = like.Includes(Hkmast.Parser.TableLikeNode.Constraints) ? PartitionAncestors(model, sourceKey) : [];
+            foreach (var check in model.Constraints.Values.Where(constraint => constraint.TableName is not null
+                && ancestors.Contains(DatabaseModel.CreateKey(constraint.SchemaName, constraint.TableName))
+                && string.Equals(constraint.ConstraintType?.Trim(), "CHECK", StringComparison.OrdinalIgnoreCase)))
+            {
+                dependencyIds.Add(check.Key);
             }
 
             if (like.Includes(Hkmast.Parser.TableLikeNode.Indexes))

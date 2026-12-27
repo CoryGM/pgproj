@@ -27,7 +27,7 @@ public static partial class AlterTableColumnApplier
 
         if (!trees.Any(static tree => tree.Nodes.Any(static node => node is AlterTableAddColumnNode or UnsupportedAlterTableNode or AlterTableRowSecurityNode or NotNullConstraintNode or AlterTableColumnDefaultNode or AlterTableAddIdentityNode or AlterTableColumnStorageNode or AlterTableColumnOptionsNode or AlterTableAttachPartitionNode or AlterSequenceOwnedByNode or AlterIndexAttachPartitionNode or AlterTableObjectStateNode or AlterTableClusterOnNode or AlterTableReplicaIdentityNode)))
         {
-            return trees;
+            return WithoutInheritedChecks(trees);
         }
 
         var nodesByTree = trees.Select(static tree => tree.Nodes.ToList()).ToList();

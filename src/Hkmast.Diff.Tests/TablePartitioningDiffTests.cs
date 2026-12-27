@@ -111,6 +111,25 @@ public sealed class TablePartitioningDiffTests
     }
 
     [TestMethod]
+    [DataRow("CONSTRAINT k CHECK (d > '2000-01-01')", 0, DisplayName = "the parent's, repeated")]
+    [DataRow("CONSTRAINT own CHECK (id > 0)", 1, DisplayName = "one of its own")]
+    public void ACheckInThePartitionsListIsAChangeOnlyWhenItIsThePartitionsOwn(string element, int added)
+    {
+        // G-494: in the database the parent's CHECK is not one of the partition's own, and it was added to it on every diff.
+        const string Parent = "CREATE TABLE public.p (id integer, d date CONSTRAINT k CHECK (d > '2000-01-01')) PARTITION BY RANGE (d);";
+        const string Bound = " FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');";
+        var live = Build(Parent + "CREATE TABLE public.q PARTITION OF public.p" + Bound);
+        var project = Build(Parent + $"CREATE TABLE public.q PARTITION OF public.p ({element})" + Bound);
+
+        var diff = new DiffEngine().Diff(live, project);
+        Assert.AreEqual(added, diff.Added.Count);
+        Assert.AreEqual(0, diff.Removed.Count);
+        var back = new DiffEngine().Diff(project, live);
+        Assert.AreEqual(added, back.Removed.Count);
+        Assert.AreEqual(0, back.Added.Count);
+    }
+
+    [TestMethod]
     public void AnOrdinaryTableDiffedAgainstItselfReportsNothing()
     {
         var diff = new DiffEngine().Diff(Build("CREATE TABLE public.t (a integer);"), Build("CREATE TABLE public.t (a integer);"));
