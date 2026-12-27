@@ -58,6 +58,10 @@ internal static class SearchPathQualifier
         private readonly Dictionary<string, HashSet<string>> _sequenceSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _procedureSchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _indexSchemas = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _collationSchemas = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _statisticsSchemas = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _textSearchDictionarySchemas = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _textSearchConfigurationSchemas = new(StringComparer.Ordinal);
 
         public Qualifier(IReadOnlyList<SqlSyntaxTree> trees, IReadOnlyList<string> searchPath, IReadOnlyDictionary<string, IReadOnlyList<string>> schemaSearchPaths)
         {
@@ -99,6 +103,19 @@ internal static class SearchPathQualifier
                     // Stryker disable once logical : the parser gives every declaration a name and a schema, so either condition alone is the same
                     case FunctionNode when node.Name is not null && node.SchemaName is not null:
                         Add(_functionSchemas, node.Name, node.SchemaName);
+                        break;
+                    // Only a comment names one of these four without its schema here (G-496).
+                    case CollationNode { Name: { } name, SchemaName: { } schemaName }:
+                        Add(_collationSchemas, name, schemaName);
+                        break;
+                    case StatisticsNode { Name: { } name, SchemaName: { } schemaName }:
+                        Add(_statisticsSchemas, name, schemaName);
+                        break;
+                    case TextSearchDictionaryNode { Name: { } name, SchemaName: { } schemaName }:
+                        Add(_textSearchDictionarySchemas, name, schemaName);
+                        break;
+                    case TextSearchConfigurationNode { Name: { } name, SchemaName: { } schemaName }:
+                        Add(_textSearchConfigurationSchemas, name, schemaName);
                         break;
                 }
             }
@@ -258,7 +275,13 @@ internal static class SearchPathQualifier
                     // Stryker disable once string : the parser reads COMMENT ON MATERIALIZED VIEW as kind View, so this spelling never comes
                     "MATERIALIZEDVIEW" or
                     // Stryker disable once string : the parser reads COMMENT ON MATERIALIZED VIEW as kind View, so this spelling never comes
-                    "MATERIALIZED VIEW" => _relationSchemas,
+                    "MATERIALIZED VIEW" or
+                    // On a table (or, for a trigger, a view), which is what the statement names (G-496).
+                    "CONSTRAINT" or "TRIGGER" or "POLICY" => _relationSchemas,
+                "COLLATION" => _collationSchemas,
+                "STATISTICS" => _statisticsSchemas,
+                "TEXTSEARCHDICTIONARY" => _textSearchDictionarySchemas,
+                "TEXTSEARCHCONFIGURATION" => _textSearchConfigurationSchemas,
                 "FUNCTION" or "AGGREGATE" => _functionSchemas,
                 "PROCEDURE" => _procedureSchemas,
                 "ROUTINE" => Merge(_functionSchemas, _procedureSchemas),

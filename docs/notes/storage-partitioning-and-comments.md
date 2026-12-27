@@ -157,6 +157,9 @@ deployed as written, whatever its name:
 
 ## Comments
 
+A comment that names its object, or its object's table, without a schema (`COMMENT ON POLICY po ON t`) is about the first one along the project's `searchPath`, as in
+PostgreSQL.
+
 Most comments are compared like any other property. These follow their own rules:
 
 - **A schema's comment** is compared only when the project states one with `COMMENT ON SCHEMA` (`IS NULL` states that it has none): a comment on a

@@ -189,6 +189,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   attach it (`child table is missing constraint "k"`), nothing applied. It is now created with every CHECK the parent has by then. See
   [partitions](docs/notes/storage-partitioning-and-comments.md).
 
+- **An unqualified comment on a constraint, trigger, policy, collation, statistics or text search object is deployed:** with a `searchPath`, `COMMENT ON CONSTRAINT k ON t`
+  was dropped without a word when `t` is in another schema than `public`, or than the path's first. Each comment now goes on the object the `searchPath` finds, as one
+  on a table does. See [comments](docs/notes/storage-partitioning-and-comments.md#comments).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
