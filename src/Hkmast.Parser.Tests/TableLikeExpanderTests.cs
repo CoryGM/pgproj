@@ -199,6 +199,58 @@ public sealed class TableLikeExpanderTests
     }
 
     [TestMethod]
+    [DataRow("p.")]
+    [DataRow("app.p.")]
+    public void AnExpressionNamingTheSourceIsAboutTheCopy(string source)
+    {
+        // G-497: the copy kept the source's name, so its columns were not found on the new table.
+        var (tree, _) = Expand($"""
+            CREATE TABLE app.p (a int, c int, r int4range, g int GENERATED ALWAYS AS ({source}a + 1) STORED,
+                CONSTRAINT k CHECK ({source}c > 0),
+                CONSTRAINT e EXCLUDE USING gist (r WITH &&, int4range({source}a, {source}c) WITH &&) WHERE ({source}a > 1));
+            CREATE INDEX i ON app.p (({source}a + 2), c) WHERE {source}c > 3;
+            CREATE STATISTICS app.s ON ({source}a + 4), c FROM app.p;
+            CREATE TABLE public.x (LIKE app.p INCLUDING ALL);
+            """);
+
+        var check = tree.Nodes.OfType<ConstraintNode>().Single(static node => node.TableName == "x" && node.Name == "k");
+        var exclusion = tree.Nodes.OfType<ConstraintNode>().Single(static node => node.TableName == "x" && node.ExclusionElements.Count > 0);
+        var index = tree.Nodes.OfType<IndexNode>().Single(static node => node.TableName == "x");
+        var statistics = tree.Nodes.OfType<StatisticsNode>().Single(static node => node.TableName == "x");
+        var generated = TableNamed(tree, "x").Columns.Single(static column => column.Name == "g");
+        Assert.AreEqual("c > 0", check.RawCheckExpression);
+        Assert.AreEqual("int4range(a, c)", exclusion.ExclusionElements[1].RawExpression);
+        Assert.AreEqual("a > 1", exclusion.RawExclusionPredicateExpression);
+        Assert.AreEqual("a + 2", index.KeyElements[0].RawExpression);
+        Assert.AreEqual("c > 3", index.RawPredicateExpression);
+        Assert.AreEqual("a + 4", statistics.Elements.Single(static element => element.Name is null).RawExpression);
+        Assert.AreEqual("a + 1", generated.GeneratedExpression);
+        foreach (var ast in new[]
+        {
+            check.CheckExpressionAst, exclusion.ExclusionElements[1].ExpressionAst, exclusion.ExclusionPredicateAst, index.KeyElements[0].ExpressionAst, index.PredicateAst,
+            statistics.Elements.Single(static element => element.Name is null).ExpressionAst, generated.GeneratedExpressionAst,
+        })
+        {
+            Assert.IsNotNull(ast);
+            Assert.DoesNotContain("\"sval\":\"p\"", ast);
+        }
+
+        Assert.AreEqual(source + "c > 0", tree.Nodes.OfType<ConstraintNode>().Single(static node => node.TableName == "p" && node.Name == "k").RawCheckExpression, "The source's own is as written.");
+    }
+
+    [TestMethod]
+    public void AColumnTheSourceInheritsIsReadWithoutItsParentsName()
+    {
+        var (tree, _) = Expand("""
+            CREATE TABLE public.parent (a int, g int GENERATED ALWAYS AS (parent.a + 1) STORED);
+            CREATE TABLE public.child () INHERITS (public.parent);
+            CREATE TABLE public.x (LIKE public.child INCLUDING GENERATED);
+            """);
+
+        Assert.AreEqual("a + 1", TableNamed(tree, "x").Columns.Single(static column => column.Name == "g").GeneratedExpression);
+    }
+
+    [TestMethod]
     public void ATableWithoutLikeIsLeftAlone()
     {
         var trees = new[] { new PgQueryParser().Parse("CREATE TABLE public.a (id int);") };

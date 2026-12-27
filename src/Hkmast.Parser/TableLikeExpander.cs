@@ -5,7 +5,8 @@ namespace Hkmast.Parser;
 /// <summary>
 /// Gives each table written with <c>LIKE source [INCLUDING ...]</c> what PostgreSQL copies into it (G-221): the source's columns, at the clause's place
 /// among the table's own, and, as the options say, their defaults, generated expressions, identities and comments, the source's <c>CHECK</c> constraints,
-/// its keys, exclusion constraints and indexes, and its extended statistics. Every copy is marked with the source's key
+/// its keys, exclusion constraints and indexes, and its extended statistics. A column their expressions name with the source (<c>CHECK (p.c &gt; 0)</c>) is
+/// named alone in the copy's, which is about the new table (G-497). Every copy is marked with the source's key
 /// (<see cref="ColumnNode.CopiedByLike"/> and so on): the <c>LIKE</c> is deployed as written, so the table's <c>CREATE TABLE</c> makes them.
 /// </summary>
 /// <remarks>
@@ -122,7 +123,7 @@ public static class TableLikeExpander
                 {
                     objects.AddRange(catalog.Constraints(sourceKey)
                         .Where(static constraint => string.Equals(constraint.ConstraintType, DefaultConstraintNamer.CheckConstraintType, StringComparison.OrdinalIgnoreCase) && constraint.Name is not null)
-                        .Select(constraint => constraint with
+                        .Select(constraint => OwnTableQualifiers.StripNode(constraint) with
                         {
                             TableName = tableName,
                             SchemaName = table.SchemaName,
@@ -227,7 +228,7 @@ public static class TableLikeExpander
         var generated = like.Includes(TableLikeNode.Generated);
         var identity = like.Includes(TableLikeNode.Identity);
         var comments = like.Includes(TableLikeNode.Comments);
-        return [.. sourceColumns.Select(column =>
+        return [.. sourceColumns.Select(OwnTableQualifiers.StripNode).Select(column =>
         {
             var copiesGenerated = generated && column.IsGenerated;
             var copiesDefault = defaults && !column.IsGenerated;
@@ -288,7 +289,7 @@ public static class TableLikeExpander
                         _ => ("excl", [.. constraint.ExclusionElements.Select(static element => element.Name ?? FigureIndexColumnName(element.ExpressionAst)), .. constraint.IncludeColumns]),
                     };
                     var name = ChooseRelationName(tableName, label == "pkey" ? null : DefaultConstraintNamer.BuildAddition(ChooseIndexColumnNames(columns)), label, schema, catalog, chosenNames);
-                    yield return constraint with
+                    yield return OwnTableQualifiers.StripNode(constraint) with
                     {
                         Name = name,
                         TableName = tableName,
@@ -311,7 +312,7 @@ public static class TableLikeExpander
                     }
 
                     // LIKE copies the index as a whole one: ONLY is not copied (G-412).
-                    yield return index with { Name = name, TableName = tableName, SchemaName = table.SchemaName, IsSchemaDefaulted = false, CopiedByLike = sourceKey, IsOnly = false, AttachedTo = null };
+                    yield return OwnTableQualifiers.StripNode(index) with { Name = name, TableName = tableName, SchemaName = table.SchemaName, IsSchemaDefaulted = false, CopiedByLike = sourceKey, IsOnly = false, AttachedTo = null };
                     break;
                 }
             }
@@ -326,7 +327,7 @@ public static class TableLikeExpander
     {
         var tableName = table.Name ?? "unknown_table";
         var schema = Schema(table.SchemaName);
-        foreach (var statistics in catalog.Statistics(sourceKey))
+        foreach (var statistics in catalog.Statistics(sourceKey).Select(OwnTableQualifiers.StripNode))
         {
             var elements = statistics.Elements.Where(static element => element.Name is not null).Concat(statistics.Elements.Where(static element => element.Name is null)).ToArray();
             var addition = DefaultConstraintNamer.BuildAddition([.. elements.Select(static element => element.Name ?? "expr")]);

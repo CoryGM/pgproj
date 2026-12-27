@@ -33,6 +33,19 @@ public sealed class OwnTableQualifierSemanticsTests
     }
 
     [TestMethod]
+    public void ACopyOfATableWhoseExpressionsNameItBuilds()
+    {
+        // G-497: "Constraint 'public.x.k' references unresolved identifier 'p.c'" and "Index 'public.x_c_idx' references missing column 'p.c'".
+        var model = Build("""
+            CREATE TABLE public.p (a int, c int CONSTRAINT k CHECK (p.c > 0));
+            CREATE INDEX i ON public.p (c) WHERE p.c > 0;
+            CREATE TABLE public.x (LIKE public.p INCLUDING ALL);
+            """);
+
+        Assert.IsEmpty(model.Diagnostics, string.Join("\n", model.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+    }
+
+    [TestMethod]
     public void AnUnnamedCheckIsNamedAfterTheColumn()
     {
         Assert.AreEqual("t_a_check", Check("CREATE TABLE public.t (id int PRIMARY KEY, a int CHECK (t.a > 0));").Name, "As PostgreSQL names it.");

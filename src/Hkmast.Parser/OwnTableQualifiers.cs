@@ -109,6 +109,43 @@ public static class OwnTableQualifiers
         return text.ToString(Prefix.Length, text.Length - Prefix.Length);
     }
 
+    /// <summary>
+    /// A constraint, index, or statistics object with its table's name dropped from its expressions, in their trees and their texts, so that it can be put on
+    /// another table (<c>LIKE</c>, G-497); the same node when none names it.
+    /// </summary>
+    internal static T StripNode<T>(T node)
+        where T : SqlNode
+    {
+        var stripped = Rewrite(node);
+        if (ReferenceEquals(stripped, node))
+        {
+            return node;
+        }
+
+        return (T)(stripped switch
+        {
+            ConstraintNode constraint => constraint with
+            {
+                RawCheckExpression = Text(constraint.RawCheckExpression, constraint.SchemaName, constraint.TableName),
+                RawExclusionPredicateExpression = Text(constraint.RawExclusionPredicateExpression, constraint.SchemaName, constraint.TableName),
+                ExclusionElements = [.. constraint.ExclusionElements.Select(element => element with { RawExpression = Text(element.RawExpression, constraint.SchemaName, constraint.TableName) })],
+            },
+            IndexNode index => index with
+            {
+                RawPredicateExpression = Text(index.RawPredicateExpression, index.SchemaName, index.TableName),
+                KeyElements = [.. index.KeyElements.Select(element => element with { RawExpression = Text(element.RawExpression, index.SchemaName, index.TableName) })],
+            },
+            StatisticsNode statistics => statistics with
+            {
+                Elements = [.. statistics.Elements.Select(element => element with { RawExpression = Text(element.RawExpression, statistics.TableSchemaName, statistics.TableName) })],
+            },
+            ColumnNode column => column with { GeneratedExpression = Text(column.GeneratedExpression, column.SchemaName, column.TableName) },
+            _ => stripped,
+        });
+
+        static string? Text(string? expression, string? schemaName, string? tableName) => expression is null ? null : StripText(expression, schemaName, tableName);
+    }
+
     private static SqlNode Rewrite(SqlNode node)
     {
         switch (node)

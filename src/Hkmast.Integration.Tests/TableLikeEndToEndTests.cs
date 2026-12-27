@@ -25,6 +25,50 @@ public sealed class TableLikeEndToEndTests
         """;
 
     [TestMethod]
+    public async Task ACopyOfATableWhoseExpressionsNameItIsPublishedAndFollowsIt()
+    {
+        // G-497: the build was refused, since the copy's expressions still named the source.
+        const string Named = """
+            CREATE TABLE public.p (a int, c int, r int4range, g int GENERATED ALWAYS AS (p.a + 1) STORED,
+                CONSTRAINT k CHECK (p.c > 0 AND public.p.a > 0),
+                CONSTRAINT e EXCLUDE USING gist (r WITH &&) WHERE (p.a > 1));
+            CREATE INDEX i ON public.p ((p.a + 2), c) WHERE p.c > 3;
+            CREATE STATISTICS public.s ON (p.a + 4), c FROM public.p;
+
+            """;
+        const string Copy = "CREATE TABLE public.x (LIKE public.p INCLUDING ALL);\n";
+        var databaseName = await CreateDatabaseAsync("g497");
+        var projectDirectory = CreateProjectDirectory("g497");
+        try
+        {
+            var connectionString = ConnectionStringFor(databaseName);
+            var projectFile = ProjectFile(projectDirectory);
+            WriteSchema(projectDirectory, Named + Copy);
+
+            var published = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, published.ExitCode, published.Output);
+            Assert.AreEqual("CHECK (((c > 0) AND (a > 0)))", await ScalarTextAsync(connectionString, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.x'::regclass AND conname = 'k';"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+
+            // What the source gains is added to the copy by statements of its own, which can't name the source.
+            WriteSchema(
+                projectDirectory,
+                Named.Replace("CONSTRAINT e", "h int GENERATED ALWAYS AS (p.a + 5) STORED, CONSTRAINT k2 CHECK (p.c < 100), CONSTRAINT e", StringComparison.Ordinal)
+                    + "CREATE INDEX i2 ON public.p (a) WHERE p.a > 6;\nCREATE STATISTICS public.s2 ON (p.a + 7), a FROM public.p;\n" + Copy);
+            var altered = await RunAsync("publish", "--project", projectFile, "--target-connection", connectionString, "--execute");
+            Assert.AreEqual(0, altered.ExitCode, altered.Output);
+            Assert.AreEqual("CHECK ((c < 100))", await ScalarTextAsync(connectionString, "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.x'::regclass AND conname = 'k2';"));
+            Assert.AreEqual("2", await ScalarTextAsync(connectionString, "SELECT count(*)::text FROM pg_statistic_ext WHERE stxrelid = 'public.x'::regclass;"));
+            await AssertDiffIsEmptyAsync(projectFile, connectionString);
+        }
+        finally
+        {
+            await DropDatabaseAsync(databaseName);
+            TryDeleteDirectory(projectDirectory);
+        }
+    }
+
+    [TestMethod]
     public async Task ALikeIsDeployedConvergesFollowsItsSourceAndIsScaffolded()
     {
         var databaseName = await CreateDatabaseAsync("g221");
