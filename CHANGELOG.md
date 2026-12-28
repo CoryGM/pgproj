@@ -209,6 +209,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   looked up along the path, PostgreSQL's own dictionaries first, and so is the configuration in `COPY = ...`. A name that is only in a schema off the path, which PostgreSQL
   would refuse, is now a `build` error: write its schema, or add it to `searchPath`. See [text search](docs/notes/text-search.md).
 
+- **A routine named with its argument types is found by its name and types together:** with a `searchPath`, `f(int)` in a `GRANT`, `REVOKE`, `COMMENT ON`, or `OWNER TO` was looked for
+  in the first schema with any `f`. With `app.f(text)` and `public.f(int)`, the grant failed at `publish`, the owner was a `build` error, and the comment was ignored with a
+  warning. It is now the first along the path with those types, and a type written without a schema (`f(mood)`) is looked up along the path too. See
+  [privileges on functions](docs/notes/routine-privileges.md) and [owners](docs/notes/owners.md).
+
+- **A comment on `f(mood)` no longer goes on `f("Mood")`:** `COMMENT ON` a routine, and a `GRANT ... ON ROUTINE`, compared argument types without regard to case, so with both
+  overloads the wrong one could get the comment.
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

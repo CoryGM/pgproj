@@ -592,6 +592,10 @@ public sealed record DatabaseModel
     /// (types joined by commas, which may also appear inside a type's modifiers): each type canonical, joined by <c>,</c>.
     /// </summary>
     public static string CanonicalArgumentTypeSignature(string argumentTypeSignature)
+        => string.Join(",", SplitArgumentTypeSignature(argumentTypeSignature).Select(RoutineTypeNames.Canonicalize));
+
+    /// <summary>The types of an argument-type signature, as written in it; a comma inside a type's modifiers does not end one.</summary>
+    internal static IReadOnlyList<string> SplitArgumentTypeSignature(string argumentTypeSignature)
     {
         var types = new List<string>();
         var depth = 0;
@@ -614,7 +618,7 @@ public sealed record DatabaseModel
         }
 
         types.Add(argumentTypeSignature[start..]);
-        return string.Join(",", types.Select(RoutineTypeNames.Canonicalize));
+        return types;
     }
 
     /// <summary>

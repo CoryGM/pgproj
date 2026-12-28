@@ -72,7 +72,7 @@ internal static class GrantRoutineResolution
             // ON ROUTINE with argument types: the routine of any kind with those types (the namespace has one at most).
             var signature = DatabaseModel.CanonicalArgumentTypeSignature(string.Join(", ", argumentTypes));
             var match = RoutineNameLookup.Named(model, target.SchemaName, target.Name)
-                .FirstOrDefault(candidate => string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(string.Join(", ", candidate.ArgumentTypes)), signature, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(candidate => string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(string.Join(", ", candidate.ArgumentTypes)), signature, StringComparison.Ordinal));
             if (match is not null)
             {
                 // The types as written, as ON FUNCTION keeps them.

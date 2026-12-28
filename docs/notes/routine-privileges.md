@@ -30,6 +30,12 @@ without an argument list was taken to be the one with no arguments, so `publish`
 
 An array argument may be written with any number of dimensions, since PostgreSQL has one array type for them: `f(integer[][])` is `f(integer[])`.
 
+## Naming the routine without its schema
+
+A routine written without a schema, but with its argument types, is the first along the project's `searchPath` with that name and those types, as in PostgreSQL:
+`f(integer)` in a later schema is found when an earlier one has only `f(text)`. A type written without a schema is looked up along the path too. `COMMENT ON` and
+`ALTER ... OWNER TO` find it the same way.
+
 ## What `publish` does
 
 - **A routine the project creates** is created, then its `REVOKE` and grants are applied after it.

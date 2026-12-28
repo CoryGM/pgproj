@@ -7,7 +7,8 @@ namespace Hkmast.Semantics;
 /// declared or keyed. A declaration's own unqualified name is created in the first schema of the path (the parser gave it that), but a
 /// name that refers to an existing object is looked up along the path: <c>REFERENCES region</c>, <c>CREATE INDEX ... ON region</c>,
 /// <c>ALTER TABLE region</c>, a trigger's or policy's table, a comment's or grant's target, a partition's parent, the table of extended statistics or of a
-/// publication, the object of an <c>ALTER TEXT SEARCH</c> (G-498) or of an <c>OWNER TO</c>, whatever its kind (G-499). So is a type name, and a trigger's function. PostgreSQL resolves these once, when the object is created, and the
+/// publication, the object of an <c>ALTER TEXT SEARCH</c> (G-498) or of an <c>OWNER TO</c>, whatever its kind (G-499). A routine named with its argument types is the first with those
+/// types, each looked up along the path too (G-501). A type name and a trigger's function are looked up so as well. PostgreSQL resolves these once, when the object is created, and the
 /// live database reads them back qualified with that schema unless it is <c>public</c> (the path the live read runs under). So with
 /// <c>searchPath: ["shop", "public"]</c>, <c>f(m mood)</c> is <c>f(m shop.mood)</c>, and a routine's key, a column's type, and a trigger's
 /// function match what the database reads back. A name found in <c>public</c> first, one not found on the path, and a built-in type are
@@ -66,6 +67,10 @@ internal static class SearchPathQualifier
         // By name and operand types (OperatorNames.CreateKey without a schema): an operator is the first of the path with both, so one of the name for other types
         // in an earlier schema does not hide it (G-499).
         private readonly Dictionary<string, HashSet<string>> _operatorSchemas = new(StringComparer.Ordinal);
+
+        // By name and argument types (DatabaseModel.CreateRoutineKey without a schema), of every kind: PostgreSQL finds the first routine of the path with both, and only then
+        // asks whether it is the kind the statement names (G-501).
+        private readonly Dictionary<string, HashSet<string>> _overloadSchemas = new(StringComparer.Ordinal);
 
         public Qualifier(IReadOnlyList<SqlSyntaxTree> trees, IReadOnlyList<string> searchPath, IReadOnlyDictionary<string, IReadOnlyList<string>> schemaSearchPaths)
         {
@@ -134,13 +139,29 @@ internal static class SearchPathQualifier
                 }
             }
 
-            // An operator's operand types are names of their own, found once every type is known.
-            foreach (var @operator in trees.SelectMany(static tree => tree.Nodes).OfType<OperatorNode>())
+            // An operator's operand types and a routine's argument types are names of their own, found once every type is known.
+            foreach (var node in trees.SelectMany(static tree => tree.Nodes))
             {
-                if (@operator is { Name: { } name, SchemaName: { } schemaName })
+                if (node is not { Name: { } name, SchemaName: { } schemaName })
                 {
-                    _searchPath = PathFor(@operator);
-                    Add(_operatorSchemas, OperatorNames.CreateKey(null, name, QualifyType(@operator.LeftType), QualifyType(@operator.RightType)), schemaName);
+                    continue;
+                }
+
+                _searchPath = PathFor(node);
+                switch (node)
+                {
+                    case OperatorNode @operator:
+                        Add(_operatorSchemas, OperatorNames.CreateKey(null, name, QualifyType(@operator.LeftType), QualifyType(@operator.RightType)), schemaName);
+                        break;
+                    case FunctionNode { Signature: { } signature }:
+                        Add(_overloadSchemas, DatabaseModel.CreateRoutineKey(null, name, QualifySignature(signature)!.RenderArgumentTypeSignature()), schemaName);
+                        break;
+                    case ProcedureNode { Signature: { } signature }:
+                        Add(_overloadSchemas, DatabaseModel.CreateRoutineKey(null, name, QualifySignature(signature)!.RenderArgumentTypeSignature()), schemaName);
+                        break;
+                    case AggregateNode aggregate:
+                        Add(_overloadSchemas, AggregateOptions.CreateKey(null, name, aggregate.Arguments.Select(QualifyArgument)), schemaName);
+                        break;
                 }
             }
         }
@@ -215,13 +236,18 @@ internal static class SearchPathQualifier
                 IndexNode index => index with { SchemaName = OnTable(index, index.TableName) },
                 PolicyNode policy => policy with { SchemaName = OnTable(policy, policy.TableName) },
                 RuleNode rule => rule with { SchemaName = OnTable(rule, rule.TableName) },
+                ObjectCommentNode { ObjectKind: "Function" or "Procedure" or "Aggregate" or "Routine", ArgumentsUnspecified: false, TableName: { } routineName } comment
+                    => QualifyRoutineComment(comment, routineName),
                 ObjectCommentNode comment => comment with { SchemaName = ResolveReference(comment.SchemaName, comment.IsSchemaDefaulted, comment.TableName, CommentTargets(comment.ObjectKind)) },
                 OwnerNode { ObjectKind: "Operator", ObjectName: { } operatorName } owner => QualifyOperatorOwner(owner, operatorName),
+                OwnerNode { ArgumentTypes: { } argumentTypes, ObjectName: { } routineName } owner => QualifyRoutineOwner(owner, routineName, argumentTypes),
                 OwnerNode owner => owner with { SchemaName = ResolveReference(owner.SchemaName, owner.IsSchemaDefaulted, owner.ObjectName, OwnerTargets(owner.ObjectKind)) },
                 GrantNode grant => grant with
                 {
                     Targets = grant.Targets
-                        .Select(target => target with { SchemaName = ResolveReference(target.SchemaName, target.IsSchemaDefaulted, target.Name, GrantTargets(grant.ObjectKind)) })
+                        .Select(target => target.ArgumentTypes is { } argumentTypes
+                            ? QualifyRoutineTarget(target, argumentTypes, GrantTargets(grant.ObjectKind))
+                            : target with { SchemaName = ResolveReference(target.SchemaName, target.IsSchemaDefaulted, target.Name, GrantTargets(grant.ObjectKind)) })
                         .ToArray(),
                 },
                 StatisticsNode statistics => statistics with
@@ -290,6 +316,43 @@ internal static class SearchPathQualifier
                 RightType = rightType,
                 SchemaName = ResolveReference(owner.SchemaName, owner.IsSchemaDefaulted, OperatorNames.CreateKey(null, name, leftType, rightType), _operatorSchemas),
             };
+        }
+
+        private OwnerNode QualifyRoutineOwner(OwnerNode owner, string name, IReadOnlyList<string> argumentTypes)
+        {
+            var types = QualifyTypes(argumentTypes);
+            return owner with { ArgumentTypes = types, SchemaName = ResolveRoutine(owner.SchemaName, owner.IsSchemaDefaulted, name, types, OwnerTargets(owner.ObjectKind)) };
+        }
+
+        private ObjectCommentNode QualifyRoutineComment(ObjectCommentNode comment, string name)
+        {
+            // No types at all is a routine with no arguments: f(), or an aggregate's (*).
+            string[] types = comment.ArgumentTypeSignature is { } signature ? QualifyTypes(DatabaseModel.SplitArgumentTypeSignature(signature)) : [];
+            return comment with
+            {
+                ArgumentTypeSignature = types.Length == 0 ? null : string.Join(", ", types),
+                SchemaName = ResolveRoutine(comment.SchemaName, comment.IsSchemaDefaulted, name, types, CommentTargets(comment.ObjectKind)),
+            };
+        }
+
+        private GrantTarget QualifyRoutineTarget(GrantTarget target, IReadOnlyList<string> argumentTypes, Dictionary<string, HashSet<string>>? named)
+        {
+            var types = QualifyTypes(argumentTypes);
+            return target with { ArgumentTypes = types, SchemaName = ResolveRoutine(target.SchemaName, target.IsSchemaDefaulted, target.Name, types, named) };
+        }
+
+        private string[] QualifyTypes(IEnumerable<string> types) => types.Select(type => QualifyType(type.Trim()) ?? type).ToArray();
+
+        /// <summary>
+        /// The schema of a routine named with its argument types: the first of the path with a routine of that name and those types. When there is none, the first with one of the
+        /// name (<paramref name="named"/>), whose overloads the message about it lists.
+        /// </summary>
+        private string? ResolveRoutine(string? schema, bool defaulted, string name, IEnumerable<string> argumentTypes, Dictionary<string, HashSet<string>>? named)
+        {
+            var key = DatabaseModel.CreateRoutineKey(null, name, string.Join(", ", argumentTypes));
+            return defaulted && _overloadSchemas.TryGetValue(key, out var schemas) && _searchPath.FirstOrDefault(schemas.Contains) is { } found
+                ? found
+                : ResolveReference(schema, defaulted, name, named);
         }
 
         private ColumnNode QualifyColumn(ColumnNode column) => column with { DataType = QualifyType(column.DataType), RawType = QualifyType(column.RawType) };

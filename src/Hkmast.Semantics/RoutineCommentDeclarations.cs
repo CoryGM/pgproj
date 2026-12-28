@@ -62,7 +62,7 @@ internal static class RoutineCommentDeclarations
                 {
                     var signature = DatabaseModel.CanonicalArgumentTypeSignature(node.ArgumentTypeSignature ?? string.Empty);
                     var withSignature = RoutineNameLookup.Named(model, node.SchemaName, name)
-                        .Where(match => string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(SignatureOf(match)), signature, StringComparison.OrdinalIgnoreCase))
+                        .Where(match => string.Equals(DatabaseModel.CanonicalArgumentTypeSignature(SignatureOf(match)), signature, StringComparison.Ordinal))
                         .ToArray();
                     found = withSignature.FirstOrDefault(match => RoutineNameLookup.Accepts(kind, match.Kind));
                     if (found is null)

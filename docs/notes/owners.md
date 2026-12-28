@@ -11,7 +11,9 @@ ALTER TABLE app.orders OWNER TO app_owner;
 The owner is applied after the object is created, read back from the catalogs, and compared: `diff` reports an object whose owner differs from the one
 stated.
 
-An object written without a schema is the one the project's `searchPath` finds, as in PostgreSQL; an operator is found by its name and operand types together.
+An object written without a schema is the one the project's `searchPath` finds, as in PostgreSQL. An operator is found by its name and operand types together, and a
+routine named with its argument types by its name and those: `f(integer)` in a later schema is found when an earlier one has only `f(text)`. The types are looked up
+along the path too.
 
 An `ALTER ... OWNER TO` for an object the project does not declare is a warning, and the owner is ignored. A function, procedure, or aggregate named with
 argument types is found by exactly those types, as PostgreSQL finds it (`int4` is `integer`, but `app.mood` is not `app."Mood"`): when the project declares a
