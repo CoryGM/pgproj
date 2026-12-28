@@ -25,7 +25,9 @@ As in PostgreSQL, a `GRANT` or `REVOKE` may name a routine without an argument l
 same as writing them. The routine may be in any of the project's files. As in PostgreSQL, `ON FUNCTION` looks among the schema's functions and aggregates
 and `ON PROCEDURE` among its procedures, so a function and a procedure of the same name are not ambiguous: each statement finds the one of its kind. hkmast
 refuses the statement (a `build` error), as PostgreSQL does, when two routines of that kind have the name, or when only a routine of the other kind has it.
-A name the project does not declare at all, such as a routine an extension makes, is a warning and the statement is ignored: write its argument types. `f()`, with empty parentheses, is always the routine with no arguments. Before hkmast 0.5.0 a routine named
+A name the project does not declare at all, such as a routine an extension makes, is a warning and the statement is ignored: write its argument types. `f()`, with empty parentheses, is always the routine with no arguments.
+Written without a schema too (`ON FUNCTION close_books`), it must be the only routine of its kind and name on the project's whole `searchPath`; one whose argument types a
+routine in an earlier schema also has does not count. Before hkmast 0.5.0 a routine named
 without an argument list was taken to be the one with no arguments, so `publish` failed (`function ... does not exist`) for one that has arguments.
 
 An array argument may be written with any number of dimensions, since PostgreSQL has one array type for them: `f(integer[][])` is `f(integer[])`.

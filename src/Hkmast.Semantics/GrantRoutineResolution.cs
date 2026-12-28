@@ -6,7 +6,7 @@ namespace Hkmast.Semantics;
 /// A <c>GRANT</c> or <c>REVOKE</c> on routines named loosely, resolved as PostgreSQL resolves it once every file is declared, so the routine may sit in a different
 /// file from the grant (the lookup is <see cref="RoutineNameLookup"/>, shared with <c>COMMENT ON</c>, G-427):
 /// <list type="bullet">
-/// <item>Without an argument list (<c>ON FUNCTION app.hook</c>, G-426): the schema's one routine of that kind and name. <c>ON FUNCTION</c> looks among functions and
+/// <item>Without an argument list (<c>ON FUNCTION app.hook</c>, G-426): the schema's one routine of that kind and name, or the search path's when it has no schema either (G-503). <c>ON FUNCTION</c> looks among functions and
 /// aggregates, <c>ON PROCEDURE</c> among procedures, <c>ON ROUTINE</c> among all three: two or more is an error (PostgreSQL's "is not unique"), and none, when the
 /// project has a routine of that name of the other kind, is an error too ("could not find a function named").</item>
 /// <item><c>ON ROUTINE</c> (G-429), with or without an argument list: the function, aggregate, or procedure it names, granted as that kind is (an aggregate as a
@@ -86,10 +86,11 @@ internal static class GrantRoutineResolution
             return null;
         }
 
-        var result = RoutineNameLookup.FindWithoutArguments(model, node.ObjectKind, target.SchemaName, target.Name);
+        var path = RoutineNameLookup.PathFor(model, node, target.SchemaName, target.IsSchemaDefaulted);
+        var result = RoutineNameLookup.FindWithoutArguments(model, node.ObjectKind, target.SchemaName, target.Name, path);
         if (result.Found is { } found)
         {
-            return (target with { ArgumentTypes = found.ArgumentTypes }, found.Kind);
+            return (target with { SchemaName = found.Node.SchemaName, ArgumentTypes = found.ArgumentTypes }, found.Kind);
         }
 
         var hint = node.ObjectKind switch
@@ -99,7 +100,7 @@ internal static class GrantRoutineResolution
             _ => string.Empty,
         };
         diagnostics.Add(result.NameIsDeclared
-            ? SemanticDiagnostics.Error($"{statement}: {result.Problem}, so PostgreSQL refuses it. Write the argument types{hint}.", location, nameof(GrantRoutineResolution))
+            ? SemanticDiagnostics.Error($"{(node.IsGrant ? "GRANT" : "REVOKE")} ... ON {node.ObjectKind.ToUpperInvariant()} {RoutineNameLookup.Written(target.SchemaName, target.Name, path)}: {result.Problem}, so PostgreSQL refuses it. Write the argument types{hint}.", location, nameof(GrantRoutineResolution))
             : SemanticDiagnostics.Warning(
                 $"{statement} names no {node.ObjectKind} the project declares, and has no argument list, so it is ignored: write the argument types ({written}(...)) to grant on a routine the project does not declare.",
                 location,

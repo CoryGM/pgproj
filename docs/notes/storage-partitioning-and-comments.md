@@ -182,7 +182,7 @@ Most comments are compared like any other property. These follow their own rules
   `document`.
 - **A function's, a procedure's, or an aggregate's comment** goes on the routine PostgreSQL picks, in whichever of the project's files the comment is. With argument types
   (`COMMENT ON FUNCTION app.f(integer)`, or `app.f()` for the one with no arguments) it is the routine with those types, and no other; without them
-  (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name: `COMMENT ON FUNCTION` looks among functions and aggregates,
+  (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name (without a schema either, the one on the whole `searchPath`): `COMMENT ON FUNCTION` looks among functions and aggregates,
   `COMMENT ON PROCEDURE` among procedures, so a function and a procedure of one name each take their own. As PostgreSQL does, `build` refuses a comment
   whose name is not unique among routines of its kind, or that names only a routine of the other kind; one naming a routine the project does not declare is
   a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). `COMMENT ON ROUTINE`

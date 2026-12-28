@@ -177,7 +177,10 @@ public sealed class OwnerSemanticsTests
         // Assert
         Assert.AreEqual(1, model.Owners.Count);
         Assert.AreEqual("only", model.Owners.Values.Single().ObjectName);
-        Assert.AreEqual(1, model.Diagnostics.Count(static d => d.Message.Contains("does not declare it", StringComparison.Ordinal)));
+        // PostgreSQL refuses it, so it is an error, as for a comment and a grant (G-503); it was a warning that the project does not declare app.f.
+        var diagnostic = model.Diagnostics.Single();
+        Assert.AreEqual(SemanticDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.AreEqual("ALTER FUNCTION app.f OWNER TO x: function name \"app.f\" is not unique, so PostgreSQL refuses it. Write the argument types, or ALTER PROCEDURE for a procedure.", diagnostic.Message);
     }
 
     [TestMethod]

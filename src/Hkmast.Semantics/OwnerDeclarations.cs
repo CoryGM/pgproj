@@ -36,7 +36,26 @@ internal static class OwnerDeclarations
 
                 // The OWNER TO statement's place (G-309e); a file-only place for a model with no ranges.
                 var location = SemanticLocation.Of(tree.FilePath, node.Range) ?? new SemanticLocation(tree.FilePath, null);
-                var target = Resolve(model, node);
+                RoutineNameLookup.Match? routine = null;
+                if (node is { ObjectKind: "Function" or "Procedure", ArgumentTypes: null, ObjectName: { } routineName })
+                {
+                    // Named without argument types: the one routine of the name, found as for a comment or a grant (G-503).
+                    var kind = node.ObjectKind.ToLowerInvariant();
+                    var path = RoutineNameLookup.PathFor(model, node, node.SchemaName, node.IsSchemaDefaulted);
+                    var result = RoutineNameLookup.FindWithoutArguments(model, kind, node.SchemaName, routineName, path);
+                    if (result is { Found: null, NameIsDeclared: true })
+                    {
+                        diagnostics.Add(SemanticDiagnostics.Error(
+                            $"ALTER {node.ObjectKind.ToUpperInvariant()} {RoutineNameLookup.Written(node.SchemaName, routineName, path)} OWNER TO {node.OwnerRole}: {result.Problem}, so PostgreSQL refuses it. Write the argument types, or ALTER {(kind == "function" ? "PROCEDURE for a procedure" : "FUNCTION for a function")}.",
+                            location,
+                            nameof(OwnerDeclarations)));
+                        continue;
+                    }
+
+                    routine = result.Found;
+                }
+
+                var target = routine is null ? Resolve(model, node) : new Target(routine.Kind, routine.Node.Key, routine.Node.SchemaName, routine.Node.Name, routine.Node);
                 if (target is null && DeclaredOverloads(model, node) is { Count: > 0 } overloads)
                 {
                     // PostgreSQL finds a routine by its exact argument types, a quoted type's case included (G-481): a routine the project declares under
@@ -188,20 +207,15 @@ internal static class OwnerDeclarations
     }
 
     /// <summary>
-    /// The routine an owner statement names: the overload with that argument list (compared as types are everywhere, <c>int</c> and
-    /// <c>pg_catalog.int4</c> being one), or, when the statement wrote no argument list, the only routine of that name.
+    /// The routine an owner statement names with an argument list: the overload with those types (compared as types are everywhere, <c>int</c> and
+    /// <c>pg_catalog.int4</c> being one). One named without a list is found by <see cref="RoutineNameLookup"/>.
     /// </summary>
     private static TDefinition? FindRoutine<TDefinition>(IReadOnlyDictionary<string, TDefinition> definitions, OwnerNode node)
         where TDefinition : class, ISemanticNode
     {
-        bool Named(TDefinition candidate)
-            => string.Equals(candidate.Name, node.ObjectName, StringComparison.Ordinal)
-                && (node.SchemaName is null || string.Equals(candidate.SchemaName, node.SchemaName, StringComparison.Ordinal));
-
         if (node.ArgumentTypes is not { } types)
         {
-            var named = definitions.Values.Where(Named).Take(2).ToArray();
-            return named.Length == 1 ? named[0] : null;
+            return null;
         }
 
         // The key holds the canonical argument types, so this is the exact match PostgreSQL makes. There is no looser one: a quoted type's case is part of

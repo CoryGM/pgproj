@@ -6,7 +6,7 @@ namespace Hkmast.Semantics;
 /// <c>COMMENT ON FUNCTION</c>, <c>COMMENT ON PROCEDURE</c> (G-427), <c>COMMENT ON AGGREGATE</c> (G-428) and <c>COMMENT ON ROUTINE</c> (G-429, any of the three), applied
 /// after every file is declared, so the comment may sit in a different file from the routine, before it or after. The routine is the one PostgreSQL picks:
 /// <list type="bullet">
-/// <item>Without an argument list (<c>COMMENT ON FUNCTION app.f</c>): the schema's one routine of that kind and name (<see cref="RoutineNameLookup"/>). Two of
+/// <item>Without an argument list (<c>COMMENT ON FUNCTION app.f</c>): the schema's one routine of that kind and name, or the search path's when it has no schema either (<see cref="RoutineNameLookup"/>). Two of
 /// that kind, or only one of the other kind, is an error, as PostgreSQL refuses it.</item>
 /// <item>With one (<c>app.f(integer)</c>, or <c>app.f()</c> for the routine with no arguments): the routine of that kind with those argument types, and no other.
 /// A procedure named <c>ON FUNCTION</c> with its argument types (or a function <c>ON PROCEDURE</c> or <c>ON AGGREGATE</c>) is an error, PostgreSQL's "is not a
@@ -48,12 +48,13 @@ internal static class RoutineCommentDeclarations
                 RoutineNameLookup.Match? found;
                 if (node.ArgumentsUnspecified)
                 {
-                    var result = RoutineNameLookup.FindWithoutArguments(model, kind, node.SchemaName, name);
+                    var path = RoutineNameLookup.PathFor(model, node, node.SchemaName, node.IsSchemaDefaulted);
+                    var result = RoutineNameLookup.FindWithoutArguments(model, kind, node.SchemaName, name, path);
                     found = result.Found;
                     if (found is null)
                     {
                         diagnostics.Add(result.NameIsDeclared
-                            ? SemanticDiagnostics.Error($"{statement}: {result.Problem}, so PostgreSQL refuses it. Write the argument types{kind switch { "function" => ", or COMMENT ON PROCEDURE for a procedure", "procedure" => ", or COMMENT ON FUNCTION for a function", _ => string.Empty }}.", location, nameof(RoutineCommentDeclarations))
+                            ? SemanticDiagnostics.Error($"COMMENT ON {kind.ToUpperInvariant()} {RoutineNameLookup.Written(node.SchemaName, name, path)}: {result.Problem}, so PostgreSQL refuses it. Write the argument types{kind switch { "function" => ", or COMMENT ON PROCEDURE for a procedure", "procedure" => ", or COMMENT ON FUNCTION for a function", _ => string.Empty }}.", location, nameof(RoutineCommentDeclarations))
                             : NotDeclared(statement, location));
                         continue;
                     }

@@ -221,6 +221,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   name, whatever its types. With `app.e(text, text)` and `public.e(int, int)`, `CREATE OPERATOR ... (LEFTARG = int, RIGHTARG = int, FUNCTION = e)` failed at `publish`, and so did a
   cast and an aggregate, while a trigger was reported as modified by every `diff`. See [function calls](docs/notes/function-calls.md).
 
+- **A routine named without its argument types must be the only one on the `searchPath`:** with `app.f(text)` and `public.f(int)`, `COMMENT ON FUNCTION f`, `GRANT ... ON FUNCTION f`
+  and `ALTER FUNCTION f OWNER TO` were applied to `app.f` without a word, where PostgreSQL refuses them. Each is now a `build` error that names both: write the argument types. When
+  the earlier schema has only a procedure of the name, `ON FUNCTION f` is now the function in the later one. An `OWNER TO` for one of two routines of a name in one schema, which was
+  ignored with a warning, is an error too. See [owners](docs/notes/owners.md) and [privileges on functions](docs/notes/routine-privileges.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

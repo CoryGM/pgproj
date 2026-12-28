@@ -17,7 +17,8 @@ along the path too.
 
 An `ALTER ... OWNER TO` for an object the project does not declare is a warning, and the owner is ignored. A function, procedure, or aggregate named with
 argument types is found by exactly those types, as PostgreSQL finds it (`int4` is `integer`, but `app.mood` is not `app."Mood"`): when the project declares a
-routine of that name but none with those types, `build` reports an error, since PostgreSQL would refuse the statement.
+routine of that name but none with those types, `build` reports an error, since PostgreSQL would refuse the statement. One named without argument types must be the only routine of its kind and name in its schema, or, written without
+a schema too, on the whole `searchPath`; `build` reports an error when it is not.
 
 ## A project states the owners it chooses
 
