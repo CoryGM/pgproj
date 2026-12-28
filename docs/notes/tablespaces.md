@@ -1,6 +1,6 @@
 # Tablespaces
 
-Tablespaces: a table's or materialized view's `TABLESPACE` clause is deployed and compared by name, but pgproj never creates a tablespace (it is
+Tablespaces: a table's or materialized view's `TABLESPACE` clause is deployed and compared by name, but hkmast never creates a tablespace (it is
 cluster-wide and needs a superuser and a directory on the database server; `CREATE TABLESPACE` in a project is reported as not
 modeled). `publish --execute` first asks the server for its tablespaces and refuses, before running anything, when a table or materialized view names one
 it does not have, listing each tablespace and the tables and materialized views that name it; `--dry-run` and `--output` print the script with a warning.

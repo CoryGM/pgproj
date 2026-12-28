@@ -11,7 +11,7 @@ INSERT INTO platform.plans (code, name, monthly_price, max_products) VALUES
     ('basic', 'Basic', 29.00, 500), ('pro', 'Pro', 99.00, NULL)
 ON CONFLICT (code) DO NOTHING;
 
--- The shops tenants.csv lists, for an application (or a "query" in pgproj.json) to read.
+-- The shops tenants.csv lists, for an application (or a "query" in hkmast.json) to read.
 INSERT INTO platform.shops (slug, display_name, plan) VALUES
     ('acme', 'Acme Hardware', 'pro'), ('globex', 'Globex Garden Supply', 'basic'), ('initech', 'Initech Office Store', 'basic')
 ON CONFLICT (slug) DO NOTHING;

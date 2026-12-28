@@ -119,7 +119,7 @@ auth = ("CREATE SCHEMA auth;\nCREATE TABLE auth.users (id uuid PRIMARY KEY, emai
         "CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $$;\n"
         "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;\n"
         'CREATE SCHEMA extensions;\nCREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;\n')
-# The slack example's last policy lacks its semicolon (`using (true)` then the next `create`), which PostgreSQL refuses as pgproj does: it is put back, so the
+# The slack example's last policy lacks its semicolon (`using (true)` then the next `create`), which PostgreSQL refuses as hkmast does: it is put back, so the
 # rest of the file is tested too. runall.sh creates the roles they grant to (authenticated, anon, supabase_auth_admin).
 for name, sha, fix in (('sbslack', 'a5a4ae5e1de6166f8aead9d9f0f6abf9ddffecd68ca8c510fcb2b5b89416a6d6', ('using (true)\n\n\n/**', 'using (true);\n\n\n/**')),
                        ('sbtodo', '3a6e375c4f64b35b3683f0a5ff2837c9f5565a65b002840d35e9705601f19e85', None)):

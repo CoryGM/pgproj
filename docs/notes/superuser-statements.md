@@ -1,6 +1,6 @@
 # Statements only a superuser can run
 
-PostgreSQL lets only a superuser run some of the statements pgproj deploys:
+PostgreSQL lets only a superuser run some of the statements hkmast deploys:
 
 - any statement on an **event trigger**: creating, changing, or dropping one, and its owner, which must be a superuser ([event triggers](event-triggers.md));
 - `ALTER TABLE t { ENABLE | DISABLE } TRIGGER ALL`, which also changes the **internal triggers** that enforce the table's foreign keys ([`ALTER TABLE` in project SQL](alter-table.md)); `TRIGGER USER` and a named trigger do not need a superuser;
@@ -23,9 +23,9 @@ A role that is not a superuser used to fail partway through the script, which ro
 - **With the option, the connected role must be a superuser** (`rolsuper`). One that is not is refused before anything runs, with the same list.
 - **A script that is printed or written** (`--dry-run`, `--output`, no `--execute`) starts with a comment naming the statements, because a DBA may run it under another account, and a warning says so.
 - **Only the statements in this script count.** A project with an event trigger that is already deployed and unchanged publishes without the option.
-- There is no `pgproj.json` setting for it, and `diff` does not mention it.
+- There is no `hkmast.json` setting for it, and `diff` does not mention it.
 
-What pgproj does not model yet and would also need a superuser will join this list when it is modeled.
+What hkmast does not model yet and would also need a superuser will join this list when it is modeled.
 
 ---
 

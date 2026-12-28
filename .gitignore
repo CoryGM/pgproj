@@ -430,3 +430,6 @@ FodyWeavers.xsd
 
 # Release packaging output (G-81)
 /dist/
+
+# Stryker.NET (G-421)
+StrykerOutput/

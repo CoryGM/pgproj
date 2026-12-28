@@ -84,6 +84,24 @@ CREATE TABLE child PARTITION OF parent (
 with its own NOT NULL names is created with its columns and attached ([`NOT NULL`](not-null.md)). A partition column that is NOT NULL while its parent's
 is not is written in the list (`PARTITION OF parent (a NOT NULL)`), since before PostgreSQL 18 nothing else says so.
 
+**A partition made first and attached** (`CREATE TABLE p1 (...)`, then `ALTER TABLE p ATTACH PARTITION p1 ...`) must have its parent's columns, as PostgreSQL
+requires: no column the parent lacks and none missing, each of the same type (by any of its names: `int4` is `integer`) and collation, NOT NULL where the
+parent's column is, generated where the parent's is and of the same kind (`STORED` or `VIRTUAL`; the expression may differ), and none an identity. The
+order may differ. Otherwise `build` reports an error, as PostgreSQL refuses the attach. The project's files have no order between them, so two things the
+parent may get after the attach, which PostgreSQL then adds to its partitions, are not required of the partition, which gets them as on the server: a column
+added by `ALTER TABLE ... ADD COLUMN` (at the end) and a NOT NULL constraint of the parent's own (`CONSTRAINT n NOT NULL b`, in the table or by `ALTER TABLE`;
+under the parent's name). A NOT NULL in the parent column's definition is required.
+
+It must also have each CHECK constraint of its parent's `CREATE TABLE`, under the same name (an unnamed one's is the name PostgreSQL gives it, `p_c_check`):
+`build` reports an error when it lacks one. One added to the parent by `ALTER TABLE` is not required, for the same reason. A CHECK of any partition with the
+name of its parent's must be the same: an error otherwise, and for one that is `NO INHERIT`, or `NOT ENFORCED` where the parent's is enforced.
+
+A CHECK a partition repeats from its parent, in its own `CREATE TABLE` or in a `PARTITION OF` list, is the parent's: PostgreSQL merges the two, so `diff` doesn't
+count it as the partition's own.
+
+A partition with its own column order, or its own name for a NOT NULL constraint, is deployed as a table and then attached. Its `CREATE TABLE` has each CHECK its
+parent has at that point, which PostgreSQL wants before it attaches a table; one the parent gets later in the script reaches the partition from it.
+
 **An index `ON ONLY` a partitioned table** (`CREATE INDEX p_a ON ONLY p (a)`) is deployed as written: PostgreSQL makes it on the parent alone, builds
 nothing, and leaves it `INVALID` until an index of each partition is attached to it.
 
@@ -114,7 +132,10 @@ deployed as written, whatever its name:
   A plain `CREATE INDEX` on a partitioned table stays one object, and PostgreSQL makes the partitions' indexes.
 - `build` refuses an attach PostgreSQL would refuse: a partition's index not equivalent to the parent's (its keys, by column name or expression, its
   predicate, access method, uniqueness, `INCLUDE` columns, operator classes, collations), one on a table that is not a partition of the parent's table,
-  one that names an index the project does not declare, and two indexes of one partition attached to one parent.
+  one that names an index the project does not declare, and two indexes of one partition attached to one parent. Keys are compared as PostgreSQL stores
+  them: a column under a `COLLATE` in parentheses (`((b COLLATE "C"))`) is the column `b` with collation `C`, so it matches `(b COLLATE "C")`, and a
+  column key's collation counts when only one side states it (`(b)` and `(b COLLATE "C")` differ, unless `C` is the column's own). An expression's
+  collation is compared only when both sides state it: hkmast does not work out the collation an expression has without one.
 - A live index the project names otherwise, under the same parent and on the same partition, is renamed in place (`ALTER INDEX ... RENAME`). A live
   index the project attaches is attached in place (or, when the publish creates its parent whole, adopted by it). One the database has attached to
   another parent that the publish keeps is refused: PostgreSQL cannot detach a partition's index. When that parent is dropped or rebuilt, the index goes
@@ -135,6 +156,9 @@ deployed as written, whatever its name:
   declared partition's index on a partition the database has concurrently after the commit, then attaches it ([locks](locks.md)).
 
 ## Comments
+
+A comment that names its object, or its object's table, without a schema (`COMMENT ON POLICY po ON t`) is about the first one along the project's `searchPath`, as in
+PostgreSQL.
 
 Most comments are compared like any other property. These follow their own rules:
 
@@ -158,12 +182,21 @@ Most comments are compared like any other property. These follow their own rules
   `document`.
 - **A function's, a procedure's, or an aggregate's comment** goes on the routine PostgreSQL picks, in whichever of the project's files the comment is. With argument types
   (`COMMENT ON FUNCTION app.f(integer)`, or `app.f()` for the one with no arguments) it is the routine with those types, and no other; without them
-  (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name: `COMMENT ON FUNCTION` looks among functions and aggregates,
+  (`COMMENT ON FUNCTION app.f`) it is the schema's one routine of that kind and name (without a schema either, the one on the whole `searchPath`): `COMMENT ON FUNCTION` looks among functions and aggregates,
   `COMMENT ON PROCEDURE` among procedures, so a function and a procedure of one name each take their own. As PostgreSQL does, `build` refuses a comment
   whose name is not unique among routines of its kind, or that names only a routine of the other kind; one naming a routine the project does not declare is
   a warning and is ignored. `COMMENT ON AGGREGATE` always writes the argument types (see [aggregates](aggregates.md#comments)). `COMMENT ON ROUTINE`
-  looks among all three kinds, so without an argument list its name must be unique among functions, aggregates, and procedures together. Before pgproj 0.5.0 such a
+  looks among all three kinds, so without an argument list its name must be unique among functions, aggregates, and procedures together. Before hkmast 0.5.0 such a
   comment could land on another overload of the same name, one in a file read before its routine's was lost, and an aggregate's was ignored.
+- **A comment on something the project does not have** (`COMMENT ON COLUMN public.t.zz` when `t` has no column `zz`, `COMMENT ON TYPE public.nope`), or has as
+  another kind (`COMMENT ON TABLE` of a view), is refused by `build`, as PostgreSQL refuses it: an error in the project's `schemas`, a warning outside them
+  ([references build cannot resolve](unresolved-references.md)). This holds for a table, a column, an index, a view, a materialized view, a sequence, a type,
+  a domain, a constraint, a trigger, a policy, a schema, a collation, a statistics object, and a text search dictionary or configuration. When the project
+  declares an extension, a missing type, view, sequence, schema, or other object found by its name alone is a warning, since the extension may have made it.
+  A comment on a constraint or a trigger that a partition or a child only takes from its parent, or on a NOT NULL constraint the project does not name, is
+  accepted by PostgreSQL but not deployed: a warning says so. A view's missing column is reported only when all its column names are certain, which they are
+  not when an item without an alias is a `CASE`, a subquery, or another expression.
+  A comment on a column a child table or a partition takes from its parent, when the parent does not have it either, is an error, as is any other statement about a column its table does not have (a `DEFAULT`, a `NOT NULL`, a storage). It is a warning only when the table takes columns from somewhere the project does not declare (a parent, or a view in `LIKE`), where the column may be.
 
 To deploy only the comments of a project, without any other change, use [`publish --comments-only`](comments-only.md).
 

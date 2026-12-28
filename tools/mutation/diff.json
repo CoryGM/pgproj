@@ -1,0 +1,13 @@
+{
+  "stryker-config": {
+    "project": "Hkmast.Diff.csproj",
+    "test-projects": [
+      "../Hkmast.Diff.Tests/Hkmast.Diff.Tests.csproj",
+      "../Hkmast.Deploy.Tests/Hkmast.Deploy.Tests.csproj",
+      "../Hkmast.Engine.Tests/Hkmast.Engine.Tests.csproj",
+      "../Hkmast.Cli.Tests/Hkmast.Cli.Tests.csproj"
+    ],
+    "reporters": ["html", "json", "progress"],
+    "thresholds": { "high": 90, "low": 75, "break": 0 }
+  }
+}

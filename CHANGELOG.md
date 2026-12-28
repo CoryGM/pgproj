@@ -1,10 +1,250 @@
 # Changelog
 
-All notable changes to `pgproj` are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+All notable changes to the Hidden Key Model and Schema Tool (`hkmast`, called `pgproj` before 0.6.0) are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/). A version is the git tag `vX.Y.Z` that produced its release
 (see `DEVELOPING.md`, "Releasing"); the section under a version heading is what that release's notes on GitHub say.
 
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-28
+
+### The name
+
+- **pgproj is now the Hidden Key Model and Schema Tool, and its command is `hkmast`.** The packages are named `hkmast` too, so install `hkmast` and remove `pgproj`; an
+  update of `pgproj` does not bring it. There is no `pgproj` command any more: change it in your scripts and pipelines.
+  [Moving from pgproj to hkmast](docs/notes/renamed-from-pgproj.md) has every step.
+- **The other old names are read until 1.0.** `pgproj.json` (now `hkmast.json`) and the `PGPROJ_*` environment variables (now `HKMAST_*`) give a warning; `-- pgproj: run when=`
+  in a deploy script and `current_setting('pgproj.tenant_schema')` in a tenant's work as before. When both names are there, the new one is used.
+- **The project moved to <https://github.com/HiddenKeyAdventures/hkmast>.** GitHub redirects the old address. Build provenance of 0.5.1 and earlier is checked with
+  `gh attestation verify <file> --owner CoryGM`.
+- **The first apt and dnf address, `corygm.github.io/pgproj`, no longer works.** If you installed before 0.5.1 and haven't switched,
+  [change it to `packages.hiddenkeyadventures.com`](docs/troubleshooting.md#the-apt-and-dnf-repositories-have-a-new-address).
+- **The Linux signing key is the same, with a new name on it:** `hkmast release signing (Hidden Key Adventures, LLC)`. The fingerprint has not changed, so a key you already
+  imported keeps working.
+- **The library `PgProj.Engine` is now `Hkmast.Engine`,** with `Hkmast` namespaces and `HkmastEngine` for `PgProjEngine`. Nothing else in its API changed. The build error
+  `PGPROJ001` is `HKMAST001`.
+
+### Commands
+
+- **A `publish` that loses its connection says what was applied:** it said only `Exception while reading from stream` or `Connection is not open`. Now it names the statement and
+  says that nothing was applied, or, with `--concurrently`, which steps after the commit are left. When the connection is lost during the `COMMIT` itself, it says that the
+  outcome isn't known and how to find out. One lost after everything was done is no longer reported as a failure. See
+  [locks and large tables](docs/notes/locks.md#--concurrently).
+
+- **`publish --concurrently` validates every foreign key and `CHECK` after the commit:** one the database already had `NOT VALID`, such as after a publish that stopped partway,
+  was validated inside the transaction, which held its other locks for as long as the scan took.
+
+- **`publish --concurrently`, run again after it stopped partway, uses the indexes that were finished:** it dropped them, inside its transaction, and built them again. Now a
+  changed index waiting under its temporary name is swapped in, a key is added using its index, and a partitioned table's index gets only the partitions it lacks. A lock
+  not granted in time while one is put in place no longer drops it.
+
+- **`init` says that it doesn't read a column's statistics target and options** (`ALTER COLUMN ... SET STATISTICS`, `SET (n_distinct = ...)`), in its help, its output, and its
+  report: they were left out without a word.
+
+- **A statement of `publish --execute` runs as long as it takes:** each stopped after 30 seconds, the database driver's default, with only `Exception while reading from
+  stream`, so an index build, a table rewrite, or a deploy script that moves data failed partway. A `Command Timeout` the connection string gives still applies, and the
+  error now names it. See [locks and large tables](docs/notes/locks.md#--lock-timeout).
+
+- **A default on a table the project drops no longer stops the publish, and refusals say what they mean:** a column default (or a domain's `CHECK`) that uses a
+  routine dropped and created again was refused when its table (or domain) is dropped in the same publish, though the script runs; it now goes with its
+  table. A refused default is listed as the table's (`[Table]`, not `[View]`), and a domain's `CHECK` as the type's; a rule and a server are named without the
+  kind their key carries (`other.x.r`, not `rule:other.x.r`), in refusals and in `diff`'s list; and a type that becomes an enum says that it changes its kind,
+  not that it loses a label. `build` reports a text search dictionary without `TEMPLATE` as an error; publish wrote it as invalid SQL. See
+  [dependent objects](docs/notes/dependent-objects.md) and [text search](docs/notes/text-search.md).
+
+- **A child's comment on a column it inherits is deployed:** `COMMENT ON COLUMN child.col` on a column the child takes from its parent (with `INHERITS`, or a
+  partition's) was dropped without a word, so it was never deployed and `diff` never compared it, on either side. It is now the child's own, and
+  `build` warns about a comment on a column the table does not have. See [inheritance](docs/notes/inheritance.md).
+
+- **A partition's `NOT NULL ... NOT VALID` is deployed:** on PostgreSQL 18 it was left out of the script and of what `diff` read from the database, so an
+  attached partition's never stopped showing as a change, and a `PARTITION OF` partition's was dropped with a warning that the column was not declared, and
+  published without a word on PostgreSQL 14 to 17. It is now added after the partition exists, read back, and refused before 18 like any other. See
+  [PostgreSQL versions](docs/notes/postgresql-versions.md).
+
+- **An empty libc locale, an ordered-set aggregate with no direct arguments, and `"x"END` are deployed as written:** a libc collation with
+  `LOCALE = ''` was written without it, which PostgreSQL refuses (`42P17`); an ordered-set aggregate with only `ORDER BY` arguments was deployed, and read from
+  the database, as a plain one, so `diff` never saw the difference; and `END` right after a quoted identifier (`"x"END`) in a routine body or a deploy script
+  was missed by the statement splitter, which joined the next statement to it (`42601`). See [collations](docs/notes/collations.md) and
+  [aggregates](docs/notes/aggregates.md).
+
+- **Three changes the server refused are deployed or refused up front:** a range type whose subtype or another option changes was dropped under the
+  columns that use it (`2BP01`); it is now refused before anything runs, naming them. A column over sixteen or more domains moved to an enum was cast
+  directly (`42846`); the whole chain of domains is now followed, and the value goes through text. A trigger the project drops from a table that states
+  `ENABLE TRIGGER ALL`, with a foreign key, had its old state written again after it was dropped (`42704`); it is now left out. See
+  [enum types](docs/notes/enum-types.md) and [ALTER TABLE](docs/notes/alter-table.md).
+
+- **A child's generated column keeps up with a change to its parent:** with `INHERITS`, a child's generated column renamed and made ordinary was renamed after the parent
+  dropped a column it used, one changed to use a column the child adds was changed after the parent dropped the old one, and PostgreSQL refused both (`2BP01`); and a
+  child's own expression was replaced by the parent's new one when the parent's column was made again, so the next `diff` showed the change again. Each now publishes:
+  the child's column is dealt with first (the column it uses added just before; changing an expression in place needs PostgreSQL 17 or later), or, with an expression
+  of its own, is left as it is while the parent's is dropped alone. See [inheritance](docs/notes/inheritance.md).
+
+- **Drops wait for what uses the object in the database:** `publish` dropped an object while something still used it, and PostgreSQL refused the script: a
+  view the project no longer has use a view whose columns change, an enum that loses a label while its column moves to text, a table replaced by a view that
+  other views use, and a table and an index that swap names. See [dependent objects](docs/notes/dependent-objects.md#drops-that-wait-for-what-uses-the-object-in-the-database).
+
+- **Identity changes are deployed in full:** an identity's stated `NO MINVALUE` and `NO MAXVALUE` were ignored, so the live limits stayed and `diff` said
+  nothing; an identity column that became a plain column with a default never got the default; and a column with a default that became an identity failed
+  (`column ... already has a default value`). The limits are now compared and set, the default is set after `DROP IDENTITY`, and the old default is dropped
+  before `ADD GENERATED`. See [identity columns](docs/notes/identity-columns.md).
+
+- **A column moved to another composite type keeps every nested field's value:** a value nested more than 16 levels deep, or in a field whose type's name
+  ends in brackets (`"p[1]"`), was read by position, so reordered fields were swapped with no sign, and a type named `"p]"` was refused as an array. Each
+  level is now rebuilt by field name. See [composite types](docs/notes/composite-types.md#moving-a-column-to-another-composite-type).
+
+- **A base type's `ALIGNMENT` is read as PostgreSQL stores it, however it is written:** `char` and `float8` were read as `int4`. So `diff` reported a type written with
+  `float8` changed after every `publish`, and missed a change between `char` and `int4`. An `ALIGNMENT` or `STORAGE` written in quotes (`'char'`, `'main'`) was read
+  as the default too. What `publish` deploys was always the statement as written. See [base types](docs/notes/base-types.md#how-it-is-compared).
+
+- **`diff` shows a rename only when `publish` makes it:** a column marked `-- @renamed-from: a` in a table that still has a column `a` was shown by `diff` as a
+  rename of `a`, while `publish` added the column and kept `a`. `diff` now shows the added column, and `build`, `diff`, and `publish` warn at the column that it is not
+  renamed. See [renaming columns](docs/renaming-columns.md).
+- **A column named with its own table is compared as PostgreSQL stores it:** `CHECK (t.qty > 0)` or `CREATE INDEX ON t (lower(public.t.email))` is stored without the
+  table, so `diff` reported it changed after every `publish`, and `publish` dropped and made it again: a constraint, an index, or extended statistics, and a generated
+  column was dropped and added. This held in a `CHECK`, an exclusion constraint's `WHERE`, an index's key and predicate, a generated column, a partition key,
+  extended statistics, and a publication's row filter. A `CHECK` naming a quoted table (`"Orders".status`) failed the build. What `publish` deploys is the expression as written. See
+  [what is deployed](docs/notes/deployed-as-written.md).
+- **`build` refuses a `CHECK` or an index that names a column its table doesn't have:** the name was looked for in other tables, or passed over, so
+  `CHECK (x > 0)` was bound to another table's `x`, `CREATE INDEX ON t (nope)` was accepted, a qualifier matched the table ignoring case (`"T".a` for `t`), and an
+  index on a table missing from its schema was bound to one of the same name in another schema. `publish` then failed on the server, which refuses each one. As in
+  PostgreSQL, a column in a `CHECK`, an index key, an index expression or an index predicate is now looked for only in its own table, and a qualifier must name that
+  table exactly.
+- **A quoted name with capitals or spaces works in a `CHECK` and an index predicate:** `CHECK ("Amount" > 0)` and `WHERE "Amount" > 0` reported
+  `references missing column 'amount'`, because the name was lower-cased, and a column `" x"` was read as `x`. A table with columns `a` and `" a"` was reported as
+  having duplicate columns, a qualifier `"T"` in a `CHECK` matched the table `t`, and a schema made of spaces was read as no schema. As in PostgreSQL, a quoted name is
+  now kept exactly as written, case and spaces included.
+- **`build` refuses a `DEFAULT` that names a column, and reports a column written twice instead of crashing:** `b int DEFAULT a` (or `t.a`, or
+  `public.t.a`) was accepted, and `publish` then failed on the server, which does not allow a column reference in a `DEFAULT`. A bare name that was no column
+  (`DEFAULT nope`) was passed over, and a qualified one was only a warning when `schemas` was empty. A table with the same column twice (`a int, a int`, or `a int, A int`) stopped `build` with an internal error; it is
+  now reported once, as `contains duplicate column 'a'`, as PostgreSQL refuses it.
+- **`build` refuses a built-in type's name in another schema:** `public.int4` or `app.text` was read as the built-in `int4` or `text`, so `build` passed and
+  `publish` failed on the server (`type public.int4 does not exist`). A project's own type named like a built-in (`CREATE TYPE public.int4`) was read as the
+  built-in when written `public.int4`. As in PostgreSQL, a built-in type is now only a bare name or one in `pg_catalog`, and a name in any other schema is that
+  schema's type or a missing type.
+- **A table can be made with `LIKE` from one whose expressions name it:** with `CHECK (p.c > 0)`, or an index `WHERE p.c > 0`, on the source `p`, `build` said that the
+  copy `references unresolved identifier 'p.c'`. The copy's expressions are now about the new table, as in PostgreSQL. See [`LIKE`](docs/notes/table-like.md).
+- **`LIKE` finds its source as PostgreSQL does:** a table copying a view or a materialized view (`LIKE app.v`) failed `build` with `references missing
+  table`, besides the warning that hkmast cannot know a view's columns; it now gets only the warning. An unqualified source took a table of that name in any
+  schema over a composite type in a schema earlier on the search path; the first table, view, or composite type along the path is now the source.
+- **`build` refuses a comment on a table, a column, or an index the project does not have:** `COMMENT ON COLUMN public.t.zz`, `COMMENT ON COLUMN
+  public.missing.c`, `COMMENT ON TABLE public.nope`, and `COMMENT ON INDEX public.nothing` were dropped without a word, and `publish` then failed on the
+  server, which refuses each one. They are now errors in the project's `schemas` and warnings outside them, like any reference `build` cannot resolve.
+- **A serial's or an identity's sequence gets the name PostgreSQL gives it:** hkmast named it `<table>_<column>_seq` whatever else the project had. When a
+  sequence of that name was in the project (`CREATE SEQUENCE public.t_a_seq` beside `t (a serial)`), the serial took it over as its own, so `publish` used the
+  wrong sequence; a table, a view, an index, a key or a composite type of that name made the deploy fail. Now, as in PostgreSQL, the name steps to `..._seq1`,
+  `..._seq2`, and so on while a relation of the schema has it, a long name is clipped to 63 bytes as the server clips it, and a serial's default names the
+  sequence chosen. Such a project re-diffs empty after `publish`. A database that `publish` made from such a project with an earlier version differs from it:
+  `diff` shows the serial's sequence as added and its column's default as changed.
+- **`build` refuses a partition attached with columns unlike its parent's:** a partition made first and attached with a column its parent lacks built
+  without a word and failed on the server; one that lacked a column, or had another type, collation, generated kind, an identity, or no NOT NULL where the
+  parent has one, was deployed with its parent's columns instead of its own. Each is now an error, as PostgreSQL refuses the attach. A column the parent
+  gets by `ALTER TABLE ... ADD COLUMN` is added to its partitions, as PostgreSQL adds it: a partition created with its own columns (for a NOT NULL of its own
+  name) was deployed without it, and the attach failed, and one in a column order of its own lost that order. So is a NOT NULL constraint of the parent's own
+  (`CONSTRAINT n NOT NULL b`), which PostgreSQL adds to the partitions too.
+- **A SQL-standard routine body without `LANGUAGE` is `LANGUAGE sql`:** `CREATE FUNCTION f() RETURNS int RETURN 1` and a `BEGIN ATOMIC` body with no
+  `LANGUAGE` failed `build` with two errors, where PostgreSQL makes them `LANGUAGE sql`; they now build and publish. A quoted body without `LANGUAGE` is still
+  refused, with one error instead of two, for a procedure too (a procedure was deployed as `LANGUAGE sql`). A SQL-standard body written in another language
+  (`LANGUAGE plpgsql RETURN 1`) is refused, as PostgreSQL refuses it.
+- **A partition's index matches its parent's as PostgreSQL stores the keys:** a key written `((b COLLATE "C"))` was an expression, so attaching it to a
+  parent index on `(b COLLATE "C")` failed `build` (PostgreSQL stores both as the column `b` with collation `C`), and rival indexes were missed the same
+  way. A column key with a collation on one side only (`(b)` and `(b COLLATE "C")`) was taken as equivalent, and the attach then failed on the server; it
+  is now refused by `build`.
+- **`build` refuses a comment on anything the project does not have, or has as another kind:** `COMMENT ON TYPE public.nope`, `COMMENT ON TRIGGER nope ON public.t`,
+  `COMMENT ON COLUMN` of a view's or composite type's missing column, or `COMMENT ON TABLE` of a view was dropped without a word, and `publish` then failed on
+  the server. Every kind of object is now checked, not only tables, columns and indexes. See
+  [comments](docs/notes/storage-partitioning-and-comments.md).
+- **A name read without its schema finds a sequence where PostgreSQL does:** `FROM s` was taken for a table or view in a later schema of the `searchPath` when an earlier
+  one had a sequence `s`, so the view was ordered and checked against the wrong object. A sequence read this way that is only in a schema off the path is now a
+  `build` error, as a table is. See [schemas](docs/notes/schemas.md).
+- **A partition without its parent's CHECK is refused:** a table attached with `ATTACH PARTITION` that lacks a CHECK of its parent's, or any partition with another
+  one of that name, built, and the server refused it. Each is now a `build` error. See
+  [partitions](docs/notes/storage-partitioning-and-comments.md).
+- **`ADD GENERATED ... AS IDENTITY` on a column that may be null is refused:** PostgreSQL wants the column NOT NULL first; `build` took the statement and made
+  it so. A NOT NULL in the column's definition, a constraint, or the primary key counts, in any file.
+- **A statement about a column its table does not have is refused:** `ALTER COLUMN z SET DEFAULT`, `ADD CONSTRAINT ... NOT NULL z`, `COMMENT ON COLUMN` on a
+  child or a partition, and a `DEFAULT` or `NOT NULL` in a partition's list were warnings, and the statement was ignored; each is now a `build` error at the
+  statement, as in PostgreSQL. A statement about a column that `ADD COLUMN` adds in another file is applied whichever file is read first.
+- **A column default may call a function that reads its own table:** `a int DEFAULT f()`, where `f` selects from that table, was refused as a dependency cycle.
+  `publish` now creates the table, then the function, and then sets the default ([function calls](docs/notes/function-calls.md)). And when two dependency
+  cycles share an object, each is explained; the first was explained twice.
+- **Two warnings about missing objects look in the right schema:** a PL/pgSQL body reading a missing table in a schema the project declares only with
+  `CREATE SCHEMA` is warned about, as for its other schemas; and a foreign key to a table in another schema (`a.c REFERENCES b.p`) no longer warns about a
+  missing column in `a.p`.
+- **Sequence options PostgreSQL refuses are refused by `build`:** `INCREMENT BY 0`, `AS numeric`, a `MINVALUE` or `MAXVALUE` outside the type, a `MINVALUE`
+  not below the `MAXVALUE`, a `START` outside them, and `CACHE 0` built without a word and failed at publish; they are now errors in PostgreSQL's words, for an
+  identity column's options too. So is `nextval('')`.
+- **A base type's support function given as a quoted string is read:** `CREATE TYPE ... (INPUT = 't_in', ...)` lost the function, and with it the type's
+  dependency on it. A quoted string is one name, as in PostgreSQL, so `'app.t_in'` is a missing function. An unqualified support function is found along
+  the search path; one only in the type's own schema, off the path, which PostgreSQL refuses, is now an error.
+- **More unqualified names are found along the search path, as PostgreSQL finds them, not in the object's own schema:** a view's cast type (`'a'::mood` in
+  `app.v` bound `app.mood` when the path was `public` and `public.mood` existed); a table, view, or sequence in a PL/pgSQL body, which PostgreSQL looks up on the
+  search path when the routine runs (one the path does not find is now a warning, where it was taken from the routine's schema silently; a routine's own
+  `SET search_path` is followed); and a type or collation in a publication row filter, refused now for the reason PostgreSQL gives. An operator on types in
+  `public` no longer depends on another schema's operator of the same name, and one in an earlier schema of the path hides one with the same operand types,
+  as in PostgreSQL; the extra dependency could make a false cycle.
+- **`ALTER FUNCTION`, `PROCEDURE`, or `AGGREGATE ... OWNER TO` finds the routine by its exact argument types:** `ALTER FUNCTION app.f(app.mood)`
+  set the owner of `app.f(app."Mood")`, which PostgreSQL refuses. Argument types that no routine of that name in the project has are now an error, not a
+  warning.
+- **`diff` compares more definitions as PostgreSQL stores them:** a domain `CHECK` with a cast of `VALUE` to its own type (`VALUE::integer > 0` over
+  `int4`), and one over a `varchar` (`VALUE <> ''`, stored with a `::text`), read as changed after every publish when the server's rendering was not
+  available; a table `CHECK` on a value cast to `varchar` (`c::varchar <> ''`) the same. A typed table's `WITH OPTIONS COLLATE`, which PostgreSQL ignores,
+  was taken as the column's collation, so the project and the database never agreed. White space inside a string constant in a routine's body (`'A  B'`
+  changed to `'A B'`) was no change without the server's rendering, and a value with two quotes in a row compared as one with one.
+
+- **A CHECK repeated in a `PARTITION OF` list no longer shows as a change:** with no `ALTER TABLE` in the project, `diff` added the partition's copy of its parent's
+  CHECK every time, though PostgreSQL had merged the two. A table made with `LIKE` from a partition that states its parent's CHECK also gets it, in every project. See
+  [partitions](docs/notes/storage-partitioning-and-comments.md).
+
+- **A partition with its own column order is added to a parent with a CHECK:** `publish` created the partition without the parent's CHECK, and the server refused to
+  attach it (`child table is missing constraint "k"`), nothing applied. It is now created with every CHECK the parent has by then. See
+  [partitions](docs/notes/storage-partitioning-and-comments.md).
+
+- **An unqualified comment on a constraint, trigger, policy, collation, statistics or text search object is deployed:** with a `searchPath`, `COMMENT ON CONSTRAINT k ON t`
+  was dropped without a word when `t` is in another schema than `public`, or than the path's first. Each comment now goes on the object the `searchPath` finds, as one
+  on a table does. See [comments](docs/notes/storage-partitioning-and-comments.md#comments).
+
+- **The unqualified table of `CREATE STATISTICS`, `CREATE PUBLICATION` or `ALTER PUBLICATION` is found along the `searchPath`:** it was taken to be in the path's first
+  schema, so `publish` failed (`relation "app.t" does not exist`) when it is in a later one. An `ALTER TEXT SEARCH DICTIONARY` or `CONFIGURATION` on an object of a later
+  schema was ignored with a warning, and is now applied. See [publications](docs/notes/publications.md), [statistics](docs/notes/extended-statistics.md) and
+  [text search](docs/notes/text-search.md).
+
+- **The owner of an unqualified collation, statistics object, operator, or text search dictionary or configuration is set:** with a `searchPath`, `ALTER COLLATION co OWNER TO r`
+  was ignored with a warning when `co` is in another schema than the path's first. It is now looked up along the path, as in the `OWNER TO` of a table. See
+  [owners](docs/notes/owners.md).
+
+- **A text search mapping's unqualified dictionary is the one PostgreSQL finds:** `ALTER TEXT SEARCH CONFIGURATION public.cf ... WITH di` took `di` from the configuration's own
+  schema, so with a `di` in two schemas `publish` could map the wrong one without a word, and with one only elsewhere on the `searchPath` `diff` was never empty. It is now
+  looked up along the path, PostgreSQL's own dictionaries first, and so is the configuration in `COPY = ...`. A name that is only in a schema off the path, which PostgreSQL
+  would refuse, is now a `build` error: write its schema, or add it to `searchPath`. See [text search](docs/notes/text-search.md).
+
+- **A routine named with its argument types is found by its name and types together:** with a `searchPath`, `f(int)` in a `GRANT`, `REVOKE`, `COMMENT ON`, or `OWNER TO` was looked for
+  in the first schema with any `f`. With `app.f(text)` and `public.f(int)`, the grant failed at `publish`, the owner was a `build` error, and the comment was ignored with a
+  warning. It is now the first along the path with those types, and a type written without a schema (`f(mood)`) is looked up along the path too. See
+  [privileges on functions](docs/notes/routine-privileges.md) and [owners](docs/notes/owners.md).
+
+- **A comment on `f(mood)` no longer goes on `f("Mood")`:** `COMMENT ON` a routine, and a `GRANT ... ON ROUTINE`, compared argument types without regard to case, so with both
+  overloads the wrong one could get the comment.
+
+- **The function of a cast, an operator, an aggregate or a trigger is found by its name and argument types:** with a `searchPath`, one written without a schema was the first of that
+  name, whatever its types. With `app.e(text, text)` and `public.e(int, int)`, `CREATE OPERATOR ... (LEFTARG = int, RIGHTARG = int, FUNCTION = e)` failed at `publish`, and so did a
+  cast and an aggregate, while a trigger was reported as modified by every `diff`. See [function calls](docs/notes/function-calls.md).
+
+- **A routine named without its argument types must be the only one on the `searchPath`:** with `app.f(text)` and `public.f(int)`, `COMMENT ON FUNCTION f`, `GRANT ... ON FUNCTION f`
+  and `ALTER FUNCTION f OWNER TO` were applied to `app.f` without a word, where PostgreSQL refuses them. Each is now a `build` error that names both: write the argument types. When
+  the earlier schema has only a procedure of the name, `ON FUNCTION f` is now the function in the later one. An `OWNER TO` for one of two routines of a name in one schema, which was
+  ignored with a warning, is an error too. See [owners](docs/notes/owners.md) and [privileges on functions](docs/notes/routine-privileges.md).
+
+- **A cast's function may be written without its argument types:** `CREATE CAST (public.c AS int) WITH FUNCTION public.f` was read as `public.f()`, so `build` passed and `publish`
+  failed with `function public.f() does not exist`. It is now the one function of that name, as in PostgreSQL, and a `build` error when there are two. See
+  [function calls](docs/notes/function-calls.md).
+
+- **A cast, an operator or an aggregate that names a missing function is reported:** `build` said "No diagnostics", and `publish` failed. It is now reported as for a trigger or a
+  view: an error when the project lists its `schemas`, or a warning when it doesn't or when it declares an extension, whose function it may be. See
+  [function calls](docs/notes/function-calls.md).
+
+### Documentation
+
+- **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
 
 ## [0.5.1] - 2026-12-08
 

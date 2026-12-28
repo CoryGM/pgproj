@@ -50,10 +50,10 @@ A function or procedure whose return type or arguments change can only be change
 out of the way first and put back after:
 
 - a view, index, trigger, policy, or `CHECK` is dropped and recreated (a `CHECK` is re-added `NOT VALID` and then validated);
-- a column default or a domain's `CHECK` is detached and reattached;
+- a column default or a domain's `CHECK` is detached and reattached, unless its table or domain is dropped in the same publish, which takes it along;
 - an operator or an aggregate built on it is dropped and recreated ([aggregates](aggregates.md)).
 
-The routine keeps its grants and owner. Something else that uses it and that pgproj cannot recreate, such as a cast, makes `publish` refuse, naming it.
+The routine keeps its grants and owner. Something else that uses it and that hkmast cannot recreate, such as a cast, makes `publish` refuse, naming it.
 
 ## A key that foreign keys reference
 
@@ -66,7 +66,7 @@ only when the project writes it so. A foreign key the project removes is dropped
   tables until the publish commits; on a large table that takes time.
 - **Disabled internal triggers stay disabled.** The foreign key comes back with new internal triggers, so a table whose internal triggers the project
   disables (`ALTER TABLE ... DISABLE TRIGGER ALL`) has them disabled again at the end of the script, which needs `--allow-superuser-statements`.
-- **A foreign key pgproj does not know is not handled:** one on a table outside `schemas`, or another project's, still makes PostgreSQL refuse the drop
+- **A foreign key hkmast does not know is not handled:** one on a table outside `schemas`, or another project's, still makes PostgreSQL refuse the drop
   (`2BP01`), and the publish is rolled back.
 
 ## A view whose columns change
@@ -76,6 +76,17 @@ only when the project writes it so. A foreign key the project removes is dropped
 - A view that only gains columns at the end is replaced in place.
 - A view whose columns are only renamed, as when it selects a table column the project renames, keeps its place too: `publish` renames them with
   `ALTER VIEW ... RENAME COLUMN` and then replaces it, so what is built on it, and its grants and comments, stay.
+- The order follows what the database records, not only the project: a view that uses the changing view in the database is dropped before it, even when
+  the project's version of that view no longer uses it.
+
+## Drops that wait for what uses the object in the database
+
+- **A table or view that becomes another kind of object** (a table replaced by a view of the same name): the views built on it in the database are dropped
+  before it and created again after the new object, as for a view whose columns change.
+- **A type dropped and created again** (an enum that loses a label) whose column the project moves to another type: the column is changed first, and the
+  type is dropped and created again after it, so the column's values are kept.
+- **A table dropped whose index's name the project gives to a new table** (table `b` with index `x`, and a new table `x` with index `b`): the index goes
+  with its table.
 
 ---
 

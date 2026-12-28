@@ -1,6 +1,6 @@
 # samples/MultiSchema: a shop with accounts, a catalog, inventory, sales, and billing
 
-A hand-written pgproj project for an online shop that also sells subscriptions. It spreads its objects over seven schemas, the way
+A hand-written hkmast project for an online shop that also sells subscriptions. It spreads its objects over seven schemas, the way
 a real application often does, and shows the parts of a project most databases need:
 
 - **Tables** with primary, unique, and foreign keys across schemas, partial unique indexes, and defaults that call project
@@ -14,11 +14,11 @@ a real application often does, and shows the parts of a project most databases n
 
 ```
 samples/MultiSchema/
-  pgproj.json          the project file; "source" is this folder
+  hkmast.json          the project file; "source" is this folder
   Extension/           CREATE EXTENSION statements
-  Schema/<schema>/     one folder per schema, one file per object, in the layout `pgproj init` writes
+  Schema/<schema>/     one folder per schema, one file per object, in the layout `hkmast init` writes
   Scripts/             not read as schema: postdeploy.sql and the Seed/ files it includes
-  docs/                written by `pgproj document` and `pgproj build --erd`
+  docs/                written by `hkmast document` and `hkmast build --erd`
 ```
 
 | Schema | Holds |
@@ -36,14 +36,14 @@ samples/MultiSchema/
 From the repository root, with a PostgreSQL 14 to 18 server and an empty database to publish into:
 
 ```sh
-pgproj build   --project samples/MultiSchema/pgproj.json
-pgproj publish --project samples/MultiSchema/pgproj.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=secret" --dry-run
-pgproj publish --project samples/MultiSchema/pgproj.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=secret" --execute
-pgproj diff    --project samples/MultiSchema/pgproj.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=secret"
+hkmast build   --project samples/MultiSchema/hkmast.json
+hkmast publish --project samples/MultiSchema/hkmast.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=secret" --dry-run
+hkmast publish --project samples/MultiSchema/hkmast.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=secret" --execute
+hkmast diff    --project samples/MultiSchema/hkmast.json --target-connection "Host=localhost;Database=shop;Username=postgres;Password=secret"
 ```
 
 The first `publish --execute` creates everything and runs the seed; the `diff` after it finds nothing to change. Change a file
-under `Schema/` and run `diff` and `publish` again to see how a change is deployed. The `targetConnectionString` in `pgproj.json`
-has its password masked: pass `--target-connection` (or set `PGPROJ_TARGET_CONNECTION`) as above.
+under `Schema/` and run `diff` and `publish` again to see how a change is deployed. The `targetConnectionString` in `hkmast.json`
+has its password masked: pass `--target-connection` (or set `HKMAST_TARGET_CONNECTION`) as above.
 
 For a database that keeps one schema per tenant, see [`samples/SchemaPerTenant`](../SchemaPerTenant/README.md).

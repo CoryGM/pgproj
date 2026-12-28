@@ -1,6 +1,6 @@
 # Renaming Columns
 
-pgproj distinguishes a column rename from a drop-and-add pair only when the
+hkmast distinguishes a column rename from a drop-and-add pair only when the
 rename is stated explicitly. This document describes the annotation syntax,
 how it flows through the pipeline, and the SQL it produces.
 
@@ -10,7 +10,7 @@ Comparing the old and new schema definitions for a table cannot reliably
 detect renames on its own: a column removed in one place and a similarly
 typed column added elsewhere are structurally indistinguishable from an
 unrelated drop + add. Rather than guessing based on heuristics (matching
-column position, type, or name similarity), pgproj requires the column
+column position, type, or name similarity), hkmast requires the column
 rename to be declared directly in the SQL definition. This keeps rename
 detection deterministic and avoids accidentally destructive `DROP COLUMN` /
 `ADD COLUMN` pairs when the user's intent was actually to rename data in
@@ -45,6 +45,10 @@ Rules:
 - If no column with `<old_name>` exists in the old schema, or that column
   has already been claimed by another rename in the same diff, the
   annotation is ignored and the column is treated as newly added.
+- If the project still has a column named `<old_name>`, nothing is renamed:
+  the annotated column is added and `<old_name>` is kept, and `diff` shows
+  that. `build`, `diff`, and `publish` warn at the column, so an annotation
+  left behind after a rename, or written on the wrong column, is seen.
 - A comment that starts like the annotation but is not one (`-- @renamed-from email`, without the colon; `-- @renamed_from: email`;
   `-- @renamed-from:` with no name) is not read as a rename, and `build`, `diff`, and `publish` warn about it at the comment, so a
   typo does not quietly turn a rename into a dropped and an added column.
@@ -82,19 +86,19 @@ rolled back. A view whose columns change in another way as well is dropped and c
 
 ## How it flows through the pipeline
 
-1. **Parsing** (`PgProj.Parser.PgQueryParser`): `TryCreateColumnNode`
+1. **Parsing** (`Hkmast.Parser.PgQueryParser`): `TryCreateColumnNode`
    inspects the raw SQL immediately preceding the column's `ColumnDef`
    node (using the AST's `location` offset) for a `-- @renamed-from:`
    comment, and if found, stores the old name in `ColumnNode.RenamedFrom`.
-2. **Semantic mapping** (`PgProj.Semantics.ColumnPass`): `RenamedFrom` is
+2. **Semantic mapping** (`Hkmast.Semantics.ColumnPass`): `RenamedFrom` is
    copied onto the resulting `ColumnDefinition`.
-3. **Diffing** (`PgProj.Diff.DiffEngine.DiffColumns`): before matching
+3. **Diffing** (`Hkmast.Diff.DiffEngine.DiffColumns`): before matching
    columns by identity key, any new column with a non-null `RenamedFrom`
    is paired with the old column of that name (if it exists and hasn't
    already been claimed by another rename). The pair is recorded as a
    `Modified` column change instead of a `Removed` + `Added` pair, with a
    `Name` modification detail describing the old and new names.
-4. **Deployment** (`PgProj.Deploy.AlterOperation.GenerateAlterTable`):
+4. **Deployment** (`Hkmast.Deploy.AlterOperation.GenerateAlterTable`):
    renamed columns are emitted first as
    `ALTER TABLE ... RENAME COLUMN <old> TO <new>;`, ahead of any other
    `ALTER TABLE` statements (type changes, nullability, defaults) for the

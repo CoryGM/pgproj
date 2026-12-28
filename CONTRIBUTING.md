@@ -1,9 +1,9 @@
-# Contributing to pgproj
+# Contributing to hkmast
 
-> **pgproj is not accepting contributions yet.** Pull requests from outside the project will be closed without review until this
+> **hkmast is not accepting contributions yet.** Pull requests from outside the project will be closed without review until this
 > notice is removed. The rest of this document describes how contributions will work once they are accepted.
 
-Thank you for your interest in contributing to pgproj!  
+Thank you for your interest in contributing to hkmast!  
 This project implements a full PostgreSQL schema compiler and migration engine.
 Because the architecture is carefully layered, contributions must follow the
 guidelines below to ensure stability, correctness, and long-term maintainability.
@@ -34,20 +34,20 @@ All contributors (human or AI) must follow these rules.
 
 ## 2. Architectural Overview
 
-pgproj is composed of seven major subsystems:
+hkmast is composed of seven major subsystems:
 
-1. Parser (`PgProj.Parser`)
-2. Semantic Model & Passes (`PgProj.Semantics`)
-3. Dependency Graph (`PgProj.Dependencies`)
-4. Diff Engine (`PgProj.Diff`)
-5. Deployment / SQL Generation (`PgProj.Deploy`)
-6. Engine, the pipeline as a library (`PgProj.Engine`)
-7. CLI (`PgProj.Cli`)
+1. Parser (`Hkmast.Parser`)
+2. Semantic Model & Passes (`Hkmast.Semantics`)
+3. Dependency Graph (`Hkmast.Dependencies`)
+4. Diff Engine (`Hkmast.Diff`)
+5. Deployment / SQL Generation (`Hkmast.Deploy`)
+6. Engine, the pipeline as a library (`Hkmast.Engine`)
+7. CLI (`Hkmast.Cli`)
 
 Each subsystem has strict invariants.  
 Do not modify cross-layer behavior without explicit approval.
 
-The engine is the pipeline as a library, and the CLI is one front end (a "shell") over it. A change to what pgproj does belongs in the engine
+The engine is the pipeline as a library, and the CLI is one front end (a "shell") over it. A change to what hkmast does belongs in the engine
 or below it, never only in the CLI; a new front end follows [`docs/shells.md`](docs/shells.md). How a program calls the engine is
 [`docs/library.md`](docs/library.md).
 
@@ -91,7 +91,7 @@ Include:
 - Any documentation updates
 
 ### Step 6 — Sign the Contributor License Agreement
-pgproj is licensed under the [Apache License 2.0](LICENSE). Every contributor must agree to the
+hkmast is licensed under the [Apache License 2.0](LICENSE). Every contributor must agree to the
 [Contributor License Agreement](CLA.md) before a pull request can be merged. The first time you open a pull
 request, a bot comments with the agreement; reply with the sentence it gives
 (`I have read the CLA Document and I hereby sign the CLA`) and the check passes. You sign once, for all of
@@ -116,13 +116,13 @@ your contributions. If you contribute on behalf of an employer, read section 6 o
 
 Unless explicitly approved:
 
-- Public API shapes, above all the engine's: `PgProjEngine`, its requests and results, `IProjectFileSource` and its sources (`PublicApiTests` fails on a change),
+- Public API shapes, above all the engine's: `HkmastEngine`, its requests and results, `IProjectFileSource` and its sources (`PublicApiTests` fails on a change),
   and the JSON document `build --format json` and `diff --format json` write
 - Semantic model types
 - Diff output structure
 - SQL generation semantics
 - CLI command names or option names
-- pgproj.json field names or meanings
+- hkmast.json field names or meanings
 - Parser behavior or PgQuery integration
 
 ---
@@ -166,5 +166,5 @@ If you are unsure whether a change is allowed, open an issue or ask before codin
 
 ---
 
-Thank you for contributing to pgproj!
+Thank you for contributing to hkmast!
 

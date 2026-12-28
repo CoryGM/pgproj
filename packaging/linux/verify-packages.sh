@@ -17,8 +17,8 @@ case "$rid" in
 esac
 
 # A database for the smoke test to connect to, on a network of its own; removed when the script ends.
-network="pgproj-verify-$$"
-database="pgproj-verify-db-$$"
+network="hkmast-verify-$$"
+database="hkmast-verify-db-$$"
 cleanup() {
     docker rm -f "$database" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
@@ -33,29 +33,29 @@ done
 connection="Host=$database;Port=5432;Database=postgres;Username=postgres;Password=postgres"
 
 run() {
-    MSYS_NO_PATHCONV=1 docker run --rm --platform "$platform" --network "$network" -e PGPROJ_SMOKE_CONNECTION="$connection" \
+    MSYS_NO_PATHCONV=1 docker run --rm --platform "$platform" --network "$network" -e HKMAST_SMOKE_CONNECTION="$connection" \
         -v "$dist:/dist:ro" -v "$packaging:/packaging:ro" "$@"
 }
 
-echo "== $rid: the archive, on Ubuntu 24.04 with ICU and OpenSSL only (no Kerberos: pgproj must connect without it, quietly)"
+echo "== $rid: the archive, on Ubuntu 24.04 with ICU and OpenSSL only (no Kerberos: hkmast must connect without it, quietly)"
 run ubuntu:24.04 bash -c "
     apt-get update -qq && apt-get install -y -qq libicu74 libssl3t64 >/dev/null &&
-    tar -xzf /dist/pgproj-$version-$rid.tar.gz -C /tmp &&
-    /packaging/smoke-test.sh /tmp/pgproj-$version-$rid/pgproj $version"
+    tar -xzf /dist/hkmast-$version-$rid.tar.gz -C /tmp &&
+    /packaging/smoke-test.sh /tmp/hkmast-$version-$rid/hkmast $version"
 
 echo "== $rid: the archive, on Ubuntu 26.10 with OpenSSL 4 only (no OpenSSL 3: .NET must load libssl.so.4, G-334)"
 run ubuntu:26.10 bash -c "
     apt-get update -qq && apt-get install -y -qq --no-install-recommends libicu78 libssl4 >/dev/null &&
     ! dpkg -s libssl3t64 >/dev/null 2>&1 &&
-    tar -xzf /dist/pgproj-$version-$rid.tar.gz -C /tmp &&
-    /packaging/smoke-test.sh /tmp/pgproj-$version-$rid/pgproj $version"
+    tar -xzf /dist/hkmast-$version-$rid.tar.gz -C /tmp &&
+    /packaging/smoke-test.sh /tmp/hkmast-$version-$rid/hkmast $version"
 
 echo "== $rid: the .deb, on Debian 12 (its dependencies must resolve from the distribution)"
 run debian:12 bash -c "
-    apt-get update -qq && apt-get install -y -qq /dist/pgproj_*_$deb_arch.deb >/dev/null &&
-    /packaging/smoke-test.sh pgproj $version"
+    apt-get update -qq && apt-get install -y -qq /dist/hkmast_*_$deb_arch.deb >/dev/null &&
+    /packaging/smoke-test.sh hkmast $version"
 
 echo "== $rid: the .rpm, on the newest Fedora (OpenSSL 4 since Fedora 45, G-334)"
 run fedora:latest bash -c "
-    dnf install -y -q /dist/pgproj-*.$rpm_arch.rpm &&
-    /packaging/smoke-test.sh pgproj $version"
+    dnf install -y -q /dist/hkmast-*.$rpm_arch.rpm &&
+    /packaging/smoke-test.sh hkmast $version"

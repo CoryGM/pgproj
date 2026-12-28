@@ -8,9 +8,9 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO app_reader;
 ```
 
-`REVOKE USAGE`, `REVOKE CREATE`, or `REVOKE ALL` (both), `ON SCHEMA public FROM PUBLIC`: pgproj reads each. Like the [type](type-privileges.md) and
-[routine](routine-privileges.md) cases, it is one of the few `REVOKE`s pgproj reads. On any other schema `PUBLIC` has nothing unless a project grants it, so a
-`REVOKE ... FROM PUBLIC` there is a warning and ignored, as is a `REVOKE` from a role: a project states what it grants, and pgproj revokes the rest.
+`REVOKE USAGE`, `REVOKE CREATE`, or `REVOKE ALL` (both), `ON SCHEMA public FROM PUBLIC`: hkmast reads each. Like the [type](type-privileges.md) and
+[routine](routine-privileges.md) cases, it is one of the few `REVOKE`s hkmast reads. On any other schema `PUBLIC` has nothing unless a project grants it, so a
+`REVOKE ... FROM PUBLIC` there is a warning and ignored, as is a `REVOKE` from a role: a project states what it grants, and hkmast revokes the rest.
 
 ## `USAGE`: the default unless the project revokes it
 
@@ -30,17 +30,17 @@ A project that says nothing about `public` wants PostgreSQL's default, `USAGE` f
         GRANT USAGE ON SCHEMA "public" TO PUBLIC;
   To keep them revoked, add to the project:
         REVOKE USAGE ON SCHEMA "public" FROM PUBLIC;
-    pgproj init writes these REVOKE statements when it scaffolds a project from the database.
+    hkmast init writes these REVOKE statements when it scaffolds a project from the database.
 
   If any of this is not what you want, do not run this publish.
   ```
 
-**A project written before pgproj 0.3.0 cannot have said so.** If its database has `PUBLIC`'s `USAGE` on `public` revoked, `diff` now reports it, and
+**A project written before hkmast 0.3.0 cannot have said so.** If its database has `PUBLIC`'s `USAGE` on `public` revoked, `diff` now reports it, and
 `publish` would give it back, after the warning. Add the `REVOKE` to the project first (`init` writes it), or set `excludeGrants`.
 
 ## `CREATE`: compared only when the project revokes it
 
-`PUBLIC`'s `CREATE` on `public` is a default only on PostgreSQL 14, and one that lets every role create objects there. pgproj never gives it back:
+`PUBLIC`'s `CREATE` on `public` is a default only on PostgreSQL 14, and one that lets every role create objects there. hkmast never gives it back:
 
 - A project that states `REVOKE CREATE` (or `REVOKE ALL`) wants `PUBLIC` without it. On 14, where `PUBLIC` has it, `publish` revokes it, which needs
   `--allow-destructive`; on 15 and later there is nothing to do.
@@ -51,7 +51,7 @@ A project that says nothing about `public` wants PostgreSQL's default, `USAGE` f
 `public` without `PUBLIC`'s `USAGE` is read as `REVOKE USAGE ON SCHEMA public FROM PUBLIC`, which `init` writes in `Schema/public/public.sql`. A database on 14
 without `PUBLIC`'s `CREATE` is read, and scaffolded, as `REVOKE CREATE ON SCHEMA public FROM PUBLIC` too; on 15 and later that is the server's default, and
 `init` does not write it. A `public` schema that was dropped and created again by hand has neither privilege for `PUBLIC` (PostgreSQL makes a new schema
-its owner's alone), so it reads as revoked. pgproj never creates `public` itself.
+its owner's alone), so it reads as revoked. hkmast never creates `public` itself.
 
 ---
 

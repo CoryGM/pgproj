@@ -1,0 +1,16 @@
+{
+  "stryker-config": {
+    "project": "Hkmast.Semantics.csproj",
+    "test-projects": [
+      "../Hkmast.Semantics.Tests/Hkmast.Semantics.Tests.csproj",
+      "../Hkmast.Dependencies.Tests/Hkmast.Dependencies.Tests.csproj",
+      "../Hkmast.Diff.Tests/Hkmast.Diff.Tests.csproj",
+      "../Hkmast.Deploy.Tests/Hkmast.Deploy.Tests.csproj",
+      "../Hkmast.Core.Tests/Hkmast.Core.Tests.csproj",
+      "../Hkmast.Engine.Tests/Hkmast.Engine.Tests.csproj",
+      "../Hkmast.Cli.Tests/Hkmast.Cli.Tests.csproj"
+    ],
+    "reporters": ["html", "json", "progress"],
+    "thresholds": { "high": 90, "low": 75, "break": 0 }
+  }
+}

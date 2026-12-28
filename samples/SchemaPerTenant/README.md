@@ -1,6 +1,6 @@
 # samples/SchemaPerTenant: an online storefront, one schema per shop
 
-A complete pgproj project for a database that keeps each customer's data in a schema of its own. It is a storefront platform: many shops, each
+A complete hkmast project for a database that keeps each customer's data in a schema of its own. It is a storefront platform: many shops, each
 with its own catalog, customers, and orders in a schema named `shop_<slug>` (`shop_acme`, `shop_globex`, ...), and one shared schema, `platform`, that
 every shop uses (currencies, countries, plans, the list of shops).
 
@@ -10,7 +10,7 @@ Read it beside [Schema-per-tenant databases](../../docs/notes/tenants.md), which
 
 ```
 samples/SchemaPerTenant/
-├── pgproj.json                       the project: source, searchPath, the scripts, and the "tenants" block
+├── hkmast.json                       the project: source, searchPath, the scripts, and the "tenants" block
 ├── tenants.csv                       the shops: one line each (the "tenant" column is the slug)
 ├── sql/
 │   ├── Schema/platform/              the shared schema, deployed once
@@ -31,7 +31,7 @@ samples/SchemaPerTenant/
 │       ├── post.sql                  each shop's post-deploy script, in the shop's own transaction
 │       ├── seed-new-shop.sql         "run when=tenant-created": customer groups and a counter customer for a new shop
 │       └── record-shop-change.sql    "run when=tenant-changed": a row in platform.shop_events when a shop's schema changed
-└── docs/                             what pgproj document and build --erd write for this project
+└── docs/                             what hkmast document and build --erd write for this project
 ```
 
 What each part shows:
@@ -50,7 +50,7 @@ What each part shows:
 ## Running it
 
 You need a PostgreSQL server (14 to 18) and a role that can create schemas. The commands run from this folder; pass your connection with
-`--target-connection`, or put it in `pgproj.json` in place of `<password>`.
+`--target-connection`, or put it in `hkmast.json` in place of `<password>`.
 
 ```sh
 createdb storefront
@@ -60,7 +60,7 @@ C="Host=localhost;Database=storefront;Username=postgres;Password=..."
 **1. Check the project.** No database needed.
 
 ```sh
-pgproj build
+hkmast build
 ```
 
 It says the template has 11 files, checked in the stand-in schema `shop`, and that 3 tenants are listed in `tenants.csv`.
@@ -68,17 +68,17 @@ It says the template has 11 files, checked in the stand-in schema `shop`, and th
 **2. Look at what would run.**
 
 ```sh
-pgproj publish --dry-run --target-connection "$C"
+hkmast publish --dry-run --target-connection "$C"
 ```
 
-The script has the shared part, then a part per shop under a line `-- pgproj: tenant shop_acme (a transaction of its own)`. Each shop's part starts
-with `SET search_path TO shop_acme, platform, public;`, creates the schema, sets `pgproj.tenant_schema` and `pgproj.tenant_id`, builds the template, and
+The script has the shared part, then a part per shop under a line `-- hkmast: tenant shop_acme (a transaction of its own)`. Each shop's part starts
+with `SET search_path TO shop_acme, platform, public;`, creates the schema, sets `hkmast.tenant_schema` and `hkmast.tenant_id`, builds the template, and
 ends with the shop's scripts, `:"tenant_schema"` already filled in.
 
 **3. Publish.**
 
 ```sh
-pgproj publish --execute --target-connection "$C"
+hkmast publish --execute --target-connection "$C"
 ```
 
 ```
@@ -107,20 +107,20 @@ Published the shared schemas.
 Published: the shared schemas (no changes) and 3 tenant(s), 0 of them with changes.
 ```
 
-`pgproj diff --target-connection "$C"` lists the shared schemas and the three shops as up to date.
+`hkmast diff --target-connection "$C"` lists the shared schemas and the three shops as up to date.
 
-**5. Add a shop.** Add a line to `tenants.csv`, `umbrella,Umbrella Pharmacy,pro`, and publish. Only the new shop changes: pgproj creates `shop_umbrella`,
+**5. Add a shop.** Add a line to `tenants.csv`, `umbrella,Umbrella Pharmacy,pro`, and publish. Only the new shop changes: hkmast creates `shop_umbrella`,
 builds the template in it, and its `tenant-created` script seeds it.
 
-**6. Change the template.** Add a column, say `phone text` to `sql/Tenant/Table/customers.sql`. `pgproj diff` shows the change once, for all the shops
+**6. Change the template.** Add a column, say `phone text` to `sql/Tenant/Table/customers.sql`. `hkmast diff` shows the change once, for all the shops
 together (`+ Column shop.customers.phone`, in the stand-in schema).
 
-**7. See drift.** Before publishing, change one shop by hand: `CREATE INDEX ON shop_globex.products (sku, active);`. `pgproj diff` now puts `shop_globex`
-in a group of its own, "changed differently from the tenants above", with the new column and the index to remove. `pgproj publish --execute` brings every
+**7. See drift.** Before publishing, change one shop by hand: `CREATE INDEX ON shop_globex.products (sku, active);`. `hkmast diff` now puts `shop_globex`
+in a group of its own, "changed differently from the tenants above", with the new column and the index to remove. `hkmast publish --execute` brings every
 shop to the template, each in its own transaction: the column added to each, the index dropped from `shop_globex`, and a `schema updated` event for each.
 
-**8. Try the other ways of listing shops.** The shops are also in `platform.shops`. Replace `"file": "./tenants.csv"` in `pgproj.json` with
-`"query": "SELECT slug FROM platform.shops WHERE active"`, and the database's table becomes the list (pgproj still creates a listed shop's schema). The
+**8. Try the other ways of listing shops.** The shops are also in `platform.shops`. Replace `"file": "./tenants.csv"` in `hkmast.json` with
+`"query": "SELECT slug FROM platform.shops WHERE active"`, and the database's table becomes the list (hkmast still creates a listed shop's schema). The
 seed script lists only the first three shops, so after step 5 `diff` says `shop_umbrella is no longer a tenant` (and leaves its schema alone) until you add
 its row: `INSERT INTO platform.shops (slug, display_name, plan) VALUES ('umbrella', 'Umbrella Pharmacy', 'pro');`. Or remove both `file` and `query`, and
 the shops are simply the schemas named `shop_...` that the database has.
@@ -129,5 +129,5 @@ To start over: `dropdb storefront`.
 
 ## The generated documentation
 
-`docs/` holds what `pgproj document --format html,markdown,json --output docs` and `pgproj build --erd docs/erd --erd-html` write for this project. The
+`docs/` holds what `hkmast document --format html,markdown,json --output docs` and `hkmast build --erd docs/erd --erd-html` write for this project. The
 template is described once, in the stand-in schema `shop`, beside the shared `platform` tables.

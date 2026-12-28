@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hkmast.Engine\Hkmast.Engine.csproj" />
+    <!-- The engine's own references are private (G-319: packed inside its package), so the tests reference what they use themselves. -->
+    <ProjectReference Include="..\Hkmast.Core\Hkmast.Core.csproj" />
+    <ProjectReference Include="..\Hkmast.Parser\Hkmast.Parser.csproj" />
+    <ProjectReference Include="..\Hkmast.Semantics\Hkmast.Semantics.csproj" />
+    <ProjectReference Include="..\Hkmast.Dependencies\Hkmast.Dependencies.csproj" />
+    <ProjectReference Include="..\Hkmast.Diff\Hkmast.Diff.csproj" />
+    <ProjectReference Include="..\Hkmast.Deploy\Hkmast.Deploy.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <None Update="PublicApi.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
