@@ -22,7 +22,7 @@ foreach (var diagnostic in result.Diagnostics)
 **Platforms:** .NET 10 or 11 on win-x64, win-arm64, linux-x64, linux-arm64 (glibc), and osx-arm64, the platforms its PostgreSQL parser (libpg_query, PostgreSQL
 18's grammar) is built for; a build for another runtime fails with error HKMAST001. PostgreSQL servers 14 to 18.
 
-**Before 1.0** the API may change; each change is listed in the [changelog](https://github.com/CoryGM/pgproj/blob/main/CHANGELOG.md).
+**Before 1.0** the API may change; each change is listed in the [changelog](https://github.com/HiddenKeyAdventures/hkmast/blob/main/CHANGELOG.md).
 
-[Using hkmast as a library](https://github.com/CoryGM/pgproj/blob/main/docs/library.md) · [Adding a front end](https://github.com/CoryGM/pgproj/blob/main/docs/shells.md) ·
-[hkmast](https://github.com/CoryGM/pgproj) · Apache-2.0
+[Using hkmast as a library](https://github.com/HiddenKeyAdventures/hkmast/blob/main/docs/library.md) · [Adding a front end](https://github.com/HiddenKeyAdventures/hkmast/blob/main/docs/shells.md) ·
+[hkmast](https://github.com/HiddenKeyAdventures/hkmast) · Apache-2.0

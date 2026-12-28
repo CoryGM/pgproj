@@ -19,7 +19,7 @@
     <Product>Hidden Key Model and Schema Tool</Product>
     <Description>Hidden Key Model and Schema Tool (hkmast) as a library: build a PostgreSQL schema project from SQL files, compare it with a live database, plan and publish the difference, scaffold a project from a database, and document it. Runs on win-x64, win-arm64, linux-x64, linux-arm64, and osx-arm64.</Description>
     <PackageTags>postgresql;postgres;schema;migration;database-project;ddl;sql;libpg_query</PackageTags>
-    <PackageProjectUrl>https://github.com/CoryGM/pgproj</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/HiddenKeyAdventures/hkmast</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Every public member is documented in XML, which the package carries for IntelliSense: a member without a comment fails the build (CS1591).

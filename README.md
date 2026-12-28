@@ -57,7 +57,7 @@ sudo dnf install hkmast
 
 **Coming from pgproj?** It is this tool's name before 0.6.0: see [Moving from pgproj to hkmast](docs/notes/renamed-from-pgproj.md).
 
-Installed before 0.5.1? Your system still uses the old address, `corygm.github.io/pgproj`, which will stop working in a later release.
+Installed before 0.5.1? Your system still uses the old address, `corygm.github.io/pgproj`, which no longer works.
 [Switch it to the new one](docs/troubleshooting.md#the-apt-and-dnf-repositories-have-a-new-address).
 
 **With .NET 10 or 11** (any of the platforms below): install the [.NET tool](https://www.nuget.org/packages/hkmast) from nuget.org, and update it with
@@ -67,7 +67,7 @@ Installed before 0.5.1? Your system still uses the old address, `corygm.github.i
 dotnet tool install --global hkmast
 ```
 
-**Everything else**, and the same packages as files: the [releases page](https://github.com/CoryGM/pgproj/releases).
+**Everything else**, and the same packages as files: the [releases page](https://github.com/HiddenKeyAdventures/hkmast/releases).
 
 | Platform | Download | Install |
 |---|---|---|
@@ -94,8 +94,8 @@ hkmast --version
   database ([troubleshooting](docs/troubleshooting.md#no-usable-version-of-libssl-was-found)).
 - **Checking a download:** every release has a `SHA256SUMS.txt` (`sha256sum --check --ignore-missing SHA256SUMS.txt`), signed in
   `SHA256SUMS.txt.asc` with the [Linux signing key](packaging/linux/pgproj-signing-key.asc) (fingerprint `2154 E140 C291 AF3C 079E  B30A C954 6AE5 6857 FE31`; `gpg --import pgproj-signing-key.asc`, then
-  `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt`), build provenance (`gh attestation verify <file> --repo CoryGM/pgproj`), and a software bill of
-  materials. The `.rpm` packages are signed with the same key; apt checks the `.deb` packages through the signed repository.
+  `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt`), build provenance (`gh attestation verify <file> --repo HiddenKeyAdventures/hkmast`; for 0.5.1 and
+  earlier, `--owner CoryGM`), and a software bill of materials. The `.rpm` packages are signed with the same key; apt checks the `.deb` packages through the signed repository.
 
 To use hkmast from .NET code instead, add the [library](#using-hkmast-as-a-library). To build it from source you need the .NET 11 SDK; see
 [`DEVELOPING.md`](DEVELOPING.md).
@@ -381,5 +381,5 @@ hkmast is licensed under the [Apache License, Version 2.0](LICENSE); see also [`
 closed without review. [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`DEVELOPING.md`](DEVELOPING.md) describe how contributions will work once they
 are, including the [Contributor License Agreement](CLA.md) every contributor signs.
 
-Found a bug? Open an [issue](https://github.com/CoryGM/pgproj/issues/new/choose) with the output of `hkmast about`. A question or an idea goes in
-[Discussions](https://github.com/CoryGM/pgproj/discussions). A security problem is reported privately: see [`SECURITY.md`](SECURITY.md).
+Found a bug? Open an [issue](https://github.com/HiddenKeyAdventures/hkmast/issues/new/choose) with the output of `hkmast about`. A question or an idea goes in
+[Discussions](https://github.com/HiddenKeyAdventures/hkmast/discussions). A security problem is reported privately: see [`SECURITY.md`](SECURITY.md).

@@ -63,8 +63,8 @@ one with LSE. Use the .NET tool (`dotnet tool install --global hkmast`) on .NET 
 
 ### The apt and dnf repositories have a new address
 
-Since 0.5.1 they are at `https://packages.hiddenkeyadventures.com`. A system set up before that uses `https://corygm.github.io/pgproj`, which will stop working
-in a later release; `apt update` or `dnf upgrade` then fails for it. Switch it (the files keep the name they were installed with, pgproj):
+Since 0.5.1 they are at `https://packages.hiddenkeyadventures.com`. A system set up before that uses `https://corygm.github.io/pgproj`, which stopped
+working in December 2026, so `apt update` or `dnf upgrade` fails for it. Switch it (the files keep the name they were installed with, pgproj):
 
 ```sh
 # Debian, Ubuntu

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for trying hkmast. Please check [Troubleshooting](https://github.com/CoryGM/pgproj/blob/main/docs/troubleshooting.md) first: it explains
+        Thank you for trying hkmast. Please check [Troubleshooting](https://github.com/HiddenKeyAdventures/hkmast/blob/main/docs/troubleshooting.md) first: it explains
         the common messages.
 
         **Leave out passwords and private data.** hkmast masks passwords in what it prints, but check anything you paste: connection strings, SQL, and

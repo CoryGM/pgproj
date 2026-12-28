@@ -3,7 +3,7 @@
 Your PostgreSQL schema as plain SQL files in source control: checked, compared with a live database, and deployed. hkmast does for PostgreSQL what SQL
 Server Data Tools (SSDT) does for SQL Server: you write the schema as it should be, and hkmast works out the `CREATE`, `ALTER`, and `DROP` statements that
 bring a database there. Before 0.6.0 it was the tool `pgproj`:
-[what to rename](https://github.com/CoryGM/pgproj/blob/main/docs/notes/renamed-from-pgproj.md).
+[what to rename](https://github.com/HiddenKeyAdventures/hkmast/blob/main/docs/notes/renamed-from-pgproj.md).
 
 ```sh
 dotnet tool install --global hkmast
@@ -19,7 +19,7 @@ hkmast publish --target-connection "Host=localhost;Database=shop_test;Username=p
 
 **Platforms:** this package needs the .NET 10 or .NET 11 runtime, on win-x64, win-arm64, linux-x64, linux-arm64 (glibc), or osx-arm64, the platforms its PostgreSQL
 parser (libpg_query, PostgreSQL 18's grammar) is built for. PostgreSQL servers 14 to 18. Without .NET, use the self-contained builds, the installers, or the
-apt and dnf repositories ([Installing](https://github.com/CoryGM/pgproj#installing)).
+apt and dnf repositories ([Installing](https://github.com/HiddenKeyAdventures/hkmast#installing)).
 
-[hkmast](https://github.com/CoryGM/pgproj) · [Commands](https://github.com/CoryGM/pgproj/blob/main/docs/commands.md) ·
-[Changelog](https://github.com/CoryGM/pgproj/blob/main/CHANGELOG.md) · Apache-2.0
+[hkmast](https://github.com/HiddenKeyAdventures/hkmast) · [Commands](https://github.com/HiddenKeyAdventures/hkmast/blob/main/docs/commands.md) ·
+[Changelog](https://github.com/HiddenKeyAdventures/hkmast/blob/main/CHANGELOG.md) · Apache-2.0

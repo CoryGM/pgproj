@@ -28,7 +28,7 @@
   <PropertyGroup>
     <PackageId>hkmast</PackageId>
     <PackageTags>postgresql;postgres;schema;migration;database-project;ddl;sql;cli;dotnet-tool</PackageTags>
-    <PackageProjectUrl>https://github.com/CoryGM/pgproj</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/HiddenKeyAdventures/hkmast</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 

@@ -19,7 +19,6 @@ testing="${4:?$usage}"
 rm -rf "$out"
 mkdir -p "$out"
 cp -r "$site/." "$out/"
-rm -f "$out/.nojekyll"
 
 routes=()
 while IFS= read -r path; do

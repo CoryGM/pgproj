@@ -13,7 +13,7 @@ maintainer: Cory Maass <1860202+CoryGM@users.noreply.github.com>
 description: |
   Hidden Key Model and Schema Tool, a PostgreSQL database project compiler (called pgproj before 0.6.0).
   Builds a schema from SQL files, compares it with a live PostgreSQL database, and publishes the difference.
-homepage: https://github.com/CoryGM/pgproj
+homepage: https://github.com/HiddenKeyAdventures/hkmast
 license: Apache-2.0
 
 contents:

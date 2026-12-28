@@ -11,7 +11,7 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of hkmast is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/CoryGM/pgproj" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/HiddenKeyAdventures/hkmast" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="hkmast" />

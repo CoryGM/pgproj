@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report a security problem privately, not in a public issue: use **[Report a vulnerability](https://github.com/CoryGM/pgproj/security/advisories/new)**
+Please report a security problem privately, not in a public issue: use **[Report a vulnerability](https://github.com/HiddenKeyAdventures/hkmast/security/advisories/new)**
 on the repository's Security tab (GitHub's private vulnerability reporting). Only the maintainer sees the report, and the fix can be prepared and
 released before the problem is made public.
 

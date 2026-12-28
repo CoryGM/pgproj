@@ -334,7 +334,7 @@ version, for example `0.1.0-preview.0.181`; `hkmast --version` prints it (System
 3. The `Release` workflow (`.github/workflows/release.yml`) builds Linux, then Windows, then macOS, installs and runs every package,
    and creates the GitHub Release with the archives, `.deb`, `.rpm` (signed), `.msi`, `SHA256SUMS.txt` and its signature, the Linux signing key, and a
    CycloneDX SBOM. Then it rebuilds the signed apt and dnf repositories from the releases and publishes them to
-   `packages.hiddenkeyadventures.com` and to GitHub Pages (jobs `package-site` and `repository`, below, Signing). It also packs the engine's NuGet
+   `packages.hiddenkeyadventures.com` (job `package-site`, below, Signing). It also packs the engine's NuGet
    package, `Hkmast.Engine` (G-319), verifies it on Linux, Windows, and macOS with a program that uses it (`packaging/nuget/verify-package.sh`), attaches the
    `.nupkg` and `.snupkg` to the release, and pushes them to nuget.org last (job `nuget-publish`), only when the repository variable `NUGET_PUBLISH` is `true`
    (set once the Trusted Publishing policy exists; without it the release is made and nuget.org is skipped). The CLI as a .NET tool, the package
@@ -346,7 +346,7 @@ version, for example `0.1.0-preview.0.181`; `hkmast --version` prints it (System
 packed into `lib/net10.0` and `lib/net11.0` by the `PackInnerAssemblies` target; their `.pdb` files go to the `.snupkg`), `libpg_query` for the five runtimes under
 `runtimes/<rid>/native`, a dependency on Npgsql, and `buildTransitive/Hkmast.Engine.targets`, which fails a consumer's build for any other runtime
 (`HKMAST001`). `PackageRuntimesTests` checks that the parser's libraries, the package's, the build check, and the package readme name the same runtimes. It is
-pushed with nuget.org's **Trusted Publishing**: the policy on the `CoryGM` nuget.org account trusts `release.yml` of `CoryGM/pgproj`, and the job exchanges
+pushed with nuget.org's **Trusted Publishing**: the policy on the `CoryGM` nuget.org account trusts `release.yml` of `HiddenKeyAdventures/hkmast`, and the job exchanges
 GitHub's OIDC token for a one-hour key (`NuGet/login`), so no API key is stored. The package is not author-signed; nuget.org signs every package it publishes.
 A project that references the engine's project (the tests, the CLI) references the inner projects it uses itself.
 
@@ -398,9 +398,9 @@ that builds them, which must be a runtime with OpenSSL 4 support (.NET 10.0.15 o
   `http://timestamp.acs.microsoft.com` (the service's certificates last about three days), and checks each with `signtool verify /pa`. Nothing secret is
   stored: the `windows` job runs in the environment `release` (Settings, Environments; it allows tags `v*` and the branch `main`, so a dry run signs
   too), whose secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` name an app registration with a federated credential for
-  `repo:CoryGM@1860202/pgproj@1431014955:environment:release` and the Artifact Signing Certificate Profile Signer role on the profile. (The repository
-  uses GitHub's immutable OIDC subject, which carries the owner's and the repository's IDs, so a recreated repository gets a new ID and the credential
-  must be changed to it.) signtool's plugin
+  `repo:HiddenKeyAdventures@366312212/hkmast@1431014955:environment:release` and the Artifact Signing Certificate Profile Signer role on the profile. (The repository
+  uses GitHub's immutable OIDC subject, which carries the owner's and the repository's IDs, so the credential must be changed when
+  the repository is recreated, renamed, or transferred.) signtool's plugin
   (`Microsoft.ArtifactSigning.Client`, its version and SHA256 pinned in `release.yml`) logs in as that app with GitHub's OIDC token; Azure accepts one for
   about five minutes, so `build-packages.ps1` fetches a new one before each signing. No `az login` and no Azure subscription is involved. Without the
   secrets (a fork) the files are built unsigned. A local `build-packages.ps1` builds unsigned files.
@@ -417,19 +417,17 @@ that builds them, which must be a runtime with OpenSSL 4 support (.NET 10.0.15 o
     (`packaging/linux/build-redirect-site.sh`, which stops if a package is not byte for byte the released one). The job deploys with the app's deployment
     token, the secret `PACKAGE_SITE_TOKEN`, then installs from the live site with apt and dnf. To publish it without a release, from any branch: Actions,
     Release, Run workflow, tick **Only publish packages.hiddenkeyadventures.com**.
-  - *The old address* (job `repository`, on a tag): GitHub Pages serves `https://corygm.github.io/pgproj` (Settings, Pages, Source: GitHub Actions; the
-    `github-pages` environment allows tags `v*`). Each tag rebuilds the whole site from the GitHub Releases (`packaging/linux/collect-releases.sh`):
-    `stable` holds the three newest releases, and `testing` the newest pre-release when it is newer than the newest release, or else the newest release.
-    Pages serves at most 1 GB, and a version's four packages are about 170 MB. Its page and `.repo`
-    files name the new address. An older `.rpm` that was released unsigned is signed as it goes in.
+  - *What it serves:* each tag rebuilds the whole site from the GitHub Releases (`packaging/linux/collect-releases.sh`): `stable` holds the three newest
+    releases, and `testing` the newest pre-release when it is newer than the newest release, or else the newest release. An older `.rpm` that was
+    released unsigned is signed as it goes in.
   - *Making the key* (once, on a trusted machine; Git for Windows includes `gpg`):
 
     ```sh
     gpg --quick-generate-key "hkmast release signing <1860202+CoryGM@users.noreply.github.com>" rsa4096 sign 2y
     gpg --list-secret-keys --keyid-format long                                   # the fingerprint
     gpg --armor --export <fingerprint> > packaging/linux/pgproj-signing-key.asc  # commit this
-    gpg --armor --export-secret-keys <fingerprint> | gh secret set LINUX_SIGNING_KEY -R CoryGM/pgproj
-    gh secret set LINUX_SIGNING_PASSPHRASE -R CoryGM/pgproj                      # asks for the passphrase
+    gpg --armor --export-secret-keys <fingerprint> | gh secret set LINUX_SIGNING_KEY -R HiddenKeyAdventures/hkmast
+    gh secret set LINUX_SIGNING_PASSPHRASE -R HiddenKeyAdventures/hkmast                      # asks for the passphrase
     ```
 
     Keep a backup of the secret key offline. Before it expires, extend it (`gpg --quick-set-expire <fingerprint> 2y`), export the public key again, and
@@ -440,7 +438,7 @@ it is private, because attestations for private repositories need a plan this pr
 
 **Tools.** MinVer (versions), nfpm (`.deb`, `.rpm`; container image `ghcr.io/goreleaser/nfpm`), WiX 5.0.2 (MSI), CycloneDX (SBOM), `NuGet/login` (Trusted
 Publishing), GnuPG, `rpmsign` and `createrepo_c` (in a Fedora container) and `apt-ftparchive` (in a Debian one) for the Linux signing and repositories, and
-`actions/upload-pages-artifact` and `actions/deploy-pages` (GitHub Pages), and the Static Web Apps CLI (`@azure/static-web-apps-cli`, pinned). WiX 6
+the Static Web Apps CLI (`@azure/static-web-apps-cli`, pinned). WiX 6
 and later make the person installing it accept a fee-related EULA (`wix eula accept`), so 5.0.2 is pinned deliberately.
 
 ---

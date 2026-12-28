@@ -38,7 +38,7 @@ fi
 base=${BASE_VERSION:-$(git -C "$repo" describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null | sed 's/^v//')}
 if [ "${base:-none}" != none ]; then
   case "$base" in 0.[1-5].*) was=pgproj ;; *) was=hkmast ;; esac  # the name the release was published under
-  archive="$was-$base-linux-x64.tar.gz"; url="https://github.com/CoryGM/pgproj/releases/download/v$base"
+  archive="$was-$base-linux-x64.tar.gz"; url="https://github.com/HiddenKeyAdventures/hkmast/releases/download/v$base"
   if [ ! -d "$work/rw-tools/hkmast-$base" ]; then
     curl -sfL -o "$work/rw-tools/$archive" "$url/$archive" && curl -sfL -o "$work/rw-tools/SHA256SUMS-$base.txt" "$url/SHA256SUMS.txt" \
       && (cd "$work/rw-tools" && grep -E "[ *]$archive\$" "SHA256SUMS-$base.txt" | sha256sum -c --quiet -) \

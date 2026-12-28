@@ -26,7 +26,7 @@ env:
 steps:
   - name: Install hkmast
     run: |
-      base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+      base="https://github.com/HiddenKeyAdventures/hkmast/releases/download/v${HKMAST_VERSION}"
       archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
       curl -fsSLO "$base/$archive"
       curl -fsSLO "$base/SHA256SUMS.txt"
@@ -75,7 +75,7 @@ jobs:
 
       - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          base="https://github.com/HiddenKeyAdventures/hkmast/releases/download/v${HKMAST_VERSION}"
           archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          base="https://github.com/HiddenKeyAdventures/hkmast/releases/download/v${HKMAST_VERSION}"
           archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          base="https://github.com/HiddenKeyAdventures/hkmast/releases/download/v${HKMAST_VERSION}"
           archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"
@@ -188,7 +188,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install hkmast
         run: |
-          base="https://github.com/CoryGM/pgproj/releases/download/v${HKMAST_VERSION}"
+          base="https://github.com/HiddenKeyAdventures/hkmast/releases/download/v${HKMAST_VERSION}"
           archive="hkmast-${HKMAST_VERSION}-linux-x64.tar.gz"
           curl -fsSLO "$base/$archive"
           curl -fsSLO "$base/SHA256SUMS.txt"

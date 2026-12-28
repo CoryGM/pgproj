@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the signed apt and dnf repositories of hkmast (G-331) in <site dir>, which GitHub Pages serves, and Azure without the packages
-# (packaging/linux/build-redirect-site.sh), both from release.yml:
+# Builds the signed apt and dnf repositories of hkmast (G-331) in <site dir>, which Azure serves without the packages
+# (packaging/linux/build-redirect-site.sh), from release.yml:
 #
 #   hkmast.asc                          the public key the repositories and the .rpm packages are signed with
 #   hkmast.repo, hkmast-testing.repo    dnf/yum repository files
@@ -115,6 +115,5 @@ repo_file stable hkmast "hkmast" > "$site/hkmast.repo"
 repo_file testing hkmast-testing "hkmast (testing: release candidates)" > "$site/hkmast-testing.repo"
 repo_file stable pgproj "hkmast (pgproj before 0.6.0)" > "$site/pgproj.repo"
 repo_file testing pgproj-testing "hkmast (pgproj before 0.6.0; testing: release candidates)" > "$site/pgproj-testing.repo"
-touch "$site/.nojekyll"
 sed "s|@URL@|$url|g" "$here/repository-index.html" > "$site/index.html"
 echo "site built in $site ($(du -sh "$site" | cut -f1))"

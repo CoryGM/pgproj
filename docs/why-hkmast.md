@@ -117,7 +117,7 @@ Notes on the table:
 - **You need more than PostgreSQL**, or a GUI, an approval workflow, continuous drift monitoring, or a support contract. hkmast is a PostgreSQL command
   line and library, before 1.0, maintained by one person.
 - **You need what hkmast does not model yet**: subscriptions are reported, not deployed (the
-  [open issues](https://github.com/CoryGM/pgproj/issues) list them).
+  [open issues](https://github.com/HiddenKeyAdventures/hkmast/issues) list them).
 
 Two things a state-based tool cannot guess, hkmast asks you to state: a **renamed column** is written with a `-- @renamed-from: old_name` comment, or
 it would be dropped and added ([Renaming columns](renaming-columns.md)), and a change that **drops data** runs only with `--allow-destructive`

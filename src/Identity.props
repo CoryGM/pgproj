@@ -7,7 +7,7 @@
     <Company>Cory Maass</Company>
     <Copyright>Copyright (c) 2026 Cory Maass</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/CoryGM/pgproj</RepositoryUrl>
+    <RepositoryUrl>https://github.com/HiddenKeyAdventures/hkmast</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>

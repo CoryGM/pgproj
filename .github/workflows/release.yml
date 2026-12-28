@@ -13,11 +13,10 @@ name: Release
 # (packaging/nuget/verify-tool.sh: installed with dotnet tool install and smoke-tested), attached, and pushed beside it, the same way.
 #
 # The Linux packages are signed (G-331): the .rpm files, the release's SHA256SUMS.txt (SHA256SUMS.txt.asc), and the signed apt and dnf
-# repositories (packaging/linux/build-repository.sh), which a tag publishes to two addresses: https://packages.hiddenkeyadventures.com, the one users
-# are given, an Azure Static Web App that redirects each package to its GitHub Release (G-449, packaging/linux/build-redirect-site.sh); and
-# https://corygm.github.io/pgproj, the first one, on GitHub Pages. Without the key a throwaway one is used to test every signing step, and nothing
-# signed with it is released or published. A manual run with "package_site_only" builds no version: it publishes the Azure site from the releases
-# there are.
+# repositories (packaging/linux/build-repository.sh), which a tag publishes to https://packages.hiddenkeyadventures.com, an Azure Static Web App that
+# redirects each package to its GitHub Release (G-449, packaging/linux/build-redirect-site.sh). Without the key a throwaway one is used to test
+# every signing step, and nothing signed with it is released or published. A manual run with "package_site_only" builds no version: it publishes
+# the site from the releases there are.
 #
 # The Windows files (hkmast.exe, Hkmast.*.dll, the .msi) are signed with Azure Artifact Signing (G-333): the windows job runs in the environment
 # "release" (which allows tags v* and the branch main), and signtool with Microsoft's plugin logs in to Azure with GitHub's OIDC token, through a
@@ -467,56 +466,6 @@ jobs:
 
       - name: Push the .NET tool hkmast
         run: dotnet nuget push "nupkg/hkmast.${{ needs.version.outputs.version }}.nupkg" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
-
-  repository:
-    name: Publish the apt and dnf repositories
-    if: github.ref_type == 'tag'
-    needs: [version, release]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      pages: write # deploy to GitHub Pages
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    env:
-      HAS_LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY != '' }}
-    steps:
-      - name: Without the signing key nothing is published
-        if: env.HAS_LINUX_SIGNING_KEY != 'true'
-        run: echo "::notice::LINUX_SIGNING_KEY is not set, so the apt and dnf repositories were not published."
-
-      - uses: actions/checkout@v7
-        if: env.HAS_LINUX_SIGNING_KEY == 'true'
-
-      - name: Build the repositories from the releases
-        if: env.HAS_LINUX_SIGNING_KEY == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
-          LINUX_SIGNING_PASSPHRASE: ${{ secrets.LINUX_SIGNING_PASSPHRASE }}
-        run: |
-          packaging/linux/signing-key.sh "$RUNNER_TEMP/signing"
-          packaging/linux/collect-releases.sh packages/stable packages/testing
-          packaging/linux/build-repository.sh site "$RUNNER_TEMP/signing" packages/stable packages/testing
-          channel=stable
-          if [[ "${{ needs.version.outputs.prerelease }}" == "true" ]]; then channel=testing; fi
-          packaging/linux/verify-repository.sh site "$channel" "${{ needs.version.outputs.version }}" linux-x64
-
-      - uses: actions/upload-pages-artifact@v5
-        if: env.HAS_LINUX_SIGNING_KEY == 'true'
-        with:
-          path: site
-
-      - name: Deploy to GitHub Pages
-        id: deploy
-        if: env.HAS_LINUX_SIGNING_KEY == 'true'
-        uses: actions/deploy-pages@v5
 
   package-site:
     name: Publish packages.hiddenkeyadventures.com

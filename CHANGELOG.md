@@ -13,6 +13,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   [Moving from pgproj to hkmast](docs/notes/renamed-from-pgproj.md) has every step.
 - **The other old names are read until 1.0.** `pgproj.json` (now `hkmast.json`) and the `PGPROJ_*` environment variables (now `HKMAST_*`) give a warning; `-- pgproj: run when=`
   in a deploy script and `current_setting('pgproj.tenant_schema')` in a tenant's work as before. When both names are there, the new one is used.
+- **The project moved to <https://github.com/HiddenKeyAdventures/hkmast>.** GitHub redirects the old address. Build provenance of 0.5.1 and earlier is checked with
+  `gh attestation verify <file> --owner CoryGM`.
+- **The first apt and dnf address, `corygm.github.io/pgproj`, no longer works.** If you installed before 0.5.1 and haven't switched,
+  [change it to `packages.hiddenkeyadventures.com`](docs/troubleshooting.md#the-apt-and-dnf-repositories-have-a-new-address).
 - **The library `PgProj.Engine` is now `Hkmast.Engine`,** with `Hkmast` namespaces and `HkmastEngine` for `PgProjEngine`. Nothing else in its API changed. The build error
   `PGPROJ001` is `HKMAST001`.
 
