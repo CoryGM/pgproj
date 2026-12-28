@@ -226,6 +226,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   the earlier schema has only a procedure of the name, `ON FUNCTION f` is now the function in the later one. An `OWNER TO` for one of two routines of a name in one schema, which was
   ignored with a warning, is an error too. See [owners](docs/notes/owners.md) and [privileges on functions](docs/notes/routine-privileges.md).
 
+- **A cast's function may be written without its argument types:** `CREATE CAST (public.c AS int) WITH FUNCTION public.f` was read as `public.f()`, so `build` passed and `publish`
+  failed with `function public.f() does not exist`. It is now the one function of that name, as in PostgreSQL, and a `build` error when there are two. See
+  [function calls](docs/notes/function-calls.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

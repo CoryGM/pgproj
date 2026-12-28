@@ -145,6 +145,18 @@ public sealed class PublicationStatisticsCastDetailDiffTests
         Assert.AreEqual(nameof(CastDefinition.FunctionArguments), detail.PropertyName);
     }
 
+    [TestMethod]
+    public void TheArgumentsOfAFunctionWrittenWithoutThemThatTheProjectDoesNotDeclareAreNotCompared()
+    {
+        const string setup = "CREATE EXTENSION x; CREATE TYPE public.mood AS ENUM ('a', 'b'); ";
+        var live = Build(setup + "CREATE CAST (text AS public.mood) WITH FUNCTION public.t2m(text);");
+
+        // G-504: which types they are is not known; the function's name still counts.
+        Assert.IsEmpty(Diff(live, Build(setup + "CREATE CAST (text AS public.mood) WITH FUNCTION public.t2m;")).Modified);
+        Assert.IsEmpty(Diff(Build(setup + "CREATE CAST (text AS public.mood) WITH FUNCTION public.t2m;"), live).Modified);
+        Assert.AreEqual(nameof(CastDefinition.FunctionName), SingleDetail(live, Build(setup + "CREATE CAST (text AS public.mood) WITH FUNCTION public.other;")).PropertyName);
+    }
+
     private static DatabaseModel WithFilterRendering(DatabaseModel model, string rendering)
     {
         model.Publications = model.Publications.ToDictionary(

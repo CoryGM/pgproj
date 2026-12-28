@@ -1171,7 +1171,10 @@ public sealed record class CreateOperation : SqlOperation
         else
         {
             var function = string.Join('.', Hkmast.Parser.SqlIdentifiers.SplitKey(cast.FunctionName).Select(QuoteIdentifier));
-            method = $"WITH FUNCTION {function}({string.Join(", ", cast.FunctionArguments.Select(argument => FormatCastType(argument, cast.WrittenTypes)))})";
+            // Without an argument list, PostgreSQL finds the one function of the name; the project does not declare it, so its argument types are not known (G-504).
+            method = cast.FunctionArgumentsUnspecified
+                ? $"WITH FUNCTION {function}"
+                : $"WITH FUNCTION {function}({string.Join(", ", cast.FunctionArguments.Select(argument => FormatCastType(argument, cast.WrittenTypes)))})";
         }
 
         var context = cast.Context.ToLowerInvariant() switch

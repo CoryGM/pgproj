@@ -52,6 +52,12 @@ public sealed record CastDefinition(string Key, string Name) : ISemanticNode
     /// <summary>The argument types of <see cref="FunctionName"/> as written, for the deployed SQL.</summary>
     public IReadOnlyList<string> FunctionArguments { get; init; } = [];
 
+    /// <summary>
+    /// True when the function was written without an argument list and the project does not declare it (G-504), so its argument types are not known: it is deployed as written, and
+    /// they are not compared. One the project declares has been given its argument types (<see cref="CastFunctionDeclarations"/>).
+    /// </summary>
+    public bool FunctionArgumentsUnspecified { get; init; }
+
     /// <summary><see cref="FunctionArguments"/> in comparison form, in order (a function's parameters are positional).</summary>
     public IReadOnlyList<string> NormalizedFunctionArguments { get; init; } = [];
 

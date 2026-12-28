@@ -302,7 +302,8 @@ internal static class SearchPathQualifier
                 {
                     SourceType = QualifyType(cast.SourceType),
                     TargetType = QualifyType(cast.TargetType),
-                    FunctionName = QualifyFunction(cast.FunctionName, QualifyTypes(cast.FunctionArguments)),
+                    // Written without argument types, it is found once every file is declared (CastFunctionDeclarations, G-504).
+                    FunctionName = cast.FunctionArgumentsUnspecified ? cast.FunctionName : QualifyFunction(cast.FunctionName, QualifyTypes(cast.FunctionArguments)),
                     FunctionArguments = cast.FunctionArguments.Select(argument => QualifyType(argument) ?? argument).ToArray(),
                 },
                 _ => node,

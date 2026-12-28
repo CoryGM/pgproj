@@ -7,7 +7,7 @@ public sealed partial class PgQueryParser
 {
     /// <summary>
     /// A <c>CREATE CAST</c> statement (G-131): the two types as <c>sourcetype</c>/<c>targettype</c>, the converting function (if any) as
-    /// <c>func</c> (<c>objname</c> and the <c>objargs</c> types), <c>context</c> (<c>COERCION_EXPLICIT</c>/<c>ASSIGNMENT</c>/<c>IMPLICIT</c>), and
+    /// <c>func</c> (<c>objname</c> and the <c>objargs</c> types, or <c>args_unspecified</c>), <c>context</c> (<c>COERCION_EXPLICIT</c>/<c>ASSIGNMENT</c>/<c>IMPLICIT</c>), and
     /// <c>inout</c> for <c>WITH INOUT</c>. A type is rendered from its tree, without modifiers: PostgreSQL does not keep them for a cast.
     /// </summary>
     private static CastNode? TryCreateCastNode(JsonElement element)
@@ -26,8 +26,10 @@ public sealed partial class PgQueryParser
 
         string? functionName = null;
         var functionArguments = new List<string>();
+        var argumentsUnspecified = false;
         if (TryGetDirectProperty(element, "func", out var function))
         {
+            argumentsUnspecified = TryGetDirectBooleanProperty(function, "args_unspecified", out var unspecified) && unspecified;
             functionName = TryGetQualifiedName(function, "objname");
             if (TryGetDirectProperty(function, "objargs", out var arguments) && arguments.ValueKind == JsonValueKind.Array)
             {
@@ -46,6 +48,7 @@ public sealed partial class PgQueryParser
             WrittenTypes = CollectWrittenTypes(element),
             FunctionName = functionName,
             FunctionArguments = functionArguments,
+            FunctionArgumentsUnspecified = argumentsUnspecified,
             Context = context,
             IsInOut = TryGetDirectBooleanProperty(element, "inout", out var inOut) && inOut,
         };

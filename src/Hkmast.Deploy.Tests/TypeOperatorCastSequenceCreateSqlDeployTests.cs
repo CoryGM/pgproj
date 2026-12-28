@@ -140,6 +140,16 @@ public sealed class TypeOperatorCastSequenceCreateSqlDeployTests
     }
 
     [TestMethod]
+    [DataRow("CREATE FUNCTION public.f(public.c, character varying) RETURNS int LANGUAGE sql AS 'SELECT 1';", "(public.c, character varying)", DisplayName = "one the project declares, with its argument types")]
+    [DataRow("CREATE EXTENSION x;", "", DisplayName = "one it does not, as written")]
+    public void ACastsFunctionWrittenWithoutArgumentTypes(string declared, string arguments)
+    {
+        var cast = Build("CREATE TYPE public.c AS (a int);\n" + declared + "\nCREATE CAST (public.c AS int) WITH FUNCTION public.f;").Casts.Values.Single();
+
+        Assert.AreEqual($"CREATE CAST (public.c AS int)\n    WITH FUNCTION \"public\".\"f\"{arguments};", Generate(cast, ChangeNodeKind.Cast));
+    }
+
+    [TestMethod]
     public void AnOperatorWithoutASchemaIsNamedAloneAndOneWithoutItsFunctionIsRefused()
     {
         var definition = Build("CREATE FUNCTION public.f(int, int) RETURNS boolean LANGUAGE sql AS 'select true';\nCREATE OPERATOR public.=== (LEFTARG = int, RIGHTARG = int, FUNCTION = public.f);")

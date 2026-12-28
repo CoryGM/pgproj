@@ -88,6 +88,9 @@ internal sealed class DeclarationPass
         // After every file is declared, so a `COMMENT ON FUNCTION|PROCEDURE` may be in a different file from the routine, before it or after (G-427).
         RoutineCommentDeclarations.Apply(trees, model);
 
+        // After every file is declared, so a cast whose function is written without its argument list may be in a different file from the function (G-504).
+        CastFunctionDeclarations.Apply(model, GetMutableDefinitions(model.Casts, nameof(DatabaseModel.Casts)), GetMutableDiagnostics(model.Diagnostics));
+
         // After every file is declared, so a grant on a routine written without its argument list may be in a different file from the routine (G-426).
         DeclareRoutineGrants(unresolvedRoutineGrants, model, excludeGrants, excludeRoleMemberships);
 
@@ -332,6 +335,7 @@ internal sealed class DeclarationPass
             TargetType = node.TargetType,
             FunctionName = node.FunctionName,
             FunctionArguments = node.FunctionArguments,
+            FunctionArgumentsUnspecified = node.FunctionArgumentsUnspecified,
             Method = node.IsInOut ? "inout" : string.IsNullOrWhiteSpace(node.FunctionName) ? "binary" : "function",
             Context = node.Context,
             // Stryker disable once conditional : the empty form is the one taken when there is no function; the other form, when there is one, gives the same list either way

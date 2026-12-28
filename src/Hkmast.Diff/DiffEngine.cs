@@ -2302,7 +2302,12 @@ public sealed class DiffEngine
 
         AddValueDifference(details, nameof(CastDefinition.Method), oldCast.Method, newCast.Method, StringComparison.OrdinalIgnoreCase);
         AddValueDifference(details, nameof(CastDefinition.FunctionName), WithoutSearchPathSchema(oldCast.FunctionName), WithoutSearchPathSchema(newCast.FunctionName), StringComparison.Ordinal);
-        AddOrderedListDifference(details, nameof(CastDefinition.FunctionArguments), oldCast.NormalizedFunctionArguments, newCast.NormalizedFunctionArguments);
+        // Not when the project wrote no argument list for a function it does not declare: which types those are is not known (G-504).
+        if (!oldCast.FunctionArgumentsUnspecified && !newCast.FunctionArgumentsUnspecified)
+        {
+            AddOrderedListDifference(details, nameof(CastDefinition.FunctionArguments), oldCast.NormalizedFunctionArguments, newCast.NormalizedFunctionArguments);
+        }
+
         AddValueDifference(details, nameof(CastDefinition.Context), oldCast.Context, newCast.Context, StringComparison.OrdinalIgnoreCase);
 
         return details;

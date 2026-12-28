@@ -20,6 +20,11 @@ public sealed record CastNode(string? SourceType, string? TargetType) : SqlNode(
     /// <summary>The argument types of <see cref="FunctionName"/> as written, in order (it names the function, which may be overloaded).</summary>
     public IReadOnlyList<string> FunctionArguments { get; init; } = [];
 
+    /// <summary>
+    /// True when the function is written without an argument list (<c>WITH FUNCTION f</c>, G-504): the one function of that name, not <c>f()</c>, the one with no arguments.
+    /// </summary>
+    public bool FunctionArgumentsUnspecified { get; init; }
+
     /// <summary>When the cast is applied: <c>explicit</c> (the default, only for <c>CAST(x AS t)</c>), <c>assignment</c> (<c>AS ASSIGNMENT</c>), or <c>implicit</c> (<c>AS IMPLICIT</c>).</summary>
     public string Context { get; init; } = "explicit";
 

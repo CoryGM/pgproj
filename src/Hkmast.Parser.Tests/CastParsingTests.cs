@@ -67,6 +67,20 @@ public sealed class CastParsingTests
     }
 
     [TestMethod]
+    [DataRow("s.f", true)]
+    [DataRow("s.f()", false)]
+    [DataRow("s.f(text)", false)]
+    public void AFunctionWithoutAnArgumentListIsNotTheOneWithNoArguments(string function, bool unspecified)
+    {
+        // Act
+        var cast = new PgQueryParser().Parse($"CREATE CAST (text AS s.t) WITH FUNCTION {function};").Casts.Single();
+
+        // Assert
+        Assert.AreEqual("s.f", cast.FunctionName);
+        Assert.AreEqual(unspecified, cast.FunctionArgumentsUnspecified);
+    }
+
+    [TestMethod]
     public void DropAndCommentOnACastAreStillReportedAsNotModeled()
     {
         // Act
