@@ -8,7 +8,8 @@ namespace Hkmast.Semantics;
 /// name that refers to an existing object is looked up along the path: <c>REFERENCES region</c>, <c>CREATE INDEX ... ON region</c>,
 /// <c>ALTER TABLE region</c>, a trigger's or policy's table, a comment's or grant's target, a partition's parent, the table of extended statistics or of a
 /// publication, the object of an <c>ALTER TEXT SEARCH</c> (G-498) or of an <c>OWNER TO</c>, whatever its kind (G-499). A routine named with its argument types is the first with those
-/// types, each looked up along the path too (G-501). A type name and a trigger's function are looked up so as well. PostgreSQL resolves these once, when the object is created, and the
+/// types, each looked up along the path too (G-501). A type name is looked up so as well, and the function of a trigger,
+/// an operator, a cast or an aggregate, by the argument types PostgreSQL looks for (G-502). PostgreSQL resolves these once, when the object is created, and the
 /// live database reads them back qualified with that schema unless it is <c>public</c> (the path the live read runs under). So with
 /// <c>searchPath: ["shop", "public"]</c>, <c>f(m mood)</c> is <c>f(m shop.mood)</c>, and a routine's key, a column's type, and a trigger's
 /// function match what the database reads back. A name found in <c>public</c> first, one not found on the path, and a built-in type are
@@ -46,6 +47,9 @@ internal static class SearchPathQualifier
 
     private sealed class Qualifier
     {
+        // A trigger's function takes none: what it is given is text it reads for itself.
+        private static readonly IReadOnlyList<string> NoArguments = [];
+
         private readonly IReadOnlyList<string> _projectSearchPath;
         private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _schemaSearchPaths;
         private IReadOnlyList<string> _searchPath;
@@ -68,9 +72,9 @@ internal static class SearchPathQualifier
         // in an earlier schema does not hide it (G-499).
         private readonly Dictionary<string, HashSet<string>> _operatorSchemas = new(StringComparer.Ordinal);
 
-        // By name and argument types (DatabaseModel.CreateRoutineKey without a schema), of every kind: PostgreSQL finds the first routine of the path with both, and only then
-        // asks whether it is the kind the statement names (G-501).
-        private readonly Dictionary<string, HashSet<string>> _overloadSchemas = new(StringComparer.Ordinal);
+        // The routines of a name, of every kind, with their argument types in canonical form: PostgreSQL finds the first routine of the path with the name and the types, and only
+        // then asks whether it is the kind the statement names (G-501).
+        private readonly Dictionary<string, List<(string Schema, string[] Types)>> _overloads = new(StringComparer.Ordinal);
 
         public Qualifier(IReadOnlyList<SqlSyntaxTree> trees, IReadOnlyList<string> searchPath, IReadOnlyDictionary<string, IReadOnlyList<string>> schemaSearchPaths)
         {
@@ -154,13 +158,13 @@ internal static class SearchPathQualifier
                         Add(_operatorSchemas, OperatorNames.CreateKey(null, name, QualifyType(@operator.LeftType), QualifyType(@operator.RightType)), schemaName);
                         break;
                     case FunctionNode { Signature: { } signature }:
-                        Add(_overloadSchemas, DatabaseModel.CreateRoutineKey(null, name, QualifySignature(signature)!.RenderArgumentTypeSignature()), schemaName);
+                        AddOverload(name, schemaName, ArgumentTypes(signature));
                         break;
                     case ProcedureNode { Signature: { } signature }:
-                        Add(_overloadSchemas, DatabaseModel.CreateRoutineKey(null, name, QualifySignature(signature)!.RenderArgumentTypeSignature()), schemaName);
+                        AddOverload(name, schemaName, ArgumentTypes(signature));
                         break;
                     case AggregateNode aggregate:
-                        Add(_overloadSchemas, AggregateOptions.CreateKey(null, name, aggregate.Arguments.Select(QualifyArgument)), schemaName);
+                        AddOverload(name, schemaName, AggregateArgumentTypes(aggregate));
                         break;
                 }
             }
@@ -270,16 +274,16 @@ internal static class SearchPathQualifier
                 TriggerNode trigger => trigger with
                 {
                     SchemaName = OnTable(trigger, trigger.TableName),
-                    FunctionName = Qualify(trigger.FunctionName, _functionSchemas, isType: false),
+                    FunctionName = QualifyFunction(trigger.FunctionName, NoArguments),
                 },
-                EventTriggerNode eventTrigger => eventTrigger with { FunctionName = Qualify(eventTrigger.FunctionName, _functionSchemas, isType: false) },
+                EventTriggerNode eventTrigger => eventTrigger with { FunctionName = QualifyFunction(eventTrigger.FunctionName, NoArguments) },
                 AggregateNode aggregate => aggregate with
                 {
                     Arguments = aggregate.Arguments.Select(QualifyArgument).ToArray(),
                     Options = aggregate.Options.ToDictionary(
                         static option => option.Key,
                         option => AggregateOptions.FunctionOptions.Contains(option.Key)
-                            ? Qualify(option.Value, _functionSchemas, isType: false) ?? option.Value
+                            ? QualifyAggregateFunction(aggregate, option.Key, option.Value)
                             : AggregateOptions.TypeOptions.Contains(option.Key)
                                 ? QualifyType(option.Value) ?? option.Value
                                 : option.Value,
@@ -289,15 +293,16 @@ internal static class SearchPathQualifier
                 {
                     LeftType = QualifyType(@operator.LeftType),
                     RightType = QualifyType(@operator.RightType),
-                    FunctionName = Qualify(@operator.FunctionName, _functionSchemas, isType: false),
-                    RestrictFunction = Qualify(@operator.RestrictFunction, _functionSchemas, isType: false),
-                    JoinFunction = Qualify(@operator.JoinFunction, _functionSchemas, isType: false),
+                    FunctionName = QualifyFunction(@operator.FunctionName, QualifyTypes(new[] { @operator.LeftType, @operator.RightType }.OfType<string>())),
+                    RestrictFunction = QualifyFunction(@operator.RestrictFunction, ["internal", "oid", "internal", "integer"]),
+                    // PostgreSQL still takes the four-argument form of a join estimator from before 8.4.
+                    JoinFunction = QualifyFunction(@operator.JoinFunction, ["internal", "oid", "internal", "smallint", "internal"], ["internal", "oid", "internal", "smallint"]),
                 },
                 CastNode cast => cast with
                 {
                     SourceType = QualifyType(cast.SourceType),
                     TargetType = QualifyType(cast.TargetType),
-                    FunctionName = Qualify(cast.FunctionName, _functionSchemas, isType: false),
+                    FunctionName = QualifyFunction(cast.FunctionName, QualifyTypes(cast.FunctionArguments)),
                     FunctionArguments = cast.FunctionArguments.Select(argument => QualifyType(argument) ?? argument).ToArray(),
                 },
                 _ => node,
@@ -349,10 +354,102 @@ internal static class SearchPathQualifier
         /// </summary>
         private string? ResolveRoutine(string? schema, bool defaulted, string name, IEnumerable<string> argumentTypes, Dictionary<string, HashSet<string>>? named)
         {
-            var key = DatabaseModel.CreateRoutineKey(null, name, string.Join(", ", argumentTypes));
-            return defaulted && _overloadSchemas.TryGetValue(key, out var schemas) && _searchPath.FirstOrDefault(schemas.Contains) is { } found
+            return defaulted && FindOverload(name, argumentTypes, static (parameter, type) => parameter == type) is { } found
                 ? found
                 : ResolveReference(schema, defaulted, name, named);
+        }
+
+        /// <summary>The first schema of the path with a routine of the name whose argument types each match, or null.</summary>
+        private string? FindOverload(string name, IEnumerable<string> argumentTypes, Func<string, string, bool> matches)
+        {
+            if (!_overloads.TryGetValue(name, out var overloads))
+            {
+                return null;
+            }
+
+            var types = argumentTypes.Select(RoutineTypeNames.Canonicalize).ToArray();
+            return _searchPath.FirstOrDefault(schema => overloads.Any(overload => overload.Schema == schema
+                && overload.Types.Length == types.Length
+                && overload.Types.Zip(types).All(pair => matches(pair.First, pair.Second))));
+        }
+
+        /// <summary>
+        /// The function a statement runs, found by the argument types PostgreSQL looks for (<paramref name="signatures"/>, in the order it tries them), all already looked up along the path
+        /// (G-502). When the project declares none with those types, the name alone decides, unless PostgreSQL has a function of that name of its own.
+        /// </summary>
+        private string? QualifyFunction(string? written, params IReadOnlyList<string>[] signatures) => QualifyFunction(written, static (parameter, type) => parameter == type, signatures);
+
+        private string? QualifyFunction(string? written, Func<string, string, bool> matches, IReadOnlyList<string>[] signatures)
+        {
+            if (written is null || written.Contains('.', StringComparison.Ordinal) || written.Contains('"', StringComparison.Ordinal))
+            {
+                return written;
+            }
+
+            var name = written.Trim();
+            var schema = signatures.Select(types => FindOverload(name, types, static (parameter, type) => parameter == type) ?? FindOverload(name, types, matches))
+                .FirstOrDefault(static found => found is not null);
+            if (schema is null)
+            {
+                return BuiltInFunctions.IsBuiltIn(name) ? written : Qualify(written, _functionSchemas, isType: false);
+            }
+
+            // A name in public is left as written, as everywhere, unless an earlier schema has another function of the name: what reads the name later would take that one.
+            return string.Equals(schema, "public", StringComparison.Ordinal) && string.Equals(ResolveReference(null, true, name, _functionSchemas), schema, StringComparison.Ordinal)
+                ? written
+                : $"{schema}.{name}";
+        }
+
+        /// <summary>
+        /// An aggregate's function, by the arguments PostgreSQL calls it with. It takes one whose parameters are those types first, then one that accepts them, such as a polymorphic one.
+        /// </summary>
+        private string QualifyAggregateFunction(AggregateNode aggregate, string option, string written)
+        {
+            var arguments = AggregateArgumentTypes(aggregate);
+            var direct = arguments.Take(Math.Max(aggregate.DirectArgumentCount, 0));
+            var aggregated = arguments.Skip(Math.Max(aggregate.DirectArgumentCount, 0));
+            var state = QualifyType(aggregate.Options.GetValueOrDefault(option.StartsWith('m') ? "mstype" : "stype")) ?? string.Empty;
+            string[] types = option switch
+            {
+                "sfunc" or "msfunc" or "minvfunc" => [state, .. aggregated],
+                "finalfunc" => [state, .. IsSet(aggregate, "finalfunc_extra") ? arguments : direct],
+                "mfinalfunc" => [state, .. IsSet(aggregate, "mfinalfunc_extra") ? arguments : direct],
+                "combinefunc" => [state, state],
+                "serialfunc" => ["internal"],
+                _ => ["bytea", "internal"],
+            };
+            return QualifyFunction(written, Accepts, [types]) ?? written;
+        }
+
+        private static bool IsSet(AggregateNode aggregate, string flag)
+            => aggregate.Options.TryGetValue(flag, out var value) && !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Whether a parameter takes an argument of the type without a conversion: a polymorphic one, or <c>text</c> a <c>varchar</c>.</summary>
+        private static bool Accepts(string parameter, string type)
+            => parameter == type
+                || parameter switch
+                {
+                    "anyarray" or "anycompatiblearray" => type.EndsWith("[]", StringComparison.Ordinal),
+                    "any" or "anyelement" or "anynonarray" or "anyenum" or "anyrange" or "anymultirange"
+                        or "anycompatible" or "anycompatiblenonarray" or "anycompatiblerange" or "anycompatiblemultirange" => true,
+                    "text" => type == "varchar",
+                    _ => false,
+                };
+
+        private string[] ArgumentTypes(RoutineSignature signature)
+            => signature.Parameters.Where(static parameter => parameter.IsArgument).Select(parameter => QualifyType(parameter.DataType) ?? "text").ToArray();
+
+        private string[] AggregateArgumentTypes(AggregateNode aggregate)
+            => aggregate.Arguments.Select(argument => QualifyArgument(argument)).Select(static argument => argument.StartsWith("VARIADIC ", StringComparison.Ordinal) ? argument["VARIADIC ".Length..] : argument).ToArray();
+
+        private void AddOverload(string name, string schema, IEnumerable<string> types)
+        {
+            if (!_overloads.TryGetValue(name, out var overloads))
+            {
+                _overloads[name] = overloads = [];
+            }
+
+            overloads.Add((schema, types.Select(RoutineTypeNames.Canonicalize).ToArray()));
         }
 
         private ColumnNode QualifyColumn(ColumnNode column) => column with { DataType = QualifyType(column.DataType), RawType = QualifyType(column.RawType) };
