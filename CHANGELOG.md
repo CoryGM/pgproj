@@ -17,6 +17,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   `gh attestation verify <file> --owner CoryGM`.
 - **The first apt and dnf address, `corygm.github.io/pgproj`, no longer works.** If you installed before 0.5.1 and haven't switched,
   [change it to `packages.hiddenkeyadventures.com`](docs/troubleshooting.md#the-apt-and-dnf-repositories-have-a-new-address).
+- **The Linux signing key is the same, with a new name on it:** `hkmast release signing (Hidden Key Adventures, LLC)`. The fingerprint has not changed, so a key you already
+  imported keeps working.
 - **The library `PgProj.Engine` is now `Hkmast.Engine`,** with `Hkmast` namespaces and `HkmastEngine` for `PgProjEngine`. Nothing else in its API changed. The build error
   `PGPROJ001` is `HKMAST001`.
 
