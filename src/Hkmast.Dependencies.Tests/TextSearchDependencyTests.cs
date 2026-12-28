@@ -30,7 +30,7 @@ public sealed class TextSearchDependencyTests
     [TestMethod]
     public void AConfigurationDependsOnTheConfigurationItCopies()
     {
-        var graph = Analyze(Setup + "CREATE TEXT SEARCH CONFIGURATION app.child (COPY = cfg);");
+        var graph = Analyze(Setup + "CREATE TEXT SEARCH CONFIGURATION app.child (COPY = app.cfg);");
 
         CollectionAssert.Contains(graph.GetDependencies("tsconfiguration:app.child").Select(static node => node.NodeId).ToArray(), "tsconfiguration:app.cfg");
     }

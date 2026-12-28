@@ -87,5 +87,5 @@ public sealed class TextSearchSemanticsTests
     }
 
     private static DatabaseModel Build(string sql)
-        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
+        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)], searchPath: ["public", "app"]);
 }

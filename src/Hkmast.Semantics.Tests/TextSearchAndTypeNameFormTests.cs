@@ -4,8 +4,8 @@ using Hkmast.Parser;
 namespace Hkmast.Semantics.Tests;
 
 /// <summary>
-/// The comparison forms of text search names (G-149, G-228) and of built-in type spellings (G-207); a configuration copied from one of the project's is the one in
-/// its schema; an <c>ALTER</c> of a text search object the project does not declare is a warning placed at the statement; and a domain check's positional name
+/// The comparison forms of text search names (G-149, G-228) and of built-in type spellings (G-207); a configuration copied from one of the project's is the one the
+/// search path finds; an <c>ALTER</c> of a text search object the project does not declare is a warning placed at the statement; and a domain check's positional name
 /// needs the domain's name.
 /// </summary>
 [TestClass]
@@ -18,20 +18,20 @@ public sealed class TextSearchAndTypeNameFormTests
     {
         var model = Build(Objects);
 
-        Assert.AreEqual("app.d", TextSearchNames.Canonical(model, "app", "d", dictionary: true));
-        Assert.AreEqual("app.c", TextSearchNames.Canonical(model, "app", " c ", dictionary: false));
-        Assert.AreEqual("d", TextSearchNames.Canonical(model, "app", "d", dictionary: false));
-        Assert.AreEqual("c", TextSearchNames.Canonical(model, "app", "c", dictionary: true));
+        Assert.AreEqual("app.d", TextSearchNames.Resolve(model, ["app"], "d", dictionary: true));
+        Assert.AreEqual("app.c", TextSearchNames.Resolve(model, ["public", "app"], "c", dictionary: false));
+        Assert.AreEqual("d", TextSearchNames.Resolve(model, ["app"], "d", dictionary: false));
+        Assert.AreEqual("c", TextSearchNames.Resolve(model, ["app"], "c", dictionary: true));
+        Assert.AreEqual("d", TextSearchNames.Resolve(model, ["public"], "d", dictionary: true), "Not on the path.");
     }
 
     [TestMethod]
-    public void AQualifiedOrCatalogNameIsKeptAndANameWithADotIsQualified()
+    public void AQualifiedNameIsKeptAndANameWithADotIsQualified()
     {
         var model = Build("CREATE SCHEMA app; CREATE TEXT SEARCH CONFIGURATION app.\"x.y\" (PARSER = default);");
 
-        Assert.AreEqual("x.y", TextSearchNames.Canonical(model, "app", "x.y", dictionary: false));
-        Assert.AreEqual("english", TextSearchNames.Canonical(model, "app", "pg_catalog.english", dictionary: false));
-        Assert.AreEqual(string.Empty, TextSearchNames.Canonical(model, "app", "  ", dictionary: false));
+        Assert.AreEqual("x.y", TextSearchNames.Resolve(model, ["app"], "x.y", dictionary: false));
+        Assert.AreEqual("app.\"x.y\"", TextSearchNames.Resolve(model, ["app"], "\"x.y\"", dictionary: false));
     }
 
     [TestMethod]
@@ -52,9 +52,9 @@ public sealed class TextSearchAndTypeNameFormTests
     }
 
     [TestMethod]
-    public void AConfigurationCopiedFromTheProjectsIsTheOneInItsSchema()
+    public void AConfigurationCopiedFromTheProjectsIsTheOneItNames()
     {
-        var model = Build(Objects + " CREATE TEXT SEARCH CONFIGURATION app.copy (COPY = c);");
+        var model = Build(Objects + " CREATE TEXT SEARCH CONFIGURATION app.copy (COPY = app.c);");
 
         Assert.AreEqual("app.c", model.TextSearchConfigurations.Values.Single(static c => c.Name == "copy").CopyFrom);
     }

@@ -624,10 +624,10 @@ internal sealed class SemanticDiffNormalizationPass
                     {
                         SchemaName = PreserveOptionalIdentifier(configuration.SchemaName),
                         NormalizedParser = TextSearchNames.BuiltIn(configuration.Parser),
-                        NormalizedCopyFrom = configuration.CopyFrom is null ? null : TextSearchNames.Canonical(model, configuration.SchemaName, configuration.CopyFrom, dictionary: false),
+                        NormalizedCopyFrom = configuration.CopyFrom is null ? null : TextSearchNames.BuiltIn(configuration.CopyFrom),
                         NormalizedMappings = configuration.Mappings.ToDictionary(
                             static pair => pair.Key,
-                            pair => (IReadOnlyList<string>)[.. pair.Value.Select(name => TextSearchNames.Canonical(model, configuration.SchemaName, name, dictionary: true))],
+                            static pair => (IReadOnlyList<string>)[.. pair.Value.Select(TextSearchNames.BuiltIn)],
                             StringComparer.Ordinal),
                     })
                     .ToArray());

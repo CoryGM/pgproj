@@ -108,5 +108,5 @@ public sealed class TextSearchDiffTests
     private static bool IsEmpty(ChangeSet diff) => diff.Added.Count + diff.Removed.Count + diff.Modified.Count == 0;
 
     private static DatabaseModel Build(string sql)
-        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
+        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)], searchPath: ["public", "app"]);
 }

@@ -110,7 +110,7 @@ public sealed record TextSearchConfigurationDefinition(string Key, string Name) 
     /// <summary>The <c>COMMENT ON TEXT SEARCH CONFIGURATION</c> text; null when there is none (G-154).</summary>
     public string? Comment { get; init; }
 
-    /// <summary><see cref="Mappings"/> with each dictionary in comparison form (<see cref="TextSearchNames.Canonical"/>).</summary>
+    /// <summary><see cref="Mappings"/> with each dictionary in comparison form (<see cref="TextSearchNames.BuiltIn"/>).</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> NormalizedMappings { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 
     public bool IsRecovered { get; set; }
@@ -131,41 +131,66 @@ public sealed record TextSearchConfigurationDefinition(string Key, string Name) 
     }
 }
 
-/// <summary>How a text search object is named in comparison form (G-149).</summary>
+/// <summary>How a text search object is named (G-149): which one a name written without a schema is, and the form two spellings of a name share.</summary>
 public static class TextSearchNames
 {
     /// <summary>
-    /// A parser, template, dictionary, or configuration name in the form two spellings share: <c>pg_catalog.</c> left off (it is always searched, and a live read writes it), a
-    /// name with another schema as it is, and an unqualified name that one of the project's own objects of that kind has in <paramref name="contextSchema"/> qualified with
-    /// it, so a project that writes <c>my_stem</c> and a database that reports <c>app.my_stem</c> agree. Compared exactly, as PostgreSQL compares names (G-206).
+    /// The languages PostgreSQL ships a configuration (<c>english</c>) and a dictionary (<c>english_stem</c>) for in every version hkmast supports; <c>simple</c> is
+    /// both. One a later version adds (<c>estonian</c>, PostgreSQL 18) is not here: before it, the name is the project's.
+    /// </summary>
+    private static readonly HashSet<string> Languages = new(StringComparer.Ordinal)
+    {
+        "arabic", "armenian", "basque", "catalan", "danish", "dutch", "english", "finnish", "french", "german", "greek", "hindi", "hungarian", "indonesian", "irish",
+        "italian", "lithuanian", "nepali", "norwegian", "portuguese", "romanian", "russian", "serbian", "spanish", "swedish", "tamil", "turkish", "yiddish",
+    };
+
+    /// <summary>True for a dictionary, or a configuration, that PostgreSQL ships.</summary>
+    public static bool IsBuiltIn(string name, bool dictionary)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        const string Suffix = "_stem";
+        return name == "simple"
+            || (dictionary
+                ? name.EndsWith(Suffix, StringComparison.Ordinal) && Languages.Contains(name[..^Suffix.Length])
+                : Languages.Contains(name));
+    }
+
+    /// <summary>
+    /// A dictionary's or configuration's name as PostgreSQL finds it along <paramref name="searchPath"/> (G-500): one written without a schema becomes <c>schema.name</c>
+    /// when the first schema that has it is one of the project's, so the deployed SQL finds it whatever the deploying session's path is, and it compares with what the
+    /// database reports. PostgreSQL looks in <c>pg_catalog</c> first unless the path names it. A built-in, a name not found on the path, and one written with its schema
+    /// are left as written. <paramref name="copyKey"/> is the key of the configuration a <c>COPY</c> makes, which does not exist yet when its source is looked up.
+    /// </summary>
+    internal static string Resolve(DatabaseModel model, IReadOnlyList<string> searchPath, string name, bool dictionary, string? copyKey = null)
+    {
+        if (SqlIdentifiers.SplitKey(name) is not [var bare])
+        {
+            return name;
+        }
+
+        foreach (var schema in searchPath.Contains("pg_catalog", StringComparer.Ordinal) ? searchPath : searchPath.Prepend("pg_catalog"))
+        {
+            if (schema == "pg_catalog" && IsBuiltIn(bare, dictionary))
+            {
+                return name;
+            }
+
+            var key = dictionary ? DatabaseModel.CreateTextSearchDictionaryKey(schema, bare) : DatabaseModel.CreateTextSearchConfigurationKey(schema, bare);
+            if (key != copyKey && (dictionary ? model.TextSearchDictionaries.ContainsKey(key) : model.TextSearchConfigurations.ContainsKey(key)))
+            {
+                return DatabaseModel.CreateKey(schema, bare);
+            }
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// A parser, template, dictionary, or configuration name in the form two spellings share: <c>pg_catalog.</c> left off, which a live read writes and a project
+    /// usually does not. Compared exactly, as PostgreSQL compares names (G-206).
     /// </summary>
     public static string BuiltIn(string? name)
         => string.IsNullOrWhiteSpace(name)
             ? string.Empty
             : name.Trim().StartsWith("pg_catalog.", StringComparison.Ordinal) ? name.Trim()["pg_catalog.".Length..] : name.Trim();
-
-    public static string Canonical(DatabaseModel model, string? contextSchema, string? name, bool dictionary)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return string.Empty;
-        }
-
-        var trimmed = name.Trim();
-        if (trimmed.StartsWith("pg_catalog.", StringComparison.Ordinal))
-        {
-            return trimmed["pg_catalog.".Length..];
-        }
-
-        if (trimmed.Contains('.', StringComparison.Ordinal))
-        {
-            return trimmed;
-        }
-
-        var key = DatabaseModel.CreateKey(contextSchema, trimmed);
-        var declared = dictionary
-            ? model.TextSearchDictionaries.ContainsKey("tsdictionary:" + key)
-            : model.TextSearchConfigurations.ContainsKey("tsconfiguration:" + key);
-        return declared ? key : trimmed;
-    }
 }

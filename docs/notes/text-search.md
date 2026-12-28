@@ -9,7 +9,9 @@ ALTER TEXT SEARCH CONFIGURATION name ADD | ALTER | DROP MAPPING FOR token_types 
 ALTER TEXT SEARCH DICTIONARY name (option = value, option);   -- an option written without a value is removed
 ```
 
-The object of an `ALTER` written without a schema is found along the project's `searchPath`, as PostgreSQL finds it.
+The object of an `ALTER` written without a schema is found along the project's `searchPath`, as PostgreSQL finds it. So are a mapping's dictionaries and the
+configuration in `COPY = ...`, whatever schema the configuration itself is in: `WITH di` is the `di` of the path's first schema that has one, and `build` reports an error when
+the project's `di` is only in a schema off the path. PostgreSQL's own (`simple`, `english_stem`) come first, unless the path names `pg_catalog` later.
 
 A dictionary needs its `TEMPLATE`, as PostgreSQL does: `build` reports one without it as an error.
 

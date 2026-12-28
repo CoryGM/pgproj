@@ -42,7 +42,7 @@ public sealed class TextSearchEndToEndTests
     {
         var databaseName = await CreateDatabaseAsync("g149");
         var scaffoldDatabaseName = await CreateDatabaseAsync("g149s");
-        var projectDirectory = CreateProjectDirectory("g149");
+        var projectDirectory = CreateProjectDirectory("g149", ", \"searchPath\": [\"public\", \"app\"]");
         try
         {
             var connectionString = ConnectionStringFor(databaseName);

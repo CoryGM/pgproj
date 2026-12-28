@@ -204,6 +204,11 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   was ignored with a warning when `co` is in another schema than the path's first. It is now looked up along the path, as in the `OWNER TO` of a table. See
   [owners](docs/notes/owners.md).
 
+- **A text search mapping's unqualified dictionary is the one PostgreSQL finds:** `ALTER TEXT SEARCH CONFIGURATION public.cf ... WITH di` took `di` from the configuration's own
+  schema, so with a `di` in two schemas `publish` could map the wrong one without a word, and with one only elsewhere on the `searchPath` `diff` was never empty. It is now
+  looked up along the path, PostgreSQL's own dictionaries first, and so is the configuration in `COPY = ...`. A name that is only in a schema off the path, which PostgreSQL
+  would refuse, is now a `build` error: write its schema, or add it to `searchPath`. See [text search](docs/notes/text-search.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

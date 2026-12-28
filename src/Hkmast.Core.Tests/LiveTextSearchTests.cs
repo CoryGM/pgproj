@@ -32,7 +32,7 @@ public sealed class LiveTextSearchTests
         var live = new LiveDatabaseModelLoader(new PgQueryParser(), new SemanticBuilder()).BuildModelFromSnapshotSql(sql);
         var project = new SemanticPipeline().Execute([new PgQueryParser().Parse(
             "CREATE SCHEMA app; CREATE TEXT SEARCH DICTIONARY app.my_stem (TEMPLATE = snowball, Language = english, StopWords = english); CREATE TEXT SEARCH DICTIONARY app.syn (TEMPLATE = simple); "
-            + "CREATE TEXT SEARCH CONFIGURATION app.cfg (PARSER = pg_catalog.\"default\"); ALTER TEXT SEARCH CONFIGURATION app.cfg ADD MAPPING FOR asciiword WITH my_stem, syn; ALTER TEXT SEARCH CONFIGURATION app.cfg ADD MAPPING FOR word WITH simple;")]);
+            + "CREATE TEXT SEARCH CONFIGURATION app.cfg (PARSER = pg_catalog.\"default\"); ALTER TEXT SEARCH CONFIGURATION app.cfg ADD MAPPING FOR asciiword WITH app.my_stem, app.syn; ALTER TEXT SEARCH CONFIGURATION app.cfg ADD MAPPING FOR word WITH simple;")]);
 
         CollectionAssert.AreEqual(project.TextSearchConfigurations["tsconfiguration:app.cfg"].NormalizedMappings["asciiword"].ToArray(), live.TextSearchConfigurations["tsconfiguration:app.cfg"].NormalizedMappings["asciiword"].ToArray());
         CollectionAssert.AreEqual(project.TextSearchConfigurations["tsconfiguration:app.cfg"].NormalizedMappings["word"].ToArray(), live.TextSearchConfigurations["tsconfiguration:app.cfg"].NormalizedMappings["word"].ToArray());

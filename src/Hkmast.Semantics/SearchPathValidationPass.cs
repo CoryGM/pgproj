@@ -41,6 +41,8 @@ internal sealed class SearchPathValidationPass
         Relation,
         Function,
         Type,
+        TextSearchDictionary,
+        TextSearchConfiguration,
     }
 
     private sealed class Checker(DatabaseModel model)
@@ -162,6 +164,17 @@ internal sealed class SearchPathValidationPass
                     CheckName(operatorOwner, @operator.FunctionName, Kind.Function);
                     CheckName(operatorOwner, @operator.RestrictFunction, Kind.Function);
                     CheckName(operatorOwner, @operator.JoinFunction, Kind.Function);
+                    break;
+                // A mapping's dictionaries and the configuration a COPY names (G-500).
+                case TextSearchMappingNode mapping:
+                    foreach (var dictionary in mapping.Dictionaries)
+                    {
+                        CheckName($"Text search configuration '{Key(mapping)}'", dictionary, Kind.TextSearchDictionary);
+                    }
+
+                    break;
+                case TextSearchConfigurationNode configuration:
+                    CheckName($"Text search configuration '{Key(configuration)}'", configuration.CopyFrom, Kind.TextSearchConfiguration);
                     break;
                 case EventTriggerNode eventTrigger:
                     CheckName($"Event trigger '{eventTrigger.Name}'", eventTrigger.FunctionName, Kind.Function);
@@ -295,6 +308,8 @@ internal sealed class SearchPathValidationPass
                 // A query may read a sequence as a relation (G-231, G-493).
                 Kind.Relation => model.Tables.Values.Cast<ISemanticNode>().Concat(model.Views.Values).Concat(model.Sequences.Values),
                 Kind.Function => model.Functions.Values.Cast<ISemanticNode>().Concat(model.Procedures.Values).Concat(model.Aggregates.Values),
+                Kind.TextSearchDictionary => model.TextSearchDictionaries.Values,
+                Kind.TextSearchConfiguration => model.TextSearchConfigurations.Values,
                 _ => model.Types.Values.Cast<ISemanticNode>().Concat(model.Tables.Values).Concat(model.Views.Values),
             };
 
@@ -309,6 +324,7 @@ internal sealed class SearchPathValidationPass
             {
                 Kind.Function => BuiltInFunctions.IsBuiltIn(name),
                 Kind.Relation => PostgreSqlSystemReferences.IsBuiltInRelation(name),
+                Kind.TextSearchDictionary or Kind.TextSearchConfiguration => TextSearchNames.IsBuiltIn(name, kind == Kind.TextSearchDictionary),
                 _ => BuiltIns.IsKnownBuiltInType(name),
             };
 
@@ -317,6 +333,8 @@ internal sealed class SearchPathValidationPass
             {
                 Kind.Relation => "the relation",
                 Kind.Function => "the function",
+                Kind.TextSearchDictionary => "the text search dictionary",
+                Kind.TextSearchConfiguration => "the text search configuration",
                 _ => "the type",
             };
 

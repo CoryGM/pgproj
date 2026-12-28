@@ -130,5 +130,5 @@ public sealed class TextSearchDeployTests
     private static List<string> Statements(DatabaseModel oldModel, DatabaseModel newModel) => Sql(Generate(oldModel, newModel));
 
     private static DatabaseModel Build(string sql)
-        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)]);
+        => new SemanticPipeline().Execute([new PgQueryParser().Parse(sql)], searchPath: ["public", "app"]);
 }

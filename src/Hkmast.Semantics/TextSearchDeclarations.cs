@@ -24,10 +24,12 @@ internal static class TextSearchDeclarations
             throw new InvalidOperationException("The text search collections of the model must be mutable during declaration.");
         }
 
-        // A configuration copied from another of the project's, written without a schema, is the one in its own schema.
-        foreach (var configuration in configurations.Values.Where(static configuration => configuration.CopyFrom is not null).ToArray())
+        foreach (var configuration in configurations.Values.ToArray())
         {
-            configurations[configuration.Key] = configuration with { CopyFrom = Qualify(model, configuration.SchemaName, configuration.CopyFrom, dictionary: false) };
+            if (configuration.CopyFrom is { } source)
+            {
+                configurations[configuration.Key] = configuration with { CopyFrom = TextSearchNames.Resolve(model, model.SearchPathFor(configuration), source, dictionary: false, configuration.Key) };
+            }
         }
 
         foreach (var tree in trees)
@@ -70,7 +72,8 @@ internal static class TextSearchDeclarations
         }
 
         var mappings = configuration.Mappings.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
-        IReadOnlyList<string> dictionaryNames = [.. node.Dictionaries.Select(name => Qualify(model, configuration.SchemaName, name, dictionary: true))];
+        var path = model.SearchPathFor(node);
+        IReadOnlyList<string> dictionaryNames = [.. node.Dictionaries.Select(name => TextSearchNames.Resolve(model, path, name, dictionary: true))];
         foreach (var token in node.Tokens)
         {
             switch (node.Action)
@@ -90,28 +93,6 @@ internal static class TextSearchDeclarations
         }
 
         configurations[configuration.Key] = configuration with { Mappings = mappings };
-    }
-
-    /// <summary>
-    /// A name written without a schema that is one of the project's own objects of that kind in <paramref name="contextSchema"/> becomes <c>schema.name</c>, so the SQL
-    /// that is deployed finds it whatever the deploying session's search path is; any other name (a built-in, or one written with its schema) is left as written.
-    /// </summary>
-    private static string Qualify(DatabaseModel model, string? contextSchema, string? name, bool dictionary)
-    {
-        // Stryker disable once Logical : the names qualified here (a COPY source, a mapping's dictionaries) are never blank, so only the dot decides
-        if (string.IsNullOrWhiteSpace(name) || name.Contains('.', StringComparison.Ordinal))
-        {
-            // Stryker disable once String : the names qualified here are never null
-            return name ?? string.Empty;
-        }
-
-        var key = DatabaseModel.CreateKey(contextSchema, name);
-        if (dictionary)
-        {
-            return model.TextSearchDictionaries.TryGetValue("tsdictionary:" + key, out var found) ? DatabaseModel.CreateKey(found.SchemaName, found.Name) : name;
-        }
-
-        return model.TextSearchConfigurations.TryGetValue("tsconfiguration:" + key, out var configuration) ? DatabaseModel.CreateKey(configuration.SchemaName, configuration.Name) : name;
     }
 
     private static void ApplyDictionaryAlter(
