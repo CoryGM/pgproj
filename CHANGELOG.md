@@ -6,6 +6,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### The name
 
 - **pgproj is now the Hidden Key Model and Schema Tool, and its command is `hkmast`.** The packages are named `hkmast` too, so install `hkmast` and remove `pgproj`; an
