@@ -61,7 +61,7 @@ public sealed class CastFunctionWithoutArgumentsTests
     {
         var model = Build(Type + "CREATE EXTENSION x; CREATE CAST (public.c AS int) WITH FUNCTION public.ext_f;");
 
-        Assert.IsEmpty(model.Diagnostics.Select(static diagnostic => diagnostic.Message));
+        Assert.AreEqual(SemanticDiagnosticSeverity.Warning, model.Diagnostics.Single().Severity);
         var cast = model.Casts.Values.Single();
         Assert.IsTrue(cast.FunctionArgumentsUnspecified);
         Assert.AreEqual("public.ext_f", cast.FunctionName);

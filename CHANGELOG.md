@@ -230,6 +230,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   failed with `function public.f() does not exist`. It is now the one function of that name, as in PostgreSQL, and a `build` error when there are two. See
   [function calls](docs/notes/function-calls.md).
 
+- **A cast, an operator or an aggregate that names a missing function is reported:** `build` said "No diagnostics", and `publish` failed. It is now reported as for a trigger or a
+  view: an error when the project lists its `schemas`, or a warning when it doesn't or when it declares an extension, whose function it may be. See
+  [function calls](docs/notes/function-calls.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.

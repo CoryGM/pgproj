@@ -37,6 +37,8 @@ internal static class CastFunctionDeclarations
             }
             else if (result.NameIsDeclared)
             {
+                // Said here, so not as a missing function too.
+                casts[key] = cast with { ReferencedFunctions = [] };
                 diagnostics.Add(SemanticDiagnostics.Error(
                     $"CREATE CAST ({cast.Name}) WITH FUNCTION {RoutineNameLookup.Written(schema, name, path)}: {result.Problem}, so PostgreSQL refuses it. Write the function's argument types.",
                     cast.Location,

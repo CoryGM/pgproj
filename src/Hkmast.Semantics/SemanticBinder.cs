@@ -142,11 +142,15 @@ internal sealed class SemanticBinder
             .Select(grant => (GrantDefinition)BindNode(grant))
             .ToDictionary(static definition => definition.Key, Hkmast.Parser.SqlIdentifiers.NameComparer);
 
-        // The function a trigger, an event trigger, a rule or a policy calls is held to the same rule as the function a view or a default calls (G-385).
+        // The function a trigger, an event trigger, a rule or a policy calls (G-385), or a cast, an operator or an aggregate names (G-505), is held to the same rule as the function
+        // a view or a default calls.
         foreach (var node in model.Triggers.Values.Cast<ISemanticNode>()
             .Concat(model.EventTriggers.Values)
             .Concat(model.Rules.Values)
-            .Concat(model.Policies.Values))
+            .Concat(model.Policies.Values)
+            .Concat(model.Casts.Values)
+            .Concat(model.Operators.Values)
+            .Concat(model.Aggregates.Values))
         {
             using var resolving = SchemaElementSearchPath.ResolvingNamesOf(node);
             ResolveFunctionReferences(node);
