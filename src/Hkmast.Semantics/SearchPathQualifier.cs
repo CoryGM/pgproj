@@ -7,7 +7,7 @@ namespace Hkmast.Semantics;
 /// declared or keyed. A declaration's own unqualified name is created in the first schema of the path (the parser gave it that), but a
 /// name that refers to an existing object is looked up along the path: <c>REFERENCES region</c>, <c>CREATE INDEX ... ON region</c>,
 /// <c>ALTER TABLE region</c>, a trigger's or policy's table, a comment's or grant's target, a partition's parent, the table of extended statistics or of a
-/// publication, the object of an <c>ALTER TEXT SEARCH</c> (G-498). So is a type name, and a trigger's function. PostgreSQL resolves these once, when the object is created, and the
+/// publication, the object of an <c>ALTER TEXT SEARCH</c> (G-498) or of an <c>OWNER TO</c>, whatever its kind (G-499). So is a type name, and a trigger's function. PostgreSQL resolves these once, when the object is created, and the
 /// live database reads them back qualified with that schema unless it is <c>public</c> (the path the live read runs under). So with
 /// <c>searchPath: ["shop", "public"]</c>, <c>f(m mood)</c> is <c>f(m shop.mood)</c>, and a routine's key, a column's type, and a trigger's
 /// function match what the database reads back. A name found in <c>public</c> first, one not found on the path, and a built-in type are
@@ -63,6 +63,10 @@ internal static class SearchPathQualifier
         private readonly Dictionary<string, HashSet<string>> _textSearchDictionarySchemas = new(StringComparer.Ordinal);
         private readonly Dictionary<string, HashSet<string>> _textSearchConfigurationSchemas = new(StringComparer.Ordinal);
 
+        // By name and operand types (OperatorNames.CreateKey without a schema): an operator is the first of the path with both, so one of the name for other types
+        // in an earlier schema does not hide it (G-499).
+        private readonly Dictionary<string, HashSet<string>> _operatorSchemas = new(StringComparer.Ordinal);
+
         public Qualifier(IReadOnlyList<SqlSyntaxTree> trees, IReadOnlyList<string> searchPath, IReadOnlyDictionary<string, IReadOnlyList<string>> schemaSearchPaths)
         {
             _projectSearchPath = searchPath;
@@ -104,7 +108,7 @@ internal static class SearchPathQualifier
                     case FunctionNode when node.Name is not null && node.SchemaName is not null:
                         Add(_functionSchemas, node.Name, node.SchemaName);
                         break;
-                    // Only a comment (G-496), or for the last two an ALTER TEXT SEARCH (G-498), names one of these four without its schema here.
+                    // A comment (G-496), an owner (G-499), or for the last two an ALTER TEXT SEARCH (G-498), names one of these four without its schema here.
                     case CollationNode { Name: { } name, SchemaName: { } schemaName }:
                         Add(_collationSchemas, name, schemaName);
                         break;
@@ -127,6 +131,16 @@ internal static class SearchPathQualifier
                 if (ResolveReference(index.SchemaName, index.IsSchemaDefaulted, index.TableName, _relationSchemas) is { } schema)
                 {
                     Add(_indexSchemas, index.Name!, schema);
+                }
+            }
+
+            // An operator's operand types are names of their own, found once every type is known.
+            foreach (var @operator in trees.SelectMany(static tree => tree.Nodes).OfType<OperatorNode>())
+            {
+                if (@operator is { Name: { } name, SchemaName: { } schemaName })
+                {
+                    _searchPath = PathFor(@operator);
+                    Add(_operatorSchemas, OperatorNames.CreateKey(null, name, QualifyType(@operator.LeftType), QualifyType(@operator.RightType)), schemaName);
                 }
             }
         }
@@ -202,6 +216,7 @@ internal static class SearchPathQualifier
                 PolicyNode policy => policy with { SchemaName = OnTable(policy, policy.TableName) },
                 RuleNode rule => rule with { SchemaName = OnTable(rule, rule.TableName) },
                 ObjectCommentNode comment => comment with { SchemaName = ResolveReference(comment.SchemaName, comment.IsSchemaDefaulted, comment.TableName, CommentTargets(comment.ObjectKind)) },
+                OwnerNode { ObjectKind: "Operator", ObjectName: { } operatorName } owner => QualifyOperatorOwner(owner, operatorName),
                 OwnerNode owner => owner with { SchemaName = ResolveReference(owner.SchemaName, owner.IsSchemaDefaulted, owner.ObjectName, OwnerTargets(owner.ObjectKind)) },
                 GrantNode grant => grant with
                 {
@@ -265,6 +280,18 @@ internal static class SearchPathQualifier
         private PublicationTableNode QualifyPublicationTable(PublicationTableNode table)
             => table with { SchemaName = ResolveReference(table.SchemaName, table.IsSchemaDefaulted, table.TableName, _relationSchemas) };
 
+        private OwnerNode QualifyOperatorOwner(OwnerNode owner, string name)
+        {
+            var leftType = QualifyType(owner.LeftType);
+            var rightType = QualifyType(owner.RightType);
+            return owner with
+            {
+                LeftType = leftType,
+                RightType = rightType,
+                SchemaName = ResolveReference(owner.SchemaName, owner.IsSchemaDefaulted, OperatorNames.CreateKey(null, name, leftType, rightType), _operatorSchemas),
+            };
+        }
+
         private ColumnNode QualifyColumn(ColumnNode column) => column with { DataType = QualifyType(column.DataType), RawType = QualifyType(column.RawType) };
 
         /// <summary>The schema of the table a node names, found along the path when it was not written.</summary>
@@ -312,6 +339,10 @@ internal static class SearchPathQualifier
                 "Function" or "Aggregate" => _functionSchemas,
                 "Procedure" => _procedureSchemas,
                 "Type" or "Domain" => _typeSchemas,
+                "Collation" => _collationSchemas,
+                "Statistics" => _statisticsSchemas,
+                "TextSearchDictionary" => _textSearchDictionarySchemas,
+                "TextSearchConfiguration" => _textSearchConfigurationSchemas,
                 _ => null,
             };
 

@@ -200,6 +200,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A version is the
   schema was ignored with a warning, and is now applied. See [publications](docs/notes/publications.md), [statistics](docs/notes/extended-statistics.md) and
   [text search](docs/notes/text-search.md).
 
+- **The owner of an unqualified collation, statistics object, operator, or text search dictionary or configuration is set:** with a `searchPath`, `ALTER COLLATION co OWNER TO r`
+  was ignored with a warning when `co` is in another schema than the path's first. It is now looked up along the path, as in the `OWNER TO` of a table. See
+  [owners](docs/notes/owners.md).
+
 ### Documentation
 
 - **[Why hkmast?](docs/why-hkmast.md) covers pgschema,** another open-source tool that deploys a PostgreSQL schema from SQL files: what each does, and which fits when.
